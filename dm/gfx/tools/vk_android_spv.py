@@ -907,6 +907,36 @@ def ubo_handle_tables(m, specs):
     return len(plans)
 
 
+def buffer_textures_split(m):
+    """The translator declares a buffer texture read through a texture slot as a combined image and sampler of Dim Buffer (OpTypeSampledImage of OpTypeImage Buffer, sampled), then takes
+    the image back with OpImage before every OpImageFetch and size query. Vulkan has no combined descriptor of a texel buffer: it is UNIFORM_TEXEL_BUFFER, a plain sampled Buffer image
+    with no sampler (and a driver reads the combined declaration as nothing). So each such sampled image type is made its image in place (the pointer and array types over it follow,
+    being the same ids), each load of one gives the image and each OpImage of it a copy: the binding reflects as UNIFORM_TEXEL_BUFFER. A module that uses a loaded value in any other
+    way (a call argument, a phi, an OpSampledImage with a sampler) is left as it is. → the number of sampled image types rewritten"""
+    imgs = {i for i, x in m.types.items() if x[0] & 0xffff == OP_TYPE_IMAGE and x[3] == DIM_BUFFER and x[7] == 1}
+    si = {i: x[2] for i, x in m.types.items() if x[0] & 0xffff == OP_TYPE_SAMPLED_IMAGE and x[2] in imgs}
+    if not si: return 0
+    loaded = {x[2] for x in m.ins if x[0] & 0xffff in (OP_LOAD, OP_SAMPLED_IMAGE) and x[1] in si}   # (a load of a combined variable, or an OpSampledImage of an image and a sampler: the sampler goes)
+    body = False
+    for x in m.ins:
+        op = x[0] & 0xffff
+        body = body or op == OP_FUNCTION
+        if not body or op == OP_LOAD or op == OP_SAMPLED_IMAGE and x[1] in si or op == OP_IMAGE and x[3] in loaded and len(x) == 4: continue
+        if any(w in loaded for w in x[3:]) and op not in (OP_STORE, OP_ACCESS_CHAIN, OP_IN_BOUNDS_ACCESS_CHAIN) or op == OP_STORE and x[2] in loaded: return 0
+    for x in m.ins:
+        op = x[0] & 0xffff
+        if op in (OP_TYPE_POINTER, OP_TYPE_ARRAY, OP_TYPE_RUNTIME_ARRAY):
+            k = 3 if op == OP_TYPE_POINTER else 2
+            x[k] = si.get(x[k], x[k])
+        elif op == OP_LOAD and x[1] in si: x[1] = si[x[1]]
+        elif op == OP_SAMPLED_IMAGE and x[1] in si: x[:] = [4 << 16 | OP_COPY_OBJECT, si[x[1]], x[2], x[3]]
+        elif op == OP_IMAGE and x[3] in loaded: x[0] = 4 << 16 | OP_COPY_OBJECT
+    used = {w for x in m.ins if x[0] & 0xffff not in (OP_NAME, OP_DECORATE) for w in x[2 if 19 <= x[0] & 0xffff <= 39 else 1:]}   # (a type no instruction names any more goes: SPIR-V 1.6 refuses a sampled image of Dim Buffer)
+    m.ins = [x for x in m.ins if not (x[0] & 0xffff == OP_TYPE_SAMPLED_IMAGE and x[1] in si and x[1] not in used)]
+    m.index()
+    return len(si)
+
+
 def dual_source(m):
     """Dual-source blending (dmsh_build.py fs_dual): NVN's SRC1 factors read output 1 as target 0's second source; Vulkan reads it only from Location 0 Index 1. For a shader
     writing exactly colours 0 and 1: output 1 moved to Location 0, Index 1. → True when rewritten"""
