@@ -3244,7 +3244,11 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     pthread_mutex_lock(&g_tmu);
     treg_ent *e = treg_add(id);
     if (!e) { pthread_mutex_unlock(&g_tmu); VRED_ONCE("cannot allocate texture registration %d", id); return; }
-    e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = nvn_pool_live(t->pool, NULL, NULL);
+    if (t) {
+        e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = nvn_pool_live(t->pool, NULL, NULL);
+    } else {
+        *e = (treg_ent){0};
+    }
     g_tex_writes++;   // (an ID's serial: the prune's one registry pass checks it, vka_prunebatch.h)
     if (id >= TREG_GPU) { pthread_mutex_unlock(&g_tmu); return; }
     if (g_gpu_end <= id) g_gpu_end = id + 1;
@@ -3252,7 +3256,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     if (!g_tver) g_tver = calloc(1 << 20, sizeof *g_tver);
     if (g_tver) atomic_fetch_add_explicit(&g_tver[id], 1, memory_order_release);
     if (!g_tisbuf) g_tisbuf = calloc(1 << 20, 1);
-    if (g_tisbuf) atomic_store_explicit(&g_tisbuf[id], (v && v->set_target ? v->target : t->d.target) == NVN_TEXTURE_TARGET_BUFFER, memory_order_release);
+    if (g_tisbuf) atomic_store_explicit(&g_tisbuf[id], t && (v && v->set_target ? v->target : t->d.target) == NVN_TEXTURE_TARGET_BUFFER, memory_order_release);
     pthread_mutex_unlock(&g_tmu);
 }
 int vka_tex_id_is_buffer(int id) {
