@@ -67,6 +67,8 @@ The game builds Mii heads from the console's MiiModel system data, starting at b
 
 ## Found on this game
 
+- [Clearing a texture descriptor crashes during registration](../../../docs/reference/rendering.md#clearing-a-texture-descriptor-crashes-during-registration-android) at the title screen.
+
 - [A descriptor update used a destroyed image view](../../../docs/reference/rendering.md#a-descriptor-update-used-a-destroyed-image-view-android): stock-driver validation during menu and race transitions.
 
 - **Resolved (Android, 4.0.1):** using the launcher's Pause and Continue at Mario Kart Stadium left three successive captures of the race identical while the FPS overlay still showed 60 fps. With the launcher fix, the host returned to `InFocus` and the race picture advanced on both Turnip T30 and the system Qualcomm driver on AYN Thor. See [Android Continue can leave the game out of focus](../../../docs/reference/services.md#android-continue-can-leave-the-game-out-of-focus).

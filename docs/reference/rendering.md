@@ -1897,6 +1897,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) stock driver validation run on the AYN Thor.
 - **Check:** The stock-driver validation run reported no index-usage errors after the change. The pre-fix run reported 3,733.
 
+### Clearing a texture descriptor crashes during registration (Android)
+
+- **Symptom:** Mario Kart 8 Deluxe crashed at the title screen while clearing a texture descriptor.
+- **Cause:** `RegisterTexture` and `RegisterImage` can pass a null texture to Vulkan replay. `treg` dereferenced it both when copying the texture and when computing the buffer-texture flag.
+- **Fix:** clear the registry entry and the buffer flag. GPU-visible slots still go through descriptor invalidation so the next update publishes the null view.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game).
+
 ### A descriptor update used a destroyed image view (Android)
 
 - **Symptom:** Vulkan validation reported `VUID-VkWriteDescriptorSet-descriptorType-02996` during a menu-to-race transition.
