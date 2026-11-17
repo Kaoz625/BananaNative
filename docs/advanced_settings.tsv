@@ -779,6 +779,7 @@ DM_VK_OQ_SPLIT_PASS	developer	Diagnostics			text		1 with Qualcomm's driver when 
 DM_VK_OQ_STOP	developer	Graphics			text		1 when the game profile asks for it (occlusion_stop), 0 otherwise	both							
 DM_VK_OVERLAY	developer	Graphics			text			both							
 DM_VK_PACE_LOG	developer	Diagnostics			text			both							
+DM_VK_PACE_PANEL	developer	Performance			text			both							
 DM_VK_PACE_PROF	developer	Diagnostics			text			both							
 DM_VK_PARTLOG	developer	Diagnostics			text			both							
 DM_VK_PART_SERIAL	developer	Diagnostics			text			both							
@@ -809,6 +810,7 @@ DM_VK_PREPARE_MAX_S	developer	Graphics			text		300 s	both
 DM_VK_PREPARE_SHOW_MS	developer	Graphics			text		1000 ms	both							
 DM_VK_PREPARE_SLOTS	developer	Graphics			text		4 compiles at once while the game waits (Turnip: its own 1 unless set)	both							
 DM_VK_PRESENT_GATE_WAIT	developer	Performance			text		30 ms with Turnip, 0 (off) with other drivers	both							
+DM_VK_PRESENT_GRID	developer	Performance			text			both							
 DM_VK_PRESENT_NEAREST	developer	Performance			text			both							
 DM_VK_PRESENT_ORDER	developer	Diagnostics			text			both							
 DM_VK_PRESENT_OWNFMT	developer	Diagnostics			text			both							

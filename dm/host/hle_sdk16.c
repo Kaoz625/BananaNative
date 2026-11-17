@@ -749,6 +749,9 @@ static void *vsync_thread(void *arg) {
         if (!e && mtl_link_wait_vsync(&seen, 2 * period)) { if (!vsync_tick(v)) break; next = now_ns() + period; continue; }
         vsync_sleep_until(next);
         if (!vsync_tick(v)) break;
+        // DM_VK_PACE_PANEL=1 (Android, vka_present.c): without DM_VSYNC_HZ the event ticks in the panel's measured refreshes like the acquire pacer, so a game that
+        // waits for both does not see them drift against each other (0.28 % apart on a 59.83 Hz panel: one tick every six seconds)
+        { uint64_t vka_panel_tick(uint64_t) __attribute__((weak)); if (!e && &vka_panel_tick) period = vka_panel_tick((uint64_t)(1e9 / hz)); }
         next += period;
         uint64_t after = now_ns(); if (after >= next) next = after + period;   // no catch-up vblanks after a stall
     }
