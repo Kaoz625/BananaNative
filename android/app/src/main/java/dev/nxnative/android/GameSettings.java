@@ -808,7 +808,8 @@ final class GameSettings {
     }
 
     static String windowChoiceLabel(Profile p, String choice) {
-        String name = Prefs.windowName(choice, false);
+        // by the 3D scene for a game that names it (Profile.sceneWindows, sceneName)
+        String name = p != null && p.sceneWindows() != null ? p.sceneName(p.sceneChoice(choice), false) : Prefs.windowName(choice, false);
         return p == null ? name : p.windowLabel(choice, name);
     }
 
@@ -1007,14 +1008,13 @@ final class GameSettings {
             }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
             return;
         }
-        String[] wins = mp != null ? mp.windowChoices(Prefs.WINDOWS) : Prefs.WINDOWS;   // a res_levels game's res_choice rows, else every size
-        String[] labels = new String[wins.length + 1];
+        String[] ws = Prefs.windows(g.titleId);   // a game named by its 3D scene lists its own (Profile.sceneWindows), a res_levels game its res_choice rows, else every size
+        String[] labels = new String[ws.length + 1];
         labels[0] = Tx.s(R.string.game_default_value, windowChoiceLabel(mp, Prefs.defaultWindow(a, g.titleId)));
-        for (int i = 0; i < wins.length; i++) labels[i + 1] = windowChoiceLabel(mp, wins[i]);
-        String cur = mp != null ? mp.windowChoice(Prefs.gameWindow(a, g.titleId)) : Prefs.gameWindow(a, g.titleId);
-        int checked = Prefs.ownWindow(a, g.titleId) ? 1 + Math.max(0, Arrays.asList(wins).indexOf(cur)) : 0;
+        for (int i = 0; i < ws.length; i++) labels[i + 1] = windowChoiceLabel(mp, ws[i]);
+        int checked = Prefs.ownWindow(a, g.titleId) ? 1 + Math.max(0, Arrays.asList(ws).indexOf(Prefs.windowValue(g.titleId, Prefs.gameWindow(a, g.titleId)))) : 0;
         new PadFocus.Builder(a).setTitle(windowTitle(g) + " · " + g.name).setSingleChoiceItems(labels, checked, (x, w) -> {
-            Prefs.gameWindow(a, g.titleId, w == 0 ? null : wins[w - 1]);
+            Prefs.gameWindow(a, g.titleId, w == 0 ? null : ws[w - 1]);
             keepAdvanced(a, g);
             x.dismiss();
             done.run();

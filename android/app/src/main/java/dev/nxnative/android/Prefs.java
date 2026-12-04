@@ -134,6 +134,10 @@ final class Prefs {
         int i = java.util.Arrays.asList(WINDOWS).indexOf(v);
         return i < 0 ? v : (shortName ? WINDOW_SHORT : WINDOW_NAMES)[i];
     }
+    /** A game's Game resolution choices: its own when its profile names them by the 3D scene (Profile.sceneWindows) or has res_choice rows (Profile.windowChoices), else WINDOWS */
+    static String[] windows(String titleId) { Profile p = Profile.of(titleId); if (p == null) return WINDOWS; String[] s = p.sceneWindows(); return s != null ? s : p.windowChoices(WINDOWS); }
+    /** A stored or default choice as the game's list holds it (Profile.sceneChoice, Profile.windowChoice), for the dialogs' checked row */
+    static String windowValue(String titleId, String v) { Profile p = Profile.of(titleId); return p == null ? v : p.sceneWindows() != null ? p.sceneChoice(v) : p.windowChoice(v); }
     static String window(Context c) { return of(c).getString("window", WINDOW_DEFAULT); }
     static void window(Context c, String v) { of(c).edit().putString("window", v).commit(); }
 
