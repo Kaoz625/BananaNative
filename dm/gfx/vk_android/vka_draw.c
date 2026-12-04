@@ -2256,6 +2256,13 @@ void vka_draw_pace(char *b, size_t n, double *draw_us) {
         o += (size_t)snprintf(b + o, n - o, "draw path %.2f us a draw (1 in %d timed:", d.tot * us, g_prof_all ? 1 : g_prof_every);
         for (int i = 0; i < 8 && o < n; i++) o += (size_t)snprintf(b + o, n - o, " %s %.2f%s", g_pt_nm[i], d.pt[i] * us, i < 7 ? "," : "");
         if (o < n) o += (size_t)snprintf(b + o, n - o, "; sets: walk %.2f, writes %.2f (%.1f images %.2f, driver segments %.2f), push %.2f)", d.ps[0] * us, d.ps[1] * us, d.ps[5] / (double)d.n, d.ps[4] * us, d.ps[3] * us, d.ps[2] * us);
+        static unsigned long long rs0_, rc0_, rf0_, ro0_, rn0_; unsigned long long rs_, rc_, rf_, ro_, rn_; int ngw_;   // the fast path's hit rate since the last reading (vka_tex_gw_stats)
+        vka_tex_gw_stats(&rs_, &rc_, &rf_, &ngw_); vka_tex_gw_stats2(&ro_, &rn_);
+        if (o < n) o += (size_t)snprintf(b + o, n - o, "; gw reads: %.1f a draw (%.0f%% without the lock and the scan, %.1f tries fell back, %d pending writes at most; of the rest %.0f%% overlapped a pending write)",
+                                          (double)(rs_ + rc_ - rs0_ - rc0_) / (double)d.n,
+                                          rs_ + rc_ > rs0_ + rc0_ ? 100.0 * (double)(rs_ - rs0_) / (double)(rs_ + rc_ - rs0_ - rc0_) : 0.0, (double)(rf_ - rf0_) / (double)d.n, ngw_,
+                                          ro_ + rn_ > ro0_ + rn0_ ? 100.0 * (double)(ro_ - ro0_) / (double)(ro_ + rn_ - ro0_ - rn0_) : 0.0);
+        rs0_ = rs_; rc0_ = rc_; rf0_ = rf_; ro0_ = ro_; rn0_ = rn_;
     }
     if (o < n) o += (size_t)snprintf(b + o, n - o, "%svertex input kept %.0f %% (DM_VK_VIN_SKIP), vertex buffers kept %.0f %%, driver segments %.0f %% by their inputs (DM_VK_DRV_STAMP) of %.0f %% bound again",
                                       o ? "; " : "", vk + vb ? 100.0 * vk / (double)(vk + vb) : 0.0, bk + bb ? 100.0 * bk / (double)(bk + bb) : 0.0, dh ? 100.0 * ds / (double)dh : 0.0, dh + dm ? 100.0 * dh / (double)(dh + dm) : 0.0);
