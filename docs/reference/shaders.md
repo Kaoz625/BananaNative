@@ -2494,3 +2494,11 @@ The opcode fixtures exercise these forms and check the emitted SPIR-V.
 - **Cause:** A version 4 `0A` index addresses ZIP segments across multiple files. Additional shader records live in ZIPs embedded in main. Shared keys can have different offsets after an update.
 - **Fix:** Claim the files listed by the index, read the directories of the installed archive segments and extract only shader records. Decode stored, deflated and game-compressed records separately. Scan embedded directories in main and include single-stage records in pairing.
 - **Found on:** [NBA 2K26](../../dm/games/0100CBF022E18000/README.md#preparation)
+
+### Vector attribute stores from RZ kept the old components
+
+- **Symptom:** a shader that writes an output vector from registers that run into RZ left the components from RZ on as they were: in a geometry shader that emits in a loop, the previous emit's values, or undefined values on the first emit. Xenoblade Chronicles 3 - Nintendo Switch 2 Edition's particle spawn geometry shader writes its new particles this way: where its points are captured by transform feedback, new particles take garbage positions and parameters.
+- **Cause:** `AST.64`, `.96` and `.128` read their components from consecutive registers, and a source that reaches RZ reads 0 for RZ and every component after it. `InstEmitAttribute.EmitAst` stopped its loop at RZ, so `AST.128 a[0x80], RZ` stored x only. The `AST.P` loop in `InstEmitAmpereMem.cs` stopped the same way.
+- **Fix:** both loops store the constant 0 for each component from RZ on. Translated SPIR-V changes only for shaders that have such a store.
+- **Found on:** Xenoblade Chronicles 3 - Nintendo Switch 2 Edition, geometry shader `3bbe5e30a4eb784a` (twelve such stores in its two spawn loops).
+- **Check:** `DMSH_TEST_XLATE=<translator> python3 dm/gfx/tests/test_dmsh_ast_rz.py` (`AST.128 a[0x80], RZ` stores 0 into all four components, `AST.96` into three; in a hull shader, `AST.P.128 a[R0], R254` stores R254 and then three zeros, `AST.P.96 a[R0], R253` R253, R254 and a zero, and a store with no RZ keeps its four registers).
