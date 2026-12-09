@@ -306,3 +306,6 @@ main/java/dev/nxnative/android/PackUi.java	# the game and the profile inputs thi
 ondevice/java/dev/nxnative/android/Ondevice.java	 moved in, no check
 ondevice/java/dev/nxnative/android/Ondevice.java	; the sampled check decides)
 main/java/dev/nxnative/android/SelftestActivity.java	DM_VK_DRIVER=
+
+# Environment source label used in the log.
+main/java/dev/nxnative/android/GameActivity.java	Extra environment

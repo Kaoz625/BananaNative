@@ -233,8 +233,13 @@ class MarioKartWorldOptional(unittest.TestCase):
     def test_profile(self):
         d = REPO / 'dm/games/0400C3F00006E000'
         g = Profile('main', {}); g.dir = d
-        self.assertEqual(pa.optional_keys(g), {'797e77c2ec4341c5'})
-        self.assertLessEqual(pa.optional_keys(g), pa.map_keys(d / 'shader_map.tsv'))
+        optional = pa.optional_keys(g)
+        self.assertEqual(optional, {
+            '797e77c2ec4341c5',  # Present only in the 1.8.0 base snapshot.
+            '2517a0afc437ffc7', '87e0056c0f8ce35d',  # 1.8.0 DrivePass shaders.
+            '25e5639961cac5cf', '5bcd52a818b7e6af',  # 1.9.0 DrivePass shaders.
+        })
+        self.assertLessEqual(optional, pa.map_keys(d / 'shader_map.tsv'))
 
 
 class SplitForwardsJobs(unittest.TestCase):

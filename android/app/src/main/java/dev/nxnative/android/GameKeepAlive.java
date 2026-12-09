@@ -60,7 +60,7 @@ public final class GameKeepAlive extends Service {
         try {
             startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } catch (RuntimeException e) {
-            note("keep-alive service refused by Android (asked again at the next return): " + e);
+            logNote("keep-alive service refused by Android (asked again at the next return): " + e);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -70,7 +70,7 @@ public final class GameKeepAlive extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (!on) note("keep-alive service on: the game's process ranks as perceptible while it is in the background");
+        if (!on) logNote("keep-alive service on: the game's process ranks as perceptible while it is in the background");
         on = true;
         return START_NOT_STICKY;
     }
@@ -81,7 +81,7 @@ public final class GameKeepAlive extends Service {
     }
 
     /** The host's log when a game runs in this process, else logcat (the host library is not loaded) */
-    private static void note(String line) {
+    private static void logNote(String line) {
         if (gameUp) Native.note(line);
         else Log.i(TAG, line);
     }
