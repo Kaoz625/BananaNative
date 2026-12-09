@@ -4343,7 +4343,7 @@ def group(label):
     return 'other'
 
 def ps_inputs(code, nvn2=False):
-    """Generic attributes a pixel shader reads: SPH words 6–13 are the input map, 8 bits for each of the 32 attributes (Ryujinx ShaderHeader.ImapTypes), non-zero = read; the translated MSL inputs are exactly user(locn<attribute>)"""
+    """Return generic pixel inputs with a nonzero mask in the SPH input map."""
     if nvn2: return {i for i, mask in enumerate(code[0x18:0x38]) if mask}
     return {i for i in range(32) if struct.unpack_from('<I', code, 0x30 + 4 * (6 + (i >> 2)))[0] >> ((i & 3) * 8) & 0xff}
 
@@ -4355,7 +4355,9 @@ def pixel_input_cover(shaders, nvn2=()):
         k = min(ins, key=lambda k: (-len(ins[k] & left), k)); cover.append(k); left -= ins[k]
     return cover
 
-SINGLE_STAGE = ('#RDHS5@', '#NNDXDHSC', '#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#NXSD@', '#SHDR#', '#NXSH@', '#SCIMITAR:', '#CGSB')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#RDHS5@', '#NNDXDHSC', '#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#RAW@',
+                '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#NXSD@', '#SHDR#',
+                '#NXSH@', '#SCIMITAR:', '#CGSB')   # one stage per program (some GLSLC outputs carry multiple stages; excluded in separable_pairs)
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -4693,6 +4695,9 @@ def rdhs_switch2_shaders(d, label):
             if pos > end: red(f'{where}: truncated material record header')
             flag, raw, size = struct.unpack_from('<BII', d, at + 8)
             if flag != 1 or not 0 < size <= end - pos: red(f'{where}: invalid compressed record flag {flag} or length {size}')
+            # A DEFLATE match expands to at most 258 bytes and takes at least two bits.
+            if not 0x30 + NVN2_KEY_CTL + 4 <= raw <= 1032 * size:
+                red(f'{where}: impossible decoded length {raw} for {size} stored bytes')
             decoder = zlib.decompressobj()
             try: body = decoder.decompress(d[pos:pos + size], raw + 1)
             except zlib.error as e: red(f'{where}: invalid zlib stream ({e})')
