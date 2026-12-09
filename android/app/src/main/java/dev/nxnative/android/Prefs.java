@@ -474,6 +474,8 @@ final class Prefs {
     static int fpsOwn(String titleId) { Profile p = Profile.of(titleId); return p != null ? p.fpsOwn : 0; }
     /** Whether a cap is fps_own's one choice (Default, the game's own or its rate) */
     static boolean ownRateCap(String titleId, int v) { int o = fpsOwn(titleId); return o > 0 && (v <= 0 || v == o); }
+    static boolean offersFpsCap(String titleId, int v) { Profile p = Profile.of(titleId); return p == null || p.offersFpsCap(v); }
+    static int usableFpsCap(String titleId, int v) { Profile p = Profile.of(titleId); return p == null ? v : p.usableFpsCap(v); }
     static boolean presentOnly(String titleId) { Profile p = Profile.of(titleId); return p != null && p.presentOnly; }
     static String PRESENT_ONLY_NOTE() { return Tx.s(R.string.game_present_only_note); }
     static boolean dlssGame(String titleId) { Profile p = Profile.of(titleId); return p != null && p.dlss; }
@@ -587,7 +589,12 @@ final class Prefs {
     static int fpsCap(Context c) { return capOf(of(c).getInt("fps_cap", -1)); }
     static void fpsCap(Context c, int v) { of(c).edit().putInt("fps_cap", v).commit(); }
     /** The game's cap: its own (set in its Game settings or its in-game panel), else the recommended one, else the default */
-    static int fpsCap(Context c, String titleId) { Integer r = limited(titleId) ? null : recCap(c, titleId); return capOf(of(c).getInt(gameKey("fps_cap", titleId), r != null ? r : fpsCap(c))); }
+    static int fpsCap(Context c, String titleId) {
+        boolean paced = limited(titleId);
+        Integer r = paced ? null : recCap(c, titleId);
+        int cap = capOf(of(c).getInt(gameKey("fps_cap", titleId), r != null ? r : fpsCap(c)));
+        return paced ? cap : usableFpsCap(titleId, cap);
+    }
     /** Whether the game starts with a cap chosen for it, its own or the recommended one (a limited game passes DM_FPS_LIMIT only then: GameActivity) */
     static boolean chosenFpsCap(Context c, String titleId) { return ownFpsCap(c, titleId) || recCap(c, titleId) != null; }
 

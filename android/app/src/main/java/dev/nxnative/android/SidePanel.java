@@ -722,10 +722,11 @@ final class SidePanel extends FrameLayout {
                 b.setId(2000 + i);
                 boolean one = Prefs.ownRateCap(game(), v);   // fps_own: the game's own and its rate are one choice, Default, <fps> fps
                 b.setText(v == 0 ? one ? Tx.s(R.string.game_default_n_fps, Prefs.fpsOwn(game())) : Tx.s(R.string.game_the_game_s_own) : Tx.s(R.string.game_n_fps, v));
-                if (one && v > 0) b.setVisibility(GONE);   // kept as a child: refresh enables the choices by index
+                boolean shown = Prefs.offersFpsCap(game(), v) && !(one && v > 0);
+                if (!shown) b.setVisibility(GONE);   // kept as a child: refresh enables the choices by index
                 // A cap the launcher does not offer (40, 45 from env.txt or DM_CTL): none checked, the line below says it. The hidden row of the game's own rate is never
                 // checked: Default, <fps> fps stands for it (the RadioGroup keeps the last row checked, which would leave the visible choices unchecked)
-                if (!(one && v > 0) && (v == cur || v == 0 && (cur < 0 || Prefs.ownRateCap(game(), cur)))) b.setChecked(true);
+                if (shown && (v == cur || v == 0 && (cur < 0 || Prefs.ownRateCap(game(), cur)))) b.setChecked(true);
                 caps.addView(b);
             }
             caps.setOnCheckedChangeListener((g, id) -> {

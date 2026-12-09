@@ -91,6 +91,18 @@ public final class LauncherJvmTest {
         // Game resolution (build.gradle resolutionOf, the 10th column): the window size for a window_fn game, the graphics scale and operation mode for a graphics_scale one
         check(!l.get(0).hasResolution() && l.get(0).resolutionEnv("1920x1080").isEmpty(), "no column: no Game resolution");
         Profile win = Profile.parse("040074A01BF12000\tD\t0\tx\t\t\t\t\t\twindow").get(0);
+        String[] modeCaps = new String[35];
+        java.util.Arrays.fill(modeCaps, "");
+        modeCaps[0] = "0400453019AA8001";
+        modeCaps[1] = "Xenoblade X";
+        modeCaps[2] = "0";
+        modeCaps[34] = "1";
+        Profile mode = Profile.parse(String.join("\t", modeCaps)).get(0);
+        check(!mode.offersFpsCap(15) && !mode.offersFpsCap(20) && mode.offersFpsCap(30) && mode.offersFpsCap(60),
+                "mode pair only offers rates the engine can hold");
+        check(mode.usableFpsCap(15) == 30 && mode.usableFpsCap(20) == 30 && mode.usableFpsCap(60) == 60 &&
+                mode.usableFpsCap(-1) == -1 && mode.usableFpsCap(0) == 0 && win.usableFpsCap(20) == 20,
+                "a persisted or inherited low cap becomes 30 only for a mode pair");
         check(win.hasResolution() && win.resolutionEnv("1280x720").equals(List.of("DM_WINDOW_SIZE=1280x720"))
                 && win.resolutionEnv("original").equals(List.of("DM_WINDOW_SIZE=original")), "window_fn: DM_WINDOW_SIZE as before: " + win.resolutionEnv("original"));
         Profile sc = Profile.parse("0400C3F00006E000\tM\t0\tx\t\t\t\t\t\tscale:1920x1080=0/handheld,1280x720=2/handheld").get(0);

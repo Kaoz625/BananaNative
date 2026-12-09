@@ -1104,13 +1104,13 @@ final class GameSettings {
         Integer rc = Prefs.recCap(a, id);
         List<String> labels = new ArrayList<>();
         List<Integer> vals = new ArrayList<>();   // the cap each choice stores (null: Settings' again)
-        int sv = Prefs.fpsCap(a);   // Settings' cap; fps_own's one choice by its rate here (Default (Settings: 60 fps), not Default twice)
-        labels.add(firstLabel(rc != null ? capName(id, rc) : null, Prefs.ownRateCap(id, sv) ? Tx.s(R.string.game_n_fps, Prefs.fpsOwn(id)) : capName(id, sv)));
+        int sv = Prefs.usableFpsCap(id, Prefs.fpsCap(a));   // the cap this profile can apply from Settings
+        labels.add(firstLabel(rc != null ? capName(id, Prefs.usableFpsCap(id, rc)) : null, Prefs.ownRateCap(id, sv) ? Tx.s(R.string.game_n_fps, Prefs.fpsOwn(id)) : capName(id, sv)));
         vals.add(null);
         boolean merged = Prefs.fpsOwn(id) > 0;
         if (!merged) { labels.add(MainActivity.capLabel(-1)); vals.add(-1); }
         for (int v : Prefs.FPS_CAPS) {
-            if (merged && v == Prefs.fpsOwn(id)) continue;   // in Default, <fps> fps
+            if (!Prefs.offersFpsCap(id, v) || merged && v == Prefs.fpsOwn(id)) continue;
             labels.add(capName(id, v));
             vals.add(v);
         }
