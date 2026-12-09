@@ -5,7 +5,7 @@
 # so a failed run leaves the pair as it was. Run it from anywhere after changing a pass; --check compares instead of writing (exit 1 when a header differs). glslc: $GLSLC,
 # else the NDK's (shader-tools, under $ANDROID_NDK_HOME or $ANDROID_HOME/ndk/<newest>), else PATH; spirv-val beside it checks each module when it is there (through a
 # temporary file of the run's own: concurrent runs do not share one)
-import glob, os, re, shutil, subprocess, sys, tempfile
+import argparse, glob, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -73,7 +73,10 @@ def words(glslc, src, defines, amd):
 
 
 def main():
-    check = "--check" in sys.argv[1:]
+    parser = argparse.ArgumentParser(description="Generate the Vulkan NDSR stand-in shaders.")
+    parser.add_argument("--check", action="store_true", help="compare the headers without writing")
+    parser.add_argument("--output-dir", default=HERE, help="directory for the two generated headers")
+    args = parser.parse_args()
     glslc, n, bad = find_glslc(), abi(), 0
     made = []   # both headers first: a glslc or spirv-val failure writes neither
     for name, macro, head, mods, amd in HEADERS:
@@ -85,10 +88,12 @@ def main():
             out += [",".join(w[i:i + 4]) + ("," if i + 4 < len(w) else "") for i in range(0, len(w), 4)]
             out.append("};")
         made.append((name, mods, "\n".join(out) + "\n"))
+    if not args.check:
+        os.makedirs(args.output_dir, exist_ok=True)
     for name, mods, text in made:
-        path = os.path.join(HERE, name)
+        path = os.path.join(args.output_dir, name)
         old = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
-        if check:
+        if args.check:
             if old != text:
                 print(f"{name}: differs from its sources (run dm/gfx/vk_android/ndsr_spv.py)"); bad = 1
             else:

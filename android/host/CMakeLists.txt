@@ -28,6 +28,21 @@ set(GFX ${ROOT}/dm/gfx)
 set(TP ${ROOT}/dm/third_party)
 set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
 
+# Compile both NDSR interfaces from the same GLSL sources, once for all profiles.
+set(NDSR_SOURCE ${GFX}/vk_android)
+set(NDSR_OUTPUT ${GEN}/ndsr)
+set(NDSR_HEADERS ${NDSR_OUTPUT}/vka_ndsr_fsr.h ${NDSR_OUTPUT}/vka_ndsr_sgsr.h)
+file(GLOB NDSR_INPUTS CONFIGURE_DEPENDS
+  ${NDSR_SOURCE}/fsr/ndsr_* ${NDSR_SOURCE}/sgsr/ndsr_sgsr.comp
+  ${NDSR_SOURCE}/sgsr/sgsr1*.h ${TP}/fidelityfx-fsr1/*.h)
+add_custom_command(OUTPUT ${NDSR_HEADERS}
+  COMMAND ${CMAKE_COMMAND} -E env "ANDROID_NDK_HOME=${CMAKE_ANDROID_NDK}"
+    ${Python3_EXECUTABLE} ${NDSR_SOURCE}/ndsr_spv.py --output-dir ${NDSR_OUTPUT}
+  DEPENDS ${NDSR_SOURCE}/ndsr_spv.py ${NDSR_INPUTS}
+  COMMENT "Compiling the Vulkan NDSR stand-in shaders"
+  VERBATIM)
+add_custom_target(nxhost_ndsr DEPENDS ${NDSR_HEADERS})
+
 # Mach-O assembly → ELF assembly (macho_asm_to_elf.py), so the Apple sources stay as they are
 set(ASM_IN ${HOST}/entry.S ${GFX}/nvn/nvn_entry.S ${GFX}/nvn/nvn_thunks.S)
 set(ASM_OUT)
@@ -120,8 +135,10 @@ function(nxhost_add tgt game)
   set(SEED_H ${GEN}/${game}/vk_prewarm_seed.h)
   add_custom_target(${tgt}_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/game.py seed ${game} ${SEED_H} BYPRODUCTS ${SEED_H} COMMENT "prewarm seed ${game}")
   add_library(${tgt} SHARED ${HOST_C} ${GFX_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-  add_dependencies(${tgt} ${tgt}_seed)
+  add_dependencies(${tgt} ${tgt}_seed nxhost_ndsr)
   target_include_directories(${tgt} PRIVATE ${GEN}/${game} ${GFX}/nvn/include ${TP}/vulkan-headers/include ${TP}/libvpx ${TP}/libvpx/config ${TP}/dav1d/include ${TP}/stb_vorbis ${HOST} ${NX_COOP_VENDOR_DIR})
+  target_include_directories(${tgt} PRIVATE ${NDSR_OUTPUT})
+  target_compile_definitions(${tgt} PRIVATE VKA_BUILD_NDSR)
   # DM_NUP_ZSTD: compressed files of a NUP container are decompressed with zstddec (dm/host/nup_image.h)
   target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD NX_ONLINE=1 NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)
   # As the Mac host (-O1 -g -Wall -Wno-unused-function). Hidden visibility: the assembly reaches C symbols with adrp, which a shared library allows only for symbols it binds itself

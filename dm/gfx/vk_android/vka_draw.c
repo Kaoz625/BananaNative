@@ -3249,8 +3249,13 @@ static VkPipeline cs_pipe(vka_shader *cs, const vka_layout *lay) {
 // output's size and RCAS writes the output. The output (B10G11R11) is stored as floats where the format has storage use, else as its packed words through an R32_UINT view
 // (Qualcomm's driver: no B10G11R11 storage). sq: the input holds sqrt(colour) (agl's light upscaler): the passes run on it and the last one squares. kernel: 0 EASU (with RCAS),
 // 1 a bilinear sample, 2 the nearest texel. 0 = not done (no push descriptors, another output format, no view): the caller blits or lets the network run
+#ifdef VKA_BUILD_NDSR
+#include <vka_ndsr_fsr.h>
+#include <vka_ndsr_sgsr.h>
+#else
 #include "vka_ndsr_fsr.h"
 #include "vka_ndsr_sgsr.h"
+#endif
 // The passes' interface (fsr/ndsr_out.h NDSR_ABI), which ndsr_spv.py writes into each generated header (VKA_NDSR_FSR_ABI, VKA_NDSR_SGSR_ABI): 2, the network's rectangles
 // (ndsr_rects) and RGBA8 outputs, push constants of NF_PC words; 1 (headers made before it, which have no such define), whole textures and B10G11R11 outputs only, 72
 // bytes. The host code takes the headers' interface, so the rectangles and RGBA8 come on together with the passes that read them once the headers are regenerated. Headers
