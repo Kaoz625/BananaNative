@@ -210,6 +210,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Ocarina of Time](#the-legend-of-zelda-ocarina-of-time) | 2 | 18 | 4 | 0 | 4 | `build` → `game` ×13 |
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 25 | 0 | 0 | `game` ×3 |
 | [The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition](#the-legend-of-zelda-tears-of-the-kingdom--nintendo-switch-2-edition) | 1 | 0 | 7 | 0 | 0 | `build` → `game`, `game` |
+| [The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition](#the-witcher-3-wild-hunt--nintendo-switch-2-edition) | 8 | 0 | 2 | 0 | 0 | `build` ×3 |
 | [Xenoblade Chronicles 2 - Nintendo Switch 2 Edition](#xenoblade-chronicles-2---nintendo-switch-2-edition) | 1 | 7 | 0 | 0 | 1 | `build` → `game` ×3 |
 | [Xenoblade Chronicles 3](#xenoblade-chronicles-3) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](#xenoblade-chronicles-3---nintendo-switch-2-edition) | 0 | 17 | 12 | 0 | 2 | `game`, `build` → `game` ×2 |
@@ -1209,6 +1210,26 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **1.4.3 `main`** `6fc84352…` ([patches.py:13](../../dm/games/0400F2C0115B6001/patches.py#L13))
   - cut `+0x2c26a8c`: movie renderer: pacibsp → ret (the neural upscaler is not made; the game draws the decoded picture itself)
 - **anchored stub** (`main` build `6fc84352f8ff29908d3e708f11be183a`) for screen-pick model finalization lifetime checks 7 sites via ModelComponent::tryFinalize max(last_drawn_frame) vs gsys frame counter.
+
+### The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition
+
+[The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition](../../dm/games/040012F028BC2000/README.md), `040012F028BC2000`, [patches.py](../../dm/games/040012F028BC2000/patches.py).
+
+- **`build`**, runtime, at goal, checked: The original call reaches strcmp(0xa, "meta"). Returning a null telemetry interface advances boot through the menu.: Use the offline path for the mismatched REDGalaxy telemetry API. This executable calls Telemetry() slot +0x18 as a boolean getter. Its packaged REDGalaxy64.nro implements that slot as a named integer setter. The cut is specific to the incompatible build.
+- **`build`**, rendering, at goal, checked: Both rewritten call sites were exercised in ARM64 emulation. In two live dispatches shader b390536f653db90f received the actual light count of 2 at 0x454.: Repack the tiled lighting upload for the supplied NVN2 shaders. This executable and its supplied shaders use different offsets within the tiled lighting buffer. The upload is specific to both layouts and must be checked again for new builds.
+- **`build`**, rendering, at goal, checked: The live upload has width 1024, layers 4 through 0 and 5 cascades. Correcting the two consumers in an A/B run restored the Kaer Morhen scene.: Put the shadow cascade inputs at the offsets used by the supplied NVN2 shaders. The shipped executable uploads the shadow width before the layer, bias and count, while its shaders read the older layout. The producer and both shader interfaces must be checked for new builds.
+
+- **5.01 `main`** `e0df3f75…` ([patches.py:4](../../dm/games/040012F028BC2000/patches.py#L4))
+  - cut `+0x2964870`: REDGalaxy telemetry API mismatch: return the offline null interface
+  - cut `+0x3fab68`: store the shadow cascade count followed by the width
+  - cut `+0x3fadc8`: store the shadow cascade layer at 0x30
+  - cut `+0x3fae18`: store the shadow depth bias at 0x34
+  - cut `+0x440c3c`: copy the complete 0xe070-byte GPU lighting buffer
+  - cut `+0x441094`: allocate the shader-visible tiled cbuffer at 0xe070 bytes
+  - cut `+0x4410e0`: set the raw cbuffer to 0x381c words
+  - cut `+0x4410f0`: allocate the raw tiled cbuffer at 0xe070 bytes
+  - stub `+0x440ac8`: upload the tiled lighting buffer with its NVN2 shader layout
+  - stub `+0x440c24`: upload the tiled lighting buffer with its NVN2 shader layout
 
 ### Xenoblade Chronicles 2 - Nintendo Switch 2 Edition
 
