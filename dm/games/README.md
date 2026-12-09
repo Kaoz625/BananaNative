@@ -72,6 +72,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Bayonetta 2](01007960049A0000/README.md) | `01007960049A0000` | 1.2 | 3.6.0 | PlatinumGames' engine (Wii U form) | NVN |
 | [Bayonetta 3](01004A4010FEA000/README.md) | `01004A4010FEA000` | 1.2.0 | 13.3.2 | PlatinumGames' engine | NVN |
 | [Big Brain Academy: Brain vs. Brain](0100620012D6E000/README.md) | `0100620012D6E000` | 1.2.0 | 11.4.3 | NintendoWare Bezel Engine 1.56 | NVN |
+| [BioShock Infinite: The Complete Edition](0100D560102C8000/README.md) | `0100D560102C8000` | 1.0.2 (provisional Mac profile) | 9.3.1 | Unreal Engine 3 (Blind Squirrel), Wwise, Bink | NVN |
 | [Blasphemous](0100698009C6E000/README.md) | `0100698009C6E000` | 1.0.8 | 8.3.1 | Unity 2017.4.28f1 IL2CPP, FMOD | NVN |
 | [Blasphemous 2](010040801A4C8000/README.md) | `010040801A4C8000` | 1.0.8 | 15.3.2 | Unity 2021.3.20f1 IL2CPP, FMOD | NVN |
 | [Bloodstained: Curse of the Moon 2](01004680124E6000/README.md) | `01004680124E6000` | 1.3.2 | 10.6.0 | Inti Creates' engine | NVN |
@@ -97,6 +98,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Donkey Kong Bananza](040074A01BF12000/README.md) | `040074A01BF12000` | v458752 (Switch 2) | 20.5.19 (Ounce) | Nintendo EPD (sead / agl / gsys) | NVN2 |
 | [Donkey Kong Country Returns HD](01009D901BC56000/README.md) | `01009D901BC56000` | 1.1.0 | 18.3.5 | Unity 6000.0.28f1 IL2CPP | NVN |
 | [Donkey Kong Country: Tropical Freeze](0100C1F0051B6000/README.md) | `0100C1F0051B6000` | 1.0.2 | 4.4.0 | Retro Studios' engine | NVN |
+| [DOOM Eternal](0100B1A00D8CE000/README.md) | `0100B1A00D8CE000` | 1.15 (Mac opening tested) | 12.3.1 | id Tech 7, Havok, Wwise, Bink 2 | NVN |
 | [Double Dragon Revive](01006AE02236C000/README.md) | `01006AE02236C000` | 1.0.0, N1.10 | 18.3.1 | Unreal Engine 5.4.3 | NVN |
 | [DRAGON BALL FighterZ](0100A250097F0000/README.md) | `0100A250097F0000` | v1703936 (1.33) | 4.5.0 | Unreal Engine 4.19 | NVN |
 | [DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET](010051C0134F8000/README.md) | `010051C0134F8000` | 1.70 | 9.3.1 | Unreal Engine 4 | NVN |
@@ -191,6 +193,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Pokémon Violet](01008F6008C5E000/README.md) | `01008F6008C5E000` | 1.0.0 | 13.3.5 | Game Freak's Trinity engine | NVN |
 | [Pokémon: Let's Go, Eevee!](0100187003A36000/README.md) | `0100187003A36000` | 1.0.2 | 5.4.151 | Game Freak's engine (before Sword's) | NVN |
 | [Pokémon: Let's Go, Pikachu!](010003F003A34000/README.md) | `010003F003A34000` | 1.0.2 | 5.4.151 | Game Freak's engine (before Sword's) | NVN |
+| [Pokkén Tournament DX](0100B3F000BE2000/README.md) | `0100B3F000BE2000` | 1.3.3 | 4.4.1 | Bandai Namco's engine | NVN |
 | [Portal](01007BB017812000/README.md) | `01007BB017812000` | 1.0.3 | 13.3.0 | Valve's Source engine (28 NROs) | NVN |
 | [Portal 2](0100ABD01785C000/README.md) | `0100ABD01785C000` | 1.0.3 | 13.3.0 | Valve's Source engine (21 NROs) | NVN |
 | [PRAGMATA](0400C76024710000/README.md) | `0400C76024710000` | v196608 (Switch 2) | 20.5.15 (Ounce) | RE Engine, Havok, Wwise | NVN2 |
@@ -271,9 +274,6 @@ One row per profile; the notes are each profile's `README.md`.
 | [Yoshi and the Mysterious Book](0400245021D2C000/README.md) | `0400245021D2C000` | 1.0.2 (Switch 2) | 20.5.15 (Ounce) | Unreal Engine 5.4.4 | NVN2 |
 | [Yoshi's Crafted World](01006000040C2000/README.md) | `01006000040C2000` | 1.0.1 | 4.4.1 | Unreal Engine 4.18 era (Good-Feel) | NVN |
 | [ŌKAMI HD](0100276009872000/README.md) | `0100276009872000` | 1.0.0 (base) | 4.5.0 | Clover Studio's PS2 engine, remastered; CRIWARE | NVN |
-| [Pokkén Tournament DX](0100B3F000BE2000/README.md) | `0100B3F000BE2000` | 1.3.3 | 4.4.1 | Bandai Namco's engine | NVN | — |
-| [BioShock Infinite: The Complete Edition](0100D560102C8000/README.md) | `0100D560102C8000` | 1.0.2 (provisional Mac profile) | 9.3.1 | Unreal Engine 3 (Blind Squirrel), Wwise, Bink | NVN | <!-- frame-rate-note --> 30 fps stock |
-| [DOOM Eternal](0100B1A00D8CE000/README.md) | `0100B1A00D8CE000` | 1.15 (Mac opening tested) | 12.3.1 | id Tech 7, Havok, Wwise, Bink 2 | NVN | — |
 
 ## Keys
 
