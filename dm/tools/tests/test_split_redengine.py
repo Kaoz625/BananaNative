@@ -127,6 +127,12 @@ class RedEngineCaches(unittest.TestCase):
         self.assertEqual((keys, extra[0]), ({}, 'unreadable'))
         self.assertIn('RDHS record at 0x0: zlib stream does not match the declared lengths', log)
 
+    def test_switch2_material_cache_rejects_impossible_decoded_size(self):
+        payload = nvn2_record(16, 'vs')[20:]
+        (_, keys, _, extra), log = self.scan(switch2_material(payload, raw_delta=1 << 30), 'material.cache')
+        self.assertEqual((keys, extra[0]), ({}, 'unreadable'))
+        self.assertIn('RDHS record at 0x0: impossible decoded length', log)
+
     def test_switch2_static_cache_requires_footer_count(self):
         record = nvn2_record(16, 'cs', b'123')
         for count in (1, 2):
