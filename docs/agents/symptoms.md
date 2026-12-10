@@ -369,6 +369,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Cloud sync can upload a mixed account and device save or replace a bundle it cannot verify. → [Publish a consistent committed save snapshot](../reference/services.md#publish-a-consistent-committed-save-snapshot)
 - a failed write of `<DM_SAVE>.sync.tmp` leaks its stream, and the diagnostic can report a cleanup error instead of the write error. → [Save-sync metadata errors close the temporary file](../reference/services.md#save-sync-metadata-errors-close-the-temporary-file)
 - DLC the player owns is not unlocked. → [Add-on content from `DM_AOC_DIR`](../reference/services.md#add-on-content-from-dm_aoc_dir)
+- a loose-file mod for an add-on content (DLC) changes nothing when placed in `DM_ROMFS_OVERLAY`: the game reads that file from a mount created by `nn::fs::MountAddOnContent`, which had no overlay layer. → [Mod folders for add-on content](../reference/services.md#mod-folders-for-add-on-content)
 - some owned DLC is missing, and `aoc: reporting` stops at 64 add-on contents. → [Owned add-on content lists beyond 64 entries](../reference/services.md#owned-add-on-content-lists-beyond-64-entries)
 - SIGSEGV in `crypto::detail::CbcModeAes128Helper::DecryptBlocks` with a null destination (`main+0x8737e8`, right after `aoc:` is mounted). → [Add-on content mount cache sized as RomFS working memory](../reference/services.md#add-on-content-mount-cache-sized-as-romfs-working-memory)
 - SIGBUS in `__vfprintf` under `aoc_load`, from `h_aoc_Count` (a store to `0x…67ff0`, right below a page of the guest thread's stack). → [Add-on content queries on a small guest stack](../reference/services.md#add-on-content-queries-on-a-small-guest-stack)
@@ -547,6 +548,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Cross-version local-wireless scans can miss a partner game. → [Paired games cannot discover a shared local-wireless session](../reference/services.md#paired-games-cannot-discover-a-shared-local-wireless-session)
 - an LDN guest can advertise or scan for the sentinel `-1`, or public Scan can miss a room when its BSSID filter bit is set. → [Local wireless public Scan uses the automatic communication ID](../reference/services.md#local-wireless-public-scan-uses-the-automatic-communication-id)
 - an outdated Switch 2 upgrade add-on can bring up an error without its Horizon code, and application errors can omit the publisher's error category in the Android log. → [Upgrade and application error codes in the Android log](../reference/services.md#upgrade-and-application-error-codes-in-the-android-log)
+- Daily-event games can see a user clock change after a host restart or reboot. → [A host reboot changes the user clock context](../reference/services.md#a-host-reboot-changes-the-user-clock-context)
 
 ## Movies
 
@@ -871,6 +873,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - `[RED] texture bound to an image slot lacks the shader-write usage`, and compute image writes go to a dummy texture. → [Image bindings supply shader-write intent](../reference/nvn-objects.md#image-bindings-supply-shader-write-intent)
 - memory ballooning (e.g. 18,930 MiB on Mac or out-of-memory crash on devices) during 3D scenes when processing bindless texture pool updates. → [A bindless pool churns finalized textures within a submission](../reference/nvn-objects.md#a-bindless-pool-churns-finalized-textures-within-a-submission)
 - an indexed triangle list containing restart markers can connect vertices across the end of one primitive run and the beginning of the next on Android Vulkan. → [A direct triangle list contains restart markers](../reference/nvn-objects.md#a-direct-triangle-list-contains-restart-markers)
+- An invalid registration or a pool without a host range can reuse another pool's descriptors. → [A refused descriptor pool overwrites another pool](../reference/nvn-objects.md#a-refused-descriptor-pool-overwrites-another-pool)
 
 ## Rendering
 
@@ -1131,6 +1134,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - (Android, Turnip) pond water appears black while the surrounding terrain, floating plants and reflections still draw. → [Precision of fragment depth used by an equal-depth lighting pass](../reference/rendering.md#precision-of-fragment-depth-used-by-an-equal-depth-lighting-pass)
 - handheld output shows scrambled tiles after an NVN downsample. → [Multisample resolve into a smaller Vulkan image](../reference/rendering.md#multisample-resolve-into-a-smaller-vulkan-image)
 - A render pass, standalone clear or inline uniform update can cause the Vulkan queue to wait on unrelated work. → [Full barriers around replay writes on Android](../reference/rendering.md#full-barriers-around-replay-writes-on-android)
+- A mipmapped sampler with a higher minimum than maximum can sample the wrong mip or be refused by Vulkan. → [Inverted sampler LOD range selects the wrong mip](../reference/rendering.md#inverted-sampler-lod-range-selects-the-wrong-mip)
 
 ## Shaders
 
@@ -1264,6 +1268,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a packed HFMA2 result is one half ULP off near a rounding midpoint: `-3136 × -8.125 + 0.000124693` gives 25488 on an Orin and gave 25472. → [HFMA2 single rounding to half](../reference/shaders.md#hfma2-single-rounding-to-half)
 - a minimum or maximum of two zeros has the wrong sign: NVIDIA's `max(+0, -0)` is +0, the translation could give -0. A reciprocal or sign test after it tells them apart. → [FMNMX and HMNMX2 signed-zero ordering](../reference/shaders.md#fmnmx-and-hmnmx2-signed-zero-ordering)
 - FADD, FMUL and FFMA with `.RM`, `.RP` or `.RZ` can return the round-to-nearest result, one ULP from the one the shader asked for. → [Directed rounding in FADD, FMUL and FFMA](../reference/shaders.md#directed-rounding-in-fadd-fmul-and-ffma)
+- Ocarina of Time pixel shaders grow after rebuilding the translator with directed rounding. → [Perspective interpolation expands directed multiplication into several instructions](../reference/shaders.md#perspective-interpolation-expands-directed-multiplication-into-several-instructions)
 - `I2F` from a signed or unsigned 64-bit register pair to f32 can give the wrong float; a negative integer close to zero can lose its whole value to cancellation. → [I2F from a 64-bit integer rounds once](../reference/shaders.md#i2f-from-a-64-bit-integer-rounds-once)
 - Some Switch 2 shaders stop at F2F with a double operand, I2F from a constant buffer, or more than 256 pending deferred writes. → [Ampere double ALU and long deferred-write blocks](../reference/shaders.md#ampere-double-alu-and-long-deferred-write-blocks)
 - `F2FP.BF16.PACK_AB` returns a pair of F16 values, `F2FP.RELU.PACK_AB` keeps negative values, and a toward-zero pack can round away from zero or turn a finite value into infinity. → [F2FP packs BF16 and applies RELU and RZ](../reference/shaders.md#f2fp-packs-bf16-and-applies-relu-and-rz)
@@ -1396,6 +1401,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - The Android shader build rejects a compute shader with `OpLoad Result Type ... does not match Pointer ...'s type` and leaves it out of the library. → [An image-only texture size query loads a combined descriptor](../reference/shaders.md#an-image-only-texture-size-query-loads-a-combined-descriptor)
 - `vkCreateComputePipelines` returns `-13` on a module that passes `spirv-val --target-env vulkan1.3`. The compute dispatch cannot run. → [Valid compute SPIR-V rejected by Qualcomm's pipeline compiler](../reference/shaders.md#valid-compute-spir-v-rejected-by-qualcomms-pipeline-compiler)
 - (Android, a driver that reports `shaderInt64` 0, such as Qualcomm's on the Adreno 740) many draws are missing; the log has `[RED] vk: graphics pipeline (vertex <key> fragment <key>, …): -13; its draws are skipped` for every pipeline whose shaders read memory through a raw address. The same library on Turnip draws them. → [Buffer addresses through 64-bit integers on a driver without shaderInt64 (Android)](../reference/shaders.md#buffer-addresses-through-64-bit-integers-on-a-driver-without-shaderint64-android)
+- A scenery or grass list loses entries when workgroups append before invocation zero resets its counter. → [Compute preamble resets race later workgroups on Vulkan](../reference/shaders.md#compute-preamble-resets-race-later-workgroups-on-vulkan)
 - (Android) draws of one program stay missing for the whole run; the log has `[RED] vk: shader <key> (program stage N) is not in the shader library` and `[shaders-missing] <key><TAB><stage>`, and `missing_shaders.tsv` in the game's temp folder lists the key. → [A game asked for a shader its library lacks (Android)](../reference/shaders.md#a-game-asked-for-a-shader-its-library-lacks-android)
 - A file mod's models or effects are missing and the log says the shader is not in the shader library. → [A RomFS mod adds shaders absent from the game library](../reference/shaders.md#a-romfs-mod-adds-shaders-absent-from-the-game-library)
 
