@@ -280,7 +280,7 @@ static void test_walk(void) {
         int nd = vka_walk(&d, 0, &ed, db, 0, 64, rd, NULL, rd_, 16, &pl, wy, sizeof wy);
         CHECK(nd == 8, "dyn walk: %d results (%s)", nd, wy);
         if (nd == 8) {
-            CHECK(rd_[0].what == VKA_R_NULL && rd_[1].what == VKA_R_TBUF && rd_[1].tid == 107 && rd_[2].what == VKA_R_TBUF && rd_[2].tid == 9 && rd_[3].what == VKA_R_NULL, "dyn texture elements: %d %d/%d", rd_[1].what, rd_[1].tid, rd_[2].tid);
+            CHECK(rd_[0].what == VKA_R_NULL && rd_[1].what == VKA_R_TBUF && rd_[1].tid == 107 && rd_[2].what == VKA_R_TBUF && rd_[2].tid == 109 && rd_[3].what == VKA_R_NULL, "dyn texture elements: %d %d/%d", rd_[1].what, rd_[1].tid, rd_[2].tid);
             CHECK(rd_[1].elem == 1, "dyn element 1");
             CHECK(rd_[4].what == VKA_R_NULL && rd_[5].what == VKA_R_TEX && rd_[5].sid == 203 && rd_[6].what == VKA_R_TEX && rd_[6].sid == 211, "dyn sampler elements: %d %d/%d", rd_[5].what, rd_[5].sid, rd_[6].sid);
         }
@@ -517,7 +517,8 @@ static void test_compat(void) {
     }
     CHECK(!strcmp(list, DMSH_VK_ABI_COMPAT), "DMSH_VK_ABI_COMPAT \"%s\", the table's rows \"%s\"", DMSH_VK_ABI_COMPAT, list);
     CHECK(vka_abi_compat_of("674db0a4ff79") == (int)VKA_ABI_LOG_PAGES, "674db0a4ff79: differences %d", vka_abi_compat_of("674db0a4ff79"));
-    CHECK(vka_abi_compat_of("4fbeb79f5ab7") == 0, "4fbeb79f5ab7 (before the dynamic handle arrays): differences %d", vka_abi_compat_of("4fbeb79f5ab7"));
+    CHECK(vka_abi_compat_of("f0d3360606c1") == 0, "pre-dynamic-bindings ABI is compatible");
+    CHECK(vka_abi_compat_of("4fbeb79f5ab7") == 0, "4fbeb79f5ab7 (before uniform-buffer texel bindings): differences %d", vka_abi_compat_of("4fbeb79f5ab7"));
     CHECK(vka_abi_compat_of("228b73bd10f6") == 0, "228b73bd10f6 (before the image handles in uniform buffers): differences %d", vka_abi_compat_of("228b73bd10f6"));
     CHECK(vka_abi_compat_of(DMSH_VK_ABI) == -1 && vka_abi_compat_of("0123456789ab") == -1, "a row that is no older ABI");
 

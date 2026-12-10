@@ -31,7 +31,7 @@ def module(image_format=None, workgroup_stride=False):
     op(spv.OP_EXECUTION_MODE, main, 17, 1, 1, 1)   # LocalSize
     if workgroup_stride:
         c8, arr, blk, pblk, ubo, parr, shared = new(), new(), new(), new(), new(), new(), new()
-        op(spv.OP_DECORATE, arr, 6, 4)   # ArrayStride 4
+        op(spv.OP_DECORATE, arr, 6, 16)   # std140 stride for the shared uniform-block array
         op(spv.OP_DECORATE, blk, spv.DEC_BLOCK)
         op(spv.OP_MEMBER_DECORATE, blk, 0, 35, 0)   # Offset 0
         op(spv.OP_DECORATE, ubo, spv.DEC_SET, 0)
