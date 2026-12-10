@@ -846,7 +846,6 @@ public final class PackService extends Service {
         PackEngine.setenv("DM_SPLIT_SELECTED", s.equals("split") && selection(j) != null ? "1" : "0");
         File capture = s.equals("split") ? GlslcCaptures.folder(getFilesDir(), j.titleId(), DumpLayout.mainBuild(dump, j.version())) : null;
         PackEngine.setenv("DM_GLSLC_CAPTURE", GlslcCaptures.available(capture) ? capture.getPath() : "");
-        PackEngine.setenv("NX_GLSLC_ROOT", GlslcCaptures.root(getFilesDir()).getPath());
         // the split reads only the files the profile's shader_map.tsv names when the dump's build is the profile's, and keeps that result only when its tables are the
         // profile's; otherwise it scans every file (android/SHADERS.md, Targeted split)
         PackEngine.setenv("DM_SPLIT_TARGETED", "1");
@@ -886,10 +885,16 @@ public final class PackService extends Service {
         // (CpuCores; android/SHADERS.md#build); the library is the same for any count. J above is then the threads of all the workers together
         PackEngine.setenv("DMSH_VK_PROCS", String.valueOf(PackPolicy.workers(CpuCores.shaderWorkers(), thermal)));
         // Tests: ondevice/env.txt, KEY=VALUE lines, overrides any of the above for the tools (e.g. DMSH_VK_XLATE_J=6 to compare the translator's threads)
+        boolean captureOverridden = false;
         File envFile = new File(od, "env.txt");
         if (envFile.isFile()) for (String l : Files.readAllLines(envFile.toPath(), StandardCharsets.UTF_8)) {
             int eq = l.indexOf('=');
-            if (eq > 0 && !l.startsWith("#")) { PackEngine.setenv(l.substring(0, eq).trim(), l.substring(eq + 1).trim()); Files.write(log.toPath(), ("[env.txt] " + l.trim() + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND); }
+            if (eq > 0 && !l.startsWith("#")) {
+                String key = l.substring(0, eq).trim();
+                captureOverridden |= key.equals("DM_GLSLC_CAPTURE");
+                PackEngine.setenv(key, l.substring(eq + 1).trim());
+                Files.write(log.toPath(), ("[env.txt] " + l.trim() + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+            }
         }
         if (s.equals("shaders")) j.shadersMissing(0, 0);   // the step's own count (Tail), not an earlier run's
         Tail tail = new Tail(j, s, log);
@@ -903,7 +908,7 @@ public final class PackService extends Service {
         inTool = true;
         try {
             if (autoReason != null || stopReason != null) return "interrupted";
-            if (s.equals("split") && capture != null && !engine.simulated()) {
+            if (capture != null && !captureOverridden && !engine.simulated()) {
                 boolean useCapture = captureGlslc(j, upRomfs, capture, log);
                 if (autoReason != null || stopReason != null) return "interrupted";
                 if (useCapture) PackEngine.setenv("DM_GLSLC_CAPTURE", capture.getPath());
