@@ -310,7 +310,7 @@ static void au_stop(au_t au) { AudioOutputUnitStop(au); }
 static void au_teardown(au_t au) { AudioUnitUninitialize(au); AudioComponentInstanceDispose(au); }   // after a media services reset: the listeners went with the old session
 #else
 // AAudio: one low-latency stream per output, PCM16 at 48 kHz with the output's device channels (a six-channel output is downmixed by pull_device, as on Apple), whose data callback
-// pulls exactly the frames it is asked for, as au_render does. The buffer is two bursts, at least 5 ms (the Mac's request; DM_DBG_AU_FRAMES=N asks N frames). A device that will
+// pulls exactly the frames it is asked for, as au_render does. DM_DBG_AU_FRAMES=N fixes the buffer size request. A device that will
 // not open at 48 kHz gets a stream at its own rate and the linear resampler of av_android.h. A stream that is disconnected (headphones out, a Bluetooth route change) stops calling
 // back: the watchdog's silent sink takes over, and the next start opens a new stream on the current route; nxhost_audio_route_changed (dm_audio_reset) does it at once
 // A stream that is not low latency calls back for a whole burst at once (960 frames, 20 ms on a Snapdragon 8 Gen 2 phone), and a game that keeps about three small blocks queued (Octopath Traveler 0's
@@ -320,6 +320,7 @@ static void au_teardown(au_t au) { AudioUnitUninitialize(au); AudioComponentInst
 // as it was, and DM_AUDIO_FEED=0 / 1 turns the ring off / on for any stream (docs/reference/audio.md)
 enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 240, FEED_MAXCH = 8 };
 struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
+                int32_t burst, buffer, buffer_limit, xruns;   // regular mixer tuning under g_aos_lock, after publication
                 int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; };   // the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
     struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CHUNK * FEED_MAXCH];
@@ -433,16 +434,33 @@ static aaudio_result_t aa_open(struct aa_out *o) {
         if (!o->scratch) { aa_close(o); atomic_store(&o->lost, 1); return AAUDIO_ERROR_NO_MEMORY; }
     }
     int32_t burst = AAudioStream_getFramesPerBurst(o->s), want = 4 * burst;
+    int low_latency = AAudioStream_getPerformanceMode(o->s) == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY;
     {   // the ring (see struct aa_out)
         const char *fe = getenv("DM_AUDIO_FEED"); int feed = fe ? atoi(fe) != 0 : !o->a->host_out && burst >= (int32_t)((int64_t)FEED_MIN_BURST * o->rate / RATE);
         // (not the audio renderer's own output by default: games pace on its consumption, and Metroid Dread's cutscenes stalled behind the ring)
         if (feed && o->ch <= FEED_MAXCH && (o->ring = malloc((size_t)FEED_RING * 2 * o->ch))) o->target = (uint32_t)((int64_t)burst * RATE / o->rate) + RATE / 200;
     }
     if (want < o->rate / 100) want = o->rate / 100;
-    const char *e = getenv("DM_DBG_AU_FRAMES"); if (e && atoi(e) > 0) want = atoi(e);
-    int32_t got = AAudioStream_setBufferSizeInFrames(o->s, want);
-    LOG("audio #%d AAudio stream: %d Hz, %d channels, burst %d frames, buffer %d frames (asked %d), %s, %s, device %d", o->a->id, o->rate, o->ch, burst, got, want,
-        AAudioStream_getPerformanceMode(o->s) == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "low latency" : "not low latency",
+    const char *e = getenv("DM_DBG_AU_FRAMES");
+    int override = e ? atoi(e) : 0;
+    o->buffer_limit = 0;
+    if (override > 0) {
+        want = override;
+    } else if (!low_latency && burst > 0) {
+        // A regular mixer burst can be 20 ms. Queue one burst on top of the mixer's own latency,
+        // then allow the watchdog to restore headroom if the device runs out of frames.
+        int32_t capacity = AAudioStream_getBufferCapacityInFrames(o->s);
+        o->buffer_limit = capacity < want ? capacity : want;
+        want = burst > o->rate / 100 ? burst : o->rate / 100;
+    }
+    o->burst = burst;
+    o->buffer = AAudioStream_setBufferSizeInFrames(o->s, want);
+    if (o->buffer < 0 && o->buffer_limit > want) {
+        want = o->buffer_limit;
+        o->buffer = AAudioStream_setBufferSizeInFrames(o->s, want);
+    }
+    LOG("audio #%d AAudio stream: %d Hz, %d channels, burst %d frames, buffer %d frames (asked %d), %s, %s, device %d", o->a->id, o->rate, o->ch, burst, o->buffer, want,
+        low_latency ? "low latency" : "not low latency",
         AAudioStream_getSharingMode(o->s) == AAUDIO_SHARING_MODE_EXCLUSIVE ? "exclusive" : "shared", AAudioStream_getDeviceId(o->s));
     return AAUDIO_OK;
 }
@@ -456,9 +474,27 @@ static au_status_t au_start(au_t o) {
     if (!o) return -1;
     if (atomic_load(&o->lost) || !o->s || AAudioStream_getState(o->s) == AAUDIO_STREAM_STATE_DISCONNECTED) { aaudio_result_t r = aa_open(o); if (r != AAUDIO_OK) return r; }
     aa_feed_start(o);
+    o->xruns = o->buffer_limit > 0 ? AAudioStream_getXRunCount(o->s) : -1;
     aaudio_result_t r = AAudioStream_requestStart(o->s);
     if (r != AAUDIO_OK) { atomic_store(&o->lost, 1); aa_feed_stop(o); }   // feeder stopped (the silent sink takes the queue)
     return r;
+}
+// Called by the watchdog with g_aos_lock held while callbacks are advancing. AAudio's
+// counter detects device underruns independently of the guest PCM queue's statistics.
+static void aa_tune_buffer(struct aa_out *o) {
+    if (o->buffer <= 0 || o->buffer >= o->buffer_limit) return;
+    int32_t xruns = AAudioStream_getXRunCount(o->s);
+    if (xruns < 0) return;
+    int32_t previous = o->xruns;
+    o->xruns = xruns;
+    if (previous < 0 || xruns <= previous) return;
+    int32_t want = o->buffer + o->burst;
+    if (want > o->buffer_limit) want = o->buffer_limit;
+    int32_t got = AAudioStream_setBufferSizeInFrames(o->s, want);
+    if (got > o->buffer) {
+        o->buffer = got;
+        LOG("audio #%d AAudio buffer grew to %d frames after %d device underruns", o->a->id, got, xruns - previous);
+    }
 }
 // Synchronous, as AudioOutputUnitStop: when it returns no callback runs, so the silent sink can take the queue over (it has one consumer)
 static void au_stop(au_t o) {
@@ -583,6 +619,9 @@ static void *au_watchdog(void *p) {
             } else if (n != a->wd_n) {
                 a->retry_ms = 0;
                 a->wd_n = n; a->wd_t = t;
+#if PLAT_ANDROID
+                aa_tune_buffer(a->au);
+#endif
             }
             if (a->stalled && a->backend == BK_NULL && !g_suspended && t >= a->retry_at) {
                 null_stop(a); au_go(a, t);

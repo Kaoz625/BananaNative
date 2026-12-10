@@ -1,4 +1,4 @@
-// Stand-in for the NDK's <aaudio/AAudio.h> so t_audio_feed.c can build hle_audio.c's Android output path on Linux: the types and calls it uses, none of which a test reaches
+// Stand-in for the NDK's <aaudio/AAudio.h> so t_audio_feed.c can build hle_audio.c's Android output path on Linux.
 #pragma once
 #include <stdint.h>
 typedef struct AAudioStream AAudioStream; typedef struct AAudioStreamBuilder AAudioStreamBuilder;
@@ -23,3 +23,4 @@ int32_t AAudioStream_getBufferCapacityInFrames(AAudioStream *); int32_t AAudioSt
 int32_t AAudioStream_getPerformanceMode(AAudioStream *); int32_t AAudioStream_getSampleRate(AAudioStream *); int32_t AAudioStream_getSharingMode(AAudioStream *);
 aaudio_stream_state_t AAudioStream_getState(AAudioStream *); aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream *, int32_t);
 aaudio_result_t AAudioStream_waitForStateChange(AAudioStream *, aaudio_stream_state_t, aaudio_stream_state_t *, int64_t);
+int32_t AAudioStream_getXRunCount(AAudioStream *);

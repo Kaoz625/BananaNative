@@ -28,7 +28,7 @@ module_t *module_of(const void *p) { (void)p; return NULL; }
 int dm_guest_as_contains(uintptr_t a) { (void)a; return 0; }
 void dm_host_helper_qos(plat_qos_t q) { (void)q; }
 
-// the NDK's calls the stream's open and close reach; no test starts a stream
+// Stub AAudio stream operations for tests without a device.
 aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **b) { (void)b; return -1; }
 const char *AAudio_convertResultToText(aaudio_result_t r) { (void)r; return "stub"; }
 const char *AAudio_convertStreamStateToText(aaudio_stream_state_t s) { (void)s; return "stub"; }
@@ -50,6 +50,8 @@ aaudio_result_t AAudioStream_requestStop(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getBufferCapacityInFrames(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getDeviceId(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getFramesPerBurst(AAudioStream *s) { (void)s; return 0; }
+static int32_t device_xruns;
+int32_t AAudioStream_getXRunCount(AAudioStream *s) { (void)s; return device_xruns; }
 int32_t AAudioStream_getPerformanceMode(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getSampleRate(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getSharingMode(AAudioStream *s) { (void)s; return 0; }
@@ -97,6 +99,29 @@ static unsigned run(int feed, int *bad_samples) {
     return (unsigned)atomic_load(&A.under_n);
 }
 int main(void) {
+    struct aa_out tuned = {.a = &A, .burst = BURST, .buffer = BURST, .buffer_limit = 3 * BURST + 6};
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == BURST);
+    device_xruns = 2;
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == 2 * BURST);
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == 2 * BURST);
+    device_xruns = 1;   // the stream's counter reset
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == 2 * BURST);
+    device_xruns = 2;
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == 3 * BURST);
+    device_xruns = 3;
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == tuned.buffer_limit);
+    tuned.buffer = BURST;
+    tuned.buffer_limit = 0;   // explicit override or a low-latency stream
+    ++device_xruns;
+    aa_tune_buffer(&tuned);
+    assert(tuned.buffer == BURST);
+
     // one callback, no ring: a 6-channel block reaches the stereo device whole and in order (the frame stride is the guest's 12 bytes, the device's 4), the rest is silence
     setup(0); int16_t out[BURST * 2]; memset(out, 0x55, sizeof out);
     aa_render(NULL, &O, out, BURST);

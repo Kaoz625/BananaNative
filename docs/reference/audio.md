@@ -330,6 +330,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Focus:** Star Fox closes its stream when its window loses focus and opens a new one when it regains it; 14 rounds went by with the sound intact.
 - **Found on:** Xenoblade Chronicles 2, Nintendo Switch 2 Edition (`0400E95004038001`) (SDK 21.4.4, one or two 2-channel streams at 48 kHz, 10 ms periods, 40 ms capacity; the second when the active device is `AudioExternalOutput`); [Star Fox](../../dm/games/0400E88025B1A000/README.md) (Wwise 2024.1, SDK 21.4.4).
 
+### Sound effects lag on the regular Android mixer
+
+- **Symptom:** Sound effects play late while the Android output's callback statistics show steady playback without underruns.
+- **Cause:** When AAudio falls back to the regular mixer, four requested bursts can add a substantial queue on top of the output route's latency. The AYN Thor speaker stream accepted 2,886 frames at 48 kHz, about 60 ms of track buffering. A standalone AAudio probe on that route estimated about 117 ms of output latency with the old request and about 62 ms with one 960-frame burst.
+- **Fix:** The regular mixer starts with one burst, with a 10 ms floor. The watchdog grows the buffer by one burst when AAudio reports new device underruns, up to the old request or the stream capacity. A low-latency stream keeps its existing buffer policy. `DM_DBG_AU_FRAMES` still requests a fixed size.
+- **Found on:** [Super Mario Odyssey – Nintendo Switch 2 Edition](../../dm/games/0400000000010000/README.md).
+- **Check:** `make -C dm/host/tests GAME=<id> audio-feed` checks the watchdog's buffer adjustment. The AAudio stream line shows the granted size, and a later adjustment logs the new size and device underruns.
+
 ### Underruns on an output whose burst is longer than the game's queue (Android)
 
 - **Symptom:** (Android) one of a game's outputs crackles at a steady frame rate; the output's statistics show about one underrun per callback (Octopath Traveler 0: 2,500 underruns per 2,000 callbacks on its six-channel output, 11 % of the stream zero-padded), while its other output, with longer blocks, has none.

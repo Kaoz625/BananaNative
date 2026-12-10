@@ -57,6 +57,7 @@ aaudio_result_t AAudioStream_requestStop(AAudioStream *s) { if (!SDL_PauseAudioS
 aaudio_stream_state_t AAudioStream_getState(AAudioStream *s) { return atomic_load(&s->state); }
 aaudio_result_t AAudioStream_waitForStateChange(AAudioStream *s, aaudio_stream_state_t in, aaudio_stream_state_t *next, int64_t ns) { (void)in; (void)ns; if (next) *next = atomic_load(&s->state); return AAUDIO_OK; }
 aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t n) { s->buffer = n < BURST ? BURST : n > CAPACITY ? CAPACITY : n; return s->buffer; }
+int32_t AAudioStream_getXRunCount(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getBufferCapacityInFrames(AAudioStream *s) { (void)s; return CAPACITY; }
 int32_t AAudioStream_getFramesPerBurst(AAudioStream *s) { (void)s; return BURST; }
 int32_t AAudioStream_getSampleRate(AAudioStream *s) { return s->rate; }
