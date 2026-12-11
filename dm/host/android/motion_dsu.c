@@ -13,94 +13,162 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { DSU_SILENT_WARN_NS = 5000000000 };
+enum { DSU_SILENT_WARN_NS = 5000000000, DSU_POLL_MS = 100 };
 
-typedef struct { struct sockaddr_in to; dsu_target slot[DSU_SLOTS]; char name[24]; } dsu_conf;
+typedef struct { struct sockaddr_in to; dsu_target slot[DSU_SLOTS]; char name[24]; } dsu_config;
+
+// The thread's state: driving is the player each slot last drove (-1 none), so a slot whose device changes player hands its motion over
+typedef struct {
+    const dsu_config *config;
+    int fd;
+    uint32_t client_id;
+    dsu_clock clock[DSU_SLOTS];
+    int driving[DSU_SLOTS];
+    int heard, warned;
+    uint64_t started, asked;
+} dsu_client;
+
 static pthread_mutex_t g_dsu_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
-static pthread_t g_dsu_th; static int g_dsu_on; static _Atomic int g_dsu_run;
+static pthread_t g_dsu_thread;
+static int g_dsu_on;
+static _Atomic int g_dsu_run;
 
-static void dsu_ask(int fd, const dsu_conf *cf, uint32_t id) {
-    for (int s = 0; s < DSU_SLOTS; s++) if (cf->slot[s].device[0] || cf->slot[s].player >= 0) { uint8_t q[DSU_REQUEST_SIZE]; (void)send(fd, q, dsu_request(q, id, s), 0); }
-}
-static int dsu_player(const dsu_target *t) { return t->device[0] ? nxhost_input_player_named(t->device) : t->player; }
-static void *dsu_thread(void *arg) {
-    dsu_conf *cf = arg;
+static int dsu_slot_wanted(const dsu_target *t) { return t->device[0] || t->player >= 0; }
+static int dsu_player_of(const dsu_target *t) { return t->device[0] ? nxhost_input_player_named(t->device) : t->player; }
+
+static int dsu_open(const dsu_config *config) {   // a socket connected to the server: datagrams from it only. -1 on failure
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0 || connect(fd, (const struct sockaddr *)&cf->to, sizeof cf->to) < 0) {   // connected: datagrams from the server only
-        LOG("[RED] input: DSU motion: no socket to %s (errno %d)", cf->name, errno);
-        if (fd >= 0) close(fd);
-        free(cf); return NULL;
+    if (fd >= 0 && connect(fd, (const struct sockaddr *)&config->to, sizeof config->to) == 0) return fd;
+    LOG("[RED] input: DSU motion: no socket to %s (errno %d)", config->name, errno);
+    if (fd >= 0) close(fd);
+    return -1;
+}
+
+// Every second: ask for each wanted slot again (the subscription), and say once if the server has sent nothing in 5 s
+static void dsu_resubscribe(dsu_client *c, uint64_t now) {
+    if (c->asked && now - c->asked < DSU_ASK_NS) return;
+    c->asked = now;
+    for (int slot = 0; slot < DSU_SLOTS; slot++) {
+        if (!dsu_slot_wanted(&c->config->slot[slot])) continue;
+        uint8_t request[DSU_REQUEST_SIZE];
+        (void)send(c->fd, request, dsu_request(request, c->client_id, slot), 0);
     }
-    uint32_t id = (uint32_t)now_ns() ^ (uint32_t)getpid();
-    dsu_clock clk[DSU_SLOTS] = {0}; int cur[DSU_SLOTS] = {-1, -1, -1, -1}, heard = 0, warned = 0;   // cur: the player a slot drove last
-    uint64_t started = now_ns(), asked = 0;
-    while (atomic_load(&g_dsu_run)) {
-        uint64_t now = now_ns();
-        if (!asked || now - asked >= DSU_ASK_NS) {
-            asked = now; dsu_ask(fd, cf, id);
-            if (!heard && !warned && now - started >= DSU_SILENT_WARN_NS) { warned = 1; LOG("[RED] input: DSU motion: no pad data from %s in 5 s: is the server running and a controller connected?", cf->name); }
-        }
-        struct pollfd p = {fd, POLLIN, 0};
-        if (poll(&p, 1, 100) <= 0) continue;
-        uint8_t r[128]; ssize_t n;
-        while ((n = recv(fd, r, sizeof r, MSG_DONTWAIT)) > 0) {   // ECONNREFUSED while no server listens: asked again next second
-            dsu_sample s; if (!dsu_parse(r, (size_t)n, &s)) continue;
-            heard = 1;
-            int pl = dsu_player(&cf->slot[s.slot]);
-            if (pl != cur[s.slot]) {
-                if (cur[s.slot] >= 0) dm_motion_clear_hid(cur[s.slot]);
-                cur[s.slot] = pl;
-                if (pl >= 0) LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", pl + 1, s.slot, cf->name, cf->slot[s.slot].device[0] ? ", " : "", cf->slot[s.slot].device);
-            }
-            if (pl < 0) continue;
-            dm_motion_set_hid(pl, s.acc, s.rot, dsu_sample_ns(&clk[s.slot], s.ts_us, now_ns()));
-        }
+    if (!c->heard && !c->warned && now - c->started >= DSU_SILENT_WARN_NS) {
+        c->warned = 1;
+        LOG("[RED] input: DSU motion: no pad data from %s in 5 s: is the server running and a controller connected?", c->config->name);
     }
-    for (int s = 0; s < DSU_SLOTS; s++) if (cur[s] >= 0) dm_motion_clear_hid(cur[s]);
-    close(fd); free(cf);
+}
+
+// A sample to the player its slot drives now; the player it drove before, if another, loses its DSU motion
+static void dsu_route(dsu_client *c, const dsu_sample *s) {
+    const dsu_target *target = &c->config->slot[s->slot];
+    int player = dsu_player_of(target);
+    if (player != c->driving[s->slot]) {
+        if (c->driving[s->slot] >= 0) dm_motion_clear_hid(c->driving[s->slot]);
+        c->driving[s->slot] = player;
+        if (player >= 0)
+            LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", player + 1, s->slot, c->config->name, target->device[0] ? ", " : "", target->device);
+    }
+    if (player >= 0) dm_motion_set_hid(player, s->acc, s->rot, dsu_sample_ns(&c->clock[s->slot], s->ts_us, now_ns()));
+}
+
+static void dsu_receive(dsu_client *c) {   // every datagram waiting; ECONNREFUSED while no server listens, asked again next second
+    uint8_t packet[128];
+    ssize_t n;
+    while ((n = recv(c->fd, packet, sizeof packet, MSG_DONTWAIT)) > 0) {
+        dsu_sample s;
+        if (!dsu_parse(packet, (size_t)n, &s)) continue;
+        c->heard = 1;
+        dsu_route(c, &s);
+    }
+}
+
+static void *dsu_thread(void *arg) {
+    dsu_config *config = arg;
+    dsu_client c = {.config = config, .fd = dsu_open(config), .client_id = (uint32_t)now_ns() ^ (uint32_t)getpid(), .started = now_ns()};
+    for (int slot = 0; slot < DSU_SLOTS; slot++) c.driving[slot] = -1;
+    while (c.fd >= 0 && atomic_load(&g_dsu_run)) {
+        dsu_resubscribe(&c, now_ns());
+        struct pollfd ready = {c.fd, POLLIN, 0};
+        if (poll(&ready, 1, DSU_POLL_MS) > 0) dsu_receive(&c);
+    }
+    for (int slot = 0; slot < DSU_SLOTS; slot++) if (c.driving[slot] >= 0) dm_motion_clear_hid(c.driving[slot]);
+    if (c.fd >= 0) close(c.fd);
+    free(config);
     return NULL;
 }
 
-static dsu_conf *dsu_conf_read(void) {
-    dsu_conf *cf = calloc(1, sizeof *cf); if (!cf) return NULL;
-    char host[16]; int port; const char *e = getenv("DM_DSU_SERVER");
-    if (!dsu_server_parse(e, host, &port) || inet_pton(AF_INET, host, &cf->to.sin_addr) != 1) {
+static void dsu_server_read(dsu_config *config) {
+    char host[16];
+    int port;
+    const char *e = getenv("DM_DSU_SERVER");
+    if (!dsu_server_parse(e, host, &port) || inet_pton(AF_INET, host, &config->to.sin_addr) != 1) {
         LOG("[RED] input: DM_DSU_SERVER='%s' is not <IPv4 address>[:<port>]: using 127.0.0.1:%d", e, DSU_PORT);
-        dsu_server_parse(NULL, host, &port); inet_pton(AF_INET, host, &cf->to.sin_addr);
+        dsu_server_parse(NULL, host, &port);
+        inet_pton(AF_INET, host, &config->to.sin_addr);
     }
-    cf->to.sin_family = AF_INET; cf->to.sin_port = htons((uint16_t)port);
-    snprintf(cf->name, sizeof cf->name, "%s:%d", host, port);
-    if (!dsu_slots_parse(e = getenv("DM_DSU_SLOTS"), DM_PLAYERS, cf->slot)) {
-        LOG("[RED] input: DM_DSU_SLOTS='%s' is not up to %d players (1..%d, 0 none) or device names separated by commas: slot n drives player n + 1", e, DSU_SLOTS, DM_PLAYERS);
-        dsu_slots_parse(NULL, DM_PLAYERS, cf->slot);
-    }
-    return cf;
+    config->to.sin_family = AF_INET;
+    config->to.sin_port = htons((uint16_t)port);
+    snprintf(config->name, sizeof config->name, "%s:%d", host, port);
 }
+static void dsu_slots_read(dsu_config *config) {
+    const char *e = getenv("DM_DSU_SLOTS");
+    if (dsu_slots_parse(e, DM_PLAYERS, config->slot)) return;
+    LOG("[RED] input: DM_DSU_SLOTS='%s' is not up to %d players (1..%d, 0 none) or device names separated by commas: slot n drives player n + 1", e, DSU_SLOTS, DM_PLAYERS);
+    dsu_slots_parse(NULL, DM_PLAYERS, config->slot);
+}
+static dsu_config *dsu_config_read(void) {
+    dsu_config *config = calloc(1, sizeof *config);
+    if (!config) return NULL;
+    dsu_server_read(config);
+    dsu_slots_read(config);
+    return config;
+}
+
+static void dsu_log_config(const dsu_config *config) {   // "slot 0: Joy-Con Virtual Gamepad 1, 1: player 2, 2: none, ..."
+    char slots[DSU_SLOTS * (DSU_DEVICE_NAME + 16)];
+    size_t used = 0;
+    for (int slot = 0; slot < DSU_SLOTS; slot++) {
+        const dsu_target *t = &config->slot[slot];
+        char what[DSU_DEVICE_NAME + 8];
+        if (t->device[0]) snprintf(what, sizeof what, "%s", t->device);
+        else if (t->player >= 0) snprintf(what, sizeof what, "player %d", t->player + 1);
+        else snprintf(what, sizeof what, "none");
+        int w = snprintf(slots + used, sizeof slots - used, "%s%d: %s", slot ? ", " : "", slot, what);
+        if (w > 0) used += (size_t)w;
+    }
+    LOG("input: DSU motion from %s: slot %s", config->name, slots);
+}
+
+static int dsu_switched_on(void) {   // DM_DSU=1, unless DM_MOTION=0 turns all live motion off
+    const char *e = getenv("DM_DSU");
+    if (!e || atoi(e) <= 0) return 0;
+    e = getenv("DM_MOTION");
+    return !e || atoi(e);
+}
+
 void dm_dsu_motion_start(void) {
-    const char *e = getenv("DM_DSU"); if (!e || atoi(e) <= 0) return;
-    if ((e = getenv("DM_MOTION")) && !atoi(e)) return;
+    if (!dsu_switched_on()) return;
     pthread_mutex_lock(&g_dsu_mu);
     if (!g_dsu_on) {
-        static int said;
-        dsu_conf *cf = dsu_conf_read();
-        if (cf && !said) {
-            said = 1; char who[DSU_SLOTS * (DSU_DEVICE_NAME + 4)]; size_t n = 0;
-            for (int s = 0; s < DSU_SLOTS; s++) {
-                const dsu_target *t = &cf->slot[s];
-                int w = t->device[0] ? snprintf(who + n, sizeof who - n, "%s%d: %s", s ? ", " : "", s, t->device)
-                      : t->player >= 0 ? snprintf(who + n, sizeof who - n, "%s%d: player %d", s ? ", " : "", s, t->player + 1) : snprintf(who + n, sizeof who - n, "%s%d: none", s ? ", " : "", s);
-                if (w > 0) n += (size_t)w;
-            }
-            LOG("input: DSU motion from %s: slot %s", cf->name, who);
+        static int logged;
+        dsu_config *config = dsu_config_read();
+        if (config && !logged) {
+            logged = 1;
+            dsu_log_config(config);
         }
         atomic_store(&g_dsu_run, 1);
-        g_dsu_on = cf && !pthread_create(&g_dsu_th, NULL, dsu_thread, cf);
-        if (cf && !g_dsu_on) free(cf);
+        g_dsu_on = config && pthread_create(&g_dsu_thread, NULL, dsu_thread, config) == 0;
+        if (config && !g_dsu_on) free(config);
     }
     pthread_mutex_unlock(&g_dsu_mu);
 }
 void dm_dsu_motion_stop(void) {
     pthread_mutex_lock(&g_dsu_mu);
-    if (g_dsu_on) { atomic_store(&g_dsu_run, 0); pthread_join(g_dsu_th, NULL); g_dsu_on = 0; }
+    if (g_dsu_on) {
+        atomic_store(&g_dsu_run, 0);
+        pthread_join(g_dsu_thread, NULL);
+        g_dsu_on = 0;
+    }
     pthread_mutex_unlock(&g_dsu_mu);
 }
