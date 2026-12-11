@@ -20,6 +20,7 @@ set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
 
 find_program(NX_GLSLC glslc NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 include(${GFX}/vk_android/gsr2/convert_shader.cmake)
+include(${GFX}/vk_android/pack_d24s8.cmake)
 
 set(ASM_IN ${HOST}/entry.S ${GFX}/nvn/nvn_entry.S ${GFX}/nvn/nvn_thunks.S)
 set(ASM_OUT)
@@ -76,7 +77,7 @@ add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/gam
 
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
 add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-add_dependencies(nxhost nxhost_seed nx_gsr2_convert)
+add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_pack_d24s8)
 set_target_properties(nxhost PROPERTIES OUTPUT_NAME nxhost_${GAME})
 target_include_directories(nxhost BEFORE PRIVATE ${SHIM}/include)
 # SDL3 (window, gamepads, audio): headers and library of the target system copied into linux/sysroot, else SDL3 built from source (linux/build.sh)
