@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vka_tstick.h"
+#include "vka_oq_count.h"
 
 typedef struct { uint64_t serial; p_set_rt rt; int has_rt; p_scissor sc; int has_sc; int64_t copy_stride, copy_img_stride; int rc_skip; vka_dstate d; } qstate;   // what a queue keeps between submissions (d: the draw state, vka_draw.c)
 static qstate S;
@@ -53,7 +54,7 @@ static double ms_now(void) { return (now_ns() % 1000000000000ull) / 1e6; }
 // (open addressing, a power of two, grown at half full; one entry per address, so its size follows the game's distinct report addresses, not its reports). While that
 // submission is being recorded or still on the GPU (rc_sub_done), a timestamp report's counter reads 0 (the time goes in the second field: Tears of the Kingdom's
 // conditional clears) and a counted samples-passed report (Occlusion queries, below) is unknown; once it is done, memory holds the answer. A report the replay writes as a
-// constant (another counter, or samples passed not counted: DM_VK_OCCLUSION=0, no query pool, no reset before it) is unknown for as long as it is the latest at its address.
+// constant (another counter, or samples passed not counted: DM_VK_OCCLUSION=0, no query pool, no GPU) is unknown for as long as it is the latest at its address.
 // An unknown condition keeps drawing: right for occlusion culling, which only saves work. Before 2026-11-08 only the timestamp reports of the submission being recorded
 // read 0 (an earlier submission's still on the GPU read old memory) and every address a non-timestamp report had ever written read unknown for good; before that a pair of
 // samples-passed reports both read the constant 1 and a RENDER_IF_NOT_EQUAL block on an occlusion query was skipped, and a table of 64 timestamp reports dropped the rest
@@ -202,7 +203,7 @@ static void post(pop o) {
 // ---------- Occlusion queries (NVN_COUNTER_TYPE_SAMPLES_PASSED) ----------
 // NVN's samples-passed counter is cumulative: ResetCounter(SAMPLES_PASSED) zeroes it, every draw after it adds the samples that pass the depth and stencil tests, and
 // ReportCounter(SAMPLES_PASSED) writes the count at that point ({count, ticks}) once the GPU gets there; two reports with no reset between keep counting (the second holds the
-// first's samples too). Clears add nothing. nvn_mtl.m counts them through visibility result buffers. On Vulkan a query cannot outlive its render pass, so after a reset the
+// first's samples too). Clears add nothing. nvn_mtl.m counts them through visibility result buffers. On Vulkan a query cannot outlive its render pass, so once counting starts (at the first reset or report), the
 // first draw of a pass begins an occlusion query (PRECISE when the device has occlusionQueryPrecise, which vka_dev.c enables with its other features), recorded through the
 // encoder in order with the draws; it ends at the pass end (vka_rp_end), before a clear inside the pass, at a report and at a reset. The queries since the last report (or
 // reset) are the next report's segment. The completion thread adds its results to the running count (from 0 after a reset), writes it to guest memory with the completion
@@ -211,15 +212,17 @@ static void post(pop o) {
 // the replay skipped (no pipeline, no shader, DrawTexture, a GPU hang): what is not known reads as visible. A draw skipped by a render condition counts nothing, as on the
 // GPU. The queries are a ring of OQ_N by sequence number: the replay thread takes them in order and the completion thread gives them back in the same order. One count serves
 // every queue, as on Metal. Until 2026-11-08 every samples-passed report wrote a constant 1; DM_VK_OCCLUSION=0 (read once, at the first samples-passed reset or report)
-// still does, as does a report before any samples-passed reset (its count is not defined). After Swap2-Native's design and code (vka_oq_*, compile-checked there only; see the file header).
+// still does. Counting starts at the first reset or, with none before it, at the first report (which writes 0): the GPU's counter runs from the queue's creation, so a game
+// that never resets it reads end - begin of two reports around each query (upstream nxnative, nvn_mtl.m, Red Dead Redemption; here a report before any reset wrote 1, so every such query read 0,
+// hidden). After Swap2-Native's design and code (vka_oq_*, compile-checked there only; see the file header).
 // Costs: a query pool of OQ_N (a few hundred KB of driver memory), 16 more bytes per posted report, one vkGetQueryPoolResults per counted report on the completion thread.
 // The replay statistics (DM_VK_STATS) print "occlusion queries per frame: ..."
 enum { OQ_N = 16384, OQ_RB = 256 };   // queries in the ring; results read at a time
 static struct { VkQueryPool pool; int precise; PFN_vkResetQueryPool hreset; PFN_vkGetQueryPoolResults get; } OQ;
 static int g_oq = -1;                           // 1 counted; 0 the constant 1 (DM_VK_OCCLUSION=0, no device, no host query reset or no pool); -1 not decided yet
-static int g_oq_count, g_oq_fresh, g_oq_open;   // a samples-passed reset came (draws count); a reset since the last report (its count starts from 0); a query is active in the open pass
-static uint32_t g_oq_lost;                      // draws of the segment that count 1 sample each (no query, or skipped by the replay)
-static uint64_t g_oq_head, g_oq_seg0;           // the next query's sequence number; the segment's first
+static vka_oq_seg g_oqc;                        // counting and the segment since the last report (vka_oq_count.h; lost: no query, or skipped by the replay)
+static int g_oq_open;                           // a query is active in the open pass
+static uint64_t g_oq_head;                      // the next query's sequence number
 static _Atomic uint64_t g_oq_ready;             // queries below it are reset and may begin (the completion thread moves it on)
 static uint64_t g_oq_acc; static pthread_mutex_t g_oq_mu = PTHREAD_MUTEX_INITIALIZER;   // the running count (post_run; vka_fence_cpu may run a submission's effects on another thread)
 static uint64_t g_oqs_reset, g_oqs_rep, g_oqs_const, g_oqs_q, g_oqs_full, g_oqs_skip, g_oqs_fly; static _Atomic uint64_t g_oqs_unav, g_oqs_zero;   // statistics (oq_stats)
@@ -230,7 +233,7 @@ static uint64_t g_oqs_reset, g_oqs_rep, g_oqs_const, g_oqs_q, g_oqs_full, g_oqs_
 // Ocarina of Time) never reads what the draws between a report and the next reset add, yet every pass among them began a query (Orbitals: ~240 a frame, the rest of the frame
 // after its occlusion pass). While held, the draws are only counted; a report that comes before a reset (a game that reads a running count) counts them 1 sample each, as
 // visible, and from then on counting goes on after a report, as before 2026-11-16. After nxnative 0de2ac2e (Metal), which looks ahead in the submission for a later report
-static int g_oq_held, g_oq_nostop; static uint32_t g_oq_held_draws; static uint64_t g_oqs_held, g_oqs_heldlost;
+static uint32_t g_oq_held_draws; static uint64_t g_oqs_held, g_oqs_heldlost;
 static int oq_on(void) {
     if (g_oq >= 0) return g_oq;
     g_oq = 0;
@@ -257,10 +260,10 @@ static void oq_rec(uint32_t q, uint32_t end) {
 static void oq_close(void) { if (g_oq_open) { g_oq_open = 0; oq_rec((uint32_t)((g_oq_head - 1) % OQ_N), 1); vka_draw_run_break(); } }   // (an instanced run is not extended past the query)
 void vka_oq_pass_end(void) { oq_close(); }   // vka_draw.c: the pass ends, or a clear is recorded inside it
 void vka_oq_draw(void) {   // vka_draw.c: a draw about to be recorded in the open pass; while counting, the pass's first draw (or the first after a report or a clear) begins a query
-    if (!g_oq_count || g_oq_open || !g_cb) return;
-    if (g_oq_held) { g_oq_held_draws++; g_oqs_held++; return; }   // counting stopped at a report: no query until the next reset (or a report before it)
+    if (!g_oqc.count || g_oq_open || !g_cb) return;
+    if (g_oqc.held) { g_oq_held_draws++; g_oqs_held++; return; }   // counting stopped at a report: no query until the next reset (or a report before it)
     uint64_t ready = atomic_load_explicit(&g_oq_ready, memory_order_acquire);
-    if (g_oq_head >= ready) { g_oq_lost++; g_oqs_full++; return; }   // the ring is full: this draw counts 1
+    if (g_oq_head >= ready) { g_oqc.lost++; g_oqs_full++; return; }   // the ring is full: this draw counts 1
     if (g_oq_head + 1 - (ready - OQ_N) > g_oqs_fly) g_oqs_fly = g_oq_head + 1 - (ready - OQ_N);
     oq_rec((uint32_t)(g_oq_head % OQ_N), 0); g_oq_head++; g_oq_open = 1; g_oqs_q++;
 }
@@ -268,23 +271,28 @@ static void oq_reset(void) {   // OP_RESET_COUNTER(SAMPLES_PASSED)
     g_oqs_reset++;
     if (!oq_on()) return;
     oq_close(); vka_draw_run_break();
-    if (g_oq_head > g_oq_seg0 && g_cb) post((pop){POST_OQ_DISCARD, 0, 0, 0, 0, g_oq_seg0, g_oq_head});   // no report reads these queries
-    g_oq_seg0 = g_oq_head; g_oq_count = 1; g_oq_fresh = 1; g_oq_lost = 0; g_oq_held = 0; g_oq_held_draws = 0;
+    if (g_oq_head > g_oqc.seg0 && g_cb) post((pop){POST_OQ_DISCARD, 0, 0, 0, 0, g_oqc.seg0, g_oq_head});   // no report reads these queries
+    vka_oq_start(&g_oqc, g_oq_head); g_oq_held_draws = 0;
 }
 static void oq_post_count(int kind, uint64_t ad, uint32_t type) {
-    post((pop){kind, (uint32_t)g_oq_fresh, g_oq_lost, type, ad, g_oq_seg0, g_oq_head});
-    g_oq_seg0 = g_oq_head; g_oq_fresh = 0; g_oq_lost = 0;
+    post((pop){kind, (uint32_t)g_oqc.fresh, g_oqc.lost, type, ad, g_oqc.seg0, g_oq_head});
+    vka_oq_next(&g_oqc, g_oq_head);
 }
 static int oq_report(uint64_t ad, uint32_t t) {   // OP_REPORT_COUNTER(SAMPLES_PASSED): 1 = counted (its segment goes to the completion thread), 0 = the constant 1
     g_oqs_rep++;
-    if (!oq_on() || !g_oq_count) { g_oqs_const++; return 0; }
-    // No command buffer (a GPU hang: its effects run at once on the CPU, vka_fence_cpu): the constant 1, not an empty segment's 0; the segment stays open for the next counted report
-    if (!g_cb) { g_oqs_const++; return 0; }
-    if (g_oq_held) {   // a report with no reset since the last one: the draws between were not counted (counting had stopped): 1 sample each, and it no longer stops
-        g_oq_lost += g_oq_held_draws; g_oqs_heldlost += g_oq_held_draws;
-        if (!g_oq_nostop) { g_oq_nostop = 1; VLOG("occlusion queries: a samples-passed report came after another with no reset between: the %u draws since counted 1 sample each; "
-                                                  "from now on counting goes on after a report (as with DM_VK_OQ_STOP=0)", g_oq_held_draws); }
-        g_oq_held = 0; g_oq_held_draws = 0;
+    // No command buffer (a GPU hang: its effects run at once on the CPU, vka_fence_cpu): the constant 1, not an empty segment's 0; the segment stays open for the next counted
+    // report, and a first report starts nothing
+    int kind = vka_oq_report_kind(oq_on(), !!g_cb, g_oqc.count);
+    if (kind == VKA_OQ_CONST) { g_oqs_const++; return 0; }
+    if (kind == VKA_OQ_FIRST) {   // no reset before it: counting starts here and this report writes 0, the base for later reports' end - begin; draws before it are not counted
+        VLOG("occlusion queries: samples passed reported with no ResetCounter before it: counting from this report");
+        vka_oq_start(&g_oqc, g_oq_head);   // (no query was begun before, none is open)
+    }
+    if (g_oqc.held) {   // a report with no reset since the last one: the draws between were not counted (counting had stopped): 1 sample each, and it no longer stops
+        g_oqc.lost += g_oq_held_draws; g_oqs_heldlost += g_oq_held_draws;
+        if (!g_oqc.nostop) { g_oqc.nostop = 1; VLOG("occlusion queries: a samples-passed report came after another with no reset between: the %u draws since counted 1 sample each; "
+                                                    "from now on counting goes on after a report (as with DM_VK_OQ_STOP=0)", g_oq_held_draws); }
+        g_oqc.held = 0; g_oq_held_draws = 0;
     }
     // On Qualcomm 891.14, closing the depth pass after a counted query keeps Ocarina of Time's cave geometry stable.
     // Store and reload the attachments through vka_rp_end. The reported count and its completion fence still use the regular query path.
@@ -300,14 +308,14 @@ static int oq_report(uint64_t ad, uint32_t t) {   // OP_REPORT_COUNTER(SAMPLES_P
     }
     oq_close(); vka_draw_run_break();   // (draws after it begin a new query; an instanced run is not extended across the report, even with no query open)
     oq_post_count(POST_OQ_REPORT, ad, t);
-    if (!g_oq_nostop && VKA_ENV("DM_VK_OQ_STOP", DM_GAME_OCCLUSION_STOP)) g_oq_held = 1;   // until the next reset (or a report before it)
+    vka_oq_after_report(&g_oqc, kind, VKA_ENV("DM_VK_OQ_STOP", DM_GAME_OCCLUSION_STOP) != 0);   // keep counting after an implicit baseline; else stop until reset when enabled
     if (split) vka_rp_end();
     return 1;
 }
 static void oq_lost(uint64_t skipped0) {   // after a draw while counting: one the replay skipped counts 1
-    if (!g_oq_count) return;
+    if (!g_oqc.count) return;
     uint64_t sk = 0; vka_draw_stats(NULL, &sk, NULL, NULL);
-    if (sk > skipped0) { g_oq_lost++; g_oqs_skip++; }
+    if (sk > skipped0) { g_oqc.lost++; g_oqs_skip++; }
 }
 static void oq_done(const pop *o, uint64_t ticks) {   // post_run, after the fence of the submission that recorded o
     pthread_mutex_lock(&g_oq_mu);
@@ -320,8 +328,7 @@ static void oq_done(const pop *o, uint64_t ticks) {   // post_run, after the fen
             for (uint32_t i = 0; i < k; i++) if (e < 0 || !r[2 * i + 1]) { sum++; atomic_fetch_add_explicit(&g_oqs_unav, 1, memory_order_relaxed); } else sum += r[2 * i];
             q += k;
         }
-        if (o->mode) g_oq_acc = 0;
-        g_oq_acc += sum;
+        vka_oq_add(&g_oq_acc, (int)o->mode, sum);
         if (o->kind == POST_OQ_REPORT) {
             if (!g_oq_acc) atomic_fetch_add_explicit(&g_oqs_zero, 1, memory_order_relaxed);
             uint64_t rec[2] = {g_oq_acc, ticks}; memcpy((void *)(uintptr_t)o->addr, rec, sizeof rec);
@@ -340,12 +347,12 @@ static void oq_stats(char *b, size_t n, double frames) {   // every 300 frames w
     if (frames > 0 && (g_oqs_reset != r0 || g_oqs_rep != p0)) {
         if (g_oq != 1) snprintf(b, n, "occlusion queries per frame (not counted: %s): %.1f samples-passed resets, %.1f reports, each written 1", g_oq < 0 ? "not decided yet" : "DM_VK_OCCLUSION=0 or no query pool",
                                 (g_oqs_reset - r0) / frames, (g_oqs_rep - p0) / frames);
-        else snprintf(b, n, "occlusion queries per frame (counted, %s): %.1f samples-passed resets, %.1f reports (%.1f written 1: before any reset or without the GPU; %.1f counted read 0 samples), "
+        else snprintf(b, n, "occlusion queries per frame (counted, %s): %.1f samples-passed resets, %.1f reports (%.1f written 1: without the GPU; %.1f counted read 0 samples), "
                       "%.1f queries begun, %.1f draws counted 1 without a query (%.1f with the ring full, %.1f skipped by the replay), %.1f results not available after their fence (counted 1); "
                       "queries in flight up to %llu of %d; %.1f draws not counted after a report until the next reset (DM_VK_OQ_STOP%s), %.1f of them counted 1 by a report before it",
                       OQ.precise ? "precise" : "not precise", (g_oqs_reset - r0) / frames, (g_oqs_rep - p0) / frames, (g_oqs_const - c0) / frames, (ze - z0) / frames, (g_oqs_q - q0) / frames,
                       (g_oqs_full - f0 + g_oqs_skip - s0) / frames, (g_oqs_full - f0) / frames, (g_oqs_skip - s0) / frames, (un - u0) / frames, (unsigned long long)g_oqs_fly, OQ_N,
-                      (g_oqs_held - h0) / frames, g_oq_nostop ? "; off since a report came before a reset" : "", (g_oqs_heldlost - l0) / frames);
+                      (g_oqs_held - h0) / frames, g_oqc.nostop ? "; off since a report came before a reset" : "", (g_oqs_heldlost - l0) / frames);
     }
     r0 = g_oqs_reset; p0 = g_oqs_rep; c0 = g_oqs_const; q0 = g_oqs_q; f0 = g_oqs_full; s0 = g_oqs_skip; u0 = un; z0 = ze; h0 = g_oqs_held; l0 = g_oqs_heldlost; g_oqs_fly = 0;
 }
@@ -423,7 +430,7 @@ static void post_run(void *ops_, int n) {   // the completion thread, in submiss
                                 vka_qtrace(QT_LAND, 0, vka_done(), 0, ops[i].mode, ops[i].v, *v, 0, v); }
         else {
             // A timestamp report's counter: the time, or 0 under render_cond (as on the GPU, nvn_mtl.m rc_value). Samples passed not counted (oq_report: DM_VK_OCCLUSION=0, no query
-            // pool, no reset before it, no GPU): 1, so occlusion culling keeps everything visible
+            // pool, no GPU): 1, so occlusion culling keeps everything visible
             uint64_t t = ops[i].type, rec[2] = {t == NVN_COUNTER_TYPE_TIMESTAMP || t == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? (DM_GAME_RENDER_COND ? 0 : ticks) : t == NVN_COUNTER_TYPE_SAMPLES_PASSED ? 1 : 0, ticks};
             memcpy((void *)(uintptr_t)ops[i].addr, rec, sizeof rec);
         }
@@ -997,7 +1004,7 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     if (g_cb && g_stat_draws > g_sub_draws0) { int vka_floor_tail_add(void); tail = vka_floor_tail_add(); post((pop){3, 0, (uint32_t)tail, 0, g_job_frame_set ? g_job_frame : g_frame}); }   // the frame's span at the end of this submission with draws (post_run)
     if (g_cb) {   // when its completion is processed: for the tick's measure (tick_sample) and DM_VK_TSCAL
         // The pass closes before submission. The completion effect can then retire the queries, even if the game has issued no report.
-        if (g_oq_head - g_oq_seg0 >= OQ_RB) oq_post_count(POST_OQ_ACCUMULATE, 0, 0);
+        if (g_oq_head - g_oqc.seg0 >= OQ_RB) oq_post_count(POST_OQ_ACCUMULATE, 0, 0);
         unsigned kc = g_slot_k; post((pop){7, 0, 0, 0, 0, kc + 1});
         if (tscal()) { g_cal_on[kc] = 1; g_cal_draws[kc] = (uint32_t)(g_stat_draws - g_sub_draws0); g_cal_sig[kc] = signal; }
     }
@@ -2111,14 +2118,14 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_DLSS: if (!S.rc_skip && g_cb) dlss_eval(a); break;
         case OP_BARRIER: if (g_cb && !bar_kept) { int32_t bits; memcpy(&bits, a, 4); if (!vka_gbar_game(g_cb, (uint32_t)bits)) vka_barrier(g_cb); } break;   // (vka_gbar.c: between dispatches, a compute-to-compute barrier at the next one)
         case OP_DRAW: if (S.rc_skip) vka_rtlog_skip(&S.rt, S.has_rt, &S.d, "skipped by a render condition");
-                      if (!S.rc_skip && g_cb) { p_draw t; const p_draw *d = draw_rec(a, h.size, &t); g_stat_draws++; mdx_before_draw(p, d); qdx_before_draw(p, d); memu_before_draw(p, d); uint64_t sk = 0; if (g_oq_count) vka_draw_stats(NULL, &sk, NULL, NULL);
-                          vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, d, NULL); oq_lost(sk); } else if (!S.rc_skip && g_oq_count) g_oq_lost++; break;
+                      if (!S.rc_skip && g_cb) { p_draw t; const p_draw *d = draw_rec(a, h.size, &t); g_stat_draws++; mdx_before_draw(p, d); qdx_before_draw(p, d); memu_before_draw(p, d); uint64_t sk = 0; if (g_oqc.count) vka_draw_stats(NULL, &sk, NULL, NULL);
+                          vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, d, NULL); oq_lost(sk); } else if (!S.rc_skip && g_oqc.count) g_oqc.lost++; break;
         case OP_DRAW_IDX: if (S.rc_skip) vka_rtlog_skip(&S.rt, S.has_rt, &S.d, "skipped by a render condition");
-                          if (!S.rc_skip && g_cb) { p_draw_idx t; g_stat_draws++; mdx_before_draw(p, NULL); qdx_before_draw(p, NULL); memu_before_draw(p, NULL); uint64_t sk = 0; if (g_oq_count) vka_draw_stats(NULL, &sk, NULL, NULL);
-                          vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, NULL, draw_idx_rec(a, h.size, &t)); oq_lost(sk); } else if (!S.rc_skip && g_oq_count) g_oq_lost++; break;
+                          if (!S.rc_skip && g_cb) { p_draw_idx t; g_stat_draws++; mdx_before_draw(p, NULL); qdx_before_draw(p, NULL); memu_before_draw(p, NULL); uint64_t sk = 0; if (g_oqc.count) vka_draw_stats(NULL, &sk, NULL, NULL);
+                          vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, NULL, draw_idx_rec(a, h.size, &t)); oq_lost(sk); } else if (!S.rc_skip && g_oqc.count) g_oqc.lost++; break;
         case OP_DISPATCH: mdx_write(); qdx_write(); if (!S.rc_skip && g_cb) vka_dispatch(&S.d, a); break;
         case OP_TF_STATE: vka_tf_state(a, g_cb); break;   // transform feedback's byte counts, and what was captured copied out at End / Pause (vka_tf.c); the state itself: vka_state_op above
-        case OP_DRAW_TEX: not_yet(h.op); if (!S.rc_skip && g_oq_count) { g_oq_lost++; g_oqs_skip++; } break;
+        case OP_DRAW_TEX: not_yet(h.op); if (!S.rc_skip && g_oqc.count) { g_oqc.lost++; g_oqs_skip++; } break;
         default: break;   // state: taken by vka_state_op above
         }
         if (g_rcl) rcl_op(h.op, a);
