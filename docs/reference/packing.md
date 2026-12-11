@@ -229,6 +229,13 @@
 - **Fix:** Use the bounds-checked C decoder bundled in `libnxpack.so`. The existing Python decoder serves desktop builds, older packers and diagnostic replay of invalid streams.
 - **Found on:** Android host and tool checks.
 
+### Registered NROs in compressed add-on files
+
+- **Symptom:** Prepare cannot find a registered NRO whose file is in add-on content or wrapped in Yaz0.
+- **Cause:** The collector searched only the application's RomFS and did not decode `.snro` or `.nro.szs` files.
+- **Fix:** Android Prepare supplies the selected add-on RomFS roots and includes their file lists and NRR contents in the cache key. The collector uses the shared Yaz0 decoder and matches each decoded NRO against the NRR SHA-256 before writing it.
+- **Found on:** [Breath of the Wild Switch 2 Edition 1.9.0 upstream](https://github.com/seedds/nxnative/commit/00248bb2e). The cache and collector tests use synthetic files.
+
 ### The NRO scan fills the disk with temporary copies of a file inside an `.nx`
 
 - **Symptom:** `pack_android.py` of an `.nx` stops at "finding the NROs": `[RED] nro_collect.py exit code 1`, `OSError: [Errno 28] No space left on device` in `nx.py` `fileno`. The drive of `TEMP` (or `DM_TEMP`) fills by tens of GB within a minute.
