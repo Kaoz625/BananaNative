@@ -945,8 +945,12 @@ static void gw_ivl_insert(const gw_t *w) {   // (g_tmu held, between gw_box_begi
     if (g_gw_nivl >= GW_IVL_MAX) { __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE); return; }   // more pending writes than the set holds: this frame's reads scan
     int i = g_gw_nivl; while (i > 0 && g_gw_ivl[i - 1].lo > w->lo) i--;
     memmove(&g_gw_ivl[i + 1], &g_gw_ivl[i], (size_t)(g_gw_nivl - i) * sizeof *g_gw_ivl);
-    g_gw_ivl[i] = (gw_ivl){w->lo, w->hi, w->fence, w->hi}; g_gw_nivl++;
-    gw_ivl_ends();
+    // The running max only rises for the entries after the new one, and only up to the first that already covers it: a full re-walk here made a frame's
+    // insertions quadratic (the case the set exists for is the one that records many of them).
+    uint64_t prev = i > 0 ? g_gw_ivl[i - 1].himax : 0;
+    uint64_t hl = w->hi > prev ? w->hi : prev;
+    g_gw_ivl[i] = (gw_ivl){w->lo, w->hi, w->fence, hl}; g_gw_nivl++;
+    for (int j = i + 1; j < g_gw_nivl && g_gw_ivl[j].himax < hl; j++) g_gw_ivl[j].himax = hl;
 }
 static void gw_ivl_refilter(void) {   // (g_tmu held, between gw_box_begin and gw_box_end) drop what the scan would skip: an interval whose fence is done
     uint64_t done = vka_done(); int k = 0;
