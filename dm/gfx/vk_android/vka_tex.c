@@ -922,7 +922,11 @@ static gw_t *g_gw; static int g_ngw, g_gwcap; static uint64_t g_gwseq = 1, g_gw_
 // takes the scan). An interval whose fence was not known when it was recorded (0, set at the commit) stays until the next prepare rebuilds the set, which only sends more
 // reads to the scan, never fewer than the scan would decide. (DM_VK_RD_GWBOX=0, live, for A/B: always scan.)
 typedef struct { uint64_t lo, hi, fence, himax; } gw_ivl;   // a pending write's start, end and fence, and the highest end of any pending write that starts at or before it
-static gw_ivl *g_gw_ivl; static int g_gw_nivl, g_gw_ivlcap; static uint32_t g_gw_box_seq; static uint64_t g_gw_ivl_fmax;
+// The set is a fixed array and never a grown one: its readers walk it without g_tmu, and a realloc would free the buffer under a reader that has not yet reached the sequence
+// number's second read (the check comes after the walk, so a moved array is not caught). A frame with more pending writes than this marks the set full, and the reads take the
+// scan until the next prepare rebuilds it: the scan is the right answer either way, and a game with that many pending writes had only the scan before the set existed
+enum { GW_IVL_MAX = 2048 };
+static gw_ivl g_gw_ivl[GW_IVL_MAX]; static int g_gw_nivl; static int g_gw_ivl_full; static uint32_t g_gw_box_seq; static uint64_t g_gw_ivl_fmax;
 static unsigned long long g_gw_rskip, g_gw_rscan, g_gw_rfail;   // reads the interval set cleared, reads that scanned, reads that reached the scan with the test on (pace line)
 static unsigned long long g_gw_rover, g_gw_rnone;              // of the reads that scanned: one whose range a pending write overlaps, one that found no pending write over it
 static int g_gw_ngw_max;
@@ -938,7 +942,7 @@ static void gw_ivl_ends(void) {   // (g_tmu held) the running highest end over t
     for (int j = 0; j < g_gw_nivl; j++) { if (g_gw_ivl[j].hi > h) h = g_gw_ivl[j].hi; g_gw_ivl[j].himax = h; }
 }
 static void gw_ivl_insert(const gw_t *w) {   // (g_tmu held, between gw_box_begin and gw_box_end)
-    if (g_gw_nivl == g_gw_ivlcap) { g_gw_ivlcap = g_gw_ivlcap ? 2 * g_gw_ivlcap : 256; g_gw_ivl = realloc(g_gw_ivl, (size_t)g_gw_ivlcap * sizeof *g_gw_ivl); }
+    if (g_gw_nivl >= GW_IVL_MAX) { __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE); return; }   // more pending writes than the set holds: this frame's reads scan
     int i = g_gw_nivl; while (i > 0 && g_gw_ivl[i - 1].lo > w->lo) i--;
     memmove(&g_gw_ivl[i + 1], &g_gw_ivl[i], (size_t)(g_gw_nivl - i) * sizeof *g_gw_ivl);
     g_gw_ivl[i] = (gw_ivl){w->lo, w->hi, w->fence, w->hi}; g_gw_nivl++;
@@ -952,7 +956,7 @@ static void gw_ivl_refilter(void) {   // (g_tmu held, between gw_box_begin and g
 }
 static void gw_pending_add(const gw_t *w) { if (w->fence && w->fence <= vka_done()) return; gw_ivl_insert(w); if (g_ngw > g_gw_ngw_max) g_gw_ngw_max = g_ngw; }
 static void gw_pending_reset(void) {   // the entries a compaction kept are the pending ones (called with g_tmu held, between gw_box_begin and gw_box_end)
-    g_gw_nivl = 0;
+    g_gw_nivl = 0; __atomic_store_n(&g_gw_ivl_full, 0, __ATOMIC_RELEASE);   // rebuilt from scratch below: it either fits this frame or says it does not
     for (int i = 0; i < g_ngw; i++) gw_ivl_insert(&g_gw[i]);
     gw_ivl_refilter();   // (the compaction keeps a write whose fence is done when an image still has to be uploaded again; the scan skips it)
     g_gw_ivl_fmax = vka_done();
@@ -1171,13 +1175,14 @@ int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) {
         for (int tries = 0; tries < 4; tries++) {
             uint32_t s0 = __atomic_load_n(&g_gw_box_seq, __ATOMIC_ACQUIRE); if (s0 & 1) continue;
             int cnt = gw_ivl_n(); int hit = 0;
-            if (cnt && gw_ivl_lo(0) < addr + n) {   // the last interval that starts before the read ends; nothing pending reaches the read unless that interval's running highest end does
+            int known = !__atomic_load_n(&g_gw_ivl_full, __ATOMIC_ACQUIRE);   // a set that overflowed does not describe this frame: the scan decides
+            if (known && cnt && gw_ivl_lo(0) < addr + n) {   // the last interval that starts before the read ends; nothing pending reaches the read unless that interval's running highest end does
                 int lo = 0, hi = cnt; while (hi - lo > 1) { int mid = (lo + hi) / 2; if (gw_ivl_lo(mid) < addr + n) lo = mid; else hi = mid; }
                 hit = gw_ivl_himax(lo) > addr;
                 if (hit && gw_ivl_done() < vka_done()) { pthread_mutex_lock(&g_tmu); gw_box_begin(); gw_ivl_refilter(); gw_box_end(); pthread_mutex_unlock(&g_tmu); tries = -1; continue; }
             }
             if (__atomic_load_n(&g_gw_box_seq, __ATOMIC_ACQUIRE) != s0) continue;
-            if (!hit) { __atomic_fetch_add(&g_gw_rskip, 1, __ATOMIC_RELAXED); return 1; }   // no pending write can overlap: the memory itself
+            if (known && !hit) { __atomic_fetch_add(&g_gw_rskip, 1, __ATOMIC_RELAXED); return 1; }   // no pending write can overlap: the memory itself
             break;
         }
         __atomic_fetch_add(&g_gw_rfail, 1, __ATOMIC_RELAXED);
