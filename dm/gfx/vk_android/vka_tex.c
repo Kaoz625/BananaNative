@@ -927,7 +927,7 @@ typedef struct { uint64_t lo, hi, fence, himax; } gw_ivl;   // a pending write's
 // scan until the next prepare rebuilds it: the scan is the right answer either way, and a game with that many pending writes had only the scan before the set existed
 enum { GW_IVL_MAX = 2048 };
 static gw_ivl g_gw_ivl[GW_IVL_MAX]; static int g_gw_nivl; static int g_gw_ivl_full; static uint32_t g_gw_box_seq; static uint64_t g_gw_ivl_fmax;
-static unsigned long long g_gw_rskip, g_gw_rscan, g_gw_rfail;   // reads the interval set cleared, reads that scanned, reads that reached the scan with the test on (pace line)
+static unsigned long long g_gw_rskip, g_gw_rlskip, g_gw_rscan, g_gw_rfail;   // reads the interval set cleared lock-free, reads cleared after taking g_tmu, reads that scanned, fallback tries with the test on (pace line)
 static unsigned long long g_gw_rover, g_gw_rnone;              // of the reads that scanned: one whose range a pending write overlaps, one that found no pending write over it
 static int g_gw_ngw_max;
 static inline uint64_t gw_ivl_lo(int i) { return __atomic_load_n(&g_gw_ivl[i].lo, __ATOMIC_RELAXED); }
@@ -935,16 +935,32 @@ static inline uint64_t gw_ivl_himax(int i) { return __atomic_load_n(&g_gw_ivl[i]
 static inline uint64_t gw_ivl_fmax(void) { return __atomic_load_n(&g_gw_ivl_fmax, __ATOMIC_RELAXED); }
 static inline uint64_t gw_ivl_done(void) { return gw_ivl_fmax(); }   // vka_done() the set was last made exact for; a later one may drop more intervals
 static inline int gw_ivl_n(void) { return __atomic_load_n(&g_gw_nivl, __ATOMIC_RELAXED); }
-static void gw_box_begin(void) { __atomic_store_n(&g_gw_box_seq, __atomic_load_n(&g_gw_box_seq, __ATOMIC_RELAXED) + 1, __ATOMIC_RELEASE); }
+static void gw_box_begin(void) { __atomic_store_n(&g_gw_box_seq, __atomic_load_n(&g_gw_box_seq, __ATOMIC_RELAXED) + 1, __ATOMIC_RELEASE); __atomic_thread_fence(__ATOMIC_ACQ_REL); }
 static void gw_box_end(void) { __atomic_store_n(&g_gw_box_seq, __atomic_load_n(&g_gw_box_seq, __ATOMIC_RELAXED) + 1, __ATOMIC_RELEASE); }
+static int gw_ivl_cmp(const void *a, const void *b) {
+    uint64_t x = ((const gw_ivl *)a)->lo, y = ((const gw_ivl *)b)->lo;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
 static void gw_ivl_ends(void) {   // (g_tmu held) the running highest end over the intervals as they are now
     uint64_t h = 0;
     for (int j = 0; j < g_gw_nivl; j++) { if (g_gw_ivl[j].hi > h) h = g_gw_ivl[j].hi; g_gw_ivl[j].himax = h; }
 }
+static int gw_ivl_overlaps_locked(uint64_t addr, uint64_t n) {   // (g_tmu held)
+    int cnt = g_gw_nivl;
+    if (!cnt || g_gw_ivl[0].lo >= addr + n) return 0;
+    int lo = 0, hi = cnt;
+    while (hi - lo > 1) { int mid = (lo + hi) / 2; if (g_gw_ivl[mid].lo < addr + n) lo = mid; else hi = mid; }
+    return g_gw_ivl[lo].himax > addr;
+}
 static void gw_ivl_insert(const gw_t *w) {   // (g_tmu held, between gw_box_begin and gw_box_end)
-    if (g_gw_nivl >= GW_IVL_MAX) { __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE); return; }   // more pending writes than the set holds: this frame's reads scan
-    int i = g_gw_nivl; while (i > 0 && g_gw_ivl[i - 1].lo > w->lo) i--;
-    memmove(&g_gw_ivl[i + 1], &g_gw_ivl[i], (size_t)(g_gw_nivl - i) * sizeof *g_gw_ivl);
+    if (g_gw_ivl_full || g_gw_nivl >= GW_IVL_MAX) { __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE); return; }   // more pending writes than the set holds: this frame's reads scan
+    int i = g_gw_nivl;
+    if (i > 0 && g_gw_ivl[i - 1].lo > w->lo) {
+        int lo = 0, hi = i;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (g_gw_ivl[mid].lo <= w->lo) lo = mid + 1; else hi = mid; }
+        i = lo;
+        memmove(&g_gw_ivl[i + 1], &g_gw_ivl[i], (size_t)(g_gw_nivl - i) * sizeof *g_gw_ivl);
+    }
     // The running max only rises for the entries after the new one, and only up to the first that already covers it: a full re-walk here made a frame's
     // insertions quadratic (the case the set exists for is the one that records many of them).
     uint64_t prev = i > 0 ? g_gw_ivl[i - 1].himax : 0;
@@ -958,38 +974,73 @@ static void gw_ivl_refilter(void) {   // (g_tmu held, between gw_box_begin and g
     g_gw_nivl = k; gw_ivl_ends();
     g_gw_ivl_fmax = done;   // (the set is exact for this value of vka_done(); a later one may drop more)
 }
-static void gw_pending_add(const gw_t *w) { if (w->fence && w->fence <= vka_done()) return; gw_ivl_insert(w); if (g_ngw > g_gw_ngw_max) g_gw_ngw_max = g_ngw; }
-static void gw_pending_reset(void) {   // the entries a compaction kept are the pending ones (called with g_tmu held, between gw_box_begin and gw_box_end)
-    g_gw_nivl = 0; __atomic_store_n(&g_gw_ivl_full, 0, __ATOMIC_RELEASE);   // rebuilt from scratch below: it either fits this frame or says it does not
-    for (int i = 0; i < g_ngw; i++) gw_ivl_insert(&g_gw[i]);
-    gw_ivl_refilter();   // (the compaction keeps a write whose fence is done when an image still has to be uploaded again; the scan skips it)
-    g_gw_ivl_fmax = vka_done();
+static void gw_pending_add(const gw_t *w) {
+    if (g_ngw > g_gw_ngw_max) g_gw_ngw_max = g_ngw;
+    if (!VKA_ENV("DM_VK_RD_GWBOX", 1)) {
+        if (!__atomic_load_n(&g_gw_ivl_full, __ATOMIC_RELAXED)) {
+            gw_box_begin(); g_gw_nivl = 0; __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE); gw_box_end();
+        }
+        return;
+    }
+    if (w->fence && w->fence <= vka_done()) return;
+    if (__atomic_load_n(&g_gw_ivl_full, __ATOMIC_RELAXED)) return;
+    gw_box_begin(); gw_ivl_insert(w); gw_box_end();
 }
-static void gw_pending_rebuild(void) { gw_box_begin(); gw_pending_reset(); gw_box_end(); }
-void vka_tex_gw_stats(unsigned long long *skip, unsigned long long *scan, unsigned long long *fail, int *ngw_max) { *skip = g_gw_rskip; *scan = g_gw_rscan; *fail = g_gw_rfail; *ngw_max = g_gw_ngw_max; }
+static void gw_pending_reset(void) {   // the entries a compaction kept are the pending ones (called with g_tmu held, between gw_box_begin and gw_box_end)
+    uint64_t done = vka_done();
+    int k = 0, full = 0;
+    for (int i = 0; i < g_ngw; i++) {
+        const gw_t *w = &g_gw[i];
+        if (w->fence && w->fence <= done) continue;   // filter completed writes before filling the index
+        if (k >= GW_IVL_MAX) { full = 1; break; }
+        g_gw_ivl[k++] = (gw_ivl){w->lo, w->hi, w->fence, 0};
+    }
+    if (full) {
+        g_gw_nivl = 0;
+        __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE);
+    } else {
+        if (k > 1) qsort(g_gw_ivl, (size_t)k, sizeof *g_gw_ivl, gw_ivl_cmp);
+        g_gw_nivl = k;
+        gw_ivl_ends();
+        __atomic_store_n(&g_gw_ivl_full, 0, __ATOMIC_RELEASE);
+    }
+    g_gw_ivl_fmax = done;
+    if (g_ngw > g_gw_ngw_max) g_gw_ngw_max = g_ngw;
+}
+static void gw_pending_rebuild(void) {
+    if (g_ngw > g_gw_ngw_max) g_gw_ngw_max = g_ngw;
+    if (!VKA_ENV("DM_VK_RD_GWBOX", 1)) {
+        if (!__atomic_load_n(&g_gw_ivl_full, __ATOMIC_RELAXED)) {
+            gw_box_begin(); g_gw_nivl = 0; __atomic_store_n(&g_gw_ivl_full, 1, __ATOMIC_RELEASE); gw_box_end();
+        }
+        return;
+    }
+    gw_box_begin(); gw_pending_reset(); gw_box_end();
+}
+void vka_tex_gw_stats(unsigned long long *skip, unsigned long long *lskip, unsigned long long *scan, unsigned long long *fail, int *ngw_max) { *skip = g_gw_rskip; *lskip = g_gw_rlskip; *scan = g_gw_rscan; *fail = g_gw_rfail; *ngw_max = g_gw_ngw_max; }
 void vka_tex_gw_stats2(unsigned long long *over, unsigned long long *none) { *over = g_gw_rover; *none = g_gw_rnone; }
 static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t value, const void *data) {
     if (!n) return;
     vka_tbuf_wrote(dst, n);   // (images of buffer textures over it are copied again at their next use)
-    pthread_mutex_lock(&g_tmu); gw_box_begin();
+    pthread_mutex_lock(&g_tmu);
     if (g_ngw == g_gwcap) { g_gwcap = g_gwcap ? 2 * g_gwcap : 256; g_gw = realloc(g_gw, (size_t)g_gwcap * sizeof *g_gw); }
     if (kind == GW_OPAQUE)   // the same range again in this submission (a storage buffer bound by draw after draw): one entry, at the newest place
         for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) if (g_gw[i].kind == GW_OPAQUE && g_gw[i].lo == dst && g_gw[i].hi == dst + n) {
-            gw_t w = g_gw[i]; memmove(&g_gw[i], &g_gw[i + 1], (size_t)(g_ngw - 1 - i) * sizeof *g_gw); w.seq = g_gwseq++; g_gw[g_ngw - 1] = w; gw_box_end(); pthread_mutex_unlock(&g_tmu); return; }
+            gw_t w = g_gw[i]; memmove(&g_gw[i], &g_gw[i + 1], (size_t)(g_ngw - 1 - i) * sizeof *g_gw); w.seq = g_gwseq++; g_gw[g_ngw - 1] = w; pthread_mutex_unlock(&g_tmu); return; }
     if (kind == GW_UPDATE)   // the same inline update range again in this submission (Splatoon Raiders' 1,550 occlusion queries: 11,010 updates to 7 ranges): overwrite in place
         for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) {
             if (g_gw[i].kind == GW_COPY) break;
             if (g_gw[i].kind == GW_UPDATE && g_gw[i].lo == dst && g_gw[i].hi == dst + n && g_gw[i].data) {
                 memcpy(g_gw[i].data, data, (size_t)n);
                 gw_t w = g_gw[i]; memmove(&g_gw[i], &g_gw[i + 1], (size_t)(g_ngw - 1 - i) * sizeof *g_gw); w.seq = g_gwseq++; g_gw[g_ngw - 1] = w;
-                gw_box_end(); pthread_mutex_unlock(&g_tmu); return;
+                pthread_mutex_unlock(&g_tmu); return;
             }
             if (g_gw[i].lo < dst + n && dst < g_gw[i].hi) break;
         }
     uint8_t *cp = NULL; if (kind == GW_UPDATE && (cp = malloc(n))) memcpy(cp, data, n); else if (kind == GW_UPDATE) kind = GW_OPAQUE;
     g_gw[g_ngw++] = (gw_t){dst, dst + n, src, g_gwseq++, 0, (uint32_t)kind, value, cp};
     gw_pending_add(&g_gw[g_ngw - 1]);
-    gw_box_end(); pthread_mutex_unlock(&g_tmu);
+    pthread_mutex_unlock(&g_tmu);
 }
 void vka_tex_gw_copy(uint64_t src, uint64_t dst, uint64_t n) { gw_add(GW_COPY, dst, n, src, 0, NULL); }
 void vka_tex_gw_fill(uint64_t dst, uint64_t n, uint32_t value) { gw_add(GW_FILL, dst, n, 0, value, NULL); }
@@ -1020,11 +1071,11 @@ static void gml_entry(void *arg, int k) {   // the bitmap: table entry k (1 + th
     if (k - 1 >= c->nchunks) return;
     uint64_t a = c->lo[k - 1], b = c->hi[k - 1];
     for (int j = g_ngw - 1; j >= 0 && j >= g_ngw - 32; j--) if (g_gw[j].kind == GW_OPAQUE && g_gw[j].lo <= a && g_gw[j].hi >= b) return;
-    gw_grow(); gw_box_begin(); g_gw[g_ngw++] = (gw_t){a, b, 0, g_gwseq++, c->fence, GW_OPAQUE, 0, NULL}; g_gml_pages += (b - a) >> 12; gw_pending_add(&g_gw[g_ngw - 1]); gw_box_end();
+    gw_grow(); g_gw[g_ngw++] = (gw_t){a, b, 0, g_gwseq++, c->fence, GW_OPAQUE, 0, NULL}; g_gml_pages += (b - a) >> 12;
 }
 static void gml_page(void *arg, uint64_t a) {   // the page-hash set of an older ABI: the 4 KiB page at a was written
     gml_ctx *c = arg;
-    gw_grow(); gw_box_begin(); g_gw[g_ngw++] = (gw_t){a, a + 4096, 0, g_gwseq++, c->fence, GW_OPAQUE, 0, NULL}; g_gml_pages++; gw_pending_add(&g_gw[g_ngw - 1]); gw_box_end();
+    gw_grow(); g_gw[g_ngw++] = (gw_t){a, a + 4096, 0, g_gwseq++, c->fence, GW_OPAQUE, 0, NULL}; g_gml_pages++;
 }
 static void gml_poll(void) {   // caller holds g_tmu
     uint64_t done = vka_done();
@@ -1164,39 +1215,61 @@ static uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen) {
 // path, each behind its own switch (live, for A/B, DM_VK_RD_GW*):
 //   DM_VK_RD_GWBOX=1 (default): the sorted set of live write extents decides first: a range that none of them covers, with the set's sequence number the same
 //                                before and after the lock-free read of the set, needs neither the lock nor the scan
-//   DM_VK_RD_GWADDR=1 (default): the second vka_addr (a rwlock and a binary search) is not taken when out is given: rd_cb, on this thread and just before, proved the
-//                                range is placed, and pools are finalized on this thread only
-//   DM_VK_RD_GWLOC=1 (default): the lock is taken only when a scan follows (it protects g_gw, and nothing else is touched)
-int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) {
+//   DM_VK_RD_GWADDR=1 (default): for callers that already proved placement (vka_tex_gw_read_placed, i.e. rd_cb), skip the second vka_addr (a rwlock and a binary search);
+//                                vka_tex_gw_read always checks placement so unplaced/partially-unmapped ranges still fall back to dm_guest_read_mapped
+//   DM_VK_RD_GWLOC=1 (default): the lock is taken only for refilter or scan (at 0, g_tmu is taken on every read, scan or not)
+static int gw_read(uint64_t addr, uint64_t n, void *out, int placed) {
     if (!n) return 1;
     // (VKA_ENV caches per call site and re-reads when a live control line bumps the generation: each of these is one load and a compare)
-    int box = VKA_ENV("DM_VK_RD_GWBOX", 1) != 0, a2 = VKA_ENV("DM_VK_RD_GWADDR", 1) != 0, loc = VKA_ENV("DM_VK_RD_GWLOC", 1) != 0;
+    int box = VKA_ENV("DM_VK_RD_GWBOX", 1) != 0, a2 = placed && VKA_ENV("DM_VK_RD_GWADDR", 1) != 0, loc = VKA_ENV("DM_VK_RD_GWLOC", 1) != 0;
     if (out) {
         if (a2 || vka_addr(addr, n, NULL, NULL, NULL)) memcpy(out, (const void *)(uintptr_t)addr, (size_t)n);
         else dm_guest_read_mapped(out, (uintptr_t)addr, (size_t)n);
-    } else if (!vka_addr(addr, n, NULL, NULL, NULL) && dm_guest_unmapped((uintptr_t)addr, n)) return 0;
+    } else if (!a2 && !vka_addr(addr, n, NULL, NULL, NULL) && dm_guest_unmapped((uintptr_t)addr, n)) return 0;
+    int held = 0;
+    if (!loc) { pthread_mutex_lock(&g_tmu); held = 1; }
     if (box) {   // the interval set: read twice around the sequence number, so a writer in between (gw_add) shows as a mismatch and the scan decides
-        for (int tries = 0; tries < 4; tries++) {
-            uint32_t s0 = __atomic_load_n(&g_gw_box_seq, __ATOMIC_ACQUIRE); if (s0 & 1) continue;
-            int cnt = gw_ivl_n(); int hit = 0;
-            int known = !__atomic_load_n(&g_gw_ivl_full, __ATOMIC_ACQUIRE);   // a set that overflowed does not describe this frame: the scan decides
-            if (known && cnt && gw_ivl_lo(0) < addr + n) {   // the last interval that starts before the read ends; nothing pending reaches the read unless that interval's running highest end does
-                int lo = 0, hi = cnt; while (hi - lo > 1) { int mid = (lo + hi) / 2; if (gw_ivl_lo(mid) < addr + n) lo = mid; else hi = mid; }
-                hit = gw_ivl_himax(lo) > addr;
-                if (hit && gw_ivl_done() < vka_done()) { pthread_mutex_lock(&g_tmu); gw_box_begin(); gw_ivl_refilter(); gw_box_end(); pthread_mutex_unlock(&g_tmu); tries = -1; continue; }
+        if (held) {
+            if (!__atomic_load_n(&g_gw_ivl_full, __ATOMIC_RELAXED)) {
+                int hit = gw_ivl_overlaps_locked(addr, n);
+                if (hit && g_gw_ivl_fmax < vka_done()) {
+                    gw_box_begin(); gw_ivl_refilter(); gw_box_end();
+                    hit = gw_ivl_overlaps_locked(addr, n);
+                }
+                if (!hit) { pthread_mutex_unlock(&g_tmu); __atomic_fetch_add(&g_gw_rlskip, 1, __ATOMIC_RELAXED); return 1; }
             }
-            if (__atomic_load_n(&g_gw_box_seq, __ATOMIC_ACQUIRE) != s0) continue;
-            if (known && !hit) { __atomic_fetch_add(&g_gw_rskip, 1, __ATOMIC_RELAXED); return 1; }   // no pending write can overlap: the memory itself
-            break;
+        } else {
+            for (int tries = 0; tries < 4; tries++) {
+                uint32_t s0 = __atomic_load_n(&g_gw_box_seq, __ATOMIC_ACQUIRE); if (s0 & 1) continue;
+                int cnt = gw_ivl_n(); int hit = 0;
+                int known = !__atomic_load_n(&g_gw_ivl_full, __ATOMIC_ACQUIRE);   // a set that overflowed does not describe this frame: the scan decides
+                if (known && cnt && gw_ivl_lo(0) < addr + n) {   // the last interval that starts before the read ends; nothing pending reaches the read unless that interval's running highest end does
+                    int lo = 0, hi = cnt; while (hi - lo > 1) { int mid = (lo + hi) / 2; if (gw_ivl_lo(mid) < addr + n) lo = mid; else hi = mid; }
+                    hit = gw_ivl_himax(lo) > addr;
+                    if (hit && gw_ivl_done() < vka_done()) {
+                        pthread_mutex_lock(&g_tmu); held = 1;
+                        if (g_gw_ivl_fmax < vka_done()) { gw_box_begin(); gw_ivl_refilter(); gw_box_end(); }
+                        if (!__atomic_load_n(&g_gw_ivl_full, __ATOMIC_RELAXED) && !gw_ivl_overlaps_locked(addr, n)) {
+                            pthread_mutex_unlock(&g_tmu); __atomic_fetch_add(&g_gw_rlskip, 1, __ATOMIC_RELAXED); return 1;
+                        }
+                        break;
+                    }
+                }
+                if (__atomic_load_n(&g_gw_box_seq, __ATOMIC_ACQUIRE) != s0) continue;
+                if (known && !hit) { __atomic_fetch_add(&g_gw_rskip, 1, __ATOMIC_RELAXED); return 1; }   // no pending write can overlap: the memory itself
+                break;
+            }
         }
         __atomic_fetch_add(&g_gw_rfail, 1, __ATOMIC_RELAXED);
-        { static _Atomic int nd; int k = atomic_fetch_add(&nd, 1); if (k < 8) VLOG("gw read %#llx +%#llx: %d pending intervals in the set; nearest below [%#llx, %#llx) fence %llu, above [%#llx, %#llx) fence %llu; vka_done %llu, highest fence in the set %llu",
-              (unsigned long long)addr, (unsigned long long)n, gw_ivl_n(), (unsigned long long)(gw_ivl_n() ? gw_ivl_lo(0) : 0), (unsigned long long)(gw_ivl_n() ? g_gw_ivl[0].hi : 0), (unsigned long long)(gw_ivl_n() ? g_gw_ivl[0].fence : 0),
-              (unsigned long long)(gw_ivl_n() ? gw_ivl_lo(gw_ivl_n() - 1) : 0), (unsigned long long)(gw_ivl_n() ? g_gw_ivl[gw_ivl_n() - 1].hi : 0), (unsigned long long)(gw_ivl_n() ? g_gw_ivl[gw_ivl_n() - 1].fence : 0),
-              (unsigned long long)vka_done(), (unsigned long long)gw_ivl_fmax()); (void)k; }
     }
     __atomic_fetch_add(&g_gw_rscan, 1, __ATOMIC_RELAXED);
-    if (loc) pthread_mutex_lock(&g_tmu);
+    if (!held) { pthread_mutex_lock(&g_tmu); held = 1; }
+    if (box) {
+        static _Atomic int nd; int k = atomic_fetch_add(&nd, 1); if (k < 8) VLOG("gw read %#llx +%#llx: %d pending intervals in the set; nearest below [%#llx, %#llx) fence %llu, above [%#llx, %#llx) fence %llu; vka_done %llu, highest fence in the set %llu",
+              (unsigned long long)addr, (unsigned long long)n, g_gw_nivl, (unsigned long long)(g_gw_nivl ? g_gw_ivl[0].lo : 0), (unsigned long long)(g_gw_nivl ? g_gw_ivl[0].hi : 0), (unsigned long long)(g_gw_nivl ? g_gw_ivl[0].fence : 0),
+              (unsigned long long)(g_gw_nivl ? g_gw_ivl[g_gw_nivl - 1].lo : 0), (unsigned long long)(g_gw_nivl ? g_gw_ivl[g_gw_nivl - 1].hi : 0), (unsigned long long)(g_gw_nivl ? g_gw_ivl[g_gw_nivl - 1].fence : 0),
+              (unsigned long long)vka_done(), (unsigned long long)g_gw_ivl_fmax); (void)k;
+    }
     uint64_t a = addr, b = a + n, done = vka_done(); uint8_t *c = out; int ok = 1, over = 0;
     for (int i = 0; i < g_ngw; i++) {
         const gw_t *w = &g_gw[i];
@@ -1218,10 +1291,12 @@ int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) {
             memcpy(c + (lo - a), w->data + (lo - w->lo), (size_t)(hi - lo));
         }
     }
-    if (loc) pthread_mutex_unlock(&g_tmu);
+    pthread_mutex_unlock(&g_tmu);
     __atomic_fetch_add(over ? &g_gw_rover : &g_gw_rnone, 1, __ATOMIC_RELAXED);
     return ok;
 }
+int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) { return gw_read(addr, n, out, 0); }
+int vka_tex_gw_read_placed(uint64_t addr, uint64_t n, void *out) { return gw_read(addr, n, out, 1); }
 // Storage the guest has not mapped (all or part of it): its content as zeros, in a copy (NULL: all mapped). A memory pool is placed memory only once the GPU gets an address
 // in it (vka_mem.c mtl_pool_need); before, placing mapped the whole pool read-write, and Mario Kart World 1.8.0 uploads a texture of a CPU_NO_ACCESS pool whose pages its
 // SDK has not mapped (SIGSEGV in the deswizzle at 0x4074003000, phone m22)
