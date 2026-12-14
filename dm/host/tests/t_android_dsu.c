@@ -6,13 +6,15 @@
 
 uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
 static pthread_mutex_t g_rec_mu = PTHREAD_MUTEX_INITIALIZER;
-static int g_set_player = -1, g_sets, g_cleared = -1; static float g_acc[3]; static uint64_t g_t;
+static int g_set_player = -1, g_sets, g_cleared = -1, g_clears; static float g_acc[3]; static uint64_t g_t;
 void dm_motion_set_hid(int p, const float acc[3], const float rot[3], uint64_t t) {
     (void)rot; pthread_mutex_lock(&g_rec_mu); g_set_player = p; g_sets++; memcpy(g_acc, acc, sizeof g_acc); g_t = t; pthread_mutex_unlock(&g_rec_mu);
 }
-void dm_motion_clear_hid(int p) { pthread_mutex_lock(&g_rec_mu); g_cleared = p; pthread_mutex_unlock(&g_rec_mu); }
-static _Atomic int g_pad_a_player = -1;   // the player input_android.c would say the device "Pad A" is
-int nxhost_input_player_named(const char *name) { return strcmp(name, "Pad A") ? -1 : atomic_load(&g_pad_a_player); }
+void dm_motion_clear_hid(int p) { pthread_mutex_lock(&g_rec_mu); g_cleared = p; g_clears++; pthread_mutex_unlock(&g_rec_mu); }
+static _Atomic int g_pad_a_player = -1, g_pad_b_player = -1;   // the players input_android.c would say the devices "Pad A" and "Pad B" are
+int nxhost_input_player_named(const char *name) {
+    return !strcmp(name, "Pad A") ? atomic_load(&g_pad_a_player) : !strcmp(name, "Pad B") ? atomic_load(&g_pad_b_player) : -1;
+}
 static int sets(void) { pthread_mutex_lock(&g_rec_mu); int s = g_sets; pthread_mutex_unlock(&g_rec_mu); return s; }
 static int wait_sets(int want) { for (int i = 0; i < 100 && sets() < want; i++) usleep(10000); return sets(); }
 
@@ -77,6 +79,19 @@ int main(void) {
     atomic_store(&g_pad_a_player, -1);   // it has no player now: nothing set, player 4's DSU motion cleared
     reply(fd, &from, 0, 0.5f); usleep(200000); assert(sets() == base + 2 && g_cleared == 3);
     g_cleared = -1; dm_dsu_motion_stop(); assert(g_cleared == -1);   // nothing left to clear
+
+    // Two devices swap players: neither player loses the motion the other slot now gives it
+    setenv("DM_DSU_SLOTS", "Pad A,Pad B", 1); atomic_store(&g_pad_a_player, 0); atomic_store(&g_pad_b_player, 1);
+    while (next(fd, r, sizeof r, &from, 50) > 0) {}
+    dm_dsu_motion_start();
+    n = next(fd, r, sizeof r, &from, 1000); assert(n == DSU_REQUEST_SIZE);
+    base = sets();
+    reply(fd, &from, 0, 0.5f); reply(fd, &from, 1, 0.5f); assert(wait_sets(base + 2) == base + 2);
+    atomic_store(&g_pad_a_player, 1); atomic_store(&g_pad_b_player, 0);
+    pthread_mutex_lock(&g_rec_mu); int clears = g_clears; pthread_mutex_unlock(&g_rec_mu);
+    reply(fd, &from, 0, 0.5f); reply(fd, &from, 1, 0.5f); assert(wait_sets(base + 4) == base + 4);
+    pthread_mutex_lock(&g_rec_mu); assert(g_clears == clears); pthread_mutex_unlock(&g_rec_mu);
+    dm_dsu_motion_stop();
     close(fd);
     puts("t_android_dsu: passed");
 }

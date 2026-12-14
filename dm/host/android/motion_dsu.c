@@ -13,7 +13,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { DSU_SILENT_WARN_NS = 5000000000, DSU_POLL_MS = 100 };
+enum { DSU_SILENT_WARN_NS = 5000000000, DSU_POLL_MS = 100, DSU_RECEIVE_BATCH = 64 };
 
 typedef struct { struct sockaddr_in to; dsu_target slot[DSU_SLOTS]; char name[24]; } dsu_config;
 
@@ -59,23 +59,36 @@ static void dsu_resubscribe(dsu_client *c, uint64_t now) {
     }
 }
 
-// A sample to the player its slot drives now; the player it drove before, if another, loses its DSU motion
-static void dsu_route(dsu_client *c, const dsu_sample *s) {
-    const dsu_target *target = &c->config->slot[s->slot];
-    int player = dsu_player_of(target);
-    if (player != c->driving[s->slot]) {
-        if (c->driving[s->slot] >= 0) dm_motion_clear_hid(c->driving[s->slot]);
-        c->driving[s->slot] = player;
-        if (player >= 0)
-            LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", player + 1, s->slot, c->config->name, target->device[0] ? ", " : "", target->device);
+static int dsu_drives(const int driving[DSU_SLOTS], int player) {
+    for (int slot = 0; slot < DSU_SLOTS; slot++) if (driving[slot] == player) return 1;
+    return 0;
+}
+// Every slot to the player it drives now, all at once: a player no slot drives any more loses its DSU motion, and one that two devices swapped keeps it
+static void dsu_reroute(dsu_client *c) {
+    int driving[DSU_SLOTS];
+    for (int slot = 0; slot < DSU_SLOTS; slot++) driving[slot] = dsu_slot_wanted(&c->config->slot[slot]) ? dsu_player_of(&c->config->slot[slot]) : -1;
+    for (int slot = 0; slot < DSU_SLOTS; slot++) {
+        int was = c->driving[slot];
+        if (was >= 0 && was != driving[slot] && !dsu_drives(driving, was)) dm_motion_clear_hid(was);
     }
+    for (int slot = 0; slot < DSU_SLOTS; slot++) {
+        const dsu_target *target = &c->config->slot[slot];
+        if (driving[slot] >= 0 && driving[slot] != c->driving[slot])
+            LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", driving[slot] + 1, slot, c->config->name, target->device[0] ? ", " : "", target->device);
+        c->driving[slot] = driving[slot];
+    }
+}
+static void dsu_route(dsu_client *c, const dsu_sample *s) {
+    dsu_reroute(c);
+    int player = c->driving[s->slot];
     if (player >= 0) dm_motion_set_hid(player, s->acc, s->rot, dsu_sample_ns(&c->clock[s->slot], s->ts_us, now_ns()));
 }
 
-static void dsu_receive(dsu_client *c) {   // every datagram waiting; ECONNREFUSED while no server listens, asked again next second
+// Up to DSU_RECEIVE_BATCH waiting datagrams, until stopped: a busy server cannot hold off the subscription or a stop. ECONNREFUSED while no server listens, asked again next second
+static void dsu_receive(dsu_client *c) {
     uint8_t packet[128];
     ssize_t n;
-    while ((n = recv(c->fd, packet, sizeof packet, MSG_DONTWAIT)) > 0) {
+    for (int i = 0; i < DSU_RECEIVE_BATCH && atomic_load(&g_dsu_run) && (n = recv(c->fd, packet, sizeof packet, MSG_DONTWAIT)) > 0; i++) {
         dsu_sample s;
         if (!dsu_parse(packet, (size_t)n, &s)) continue;
         c->heard = 1;
