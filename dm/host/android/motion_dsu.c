@@ -59,27 +59,19 @@ static void dsu_resubscribe(dsu_client *c, uint64_t now) {
     }
 }
 
-static int dsu_drives(const int driving[DSU_SLOTS], int player) {
-    for (int slot = 0; slot < DSU_SLOTS; slot++) if (driving[slot] == player) return 1;
-    return 0;
-}
-// Every slot to the player it drives now, all at once: a player no slot drives any more loses its DSU motion, and one that two devices swapped keeps it
+// Every slot to the player it drives now, before a batch's samples: a slot that changed player clears the one it drove, so that player's motion starts again from its
+// next sample (two devices that swap players each start fresh, rather than one carrying the other's orientation and history), and every clear comes before any sample
 static void dsu_reroute(dsu_client *c) {
-    int driving[DSU_SLOTS];
-    for (int slot = 0; slot < DSU_SLOTS; slot++) driving[slot] = dsu_slot_wanted(&c->config->slot[slot]) ? dsu_player_of(&c->config->slot[slot]) : -1;
-    for (int slot = 0; slot < DSU_SLOTS; slot++) {
-        int was = c->driving[slot];
-        if (was >= 0 && was != driving[slot] && !dsu_drives(driving, was)) dm_motion_clear_hid(was);
-    }
     for (int slot = 0; slot < DSU_SLOTS; slot++) {
         const dsu_target *target = &c->config->slot[slot];
-        if (driving[slot] >= 0 && driving[slot] != c->driving[slot])
-            LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", driving[slot] + 1, slot, c->config->name, target->device[0] ? ", " : "", target->device);
-        c->driving[slot] = driving[slot];
+        int player = dsu_slot_wanted(target) ? dsu_player_of(target) : -1, was = c->driving[slot];
+        if (player == was) continue;
+        if (was >= 0) dm_motion_clear_hid(was);
+        if (player >= 0) LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", player + 1, slot, c->config->name, target->device[0] ? ", " : "", target->device);
+        c->driving[slot] = player;
     }
 }
 static void dsu_route(dsu_client *c, const dsu_sample *s) {
-    dsu_reroute(c);
     int player = c->driving[s->slot];
     if (player >= 0) dm_motion_set_hid(player, s->acc, s->rot, dsu_sample_ns(&c->clock[s->slot], s->ts_us, now_ns()));
 }
@@ -88,6 +80,7 @@ static void dsu_route(dsu_client *c, const dsu_sample *s) {
 static void dsu_receive(dsu_client *c) {
     uint8_t packet[128];
     ssize_t n;
+    dsu_reroute(c);
     for (int i = 0; i < DSU_RECEIVE_BATCH && atomic_load(&g_dsu_run) && (n = recv(c->fd, packet, sizeof packet, MSG_DONTWAIT)) > 0; i++) {
         dsu_sample s;
         if (!dsu_parse(packet, (size_t)n, &s)) continue;

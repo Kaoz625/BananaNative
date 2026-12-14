@@ -80,7 +80,7 @@ int main(void) {
     reply(fd, &from, 0, 0.5f); usleep(200000); assert(sets() == base + 2 && g_cleared == 3);
     g_cleared = -1; dm_dsu_motion_stop(); assert(g_cleared == -1);   // nothing left to clear
 
-    // Two devices swap players: neither player loses the motion the other slot now gives it
+    // Two devices swap players: each player is cleared once, before the other device's samples, so neither carries the other's orientation, and both keep their motion
     setenv("DM_DSU_SLOTS", "Pad A,Pad B", 1); atomic_store(&g_pad_a_player, 0); atomic_store(&g_pad_b_player, 1);
     while (next(fd, r, sizeof r, &from, 50) > 0) {}
     dm_dsu_motion_start();
@@ -90,7 +90,7 @@ int main(void) {
     atomic_store(&g_pad_a_player, 1); atomic_store(&g_pad_b_player, 0);
     pthread_mutex_lock(&g_rec_mu); int clears = g_clears; pthread_mutex_unlock(&g_rec_mu);
     reply(fd, &from, 0, 0.5f); reply(fd, &from, 1, 0.5f); assert(wait_sets(base + 4) == base + 4);
-    pthread_mutex_lock(&g_rec_mu); assert(g_clears == clears); pthread_mutex_unlock(&g_rec_mu);
+    pthread_mutex_lock(&g_rec_mu); assert(g_clears == clears + 2); pthread_mutex_unlock(&g_rec_mu);
     dm_dsu_motion_stop();
     close(fd);
     puts("t_android_dsu: passed");
