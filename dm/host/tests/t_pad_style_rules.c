@@ -18,6 +18,8 @@ int main(void) {
           && pad_style_for(&r, 1, "Other") == DM_PAD_STYLE_PRO, "device beats player beats every controller");
     CHECK(pad_style_rules_parse("2nd pad=left", 8, &r) && pad_style_for(&r, 1, "2nd pad") == DM_PAD_STYLE_LEFT && pad_style_for(&r, 1, NULL) == DM_PAD_STYLE_AUTO,
           "a name that starts with a digit is a name");
+    CHECK(pad_style_rules_parse("Pad=2=dual", 8, &r) && pad_style_for(&r, 0, "Pad=2") == DM_PAD_STYLE_DUAL, "a name holding '=': split at the last one");
+    CHECK(!strcmp(pad_style_kind_name(DM_PAD_STYLE_DUAL), "dual") && !strcmp(pad_style_kind_name(DM_PAD_STYLE_AUTO), "auto"), "style names for the log");
     pad_style_rules_parse("dual", 8, &r);
     CHECK(!pad_style_rules_parse("sideways", 8, &r) && r.n == 0, "an unknown style: rejected, no rules");
     CHECK(!pad_style_rules_parse("9=dual", 8, &r) && !pad_style_rules_parse("0=dual", 8, &r), "a player out of range");

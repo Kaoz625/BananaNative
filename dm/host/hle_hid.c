@@ -344,7 +344,7 @@ static int styles_set(void) {
     }
     return v;
 }
-static uint32_t g_styles_supported = 0xffffffffu;   // SetSupportedNpadStyleSet; every style until the game sets them
+static _Atomic uint32_t g_styles_supported = 0xffffffffu;   // SetSupportedNpadStyleSet; every style until the game sets them
 // The style a whole controller on No1..No8 is shown in. The hid service connects a controller only in a style the game supports, and games test the style before anything else.
 // A host controller is a whole pad (both sticks, every button), shown as FullKey; when the game takes no FullKey, it is the supported style closest to a whole pad: a JoyDual
 // pair (Nintendo Switch Sports Resort supports Handheld | JoyDual in its lobby, and with FullKey on No1 its player check found no player 1 and opened the controller applet
@@ -355,10 +355,17 @@ static uint32_t pad_style(void) {
     return s & STYLE_FULLKEY ? STYLE_FULLKEY : s & STYLE_JOYDUAL ? STYLE_JOYDUAL : s & STYLE_JOYRIGHT ? STYLE_JOYRIGHT : s & STYLE_JOYLEFT ? STYLE_JOYLEFT : STYLE_FULLKEY;
 }
 static int single_joy(uint32_t style) { return style == STYLE_JOYLEFT || style == STYLE_JOYRIGHT; }
-// A player's own style (dm_pad_style; 0: none), shown in place of pad_style's while the game supports it
+// A player's own style (dm_pad_style; 0: none), shown in place of pad_style's while the game supports it. Player 1 in a one-player game, whose npad the merged players'
+// controllers also feed, takes the first merged player's own style while it has none: a pad with its own style is the one played on (a handheld's built-in controls on
+// player 1, a Joy-Con pair on player 2). Not the last one used, as rumble picks (vib_pick): the style would flip whenever the other controller is touched
 static _Atomic uint32_t g_player_style[DM_PLAYERS];
+static uint32_t chosen_style(int p) {
+    uint32_t own = atomic_load(&g_player_style[p]), merged = p ? 0 : merged_players();
+    for (int q = 1; !own && q < DM_PLAYERS; q++) if (merged >> q & 1) own = atomic_load(&g_player_style[q]);
+    return own;
+}
 static uint32_t player_style(int p) {
-    uint32_t chosen = atomic_load(&g_player_style[p]);
+    uint32_t chosen = chosen_style(p);
     return chosen & g_styles_supported ? chosen : pad_style();
 }
 static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : player_style(p); }
@@ -377,22 +384,30 @@ static void style_changed(uint32_t id) { int k = style_ev_slot(id); void *ev = k
 static const char *style_name(uint32_t style) {
     return style == STYLE_FULLKEY ? "full-key controller" : style == STYLE_JOYDUAL ? "Joy-Con pair" : style == STYLE_JOYRIGHT ? "right Joy-Con" : style == STYLE_JOYLEFT ? "left Joy-Con" : "handheld";
 }
-static void npad_restyled(uint32_t id) {
+static void style_log(uint32_t id) {   // for a player with its own style (dm_pad_style)
     int p = player_of(id);
-    uint32_t shown = style_of(id), chosen = p >= 0 ? atomic_load(&g_player_style[p]) : 0;
-    if (p >= 0) dm_haptics_clear(p);
-    if (shown) style_changed(id);
+    uint32_t shown = style_of(id), chosen = p >= 0 ? chosen_style(p) : 0;
     if (shown && chosen) LOG("hid: player %d is shown as a %s%s", p + 1, style_name(shown), shown == chosen ? "" : ", not its own style: the game does not support it");
 }
+static void npad_restyled(uint32_t id) {
+    int p = player_of(id);
+    uint32_t merged = p ? 0 : merged_players();
+    if (p >= 0) dm_haptics_clear(p);
+    for (int q = 1; q < DM_PLAYERS; q++) if (merged >> q & 1) dm_haptics_clear(q);   // player 1's rumble reaches a merged player's motors (vib_pick)
+    if (style_of(id)) style_changed(id);
+    style_log(id);
+}
+static void styles_note(uint32_t was_of[DM_PLAYERS]) { for (uint32_t id = 0; id < DM_PLAYERS; id++) was_of[id] = style_of(id); }
+static void styles_restyle(const uint32_t was_of[DM_PLAYERS]) { for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id) != was_of[id]) npad_restyled(id); }
 void dm_pad_style(int p, dm_pad_style_kind kind) {
     static const uint32_t bits[] = {[DM_PAD_STYLE_AUTO] = 0, [DM_PAD_STYLE_PRO] = STYLE_FULLKEY, [DM_PAD_STYLE_DUAL] = STYLE_JOYDUAL,
                                     [DM_PAD_STYLE_LEFT] = STYLE_JOYLEFT, [DM_PAD_STYLE_RIGHT] = STYLE_JOYRIGHT};
     if (p < 0 || p >= DM_PLAYERS || kind < 0 || kind >= sizeof bits / sizeof bits[0]) return;
     uint32_t style = bits[kind];
     uint32_t was_of[DM_PLAYERS];
-    for (uint32_t id = 0; id < DM_PLAYERS; id++) was_of[id] = style_of(id);
+    styles_note(was_of);
     if (atomic_exchange(&g_player_style[p], style) == style) return;
-    for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id) != was_of[id]) npad_restyled(id);
+    styles_restyle(was_of);
 }
 // The operation mode changed while the game runs (hle_oe.c oe_state_set: the in-game panel's Console mode): player 1 is on the Handheld npad in handheld mode and on
 // No1 docked (connected_id), so the styles of No1 and Handheld change (players 2 to 8 keep their npads); a game that waits for the style event (Link's Awakening) would
@@ -404,7 +419,7 @@ void dm_hid_opmode_changed(void) { atomic_store(&g_mode_change_ns, now_ns()); at
 static void styles_now(int red, const char *why) {
     if (styles_set() || atomic_exchange(&g_styles_set, 1) == 1) return;   // once, whichever thread comes first
     LOG("%shid: controllers reported from now on (%s)", red ? "[RED] " : "", why);
-    for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id)) style_changed(id);
+    for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id)) { style_changed(id); style_log(id); }
     if (style_of(NPAD_HANDHELD)) style_changed(NPAD_HANDHELD);
 }
 static void note_merged(void) {   // logs the players whose npad the game does not support, when that changes
@@ -420,11 +435,12 @@ static void players_refresh(void) { dm_pad_players(atomic_load(&g_front_players)
 void dm_pad_players(uint32_t mask) {
     atomic_store(&g_front_players, mask);
     mask = (mask | 1u | atomic_load(&g_ctl_players)) & ((1u << DM_PLAYERS) - 1);
-    uint32_t old = atomic_exchange(&g_players, mask);
+    uint32_t was_first = style_of(0), old = atomic_exchange(&g_players, mask);
     for (int p = 1; p < DM_PLAYERS; p++) if ((old ^ mask) >> p & 1) {
         if (!(mask >> p & 1)) dm_pad_set_player(p, 0, 0, 0, 0, 0);   // a controller that went away leaves nothing pressed
         if (atomic_load(&g_ids_supported) & id_bit((uint32_t)p)) style_changed((uint32_t)p);
     }
+    if (style_of(0) != was_first) npad_restyled(0);   // a merged player with its own style came or went (chosen_style)
     note_merged();
 }
 // The players the game reads (bit p: player p + 1's npad is supported; all of them in a one-player game, where further controllers feed player 1), for the front end's
@@ -679,22 +695,23 @@ HLE_FORCE("_ZN2nn3hid14InitializeNpadEv", "connect to the hid service; the host 
 // game ({No1..No4, Handheld}) gets players 1..4, and a fifth controller is not used
 HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; the host records them and reports further players only on supported ids", void, h_hid_SetIds, const uint32_t *ids, uint64_t n) {
     uint32_t m = 0; for (uint64_t i = 0; ids && i < n; i++) m |= id_bit(ids[i]);
-    uint32_t was = 0; for (int p = 1; p < DM_PLAYERS; p++) was |= (uint32_t)reported(p) << p;
+    uint32_t was = 0, was_first = style_of(0); for (int p = 1; p < DM_PLAYERS; p++) was |= (uint32_t)reported(p) << p;
     if (atomic_exchange(&g_ids_supported, m) == m) return;
     for (int p = 0; p < DM_PLAYERS; p++) dm_haptics_clear(p);
     LOG("hid supported controller ids %#x (bit n: No n+1, bit 8 Handheld, bit 9 Other)", m);
     for (int p = 1; p < DM_PLAYERS; p++) if ((uint32_t)reported(p) != (was >> p & 1)) style_changed((uint32_t)p);
+    if (style_of(0) != was_first) npad_restyled(0);   // player 1 merges other players now, or no longer (chosen_style)
     note_merged();
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
 }
 HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "supported controller styles; the host records them and picks the reported style from them", void, h_hid_SetStyles, uint32_t styles) {
     uint32_t was = pad_style(), was_of[DM_PLAYERS];
-    for (uint32_t id = 0; id < DM_PLAYERS; id++) was_of[id] = style_of(id);
-    if (styles != g_styles_supported) LOG("hid supported controller styles %#x", styles); g_styles_supported = styles;
+    styles_note(was_of);
+    if (styles != atomic_exchange(&g_styles_supported, styles)) LOG("hid supported controller styles %#x", styles);
     uint32_t shown = pad_style();
     if (shown != was && styles_set())
         LOG("hid: whole controllers are shown as %ss (style %#x)", style_name(shown), shown);
-    for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id) != was_of[id]) npad_restyled(id);
+    styles_restyle(was_of);
     if (styles) styles_now(0, "the game set its supported styles");
 }
 HLE_FORCE("_ZN2nn3hid15GetNpadStyleSetERKj", "controller style query; follows DM_OPMODE", uint32_t, h_hid_GetStyle, const uint32_t *id) { return style_of(*id); }

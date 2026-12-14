@@ -9,23 +9,25 @@ enum { PAD_STYLE_RULES = 8, PAD_STYLE_NAME = 64 };
 typedef struct { int player; char device[PAD_STYLE_NAME]; dm_pad_style_kind style; } pad_style_rule;
 typedef struct { int n; pad_style_rule rule[PAD_STYLE_RULES]; } pad_style_rules;
 
+static const char *const PAD_STYLE_NAMES[] = {[DM_PAD_STYLE_AUTO] = "auto", [DM_PAD_STYLE_PRO] = "pro", [DM_PAD_STYLE_DUAL] = "dual",
+                                              [DM_PAD_STYLE_LEFT] = "left", [DM_PAD_STYLE_RIGHT] = "right"};
+static inline const char *pad_style_kind_name(dm_pad_style_kind kind) { return PAD_STYLE_NAMES[kind]; }
 static inline int pad_style_kind_parse(const char *s, size_t n, dm_pad_style_kind *out) {
-    static const struct { const char *name; dm_pad_style_kind kind; } kinds[] = {
-        {"auto", DM_PAD_STYLE_AUTO}, {"pro", DM_PAD_STYLE_PRO}, {"dual", DM_PAD_STYLE_DUAL}, {"left", DM_PAD_STYLE_LEFT}, {"right", DM_PAD_STYLE_RIGHT},
-    };
-    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
-        if (strlen(kinds[i].name) == n && !strncmp(s, kinds[i].name, n)) { *out = kinds[i].kind; return 1; }
+    for (size_t i = 0; i < sizeof PAD_STYLE_NAMES / sizeof PAD_STYLE_NAMES[0]; i++)
+        if (strlen(PAD_STYLE_NAMES[i]) == n && !strncmp(s, PAD_STYLE_NAMES[i], n)) { *out = (dm_pad_style_kind)i; return 1; }
     return 0;
 }
 static inline int pad_style_all_digits(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++) if (s[i] < '0' || s[i] > '9') return 0;
     return n > 0;
 }
-// One entry, n characters: "<style>" for every controller, or "<player>=<style>" (1..players) / "<device name>=<style>". 0 when it is none of these
+// One entry, n characters: "<style>" for every controller, or "<player>=<style>" (1..players) / "<device name>=<style>", split at the last '=' (a name may hold one). 0 when
+// it is none of these
 static inline int pad_style_rule_parse(const char *entry, size_t n, int players, pad_style_rule *r) {
     memset(r, 0, sizeof *r);
     r->player = -1;
-    const char *eq = memchr(entry, '=', n);
+    const char *eq = NULL;
+    for (size_t i = 0; i < n; i++) if (entry[i] == '=') eq = entry + i;
     if (!eq) return pad_style_kind_parse(entry, n, &r->style);
     size_t who = (size_t)(eq - entry);
     if (!pad_style_kind_parse(eq + 1, n - who - 1, &r->style) || !who || who >= PAD_STYLE_NAME) return 0;

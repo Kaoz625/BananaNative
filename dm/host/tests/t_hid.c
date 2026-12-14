@@ -862,6 +862,25 @@ static void t_joy_styles(void) {
           "once the game takes it: a right Joy-Con with single assignment; the pair it no longer takes falls back to full-key");
     dm_pad_style(0, DM_PAD_STYLE_AUTO); dm_pad_style(1, DM_PAD_STYLE_AUTO); h_hid_SetStyles(0xffffffffu);
     CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY, "back to the host's choice");
+
+    // A one-player game: player 2's controller feeds player 1 (an AYN Thor's own controls on player 1, a Joy-Con pair on player 2)
+    dm_pad_style(1, DM_PAD_STYLE_AUTO); dm_pad_players(1);
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD | STYLE_JOYDUAL); ids((uint32_t[]){0, NPAD_HANDHELD}, 2);
+    dm_pad_style(1, DM_PAD_STYLE_DUAL);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "one-player game: a style for a player not yet connected changes nothing");
+    g_signals = 0; dm_pad_players(3);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && g_signals >= 1, "one-player game: player 2's pair connecting shows player 1 as a pair and signals it");
+    uint64_t merged_epoch = dm_haptics_epoch(1);
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && dm_haptics_epoch(1) > merged_epoch, "restyling player 1 stops the merged player's rumble too");
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD | STYLE_JOYDUAL);
+    dm_pad_style(0, DM_PAD_STYLE_PRO);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "one-player game: player 1's own style wins over a merged player's");
+    dm_pad_style(0, DM_PAD_STYLE_AUTO);
+    g_signals = 0; ids((uint32_t[]){0, 1, NPAD_HANDHELD}, 3);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYDUAL && g_signals >= 2,
+          "a game for two: player 2's pair is its own npad again, player 1 full-key, both signalled");
+    dm_pad_style(1, DM_PAD_STYLE_AUTO); h_hid_SetStyles(0xffffffffu); ids((uint32_t[]){0, 1, 2, 3, 4, 5, 6, 7, NPAD_HANDHELD, 0x10}, 10);
     dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); dm_pad_set_player(1, 0, 0, 0, 0, 0); dm_pad_players(1);
 }
 

@@ -99,9 +99,16 @@ static const pad_style_rules *style_rules(void) {   // under g_mu
     return &g_style_rules;
 }
 // Each player's controller in the style DM_PAD_STYLE gives it, then the connected players: a controller connects in its own style
+static dm_pad_style_kind g_style_of[DM_PLAYERS];   // what players_changed last gave each player, under g_mu
 static void players_changed(void) {   // under g_mu
     const pad_style_rules *rules = style_rules();
-    for (int p = 0; p < DM_PLAYERS; p++) dm_pad_style(p, g_slots.owner[p] ? pad_style_for(rules, p, g_slots.last[p]) : DM_PAD_STYLE_AUTO);
+    for (int p = 0; p < DM_PLAYERS; p++) {
+        dm_pad_style_kind style = g_slots.owner[p] ? pad_style_for(rules, p, g_slots.last[p]) : DM_PAD_STYLE_AUTO;
+        if (style != g_style_of[p] && style != DM_PAD_STYLE_AUTO)
+            LOG("input: player %d (%s): DM_PAD_STYLE %s, shown while the game supports it", p + 1, g_slots.last[p], pad_style_kind_name(style));
+        g_style_of[p] = style;
+        dm_pad_style(p, style);
+    }
     dm_pad_players(pad_slot_mask(&g_slots));
 }
 // Controllers on players the game does not read move to free players it reads (pad_slot_fill), with their state, in the order they press a button, as a Switch's controller
