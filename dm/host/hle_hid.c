@@ -355,7 +355,13 @@ static uint32_t pad_style(void) {
     return s & STYLE_FULLKEY ? STYLE_FULLKEY : s & STYLE_JOYDUAL ? STYLE_JOYDUAL : s & STYLE_JOYRIGHT ? STYLE_JOYRIGHT : s & STYLE_JOYLEFT ? STYLE_JOYLEFT : STYLE_FULLKEY;
 }
 static int single_joy(uint32_t style) { return style == STYLE_JOYLEFT || style == STYLE_JOYRIGHT; }
-static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : pad_style(); }
+// A player's own style (dm_pad_style; 0: none), shown in place of pad_style's while the game supports it
+static _Atomic uint32_t g_player_style[DM_PLAYERS];
+static uint32_t player_style(int p) {
+    uint32_t chosen = atomic_load(&g_player_style[p]);
+    return chosen & g_styles_supported ? chosen : pad_style();
+}
+static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : player_style(p); }
 static uint32_t style_of(uint32_t id) { return style_for_player(id, player_of(id)); }
 static int32_t ax(uint64_t v, int i) { return (int16_t)(v >> (16 * i)); }
 static int32_t pick(int32_t a, int32_t b) { return (a < 0 ? -a : a) >= (b < 0 ? -b : b) ? a : b; }   // whichever of two sources is deflected more
@@ -367,6 +373,27 @@ static int32_t pick(int32_t a, int32_t b) { return (a < 0 ? -a : a) >= (b < 0 ? 
 static void *_Atomic g_style_ev[DM_PLAYERS + 1];
 static int style_ev_slot(uint32_t id) { return id < DM_PLAYERS ? (int)id : id == NPAD_HANDHELD ? DM_PLAYERS : -1; }
 static void style_changed(uint32_t id) { int k = style_ev_slot(id); void *ev = k >= 0 ? atomic_load(&g_style_ev[k]) : NULL; if (ev) hle_signal_bound_system_event(ev); }
+// An npad's controller is shown in another style: its style event tells the game, and rumble sent to the old style's motors stops
+static const char *style_name(uint32_t style) {
+    return style == STYLE_FULLKEY ? "full-key controller" : style == STYLE_JOYDUAL ? "Joy-Con pair" : style == STYLE_JOYRIGHT ? "right Joy-Con" : style == STYLE_JOYLEFT ? "left Joy-Con" : "handheld";
+}
+static void npad_restyled(uint32_t id) {
+    int p = player_of(id);
+    uint32_t shown = style_of(id), chosen = p >= 0 ? atomic_load(&g_player_style[p]) : 0;
+    if (p >= 0) dm_haptics_clear(p);
+    if (shown) style_changed(id);
+    if (shown && chosen) LOG("hid: player %d is shown as a %s%s", p + 1, style_name(shown), shown == chosen ? "" : ", not its own style: the game does not support it");
+}
+void dm_pad_style(int p, dm_pad_style_kind kind) {
+    static const uint32_t bits[] = {[DM_PAD_STYLE_AUTO] = 0, [DM_PAD_STYLE_PRO] = STYLE_FULLKEY, [DM_PAD_STYLE_DUAL] = STYLE_JOYDUAL,
+                                    [DM_PAD_STYLE_LEFT] = STYLE_JOYLEFT, [DM_PAD_STYLE_RIGHT] = STYLE_JOYRIGHT};
+    if (p < 0 || p >= DM_PLAYERS || kind < 0 || kind >= sizeof bits / sizeof bits[0]) return;
+    uint32_t style = bits[kind];
+    uint32_t was_of[DM_PLAYERS];
+    for (uint32_t id = 0; id < DM_PLAYERS; id++) was_of[id] = style_of(id);
+    if (atomic_exchange(&g_player_style[p], style) == style) return;
+    for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id) != was_of[id]) npad_restyled(id);
+}
 // The operation mode changed while the game runs (hle_oe.c oe_state_set: the in-game panel's Console mode): player 1 is on the Handheld npad in handheld mode and on
 // No1 docked (connected_id), so the styles of No1 and Handheld change (players 2 to 8 keep their npads); a game that waits for the style event (Link's Awakening) would
 // otherwise keep reading the npad that went away. When it changed is kept for the controller applet a game opens because of it (ctrl_support)
@@ -661,14 +688,13 @@ HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; 
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
 }
 HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "supported controller styles; the host records them and picks the reported style from them", void, h_hid_SetStyles, uint32_t styles) {
-    uint32_t was = pad_style();
+    uint32_t was = pad_style(), was_of[DM_PLAYERS];
+    for (uint32_t id = 0; id < DM_PLAYERS; id++) was_of[id] = style_of(id);
     if (styles != g_styles_supported) LOG("hid supported controller styles %#x", styles); g_styles_supported = styles;
     uint32_t shown = pad_style();
-    if (shown != was && styles_set()) {   // the controllers on No1..No8 change their style: the style events tell the game, and rumble sent to the old style's motors stops
-        LOG("hid: whole controllers are shown as %s (style %#x)", shown == STYLE_FULLKEY ? "full-key controllers" : shown == STYLE_JOYDUAL ? "Joy-Con pairs" : shown == STYLE_JOYRIGHT ? "right Joy-Cons" : "left Joy-Cons", shown);
-        for (int p = 0; p < DM_PLAYERS; p++) dm_haptics_clear(p);
-        for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id)) style_changed(id);
-    }
+    if (shown != was && styles_set())
+        LOG("hid: whole controllers are shown as %ss (style %#x)", style_name(shown), shown);
+    for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id) != was_of[id]) npad_restyled(id);
     if (styles) styles_now(0, "the game set its supported styles");
 }
 HLE_FORCE("_ZN2nn3hid15GetNpadStyleSetERKj", "controller style query; follows DM_OPMODE", uint32_t, h_hid_GetStyle, const uint32_t *id) { return style_of(*id); }
@@ -691,7 +717,10 @@ HLE_FORCE("_ZN2nn3hid14DisconnectNpadERKj", "disconnect a controller: the front 
     if (p >= 0 && fn) { fn(DM_PAD_DISCONNECT, p, 0); style_changed(id ? *id : 0); }
 }
 HLE_FORCE("_ZN2nn3hid18SetNpadJoyHoldTypeENS0_15NpadJoyHoldTypeE", "Joy-Con hold orientation used by the single Joy-Con fallback", void, h_hid_HoldType, int t) { atomic_store_explicit(&g_hold_type, (uint32_t)t, memory_order_relaxed); }
-HLE_FORCE("_ZN2nn3hid20GetNpadJoyAssignmentERKj", "Joy-Con assignment: dual", int, h_hid_GetJoyAssign, const uint32_t *id) { (void)id; return 0; }
+enum { JOY_ASSIGN_DUAL, JOY_ASSIGN_SINGLE };
+HLE_FORCE("_ZN2nn3hid20GetNpadJoyAssignmentERKj", "Joy-Con assignment: single for a controller shown as one Joy-Con, else dual", int, h_hid_GetJoyAssign, const uint32_t *id) {
+    return single_joy(style_of(*id)) ? JOY_ASSIGN_SINGLE : JOY_ASSIGN_DUAL;
+}
 HLE_FORCE("_ZN2nn3hid30SetNpadJoyAssignmentModeSingleERKj", "Joy-Con single assignment; ignored by the host", void, h_hid_JoySingle, const uint32_t *id) { (void)id; }
 HLE_FORCE("_ZN2nn3hid18SwapNpadAssignmentERKjS2_", "swap the controllers of two npads: the front end's players trade controllers", void, h_hid_Swap, const uint32_t *a, const uint32_t *b) {
     int pa = a ? player_of_npad(*a) : -1, pb = b ? player_of_npad(*b) : -1;
@@ -775,11 +804,14 @@ static int shaking(uint64_t t) { return t >= atomic_load(&g_shake_t0) && t < ato
 // Each history entry is the sample of its time (motion_live_hist). DM_MOTION=0 ignores live motion; DM_MOTION_AXES / DM_MOTION_ACC_SIGN map Apple's axes (motion_fusion.h);
 // DM_MOTION_GAIN sets the tilt correction (default 0.5); DM_MOTION_SENS scales the phone's rotation rates (a controller's are real turns) and DM_MOTION_DEADZONE (degrees / s) zeroes the small ones (motion_shape); DM_MOTION_LOG=1 logs player 1's mapped sample once a second, for checking the axes
 enum { MOTION_STALE_NS = 300000000 };
+enum { SOURCE_CONTROLLER, SOURCE_PHONE, SOURCE_HID, SOURCE_HID_LEFT };   // motion_set's source: which live_motion a sample goes to
 // hist: the last MOTION_HIST samples with their times (hist_n of them, the newest at hist_w - 1), for the history a game reads (motion_live_hist, six_states)
 enum { MOTION_HIST = 64 };
 typedef struct { pthread_mutex_t mu; motion_state st; uint64_t last_ns, received_ns, logged; struct { motion_state st; uint64_t t; } hist[MOTION_HIST]; uint32_t hist_w, hist_n; } live_motion;
 static live_motion g_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
 static live_motion g_hid_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
+// The left Joy-Con of a player's pair (dm_motion_set_hid_left): the pair's left sensor reads it while it is fresh (motion_live's left), every other sensor the player's own
+static live_motion g_hid_left_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
 static live_motion g_phone_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
 static pthread_once_t g_motion_once = PTHREAD_ONCE_INIT;
 static motion_map g_motion_map; static float g_motion_gain = 0.5f, g_motion_dz = -1; static _Atomic float g_motion_sens = 1; static int g_motion_off, g_motion_log, g_phone_mode;
@@ -794,11 +826,11 @@ static void motion_env(void) {
     e = getenv("DM_PHONE_MOTION"); g_phone_mode = !e || !strcmp(e, "auto") ? -1 : !!atoi(e);
 }
 static void motion_set(int p, const float acc[3], const float rot[3], int source, uint64_t sample_ns) {
-    if (p < 0 || p >= DM_PLAYERS || (source == 1 && p)) return;
+    if (p < 0 || p >= DM_PLAYERS || (source == SOURCE_PHONE && p)) return;
     pthread_once(&g_motion_once, motion_env); if (g_motion_off) return;
     static motion_map identity = {{0, 1, 2}, {1, 1, 1}, 1, 1};
     // Each transport owns its orientation. HID batches carry three sample times; arrival time controls freshness, never their integration intervals.
-    live_motion *m = source == 1 ? &g_phone_motion : source == 2 ? &g_hid_motion[p] : &g_motion[p];
+    live_motion *m = source == SOURCE_PHONE ? &g_phone_motion : source == SOURCE_HID ? &g_hid_motion[p] : source == SOURCE_HID_LEFT ? &g_hid_left_motion[p] : &g_motion[p];
     uint64_t now = now_ns(), t = sample_ns ? sample_ns : now;
     if (!t || t > now || now - t > MOTION_STALE_NS) return;
     pthread_mutex_lock(&m->mu);
@@ -806,22 +838,23 @@ static void motion_set(int p, const float acc[3], const float rot[3], int source
     if (m->last_ns && t <= m->last_ns) { pthread_mutex_unlock(&m->mu); return; }
     float dt = m->last_ns && t > m->last_ns ? (float)((double)(t - m->last_ns) / 1e9) : 0;
     float rs[3] = {rot[0], rot[1], rot[2]};
-    motion_shape(rs, source == 1 ? atomic_load(&g_motion_sens) : 1, g_motion_dz >= 0 ? g_motion_dz : source == 1 ? 0.5f * (float)M_PI / 180 : 0);
-    motion_update(&m->st, source ? &identity : &g_motion_map, acc, rs, dt, g_motion_gain);
+    motion_shape(rs, source == SOURCE_PHONE ? atomic_load(&g_motion_sens) : 1, g_motion_dz >= 0 ? g_motion_dz : source == SOURCE_PHONE ? 0.5f * (float)M_PI / 180 : 0);
+    motion_update(&m->st, source != SOURCE_CONTROLLER ? &identity : &g_motion_map, acc, rs, dt, g_motion_gain);
     if (g_motion_log && !p && t - m->logged > 1000000000ull) {
         m->logged = t;
         LOG("[hid] motion player 1 (%s): acc %+.2f %+.2f %+.2f G, gyro %+.3f %+.3f %+.3f rev/s (flat and still should read acc 0 0 -1)",
-            source == 1 ? "phone" : source == 2 ? "controller HID" : "controller", m->st.acc[0], m->st.acc[1], m->st.acc[2], m->st.gyro[0], m->st.gyro[1], m->st.gyro[2]);
+            source == SOURCE_PHONE ? "phone" : source == SOURCE_HID ? "controller HID" : source == SOURCE_HID_LEFT ? "controller HID, left Joy-Con" : "controller", m->st.acc[0], m->st.acc[1], m->st.acc[2], m->st.gyro[0], m->st.gyro[1], m->st.gyro[2]);
     }
     m->last_ns = t; m->received_ns = now;
     m->hist[m->hist_w % MOTION_HIST].st = m->st; m->hist[m->hist_w % MOTION_HIST].t = t; m->hist_w++; if (m->hist_n < MOTION_HIST) m->hist_n++;   // the history (motion_live_hist)
     pthread_mutex_unlock(&m->mu);
 }
 void dm_motion_sens(float f) { pthread_once(&g_motion_once, motion_env); if (f > 0) atomic_store(&g_motion_sens, f); }   // live, from the in-game panel (after the env's value)
-void dm_motion_set(int p, const float acc[3], const float rot[3]) { motion_set(p, acc, rot, 0, 0); }
-void dm_motion_set_switch(int p, const float acc[3], const float rot[3]) { motion_set(p, acc, rot, 1, 0); }
-void dm_motion_set_switch_at(int p, const float acc[3], const float rot[3], uint64_t t) { motion_set(p, acc, rot, 1, t); }
-void dm_motion_set_hid(int p, const float acc[3], const float rot[3], uint64_t t) { if (t) motion_set(p, acc, rot, 2, t); }
+void dm_motion_set(int p, const float acc[3], const float rot[3]) { motion_set(p, acc, rot, SOURCE_CONTROLLER, 0); }
+void dm_motion_set_switch(int p, const float acc[3], const float rot[3]) { motion_set(p, acc, rot, SOURCE_PHONE, 0); }
+void dm_motion_set_switch_at(int p, const float acc[3], const float rot[3], uint64_t t) { motion_set(p, acc, rot, SOURCE_PHONE, t); }
+void dm_motion_set_hid(int p, const float acc[3], const float rot[3], uint64_t t) { if (t) motion_set(p, acc, rot, SOURCE_HID, t); }
+void dm_motion_set_hid_left(int p, const float acc[3], const float rot[3], uint64_t t) { if (t) motion_set(p, acc, rot, SOURCE_HID_LEFT, t); }
 void dm_motion_clear(int p) {
     if (p < 0 || p >= DM_PLAYERS) return;
     pthread_mutex_lock(&g_motion[p].mu); g_motion[p].last_ns = 0; pthread_mutex_unlock(&g_motion[p].mu);
@@ -829,6 +862,10 @@ void dm_motion_clear(int p) {
 void dm_motion_clear_hid(int p) {
     if (p < 0 || p >= DM_PLAYERS) return;
     pthread_mutex_lock(&g_hid_motion[p].mu); g_hid_motion[p].last_ns = 0; pthread_mutex_unlock(&g_hid_motion[p].mu);
+}
+void dm_motion_clear_hid_left(int p) {
+    if (p < 0 || p >= DM_PLAYERS) return;
+    pthread_mutex_lock(&g_hid_left_motion[p].mu); g_hid_left_motion[p].last_ns = 0; pthread_mutex_unlock(&g_hid_left_motion[p].mu);
 }
 static uint64_t motion_copy(live_motion *m, motion_state *out) {   // copies a source while it is fresh; returns its timestamp
     uint64_t t;
@@ -838,15 +875,23 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // copies a s
     pthread_mutex_unlock(&m->mu);
     return t;
 }
-static int motion_live(int p, motion_state *out) {
+// A player's freshest controller source: for the left sensor of a pair (left), its left Joy-Con's own while fresh, else the player's
+static uint64_t motion_controller_copy(int i, int left, motion_state *st, live_motion **from) {
+    live_motion *order[3] = {left ? &g_hid_left_motion[i] : NULL, &g_motion[i], &g_hid_motion[i]};
+    for (int k = 0; k < 3; k++) {
+        uint64_t t = order[k] ? motion_copy(order[k], st) : 0;
+        if (t) { if (from) *from = order[k]; return t; }
+    }
+    return 0;
+}
+static int motion_live(int p, int left, motion_state *out) {
     if (p < 0 || p >= DM_PLAYERS) return 0;
     pthread_once(&g_motion_once, motion_env);
     if (!p && g_phone_mode > 0) return motion_copy(&g_phone_motion, out) != 0;
     // Match the button path: in a one-player game, a controller in another slot also drives player 1.
     uint32_t src = p ? 1u << p : 1u | merged_players(); uint64_t newest = 0;
     for (int i = 0; i < DM_PLAYERS; i++) if (src >> i & 1) {
-        motion_state st; uint64_t t = motion_copy(&g_motion[i], &st);
-        if (!t) t = motion_copy(&g_hid_motion[i], &st);
+        motion_state st; uint64_t t = motion_controller_copy(i, left, &st, NULL);
         if (t > newest) { newest = t; *out = st; }
     }
     if (newest) return 1;
@@ -871,14 +916,13 @@ static int motion_hist(live_motion *m, motion_state *out, int n) {
     pthread_mutex_unlock(&m->mu);
     return ok ? n : 0;
 }
-static int motion_live_hist(int p, motion_state *out, int n) {
+static int motion_live_hist(int p, int left, motion_state *out, int n) {
     if (p < 0 || p >= DM_PLAYERS || n <= 0) return 0;
     pthread_once(&g_motion_once, motion_env);
     if (!p && g_phone_mode > 0) return motion_hist(&g_phone_motion, out, n);
     uint32_t src = p ? 1u << p : 1u | merged_players(); uint64_t newest = 0; live_motion *best = NULL;
     for (int i = 0; i < DM_PLAYERS; i++) if (src >> i & 1) {
-        motion_state st; live_motion *m = &g_motion[i]; uint64_t t = motion_copy(m, &st);
-        if (!t) { m = &g_hid_motion[i]; t = motion_copy(m, &st); }
+        motion_state st; live_motion *m = NULL; uint64_t t = motion_controller_copy(i, left, &st, &m);
         if (t > newest) { newest = t; best = m; }
     }
     if (best) return motion_hist(best, out, n);
@@ -909,6 +953,8 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
 // SixAxisSensorHandle: byte 0 the style's bit number, byte 1 the npad id, byte 2 the device (left / right Joy-Con of a pair). The styles made of two Joy-Cons (handheld, dual) have
 // two sensors, the others one. A handle reads as connected while its controller is connected in that style; otherwise its entries are zero (not connected) and the count 0.
 // Only player 1's controller shakes (DM_BTN_SHAKE comes from the keyboard, the iPhone and DM_KEYS, all player 1)
+// The handle names the left Joy-Con of a pair: a JoyDual handle's device 0 while the npad is shown as a pair
+static int six_left(uint32_t h) { return 1u << (h & 0xff) == STYLE_JOYDUAL && (h >> 16 & 0xff) == 0 && style_of(h >> 8 & 0xff) & STYLE_JOYDUAL; }
 static int six_connected(uint32_t h) { return (h & 0xff) < 32 && (style_of(h >> 8 & 0xff) >> (h & 0xff) & 1); }
 static int six_states(SixAxisState *out, int n, uint32_t h) {
     if (n <= 0) return 0;
@@ -916,8 +962,9 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
     int64_t samp = (int64_t)(guest_ns() / SIX_PERIOD_NS);
     int pl = player_of(h >> 8 & 0xff), shakes = pl == 0;
     motion_state ms;
-    if (motion_live(pl, &ms)) {
-        enum { HN = 40 }; motion_state hs[HN]; int hn = n > 1 ? motion_live_hist(pl, hs, n < HN ? n : HN) : 0;   // each entry the sample of its time (motion_live_hist), not the newest
+    int left = six_left(h);
+    if (motion_live(pl, left, &ms)) {
+        enum { HN = 40 }; motion_state hs[HN]; int hn = n > 1 ? motion_live_hist(pl, left, hs, n < HN ? n : HN) : 0;   // each entry the sample of its time (motion_live_hist), not the newest
         for (int i = 0; i < n; i++) six_sample_live(&out[i], samp - i, i < hn ? &hs[i] : hn ? &hs[hn - 1] : &ms, shakes);
         return n;
     }
@@ -1046,7 +1093,7 @@ HLE_FORCE("_ZN2nn3hid17GetNpadImuSamplesEPNS0_13NpadImuSampleEiNS0_13NpadImuHand
     if (k > now + 1) k = now + 1;
     if (k <= 0) return 0;
     int pl = player_of(imu_handle >> 8 & 0xff), shakes = pl == 0;
-    motion_state ms; int live = motion_live(pl, &ms);
+    motion_state ms; int live = motion_live(pl, six_left(imu_handle), &ms);
     double fg = live ? IMU_DITHER_SCALE : 1;
     uint32_t device = imu_handle >> 8 & 0xffff;
     NpadImuSample *o = out;
@@ -1097,7 +1144,7 @@ HLE_FORCE("_ZN2nn3hid37LoadSixAxisSensorCalibrationParameterEPNS0_33SixAxisSenso
           "six-axis calibration: what the game stored this run, else zero bias for the host's own sensor (else none)", Result, h_hid_SixCalLoad, void *out, const uint32_t *h) {
     int slot, dev; Result r = six_handle_slot("LoadSixAxisSensorCalibrationParameter", *h, &slot, &dev);
     if (r != RES_OK) return r;
-    motion_state ms; int known = !motion_live(player_of(*h >> 8 & 0xff), &ms);
+    motion_state ms; int known = !motion_live(player_of(*h >> 8 & 0xff), six_left(*h), &ms);
     memset(out, 0, SIX_CAL_SIZE);
     pthread_mutex_lock(&g_six_cal_mu);
     dev = six_cal_dev(dev);
@@ -1486,7 +1533,7 @@ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axi
 HLE_FORCE("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19SixAxisSensorHandleE", "six-axis sensor current state", void, h_hid_SixState, SixAxisState *s, const uint32_t *h) { six_states(s, 1, *h); }
 HLE_FORCE("_ZN2nn3hid21IsSixAxisSensorAtRestERKNS0_19SixAxisSensorHandleE", "six-axis sensor at rest: yes unless player 1's is shaking or a live controller is turning", unsigned, h_hid_SixRest, const uint32_t *h) {
     int pl = player_of(*h >> 8 & 0xff); motion_state ms;
-    if (motion_live(pl, &ms)) return fabsf(ms.gyro[0]) + fabsf(ms.gyro[1]) + fabsf(ms.gyro[2]) < 0.01f && !(pl == 0 && shaking(guest_ns()));
+    if (motion_live(pl, six_left(*h), &ms)) return fabsf(ms.gyro[0]) + fabsf(ms.gyro[1]) + fabsf(ms.gyro[2]) < 0.01f && !(pl == 0 && shaking(guest_ns()));
     return pl != 0 || !shaking(guest_ns());
 }
 // The console's own six-axis sensor (SevenSixAxisSensor, the body's orientation in handheld mode; The Legend of Zelda: Breath of the Wild): takes a work buffer and is switched through the hid service. The host provides none: switching succeeds, 0 states

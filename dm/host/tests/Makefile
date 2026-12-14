@@ -99,6 +99,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_motion_pro
 	$(B)/t_motion_pro_mac
 	$(B)/t_motion_dsu
+	$(B)/t_pad_style_rules
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
 	$(B)/t_pad_hid
 	$(B)/t_haptics
@@ -420,6 +421,9 @@ run: $(B)/t_account
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_account.c $(BIGSTACK)
 run: $(B)/t_motion_dsu
+run: $(B)/t_pad_style_rules
+$(B)/t_pad_style_rules: t_pad_style_rules.c ../pad_style_rules.h ../dm_input.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_pad_style_rules.c
 $(B)/t_motion_dsu: t_motion_dsu.c ../motion_dsu.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_motion_dsu.c
 $(B)/t_motion_pro: t_motion_pro.c ../motion_pro.h | $(B)

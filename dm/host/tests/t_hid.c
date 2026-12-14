@@ -699,6 +699,9 @@ static void t_motion_live(void) {
     dm_motion_clear(0);
     CHECK(h_hid_SixStates(st, 1, &h) == 1 && st[0].acc[0] == 0 && st[0].acc[2] == -1, "cleared: flat again");
     CHECK(h_hid_SixRest(&h), "cleared: at rest");
+    dm_motion_set_hid_left(0, a, w, motion_now);
+    CHECK(h_hid_SixStates(st, 1, &h) == 1 && st[0].acc[0] == 0 && st[0].acc[2] == -1, "a full-key controller's sensor ignores left Joy-Con motion");
+    dm_motion_clear_hid_left(0);
 
     // The history: entry i is the sample that was current i x 5 ms ago, not the newest repeated (samples 20, 10 and 0 ms old)
     {   SixAxisState hs[5]; float z[3] = {0, 0, 0};
@@ -796,6 +799,15 @@ static void t_joy_styles(void) {
     CHECK(buttons_of(0, STYLE_FULLKEY) == 0, "no full-key state while the controller is a pair");
     CHECK(h_hid_SixHandles(h, 2, &id, STYLE_FULLKEY | STYLE_JOYDUAL) == 2 && h[0] == 0x2 && h[1] == 0x10002 && six_connected(h[0]) && six_connected(h[1]),
           "a set holding the shown style gets the pair's two sensors");
+    {   SixAxisState left, right; float z[3] = {0, 0, 0};
+        dm_motion_set_hid(0, (float[]){0.3f, 0, -1}, z, motion_now);
+        dm_motion_set_hid_left(0, (float[]){-0.4f, 0, -1}, z, motion_now);
+        h_hid_SixStates(&left, 1, &h[0]); h_hid_SixStates(&right, 1, &h[1]);
+        CHECK(fabsf(left.acc[0] + 0.4f) < 1e-4f && fabsf(right.acc[0] - 0.3f) < 1e-4f, "a pair: its left sensor reads the left Joy-Con's motion, its right one the player's");
+        dm_motion_clear_hid_left(0);
+        h_hid_SixStates(&left, 1, &h[0]);
+        CHECK(fabsf(left.acc[0] - 0.3f) < 1e-4f, "a pair with no left Joy-Con motion: both sensors read the player's");
+        dm_motion_clear_hid(0); }
     CHECK(h_hid_VibHandles(h, 2, &id, STYLE_JOYDUAL) == 2 && h[0] == 0x5 && h[1] == 0x10005, "a pair's vibration handles: style 5, Joy-Cons 0 and 1");
     h_hid_VibInfo(info, &h[1]); CHECK(info[0] == 1 && info[1] == 2 && h_hid_VibMounted(&h[0]), "the pair's right Joy-Con is a mounted right actuator");
     CHECK(h_hid_VibMounted(&(uint32_t){3}) && h_hid_VibMounted(&(uint32_t){0x10003}), "full-key handles a game kept reach the pair");
@@ -835,6 +847,21 @@ static void t_joy_styles(void) {
     CHECK(h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == STYLE_HANDHELD && h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYRIGHT, "handheld: player 1 stays Handheld, player 2 is a right Joy-Con");
     g_mode = 1; h_hid_SetStyles(0xffffffffu);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "every style supported: full-key again");
+
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD | STYLE_JOYDUAL);
+    g_signals = 0; dm_pad_style(0, DM_PAD_STYLE_DUAL);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY && g_signals == 1,
+          "a player's own style: player 1 a pair, player 2 still full-key, only player 1's style event signalled");
+    CHECK(h_hid_SixHandles(h, 2, &id, STYLE_FULLKEY | STYLE_JOYDUAL) == 2, "a player shown as a pair gets two sensors");
+    g_signals = 0; dm_pad_style(0, DM_PAD_STYLE_DUAL);
+    CHECK(!g_signals, "the same style again signals nothing");
+    dm_pad_style(1, DM_PAD_STYLE_RIGHT);
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY && h_hid_GetJoyAssign(&(uint32_t){1}) == 0, "a style the game does not take: the host's choice, dual assignment");
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_JOYRIGHT);
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYRIGHT && h_hid_GetJoyAssign(&(uint32_t){1}) == 1 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY,
+          "once the game takes it: a right Joy-Con with single assignment; the pair it no longer takes falls back to full-key");
+    dm_pad_style(0, DM_PAD_STYLE_AUTO); dm_pad_style(1, DM_PAD_STYLE_AUTO); h_hid_SetStyles(0xffffffffu);
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY, "back to the host's choice");
     dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); dm_pad_set_player(1, 0, 0, 0, 0, 0); dm_pad_players(1);
 }
 
