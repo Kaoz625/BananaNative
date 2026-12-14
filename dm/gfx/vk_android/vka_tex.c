@@ -6,6 +6,7 @@
 // one object and a present through another meet. Every image stays in VK_IMAGE_LAYOUT_GENERAL after its first use: no layout tracking until the draw path needs it
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_cubeview.h"
 #include "vka_texcontent.h"
 #include "vka_poolslot.h"
 #include "vka_dsplanes.h"
@@ -3378,11 +3379,11 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     if (im->vtrack && !storage && l0 < im->vmin) { uint32_t cut = im->vmin - l0; nl = nl > cut ? nl - cut : 1; l0 = im->vmin; }   // a sparse texture: from its wholly mapped levels
     vksoft_view(im->base, &l0, &nl);   // texture levels → the image's (a sparse texture's left-out levels, a soft texture's level 0)
     l0 += im->lvk;   // (a level child: from its parent's level lvk)
-    uint32_t a0 = v && v->set_layers ? v->min_layer : 0, na = v && v->set_layers && v->nlayers ? v->nlayers : im->layers - a0;
+    uint32_t a0, na;
+    vka_tex_view_layers(im->layers, v && v->set_target ? v->target : e->t.d.target, v && v->set_layers, v ? v->min_layer : 0, v ? v->nlayers : 0, &a0, &na);
     if (im->d.target == NVN_TEXTURE_TARGET_3D) { a0 = 0; na = 1; }   // a 3D texture's view range names slices (a render target view's), which a 3D view does not take
     if (l0 >= im->levels || a0 >= im->layers) return VK_NULL_HANDLE;
     if (l0 + nl > im->levels) nl = im->levels - l0;
-    if (a0 + na > im->layers) na = im->layers - a0;
     // the pinned level alone, else the levels below (fb_view_levels; upstream cut to the levels below only)
     if (vt_want >= 0 && !storage) for (int i = 0, pin = -2; i < g_nfb; i++) if (g_fb_im[i] == im) {
         uint32_t ol0 = l0, onl = nl;
@@ -3901,8 +3902,10 @@ int vka_tex_id_can_cube(int id) {
         uint32_t w = im ? im->w : e->t.d.width, h = im ? im->h : e->t.d.height;
         uint32_t layers = im ? im->layers : (e->t.d.target == NVN_TEXTURE_TARGET_CUBEMAP ? 6 : e->t.d.target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY || e->t.d.target == NVN_TEXTURE_TARGET_2D_ARRAY ? e->t.d.depth : 1);
         uint32_t samples = im ? im->samples : e->t.d.samples;
-        uint32_t a0 = e->has_v && e->v.set_layers ? e->v.min_layer : 0;
-        uint32_t na = e->has_v && e->v.set_layers && e->v.nlayers ? e->v.nlayers : (layers > a0 ? layers - a0 : 0);
+        const view_t *v = e->has_v ? &e->v : NULL;
+        int target = v && v->set_target ? v->target : e->t.d.target;
+        uint32_t a0, na;
+        vka_tex_view_layers(layers, target, v && v->set_layers, v ? v->min_layer : 0, v ? v->nlayers : 0, &a0, &na);
         if (im && im->d.target == NVN_TEXTURE_TARGET_3D) na = 1;
         ok = w == h && layers >= 6 && !(layers % 6) && samples <= 1 && na >= 6;
     }

@@ -131,8 +131,9 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 - **Symptom:** an abort in Metal's validation: `newSliceRange.length(1) must be a multiple of (6)`.
 - **Cause:** environment maps are 6-layer textures (target 2D array, depth 6) sampled through views with target CUBEMAP and layers 0 + 1. As in the hardware's texture header, a cube view counts its layers in cubes; Metal counts faces.
-- **Fix:** a cube view whose layer count is not a multiple of 6 now takes its layers as cubes when the texture has that many faces (`tex_by_id`; else it is read as a 2D array with a red line).
-- **Found on:** [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) (as the player first walks out of the house).
+- **Fix:** a cube view whose layer count is not a multiple of 6 now takes its layers as cubes when the texture has that many faces (`tex_by_id` on Metal, else read as a 2D array with a red line; `vka_tex_view_layers` in `vka_cubeview.h`, shared by `view_of` and `vka_tex_id_can_cube` on Android Vulkan).
+- **Found on:** [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) (as the player first walks out of the house); ELDEN RING Tarnished Edition (IBL cubemap `0x50` 128×128×6 viewed as `0+1` fell back to the zero cube on Vulkan).
+- **Check:** `t_android_cubeview` (26 cases covering cube/cube-array conversion, face-multiple preservation, zero-count, clamping, and overflow boundaries).
 
 ### A 2D texture in a cube slot binds the zero cube
 
