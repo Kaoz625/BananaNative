@@ -625,6 +625,7 @@
     <string name="game_menu_gpu_driver">Controlador de GPU: %1$s</string>
     <string name="game_menu_system_driver">Sistema</string>
     <string name="game_n_fps">%1$d fps</string>
+    <string name="game_default_n_fps">Predeterminado, %1$d fps</string>
     <string name="game_size_percent">Tamaño %1$d %%</string>
     <string name="game_button_mapping_applies">Asignación de botones: %1$s, se aplica en el próximo inicio</string>
     <string name="game_whole_frames">Este juego avanza en fotogramas enteros: %1$d fps se ejecuta a %2$d fps, a velocidad completa del juego.</string>
@@ -709,6 +710,13 @@
     <string name="game_controller_colon">Mando: %1$s</string>
     <string name="game_switch_button">Switch %1$s</string>
     <string name="game_press_button_for_switch">Pulsa el botón del mando para Switch %1$s.</string>
+    <string name="game_mapping_all_controllers">Todos los mandos (predeterminado)</string>
+    <string name="game_mapping_pick_controller">Elige qué asignación cambiar:</string>
+    <string name="game_mapping_for_controller">Asignación solo para %1$s. Los botones sin cambios siguen las posiciones de Switch.</string>
+    <string name="game_mapping_presets">Diseños rápidos:</string>
+    <string name="game_preset_switch">Switch (B/A, Y/X)</string>
+    <string name="game_preset_xbox">Xbox (A/B, X/Y)</string>
+    <string name="game_preset_xbox_ab">Xbox A/B</string>
     <string name="prepare_has_this_apps_library">Tiene la biblioteca de shaders de esta app (%1$s): listo para jugar.</string>
     <string-array name="arr_theme">
         <item>Seguir el sistema</item>
@@ -1048,6 +1056,8 @@
     <string name="game_phone_540p_960x540">Móvil 540p (960x540)</string>
     <string name="game_phone_720p_1280x720">Móvil 720p (1280x720)</string>
     <string name="game_phone_900p_1600x900">Móvil 900p (1600x900)</string>
+    <string name="game_scene_window">%1$s · 3D %2$s, fotograma %3$s</string>
+    <string name="game_scene_window_own">%1$s · 3D %2$s, fotograma %3$s (la propia del juego)</string>
     <string name="game_phone_1080p_1920x1080">Móvil 1080p (1920x1080)</string>
     <string name="game_phone_1440p_2560x1440">Móvil 1440p (2560x1440)</string>
     <string name="game_original_the_game_s_own">Original (el tamaño propio del juego)</string>
@@ -1539,4 +1549,19 @@
     <string name="prepare_survey_running">Leyendo los archivos del juego…</string>
     <string name="prepare_tool_stalled">La herramienta de preparación dejó de avanzar.</string>
     <string name="prepare_step_log_detail">Consulta el registro del paso para ver los detalles.</string>
+    <string name="game_res_up_to">Hasta %1$s (dinámica)</string>
+    <string name="game_res_up_to_own">Hasta %1$s (dinámica, la del juego)</string>
+    <string name="game_res_draws_here">%1$s · aquí dibuja %2$s</string>
+    <string name="render_res_custom_setup">Configuración personalizada</string>
+    <string name="game_res_not_live">Resolución del juego: este host no puede cambiarla en marcha; se aplica al próximo inicio</string>
+    <string name="render_res_window_not_live">Resolución: este host no puede cambiar la ventana en marcha; se aplica al próximo inicio</string>
+    <string name="render_res_not_live">Resolución: este host no puede cambiarla en marcha; se aplica al próximo inicio</string>
+    <string name="res_preset_note">Ventana e imagen 3D a la vez; más baja es más rápida y más suave. En un juego en marcha, la ventana cambia al instante; la imagen 3D, la próxima vez que se inicie el juego.</string>
+    <string name="res_preset_recommended">%1$s (recomendado)</string>
+    <string name="res_preset_game_own">%1$s (el del juego)</string>
+    <string name="res_preset_about">unos %1$s</string>
+    <string name="res_preset_window_own">la del juego</string>
+    <string name="res_preset_scene_own">la resolución dinámica del juego</string>
+    <string name="res_preset_scene_floor">dinámica, al menos %1$s</string>
+    <string name="res_preset_detail">ventana %1$s · 3D %2$s</string>
 </resources>

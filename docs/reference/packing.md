@@ -229,6 +229,13 @@
 - **Fix:** Use the bounds-checked C decoder bundled in `libnxpack.so`. The existing Python decoder serves desktop builds, older packers and diagnostic replay of invalid streams.
 - **Found on:** Android host and tool checks.
 
+### Dictionary-compressed NROs
+
+- **Symptom:** Prepare cannot find a registered NRO and stops before rewriting the game's code.
+- **Cause:** A loose `.nro.zs` names a Zstandard dictionary from the RomFS's `Pack/ZsDic.pack.zs`. A decoder without that dictionary cannot read its NRO header.
+- **Fix:** Share the SARC and dictionary readers with the shader split. Decode the loose module with the dictionary named by its frame, check its declared size and use the registered NRR hash to identify it.
+- **Found on:** [Tears of the Kingdom – Nintendo Switch 2 Edition](../../dm/games/0400F2C0115B6001/README.md).
+
 ### The NRO scan fills the disk with temporary copies of a file inside an `.nx`
 
 - **Symptom:** `pack_android.py` of an `.nx` stops at "finding the NROs": `[RED] nro_collect.py exit code 1`, `OSError: [Errno 28] No space left on device` in `nx.py` `fileno`. The drive of `TEMP` (or `DM_TEMP`) fills by tens of GB within a minute.
@@ -687,3 +694,10 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** the packer chose the base profile before reading the selected update's own NPDM. The program and its add-on content have separate identities.
 - **Fix:** read the selected program before loading its profile. Accept the Switch 2 counterpart when the update provides both code and RomFS. Keep the existing DLC indices and reject unrelated programs or incomplete cross-edition updates. IoStore shader probing opens only the adjacent TOCs, and the Oodle worker discards failed streams and preserves its diagnostics.
 - **Found on:** Red Dead Redemption: Nintendo Switch 2 Edition upstream. The Android selection and upgrade DLC are covered with synthetic fixtures.
+
+### Windows path separators in IoStore and Frostbite
+
+- **Symptom:** A shader split on Windows misses indexed sources or writes labels that differ from the same split on Android or macOS.
+- **Cause:** Unreal stores slash-delimited virtual paths, but IoStore used host path normalization. Frostbite passes slash-delimited install chunks to a host file lookup.
+- **Fix:** Normalize archive labels with POSIX rules and join each Frostbite path component using the host path APIs. Normalize standalone GL and Vulkan source labels to slashes.
+- **Found on:** [nxnative PR #3985](https://github.com/seedds/nxnative/pull/3985).

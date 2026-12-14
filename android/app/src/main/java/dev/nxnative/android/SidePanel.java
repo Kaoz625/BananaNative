@@ -720,8 +720,12 @@ final class SidePanel extends FrameLayout {
                 int v = Prefs.FPS_CAPS[i];
                 RadioButton b = new RadioButton(act);
                 b.setId(2000 + i);
-                b.setText(v == 0 ? Tx.s(R.string.game_the_game_s_own) : Tx.s(R.string.game_n_fps, v));
-                if (v == cur || v == 0 && cur < 0) b.setChecked(true);   // a cap the launcher does not offer (40, 45 from env.txt or DM_CTL): none checked, the line below says it
+                boolean one = Prefs.ownRateCap(game(), v);   // fps_own: the game's own and its rate are one choice, Default, <fps> fps
+                b.setText(v == 0 ? one ? Tx.s(R.string.game_default_n_fps, Prefs.fpsOwn(game())) : Tx.s(R.string.game_the_game_s_own) : Tx.s(R.string.game_n_fps, v));
+                if (one && v > 0) b.setVisibility(GONE);   // kept as a child: refresh enables the choices by index
+                // A cap the launcher does not offer (40, 45 from env.txt or DM_CTL): none checked, the line below says it. The hidden row of the game's own rate is never
+                // checked: Default, <fps> fps stands for it (the RadioGroup keeps the last row checked, which would leave the visible choices unchecked)
+                if (!(one && v > 0) && (v == cur || v == 0 && (cur < 0 || Prefs.ownRateCap(game(), cur)))) b.setChecked(true);
                 caps.addView(b);
             }
             caps.setOnCheckedChangeListener((g, id) -> {
@@ -951,7 +955,7 @@ final class SidePanel extends FrameLayout {
         if (!ps.isEmpty()) {
             String rc = Prefs.resolutionChoice(act, game());
             boolean simple = Prefs.simpleRes(act, game());   // the tester rows are off (Settings › Help): the profile's choices alone
-            Button pr = row(ID_RES_PRESET, Tx.s(R.string.render_res_title), ResPresets.ADVANCED.equals(rc) && simple ? "Custom setup" : ResPresets.label(ps, rc));
+            Button pr = row(ID_RES_PRESET, Tx.s(R.string.render_res_title), ResPresets.ADVANCED.equals(rc) && simple ? Tx.s(R.string.render_res_custom_setup) : ResPresets.label(ps, rc));
             pr.setOnClickListener(v -> {
                 String recPreset = Prefs.rec(act, game(), Recommend.RES_PRESET);
                 String[] labels = new String[simple ? ps.size() : ps.size() + 1];   // the same choices and words as Game settings › Resolution
@@ -962,13 +966,13 @@ final class SidePanel extends FrameLayout {
                     Prefs.resPreset(act, game(), w < ps.size() ? ps.get(w).id : ResPresets.ADVANCED);   // the game's own setting: the next start takes it too
                     if (now) {
                         int[] m = p.resolutionLive(Prefs.startWindow(act, game()));
-                        if (m != null && !Native.graphicsSet(m)) Native.note("Resolution: this host cannot change the window live; it applies at the next start");
+                        if (m != null && !Native.graphicsSet(m)) Native.note(Tx.s(R.string.render_res_window_not_live));
                     }
                     d.dismiss();
                     restyle(ID_RES_PRESET);
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
             });
-            note(ResPresets.NOTE + " " + Tx.s(R.string.game_kept_for_game_resolution));
+            note(ResPresets.note() + " " + Tx.s(R.string.game_kept_for_game_resolution));
             if (!ResPresets.ADVANCED.equals(rc) || simple) return;
         }
         String winTitle = ps.isEmpty() ? Tx.s(R.string.home_game_resolution) : Tx.s(R.string.game_advanced_u00b7_window);
@@ -983,25 +987,26 @@ final class SidePanel extends FrameLayout {
                 if (!ps.isEmpty()) Prefs.resPreset(act, game(), ResPresets.ADVANCED);   // a window chosen under Advanced keeps Advanced
                 if (now) {
                     int[] m = p.resolutionLive(Prefs.gameWindow(act, game()));
-                    if (m != null && !Native.graphicsSet(m)) Native.note("Game resolution: this host cannot change it live; it applies at the next start");
+                    if (m != null && !Native.graphicsSet(m)) Native.note(Tx.s(R.string.game_res_not_live));
                 }
                 restyle(id);
             });
             box.addView(g);
             return;
         }
-        Button r = row(ID_RES, winTitle, (Prefs.ownWindow(act, game()) ? "" : "Default · ") + GameSettings.windowChoiceLabel(p, cur));
+        Button r = row(ID_RES, winTitle, (Prefs.ownWindow(act, game()) ? GameSettings.windowChoiceLabel(p, cur) : Tx.s(R.string.game_game_default_dot, GameSettings.windowChoiceLabel(p, cur))));
         r.setOnClickListener(v -> {
-            String[] labels = new String[Prefs.WINDOWS.length + 1];
+            String[] ws = Prefs.windows(game());   // a game named by its 3D scene lists its own (Profile.sceneWindows), a res_levels game its res_choice rows, else every size
+            String[] labels = new String[ws.length + 1];
             labels[0] = Tx.s(R.string.game_default_value, GameSettings.windowChoiceLabel(p, Prefs.defaultWindow(act, game())));
-            for (int i = 0; i < Prefs.WINDOWS.length; i++) labels[i + 1] = GameSettings.windowChoiceLabel(p, Prefs.WINDOWS[i]);
-            int checked = Prefs.ownWindow(act, game()) ? 1 + Math.max(0, java.util.Arrays.asList(Prefs.WINDOWS).indexOf(cur)) : 0;
+            for (int i = 0; i < ws.length; i++) labels[i + 1] = GameSettings.windowChoiceLabel(p, ws[i]);
+            int checked = Prefs.ownWindow(act, game()) ? 1 + Math.max(0, java.util.Arrays.asList(ws).indexOf(Prefs.windowValue(game(), cur))) : 0;
             new AlertDialog.Builder(act).setTitle(winTitle).setSingleChoiceItems(labels, checked, (d, w) -> {
-                Prefs.gameWindow(act, game(), w == 0 ? null : Prefs.WINDOWS[w - 1]);   // the game's own setting: the next start takes it too
+                Prefs.gameWindow(act, game(), w == 0 ? null : ws[w - 1]);   // the game's own setting: the next start takes it too
                 if (!ps.isEmpty()) Prefs.resPreset(act, game(), ResPresets.ADVANCED);   // a window chosen under Advanced keeps Advanced
                 if (now) {
                     int[] m = p.resolutionLive(Prefs.gameWindow(act, game()));
-                    if (m != null && !Native.graphicsSet(m)) Native.note("Game resolution: this host cannot change it live; it applies at the next start");
+                    if (m != null && !Native.graphicsSet(m)) Native.note(Tx.s(R.string.game_res_not_live));
                 }
                 d.dismiss();
                 restyle(ID_RES);
@@ -1025,7 +1030,7 @@ final class SidePanel extends FrameLayout {
             Prefs.render(act, game(), p.wtQuality() ? p.wtNormal(r.out, r.pct, r.quality) : r);
             if (p.wtQuality()) { restyle(focus); return; }   // start-only (the host's window table): stored for the next start, the restart line says so
             int[] live = p.renderLive(cur, r);
-            if (now && live != null && !Native.renderSet(live[0], live[1], live[2])) Native.note("Resolution: this host cannot change it live; it applies at the next start");
+            if (now && live != null && !Native.renderSet(live[0], live[1], live[2])) Native.note(Tx.s(R.string.render_res_not_live));
             restyle(focus);
         };
     }

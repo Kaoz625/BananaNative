@@ -1743,7 +1743,7 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** the indexed `MountRom` overload originally took only index 0 as `DM_ROMFS`. Xenoblade X's Switch 2 Edition runs program 1 and mounts `rom` with index 0 and `romo` with index 1. Its flattened root package contains both programs' archive pairs in one RomFS. The switch to explicit sibling mounts exposed old packs that had only a single RomFS row for that package.
 - **Fix:** the active program's index falls back to `DM_ROMFS` (`hle_fs.c`). The Android packer records `romfs_program 0` for the combined Xenoblade X package. For old root packs the launcher verifies both archive pairs before supplying `DM_ROMFS_PROGRAM_0`. An absent sibling's mount still fails as a missing target.
 - **Check:** `t_fs`: the program's own index mounts `DM_ROMFS`, with a program 1 profile and a program 0 one; another program's index fails as a missing target without its `DM_ROMFS_PROGRAM_<n>` and mounts it when set.
-- **Found on:** Xenoblade Chronicles X: Definitive Edition - Nintendo Switch 2 Edition (`0400453019AA8001`).
+- **Found on:** [Xenoblade Chronicles X: Definitive Edition - Nintendo Switch 2 Edition](../../dm/games/0400453019AA8001/README.md#files-and-shaders).
 
 ### `nn::jit` taken over by the host
 
@@ -1786,3 +1786,10 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** The steady clock used boot-relative uptime with a source ID that remained fixed.
 - **Fix:** Anchor the steady clock on its first use in each process to UTC seconds since 2000, then advance it with elapsed time that includes device suspend. The new source ID makes preexisting snapshots fall back to their network timestamps. The fixed-time mode keeps its previous clock basis.
 - **Found on:** Upstream nxnative's [Tomodachi Life report](https://github.com/seedds/nxnative/commit/89db2fb59).
+
+### NX-format Mii system data on Switch 2
+
+- **Symptom:** A guest faults in CharModel::Initialize after a refused system-data mount for 0400000000000802.
+- **Cause:** A Switch 2 game can request the NX-format MiiModel archive under a Switch 2 system-data ID.
+- **Fix:** Route that ID to the existing Mii stand-in. The Android host generates the files in its own system-data directory.
+- **Found on:** [Mario Kart 8 Deluxe 4.0.1](../../dm/games/0400152000022000/README.md).
