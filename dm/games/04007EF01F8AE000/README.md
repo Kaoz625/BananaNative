@@ -86,6 +86,7 @@ Keyboard in a window: J K U I are A B X Y, WASD the left stick, Shift + arrows t
 - [An update's code beside another release's RomFS](../../../docs/reference/packing.md#an-updates-code-beside-another-releases-romfs-a-null-read-at-the-first-game-frame-forgejo-417): #417, `base/romfs` under 131072's code at the first game frame; the profile's `romfs_check` on `Fs.bin.zst` now refuses another release (likely cause, not proven).
 - [A skipped compute dispatch of work the game does once stays undone](../../../docs/reference/rendering.md#a-skipped-compute-dispatch-of-work-the-game-does-once-stays-undone-android): a black sky in the first dialogue after the opening on a cold start (Thor, Turnip T30), right after a restart.
 - [A code update of a pack with an older library forced the whole shader build](../../../docs/reference/shaders.md#a-code-update-of-a-pack-with-an-older-library-forced-the-whole-shader-build-android): the launcher offered only 16,888 shaders for a code update (resolved, not run on a phone yet).
+- [Pending-write lookups on every uniform-word read in Vulkan replay](../../../docs/reference/rendering.md#pending-write-lookups-on-every-uniform-word-read-in-vulkan-replay-android): 2,235 draws spent 5.2-5.4 us a draw in `sets: walk` scanning `g_gw` under `g_tmu`; the sorted pending-write interval set cuts `sets: walk` to 2.1 us a draw and replay recording from 35-36 ms to 29.8 ms on Adreno 840.
 
 ## Android
 

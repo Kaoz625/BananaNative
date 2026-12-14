@@ -861,6 +861,9 @@ DM_VK_RC_LOG	developer	Diagnostics			text			both
 DM_VK_RC_LOG_FROM	developer	Diagnostics			text			both							
 DM_VK_RC_QUERY_MEM	developer	Diagnostics			text			both							
 DM_VK_RD_GW	developer	Graphics			text			both							
+DM_VK_RD_GWADDR	developer	Graphics			text			both							
+DM_VK_RD_GWBOX	developer	Graphics			text			both							
+DM_VK_RD_GWLOC	developer	Graphics			text			both							
 DM_VK_RD_SPLIT	developer	Graphics			text			both							
 DM_VK_RD_TOUCH	developer	Graphics			text			both							
 DM_VK_READTEXELS	developer	Graphics			text			both							
