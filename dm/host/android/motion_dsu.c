@@ -17,13 +17,13 @@ enum { DSU_SILENT_WARN_NS = 5000000000, DSU_POLL_MS = 100, DSU_RECEIVE_BATCH = 6
 
 typedef struct { struct sockaddr_in to; dsu_target slot[DSU_SLOTS]; char name[24]; } dsu_config;
 
-// The thread's state: driving is the player each slot last drove (-1 none), so a slot whose device changes player hands its motion over
+// The thread's state: driving is the player each slot last drove (-1 none), so a slot whose device changes player hands its motion over; rival the slot it last gave way to
 typedef struct {
     const dsu_config *config;
     int fd;
     uint32_t client_id;
     dsu_clock clock[DSU_SLOTS];
-    int driving[DSU_SLOTS];
+    int driving[DSU_SLOTS], rival[DSU_SLOTS];
     int heard, warned;
     uint64_t started, asked;
 } dsu_client;
@@ -59,12 +59,19 @@ static void dsu_resubscribe(dsu_client *c, uint64_t now) {
     }
 }
 
-// Every slot to the player it drives now, before a batch's samples: a slot that changed player clears the one it drove, so that player's motion starts again from its
-// next sample (two devices that swap players each start fresh, rather than one carrying the other's orientation and history), and every clear comes before any sample
+// Every slot to the player it drives now (one slot per player: dsu_routes_resolve), before a batch's samples: a slot that changed player clears the one it drove, so that
+// player's motion starts again from its next sample (two devices that swap players each start fresh, rather than one carrying the other's orientation and history), and
+// every clear comes before any sample
 static void dsu_reroute(dsu_client *c) {
+    int wanted[DSU_SLOTS], driving[DSU_SLOTS], rival[DSU_SLOTS];
+    for (int slot = 0; slot < DSU_SLOTS; slot++) wanted[slot] = dsu_slot_wanted(&c->config->slot[slot]) ? dsu_player_of(&c->config->slot[slot]) : -1;
+    dsu_routes_resolve(c->config->slot, wanted, driving, rival);
     for (int slot = 0; slot < DSU_SLOTS; slot++) {
         const dsu_target *target = &c->config->slot[slot];
-        int player = dsu_slot_wanted(target) ? dsu_player_of(target) : -1, was = c->driving[slot];
+        int player = driving[slot], was = c->driving[slot];
+        if (rival[slot] >= 0 && rival[slot] != c->rival[slot])
+            LOG("[RED] input: DSU slot %d drives no one: slot %d drives player %d already (DM_DSU_SLOTS)", slot, rival[slot], wanted[slot] + 1);
+        c->rival[slot] = rival[slot];
         if (player == was) continue;
         if (was >= 0) dm_motion_clear_hid(was);
         if (player >= 0) LOG("input: player %d: six-axis sensor from DSU slot %d (%s%s%s)", player + 1, slot, c->config->name, target->device[0] ? ", " : "", target->device);
@@ -92,7 +99,7 @@ static void dsu_receive(dsu_client *c) {
 static void *dsu_thread(void *arg) {
     dsu_config *config = arg;
     dsu_client c = {.config = config, .fd = dsu_open(config), .client_id = (uint32_t)now_ns() ^ (uint32_t)getpid(), .started = now_ns()};
-    for (int slot = 0; slot < DSU_SLOTS; slot++) c.driving[slot] = -1;
+    for (int slot = 0; slot < DSU_SLOTS; slot++) c.driving[slot] = c.rival[slot] = -1;
     while (c.fd >= 0 && atomic_load(&g_dsu_run)) {
         dsu_resubscribe(&c, now_ns());
         struct pollfd ready = {c.fd, POLLIN, 0};

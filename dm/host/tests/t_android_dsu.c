@@ -92,6 +92,18 @@ int main(void) {
     reply(fd, &from, 0, 0.5f); reply(fd, &from, 1, 0.5f); assert(wait_sets(base + 4) == base + 4);
     pthread_mutex_lock(&g_rec_mu); assert(g_clears == clears + 2); pthread_mutex_unlock(&g_rec_mu);
     dm_dsu_motion_stop();
+
+    // A player number and a device name on one player: only the device's slot reaches it, until the device moves away
+    setenv("DM_DSU_SLOTS", "1,Pad A", 1); atomic_store(&g_pad_a_player, 0);
+    while (next(fd, r, sizeof r, &from, 50) > 0) {}
+    dm_dsu_motion_start();
+    n = next(fd, r, sizeof r, &from, 1000); assert(n == DSU_REQUEST_SIZE);
+    base = sets();
+    reply(fd, &from, 0, 0.25f); reply(fd, &from, 1, 0.5f); assert(wait_sets(base + 1) == base + 1);
+    usleep(200000); assert(sets() == base + 1 && g_set_player == 0 && g_acc[0] == 0.5f);
+    atomic_store(&g_pad_a_player, 1);
+    reply(fd, &from, 0, 0.25f); reply(fd, &from, 1, 0.5f); assert(wait_sets(base + 3) == base + 3);
+    dm_dsu_motion_stop();
     close(fd);
     puts("t_android_dsu: passed");
 }

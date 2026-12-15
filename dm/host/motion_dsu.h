@@ -141,10 +141,26 @@ static inline int dsu_server_parse(const char *s, char host[16], int *port) {
     return 1;
 }
 
-// A slot's target: the player an Android input device of that name is, looked up at each sample (device[0] set: it follows the device to another player and drives
+// A slot's target: the player an Android input device of that name is, looked up before each batch of samples (device[0] set: it follows the device to another player and drives
 // none while the device has no player), or a fixed player (0-based, -1 none)
 enum { DSU_DEVICE_NAME = 64 };
 typedef struct { int player; char device[DSU_DEVICE_NAME]; } dsu_target;
+
+// One source per player, so two controllers never share one orientation: each slot's wanted player (-1 none) to the player it drives, -1 where another slot outranks it for
+// that player (rival: the slot that drives it, else -1). A device name outranks a player number (the name follows its controller), then the lower slot
+static inline int dsu_outranks(const dsu_target t[DSU_SLOTS], int a, int b) {
+    if (!t[a].device[0] != !t[b].device[0]) return t[a].device[0] != 0;
+    return a < b;
+}
+static inline void dsu_routes_resolve(const dsu_target t[DSU_SLOTS], const int wanted[DSU_SLOTS], int driving[DSU_SLOTS], int rival[DSU_SLOTS]) {
+    for (int slot = 0; slot < DSU_SLOTS; slot++) {
+        rival[slot] = -1;
+        for (int other = 0; other < DSU_SLOTS && wanted[slot] >= 0; other++)
+            if (other != slot && wanted[other] == wanted[slot] && dsu_outranks(t, other, slot) && (rival[slot] < 0 || dsu_outranks(t, other, rival[slot])))
+                rival[slot] = other;
+        driving[slot] = rival[slot] >= 0 ? -1 : wanted[slot];
+    }
+}
 
 // One entry of DM_DSU_SLOTS, n characters: a player (1..players, 0 for none), or an input device's name (anything not all digits). 0 when it is neither
 static inline int dsu_slot_entry_parse(const char *entry, size_t n, int players, dsu_target *t) {

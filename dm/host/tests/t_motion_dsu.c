@@ -71,8 +71,8 @@ static void clock_map(void) {
 static void switches(void) {
     char h[16]; int port; dsu_target t[DSU_SLOTS];
     CHECK(dsu_server_parse(NULL, h, &port) && !strcmp(h, "127.0.0.1") && port == 26760, "default server");
-    CHECK(dsu_server_parse("192.168.1.20:26761", h, &port) && !strcmp(h, "192.168.1.20") && port == 26761, "address and port");
-    CHECK(dsu_server_parse("10.0.0.2", h, &port) && !strcmp(h, "10.0.0.2") && port == 26760, "address alone");
+    CHECK(dsu_server_parse("192.0.2.20:26761", h, &port) && !strcmp(h, "192.0.2.20") && port == 26761, "address and port");
+    CHECK(dsu_server_parse("198.51.100.2", h, &port) && !strcmp(h, "198.51.100.2") && port == 26760, "address alone");
     CHECK(!dsu_server_parse("localhost", h, &port) && !dsu_server_parse("1.2.3.4:0", h, &port) && !dsu_server_parse("1.2.3.4:x", h, &port), "not an IPv4 address and port");
 #define P(i) t[i].player
 #define D(i) t[i].device
@@ -89,8 +89,26 @@ static void switches(void) {
 #undef D
 }
 
+static void routes(void) {
+    dsu_target t[DSU_SLOTS]; int driving[DSU_SLOTS], rival[DSU_SLOTS];
+    dsu_slots_parse("1,Pad A,Pad B,2", 8, t);
+    dsu_routes_resolve(t, (const int[DSU_SLOTS]){0, 1, 2, 3}, driving, rival);
+    CHECK(driving[0] == 0 && driving[1] == 1 && driving[2] == 2 && driving[3] == 3 && rival[0] == -1 && rival[3] == -1, "no collision: every slot drives its own player");
+    dsu_routes_resolve(t, (const int[DSU_SLOTS]){0, 0, -1, 1}, driving, rival);
+    CHECK(driving[0] == -1 && rival[0] == 1 && driving[1] == 0 && rival[1] == -1, "a device name outranks a lower slot's player number");
+    dsu_routes_resolve(t, (const int[DSU_SLOTS]){0, 2, 2, 1}, driving, rival);
+    CHECK(driving[1] == 2 && driving[2] == -1 && rival[2] == 1 && driving[0] == 0 && driving[3] == 1, "two names on one player: the lower slot");
+    dsu_routes_resolve(t, (const int[DSU_SLOTS]){1, -1, -1, 1}, driving, rival);
+    CHECK(driving[0] == 1 && driving[3] == -1 && rival[3] == 0, "two numbers on one player: the lower slot");
+    dsu_routes_resolve(t, (const int[DSU_SLOTS]){0, 0, 0, 0}, driving, rival);
+    CHECK(driving[1] == 0 && driving[0] == -1 && driving[2] == -1 && driving[3] == -1 && rival[0] == 1 && rival[2] == 1 && rival[3] == 1,
+          "four on one player: the others name the slot that drives it");
+    dsu_routes_resolve(t, (const int[DSU_SLOTS]){-1, -1, -1, -1}, driving, rival);
+    CHECK(driving[0] == -1 && rival[0] == -1 && rival[1] == -1, "slots that want no one collide with nothing");
+}
+
 int main(void) {
-    request(); frame(); rejects(); clock_map(); switches();
+    request(); frame(); rejects(); clock_map(); switches(); routes();
     printf("t_motion_dsu: %d/%d passed\n", checks - fails, checks);
     return fails != 0;
 }
