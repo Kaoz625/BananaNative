@@ -11,6 +11,7 @@
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 #include <stdatomic.h>
+#include <android/api-level.h>
 
 #define QMAX 24          // pictures taken from the decoder and not yet given
 #define PENDING_MAX 8    // packets in the decoder with no picture out before a send waits for one
@@ -103,6 +104,16 @@ static vpx_image_t *to_i420(mvhw *m, const uint8_t *p, size_t n) {
     }
     return im;
 }
+// An output buffer's picture, info->size bytes from the pointer returned, or NULL when the buffer cannot hold them. Up to API 35, AMediaCodec_getOutputBuffer returns the
+// buffer's data already at info->offset, and its size is not the room left from there: the picture is info->size bytes from that pointer, and the size checks only that
+// it fits. From API 36 it returns the buffer's start and its capacity, and the picture is at info->offset
+static const uint8_t *out_data(const uint8_t *b, size_t sz, const AMediaCodecBufferInfo *info) {
+    static int api;
+    if (!api) api = android_get_device_api_level();
+    if (!b || info->size <= 0 || info->offset < 0) return NULL;
+    if (api <= 35) return (size_t)info->size <= sz ? b : NULL;
+    return (size_t)info->offset + (size_t)info->size <= sz ? b + info->offset : NULL;
+}
 static void drain(mvhw *m, int64_t wait_us) {
     while (m->c && !m->fail) {
         AMediaCodecBufferInfo info; ssize_t i = AMediaCodec_dequeueOutputBuffer(m->c, &info, wait_us);
@@ -112,15 +123,20 @@ static void drain(mvhw *m, int64_t wait_us) {
         if (i < 0) return;
         wait_us = 0;
         size_t sz = 0; uint8_t *b = AMediaCodec_getOutputBuffer(m->c, (size_t)i, &sz);
-        if (b && info.size > 0 && (size_t)info.offset + (size_t)info.size <= sz) {
-            vpx_image_t *im = to_i420(m, b + info.offset, (size_t)info.size);
-            if (im) {
-                if (m->nq == QMAX) { if (!m->red++) LOG("[RED] nn::codec: %s picture queue full, the oldest picture dropped", m->name); vpx_img_free(m->q[0].img); memmove(m->q, m->q + 1, (size_t)--m->nq * sizeof m->q[0]); }
-                m->q[m->nq].img = im; m->q[m->nq].ts = (int64_t)info.presentationTimeUs * 1000; m->nq++;
+        int eos = (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0;
+        if (info.size > 0 || !eos) {   // a picture (an empty buffer is only the end of the stream's marker)
+            const uint8_t *p = out_data(b, sz, &info);
+            vpx_image_t *im = p ? to_i420(m, p, (size_t)info.size) : NULL;
+            if (!im) {   // an unusable picture: libvpx decodes the stream from its last key frame (failed), rather than the game missing it
+                if (!m->fail) { m->fail = !p ? "an output buffer outside what MediaCodec gave" : "a picture that could not be copied"; m->fail_code = info.size; }
+                AMediaCodec_releaseOutputBuffer(m->c, (size_t)i, false);
+                return;
             }
+            if (m->nq == QMAX) { if (!m->red++) LOG("[RED] nn::codec: %s picture queue full, the oldest picture dropped", m->name); vpx_img_free(m->q[0].img); memmove(m->q, m->q + 1, (size_t)--m->nq * sizeof m->q[0]); }
+            m->q[m->nq].img = im; m->q[m->nq].ts = (int64_t)info.presentationTimeUs * 1000; m->nq++;
             if (m->pending) m->pending--;
         }
-        if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) m->eos_done = 1;
+        if (eos) m->eos_done = 1;
         AMediaCodec_releaseOutputBuffer(m->c, (size_t)i, false);
         if (m->eos_done) return;
     }
