@@ -14,13 +14,14 @@
 #include <android/api-level.h>
 
 #define QMAX 24          // pictures taken from the decoder and not yet given
-#define PENDING_MAX 8    // packets in the decoder with no picture out before a send waits for one
-#define STALL 48         // packets in with no picture out (after the waits) at which the decoder is taken as failed
+#define PENDING_MAX 8    // packets sent since the last picture came out before a send waits for one
+#define STALL 48         // packets sent in a row with no picture out (after the waits) at which the decoder is taken as failed
 struct mvhw {
     AMediaCodec *c; char name[64]; int vp9, w, h;
     nx_yuv_layout L; int cs, full;   // what the output holds: its layout, and the colour space (vpx_color_space_t) and range it reports
     struct { vpx_image_t *img; int64_t ts; } q[QMAX]; int nq;
-    int pending, eos_sent, eos_done; const char *fail; long fail_code; int red; uint64_t pkts;   // pkts: packets of the stream (DM_CODEC_VPX_HW_FAIL)
+    int pending, eos_sent, eos_done;   // pending: packets sent since the last picture came out (not packets less pictures: a VP9 frame that is not shown gives none)
+    const char *fail; long fail_code; int red; uint64_t pkts;   // pkts: packets of the stream (DM_CODEC_VPX_HW_FAIL)
 };
 static _Atomic int g_nohw;   // per codec bit (1 VP8, 2 VP9): the phone's decoder is a software one (libvpx decodes for the rest of the session)
 static int soft_name(const char *n) { return !strncmp(n, "c2.android.", 11) || !strncmp(n, "OMX.google.", 11) || strstr(n, ".sw.") || strstr(n, "libvpx"); }
@@ -104,15 +105,15 @@ static vpx_image_t *to_i420(mvhw *m, const uint8_t *p, size_t n) {
     }
     return im;
 }
-// An output buffer's picture, info->size bytes from the pointer returned, or NULL when the buffer cannot hold them. Up to API 35, AMediaCodec_getOutputBuffer returns the
-// buffer's data already at info->offset, and its size is not the room left from there: the picture is info->size bytes from that pointer, and the size checks only that
-// it fits. From API 36 it returns the buffer's start and its capacity, and the picture is at info->offset
+// An output buffer's picture: info->size bytes from the pointer returned, or NULL when there is none. Up to API 35, AMediaCodec_getOutputBuffer returns the buffer's data
+// already at its offset, and neither info->offset nor the size it returns is defined there: the picture is info->size bytes from that pointer (to_i420 checks they hold a
+// whole picture of the output format). From API 36 it returns the buffer's start and its capacity, and the picture is at info->offset
 static const uint8_t *out_data(const uint8_t *b, size_t sz, const AMediaCodecBufferInfo *info) {
     static int api;
     if (!api) api = android_get_device_api_level();
-    if (!b || info->size <= 0 || info->offset < 0) return NULL;
-    if (api <= 35) return (size_t)info->size <= sz ? b : NULL;
-    return (size_t)info->offset + (size_t)info->size <= sz ? b + info->offset : NULL;
+    if (!b || info->size <= 0) return NULL;
+    if (api <= 35) return b;
+    return info->offset >= 0 && (size_t)info->offset + (size_t)info->size <= sz ? b + info->offset : NULL;
 }
 static void drain(mvhw *m, int64_t wait_us) {
     while (m->c && !m->fail) {
@@ -134,7 +135,7 @@ static void drain(mvhw *m, int64_t wait_us) {
             }
             if (m->nq == QMAX) { if (!m->red++) LOG("[RED] nn::codec: %s picture queue full, the oldest picture dropped", m->name); vpx_img_free(m->q[0].img); memmove(m->q, m->q + 1, (size_t)--m->nq * sizeof m->q[0]); }
             m->q[m->nq].img = im; m->q[m->nq].ts = (int64_t)info.presentationTimeUs * 1000; m->nq++;
-            if (m->pending) m->pending--;
+            m->pending = 0;
         }
         if (eos) m->eos_done = 1;
         AMediaCodec_releaseOutputBuffer(m->c, (size_t)i, false);

@@ -68,6 +68,7 @@ typedef struct {
     mav1 *av1;   // AV1: VideoToolbox, or dav1d where the chip has no AV1 decoder (hle_movie_av1.c)
 #if PLAT_ANDROID
     mvhw *hw; nx_mck keep;   // VP8 / VP9 on the phone's hardware decoder (NULL: libvpx), and the packets since the stream's last key frame, for libvpx if it fails (cv_hw_failed)
+    int64_t hw_last; int hw_any;   // the time of the last picture the hardware decoder gave (hw_any: one was given since the stream began), which libvpx's start after a failure skips to
 #endif
     struct { cv_pool *pool; uint32_t pidx; int reg, filled; uint32_t gen, filled_gen; uint16_t w, h; int64_t ts; uint8_t eos; } buf[CV_BUFS];
     uint32_t fifo[8], fhead, fcount;          // acquirable indices
@@ -469,7 +470,7 @@ static void cv_open(cv_dec *d) {   // (re)creates the codec state: a new stream 
     if (d->codec == CV_H264) { if (!d->avc) d->avc = mavc_new(); else mavc_drop(d->avc); if (d->csd_n) mavc_param_sets(d->avc, d->csd, d->csd_n); d->vpx_ok = 1; return; }
 #if PLAT_ANDROID
     if (d->hw) mvhw_flush(d->hw); else if (atomic_load(&g_cv_hw_fails) < 2) d->hw = mvhw_open(d->codec == CV_VP9, d->w, d->h);
-    nx_mck_clear(&d->keep);
+    nx_mck_clear(&d->keep); d->hw_any = 0;
 #endif
     if (d->vpx_ok) vpx_codec_destroy(&d->vpx);
     vpx_codec_dec_cfg_t cfg = {.threads = (unsigned)cv_vpx_threads(d->w, d->h), .w = d->w, .h = d->h};
@@ -630,23 +631,27 @@ static int vpx_key(int codec, const uint8_t *p, uint64_t n) {
     if (p[0] >> (7 - bit) & 1) return 0;   // show_existing_frame
     return !(p[0] >> (6 - bit) & 1);       // frame_type 0: a key frame
 }
-// The hardware decoder failed inside a stream (hle_movie_vpxhw.h mvhw_send): libvpx decodes it from the last key frame (the packets kept since), its first pictures, which the
-// hardware decoder gave already, dropped; up to cap of the rest returned. Without a key frame kept (more packets than nx_mck keeps since it), pictures start again at the next one
+// The hardware decoder failed inside a stream (hle_movie_vpxhw.h mvhw_send): libvpx decodes it from the last key frame (the packets kept since), its pictures up to the time of
+// the last one the hardware decoder gave dropped, by their time (compared in microseconds, MediaCodec's unit): a count of pictures given since the key frame would also count
+// a late picture of the group before it, which the hardware decoder gives some packets after the key frame; up to cap of the rest returned. Without a key frame kept (more
+// packets than nx_mck keeps since it), pictures start again at the next one
 static int cv_hw_failed(cv_dec *d, vpx_image_t **pic, int64_t *pts, int cap) {
-    int k = atomic_fetch_add(&g_cv_hw_fails, 1) + 1;
-    LOG("[RED] nn::codec %s decoder %u: %s failed; libvpx decodes the stream from its last key frame (%d packets again, %llu of their pictures given already)%s", k_cv_name[d->codec], d->id,
-        mvhw_name(d->hw), d->keep.lost ? 0 : d->keep.n, (unsigned long long)d->keep.given, k == 2 ? "; the session's later streams decode on libvpx" : "");
+    int k = atomic_fetch_add(&g_cv_hw_fails, 1) + 1, again = d->keep.lost ? 0 : d->keep.n, skipped = 0;
+    char hwname[64]; snprintf(hwname, sizeof hwname, "%s", mvhw_name(d->hw));
     mvhw_free(d->hw); d->hw = NULL;
-    int n = 0; uint64_t j = 0;
+    int n = 0;
     for (int i = 0; !d->keep.lost && i < d->keep.n && d->vpx_ok; i++) {
         if (vpx_codec_decode(&d->vpx, d->keep.p[i].d, (unsigned)d->keep.p[i].n, NULL, 0) != VPX_CODEC_OK) continue;
         vpx_codec_iter_t it = NULL; const vpx_image_t *im;
         while ((im = vpx_codec_get_frame(&d->vpx, &it))) {
-            if (j++ < d->keep.given) continue;
+            if (d->hw_any && d->keep.p[i].pts / 1000 <= d->hw_last / 1000) { skipped++; continue; }   // given already by the hardware decoder
             if (n >= cap) { static int r; if (r++ < 4) LOG("[RED] nn::codec %s: more pictures to give again than the host holds: one dropped", k_cv_name[d->codec]); continue; }
             vpx_image_t *c = img_copy(im); if (c) { pic[n] = c; pts[n++] = d->keep.p[i].pts; }
         }
     }
+    LOG("[RED] nn::codec %s decoder %u: %s failed; libvpx decoded the stream again from its last key frame: %d packets, %d pictures up to %.3f s skipped (the hardware decoder's "
+        "last), %d given from %.3f s%s", k_cv_name[d->codec], d->id, hwname, again, skipped, d->hw_any ? d->hw_last / 1e9 : 0.0, n, n ? pts[0] / 1e9 : 0.0,
+        k == 2 ? "; the session's later streams decode on libvpx" : "");
     nx_mck_clear(&d->keep);
     return n;
 }
@@ -658,7 +663,7 @@ static int cv_decode(cv_dec *d, const void *data, uint64_t size, int64_t ts, boo
         int r = 0;
         if (size) { nx_mck_packet(&d->keep, data, (size_t)size, ts, vpx_key(d->codec, data, size)); r = mvhw_send(d->hw, data, (size_t)size, ts); }
         vpx_image_t *im; int64_t p;
-        while (r >= 0 && n < cap && (r = mvhw_take(d->hw, eos, &im, &p)) == 1) { pic[n] = im; pts[n++] = p; nx_mck_picture(&d->keep); }
+        while (r >= 0 && n < cap && (r = mvhw_take(d->hw, eos, &im, &p)) == 1) { pic[n] = im; pts[n++] = p; nx_mck_picture(&d->keep); d->hw_last = p; d->hw_any = 1; }
         if (r < 0) n += cv_hw_failed(d, pic + n, pts + n, cap - n);
         return n;
     }
