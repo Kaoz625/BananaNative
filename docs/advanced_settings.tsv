@@ -86,6 +86,9 @@ DM_DOCKED_SR_IDX	internal	Diagnostics			text			both						A/B of a game patch, no
 DM_DRS	developer	Graphics			text			both							
 DM_DRS_BACKOFF	developer	Graphics			text			both							
 DM_DRS_SLACK	developer	Graphics			text			both							
+DM_DSU	advanced	Input	DSU motion server	motion controls do nothing with a controller whose gyro an app streams over DSU (cemuhook)	toggle	Off=0;On=1	Off	both							
+DM_DSU_SERVER	developer	Input			text			both							
+DM_DSU_SLOTS	developer	Input			text			both							
 DM_DYNAMIC_RESOLUTION	developer	Game			text			both							
 DM_ENTITLEMENTS	developer	Diagnostics			text			both							
 DM_ENV_FILE	developer	Diagnostics			text			both							
