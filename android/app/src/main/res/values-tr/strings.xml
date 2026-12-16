@@ -61,6 +61,12 @@
     <string name="common_muted">Sessiz</string>
     <string name="common_not_in_this_app_version">Bu uygulama sürümünde yok</string>
     <string name="common_on_screen_controls">Ekran kontrolleri</string>
+    <string name="game_touch_input">Dokunmatik giriş</string>
+    <string name="game_mouse_position">Fare konumu</string>
+    <string name="game_mouse_drag">Sürükle ve bırak eylemi</string>
+    <string name="game_mouse_window">Sürükle ve bırak süresi</string>
+    <string name="game_mouse_window_ms">Sürükle ve bırak süresi %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Ayarları aç</string>
     <string name="common_open_the_in_game_panel">Oyun içi paneli kumandayla aç</string>
     <string name="common_play">Oyna</string>
@@ -745,6 +751,19 @@
         <item>Otomatik</item>
         <item>Açık</item>
         <item>Kapalı</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Sanal oyun kumandası</item>
+        <item>Fare</item>
+        <item>Kapalı</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Dokunulan yere atla</item>
+        <item>Son konumu koru</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Çift dokun ve sürükle</item>
+        <item>Dokun ve basılı tut</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home veya − ve + basılı tut (yarım saniye)</item>

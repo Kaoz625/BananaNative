@@ -61,6 +61,12 @@
     <string name="common_muted">Sem som</string>
     <string name="common_not_in_this_app_version">Não disponível nesta versão do app</string>
     <string name="common_on_screen_controls">Controles na tela</string>
+    <string name="game_touch_input">Entrada por toque</string>
+    <string name="game_mouse_position">Posição do mouse</string>
+    <string name="game_mouse_drag">Ação de arrastar e soltar</string>
+    <string name="game_mouse_window">Janela de arrastar e soltar</string>
+    <string name="game_mouse_window_ms">Janela de arrastar e soltar %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Abrir configurações</string>
     <string name="common_open_the_in_game_panel">Abrir o painel no jogo com o controle</string>
     <string name="common_play">Jogar</string>
@@ -748,6 +754,19 @@
         <item>Automático</item>
         <item>Ativado</item>
         <item>Desativado</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Controle virtual</item>
+        <item>Mouse</item>
+        <item>Desativado</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Ir até o toque</item>
+        <item>Manter a última posição</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Toque duplo e arrastar</item>
+        <item>Tocar e segurar</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home, ou segurar − e + (meio segundo)</item>

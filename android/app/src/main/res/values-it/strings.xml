@@ -61,6 +61,12 @@
     <string name="common_muted">Disattivato</string>
     <string name="common_not_in_this_app_version">Non in questa versione dell\'app</string>
     <string name="common_on_screen_controls">Comandi su schermo</string>
+    <string name="game_touch_input">Input touch</string>
+    <string name="game_mouse_position">Posizione del mouse</string>
+    <string name="game_mouse_drag">Azione di trascinamento</string>
+    <string name="game_mouse_window">Finestra di trascinamento</string>
+    <string name="game_mouse_window_ms">Finestra di trascinamento %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Apri impostazioni</string>
     <string name="common_open_the_in_game_panel">Apri il pannello di gioco con un controller</string>
     <string name="common_play">Gioca</string>
@@ -749,6 +755,19 @@
         <item>Auto</item>
         <item>Sì</item>
         <item>No</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Gamepad virtuale</item>
+        <item>Mouse</item>
+        <item>No</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Vai al punto toccato</item>
+        <item>Mantieni l\'ultima posizione</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Doppio tocco poi trascina</item>
+        <item>Tocca e tieni premuto</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home, oppure tieni premuti − e + (mezzo secondo)</item>

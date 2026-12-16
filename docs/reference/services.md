@@ -480,6 +480,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** Query connected devices on a worker and share the startup comparator. Discard pending picker results on pause and ignore superseded label requests.
 - **Found on:** Android settings review following the [Peanuts controller change](https://github.com/igawa6/peanuts-native/commit/1c2588bd1725233dec21ab756310d24711451d5b).
 
+### A Switch 2 mouse driven by the touch screen (Android)
+
+- **Symptom:** a game that reads the Switch 2 mouse (the Joy-Con 2 mouse, `nn::hid` Nmouse) and draws its own pointer cannot be pointed at or clicked by touch when docked: touches reach a game only in handheld mode, and the Nmouse calls answer that no mouse is connected.
+- **Cause:** the host has no mouse device: the Nmouse calls were stubs that report no handle ([The Joy-Con mouse pointer](#the-joy-con-mouse-pointer)).
+- **Fix:** for a profile with `touch_mouse nmouse`, the Android launcher's Touch input setting (Game settings › Controls and the in-game panel) offers Mouse beside Virtual gamepad and Off; `DM_TOUCH_MOUSE=1` forces it. In Mouse mode every touch in the picture drives one emulated standard mouse (`hle_hid.c`, `hle_nmouse.h`): touch to point (the pointer jumps to the finger, with hover), a quick tap is a left click held for the double-tap window, tap then touch again and hold (or move) drags with the left button, a double tap is two clicks, a two-finger tap is a right click. Three Mouse settings of the game (Game settings and the in-game panel, shown while Touch input is Mouse; live, `nxhost_touch_mouse_config` → `dm_mouse_config`): Mouse position, Snap to touch (default) or Keep last position (the pointer stays at a touch down and moves by the finger's movement past the slop, clamped to the range; clicks go to the pointer); Drag and drop action, Double tap then drag (default) or Tap and hold (a still finger for the window presses the left button until the lift, lifting sooner clicks at once); Drag and drop window, 100 to 500 ms by 50, 150 ms by default (it was a fixed 250 ms before). Leaving Mouse mode releases a held button on the next read before the device goes away. Without the key or the switch the Nmouse answers are unchanged. Unit test: `t_hid`.
+- **Found on:** Mewgenics on the AYN Thor: pointing with hover, clicks, carrying a cat into the house, right click on a cat.
+
+
 ### Controller disconnect between style and player lookup
 
 - **Symptom:** clang reports a negative shift in `fill` or `vib_targets` (`hle_hid.c`).

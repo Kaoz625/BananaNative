@@ -61,6 +61,12 @@
     <string name="common_muted">مكتوم</string>
     <string name="common_not_in_this_app_version">غير موجود في هذا الإصدار من التطبيق</string>
     <string name="common_on_screen_controls">عناصر التحكم على الشاشة</string>
+    <string name="game_touch_input">إدخال اللمس</string>
+    <string name="game_mouse_position">موضع الفأرة</string>
+    <string name="game_mouse_drag">إجراء السحب والإفلات</string>
+    <string name="game_mouse_window">مهلة السحب والإفلات</string>
+    <string name="game_mouse_window_ms">مهلة السحب والإفلات %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">فتح الإعدادات</string>
     <string name="common_open_the_in_game_panel">افتح لوحة اللعبة باستخدام ذراع التحكم</string>
     <string name="common_play">تشغيل</string>
@@ -761,6 +767,19 @@
         <item>تلقائي</item>
         <item>مفعّل</item>
         <item>متوقف</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>ذراع تحكم افتراضية</item>
+        <item>فأرة</item>
+        <item>متوقف</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>الانتقال إلى نقطة اللمس</item>
+        <item>الإبقاء على آخر موضع</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>النقر مرتين ثم السحب</item>
+        <item>النقر مع الاستمرار</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>زر Home، أو اضغط مطولًا على − و+ (نصف ثانية)</item>

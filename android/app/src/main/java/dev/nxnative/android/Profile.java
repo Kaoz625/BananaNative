@@ -45,6 +45,7 @@ final class Profile {
     boolean cheats;   // game.tsv has cheats rows (build.gradle; Prepare puts the files into the pack): Game settings › Cheats and the in-game panel's Cheats section (Cheats.java)
     boolean mods;   // game.tsv mods 1: Game settings › Mods, folders of replacement files laid over the RomFS (Mods, ModsUi)
     boolean noShaderStep;   // build.gradle noShaderStepOf: the profile has no NVN shaders and nothing for shader_split.py to read, so Prepare has no shaders step (ShaderLibs.noShaderStep)
+    boolean touchMouse;   // game.tsv touch_mouse nmouse: the game reads a mouse (Nmouse); Game settings and the in-game panel offer Touch input: Virtual gamepad / Mouse / Off (TouchControls.touchInput)
     boolean timeOfDay;   // game.tsv time_of_day 1: a day/night cycle that follows the user clock; the Game tab gets the Time of day row (TimeOfDay)
     boolean linkPlay;   // game.tsv link_play 1: offer the opt-in phone-to-PC join settings (LinkPlay); absent means no row.
     String cameraAspects = "";   // game.tsv aspect rows (build.gradle aspectsOf): "21:9,4:3", ',' between them; picture shapes the host's own 3D camera patch follows, with no module variant (Game settings › Aspect ratio)
@@ -964,6 +965,7 @@ final class Profile {
             p.variantMods = c.length > 32 ? c[32] : "";
             p.fpsOwn = c.length > 33 && !c[33].isEmpty() ? Integer.parseInt(c[33]) : 0;
             p.noShaderStep = c.length > 34 && c[34].equals("1");
+            p.touchMouse = c.length > 35 && c[35].equals("1");
             out.add(p);
         }
         return Collections.unmodifiableList(out);

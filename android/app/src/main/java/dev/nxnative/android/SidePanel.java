@@ -847,7 +847,9 @@ final class SidePanel extends FrameLayout {
     private void controls() {
         playerOneRow();
 
-        head(Tx.s(R.string.common_on_screen_controls));
+        // A game with Touch input (game.tsv touch_mouse): the section is headed Touch input, whose radios come first (TouchControls.controlRows), since in Mouse mode the
+        // on-screen controls are hidden; their own rows keep their On-screen controls label
+        head(Tx.s(TouchControls.touchMouseGame(game()) ? R.string.game_touch_input : R.string.common_on_screen_controls));
         rows.controls(box);
         // Rumble: the game's vibration on the controller or the phone, this game's setting (Game settings › Rumble), applied at once (GameActivity.rumble)
         android.widget.CheckBox rum = new android.widget.CheckBox(act);

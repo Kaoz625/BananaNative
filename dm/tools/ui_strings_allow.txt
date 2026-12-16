@@ -214,6 +214,9 @@ main/java/dev/nxnative/android/TouchControls.java	On
 main/java/dev/nxnative/android/TouchControls.java	 by the user
 main/java/dev/nxnative/android/TouchControls.java	, the user's layout
 main/java/dev/nxnative/android/TouchControls.java	 (the automatic one)
+main/java/dev/nxnative/android/TouchControls.java	Virtual gamepad
+main/java/dev/nxnative/android/TouchControls.java	Mouse
+main/java/dev/nxnative/android/TouchControls.java	 (on-screen controls 
 
 # Host and launcher log lines, test-app notes, diagnostic labels before a path or a build ID ("Pack: ", "Save: ") shown under a dialog's Details, and the HUD's own short words
 main/java/dev/nxnative/android/Folders.java	 is gone; using 

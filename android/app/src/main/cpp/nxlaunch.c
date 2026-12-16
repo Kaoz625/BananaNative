@@ -45,6 +45,8 @@ void nxhost_env_changed(void);
 #pragma weak nxhost_input_touch
 #pragma weak nxhost_touch_layout
 #pragma weak nxhost_touch_controls_enable
+#pragma weak nxhost_touch_mouse
+#pragma weak nxhost_touch_mouse_config
 #pragma weak nxhost_touch_controls_set
 #pragma weak nxhost_touch_controls_state
 #pragma weak nxhost_motion_start
@@ -463,6 +465,14 @@ JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_picturePlace(JNIEnv *env
 }
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_touchControlsEnable(JNIEnv *env, jclass cls, jboolean on) {
     (void)env; (void)cls; if (nxhost_touch_controls_enable) nxhost_touch_controls_enable(on);
+}
+// The game's Touch input setting is Mouse (a profile with touch_mouse): every touch drives the host's emulated mouse; at start and on each change
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_touchMouse(JNIEnv *env, jclass cls, jboolean on) {
+    (void)env; (void)cls; if (nxhost_touch_mouse) nxhost_touch_mouse(on);
+}
+// The game's Mouse settings (TouchControls.mouse*): keep last position, tap and hold to drag, the drag and drop window in ms; at start and on each change
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_touchMouseConfig(JNIEnv *env, jclass cls, jboolean keep, jboolean hold, jint window_ms) {
+    (void)env; (void)cls; if (nxhost_touch_mouse_config) nxhost_touch_mouse_config(keep, hold, window_ms);
 }
 // The launcher's layout (TouchControlsView): six floats per control, kind, buttons, stick, x, y, r (input_android.h). The number the host kept; -1 = this host draws none
 JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_touchControlsSet(JNIEnv *env, jclass cls, jfloatArray a) {
