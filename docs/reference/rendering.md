@@ -1480,7 +1480,7 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 
 ## Guest Vulkan on Android
 
-Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing, the resolve after a pass, the aligned uploads and the host's pipeline cache below.
+Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing, the resolve after a pass, the aligned uploads and the host's pipeline cache and dedup below.
 
 ### Guest Vulkan passed through to the device's driver (Android)
 
@@ -1570,8 +1570,8 @@ Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 
 
 - **Symptom:** a screen that draws little takes a whole core on the game's main thread (Mewgenics' battle prompt: 16 ms of main thread a frame), most of it in the driver's shader compiler, while the frame rate holds.
 - **Cause:** SDL3's GPU layer passes no pipeline cache, and the game looks its pipelines up by a key that hashes object addresses, so at some screens it makes the same few pipelines again every frame (about 3 a frame) and never destroys them. The Switch's driver finds them again cheaply; Qualcomm's compiles each one anew, and each is a new driver object.
-- **Fix:** the `guest_vk` word `pcache` (`DM_VK_GUEST_PCACHE`): a graphics or compute pipeline made without a cache goes through one pipeline cache of the host's, made once and kept for the process, from which the driver gives back a pipeline it compiled before.
-- **Found on:** Mewgenics on the AYN Thor (Adreno 740), Qualcomm's driver: with the cache the battle prompt's main thread went from 15.9 to 4.65 ms a frame.
+- **Fix:** two `guest_vk` words. `pcache` (`DM_VK_GUEST_PCACHE`): a graphics or compute pipeline made without a cache goes through one pipeline cache of the host's, made once and kept for the process, from which the driver gives back a pipeline it compiled before. `pdedup` (`DM_VK_GUEST_PDEDUP`): a `vkCreateGraphicsPipelines` whose create info equals in content one made before (the render pass by its content, the shader modules and layout by handle; state Vulkan ignores is not read) gets that pipeline back, counted per reference and destroyed at the game's last `vkDestroyPipeline`; a create it does not understand is made as asked. `DM_VK_GUEST_LOG=1` logs the dedup's counts every 60 s.
+- **Found on:** Mewgenics on the AYN Thor (Adreno 740), Qualcomm's driver: with the cache the battle prompt's main thread went from 15.9 to 4.65 ms a frame; with the dedup every create there was a hit and the driver's pipelines stayed at 52.
 
 ### Switch-driver habits made valid for the phone's driver
 

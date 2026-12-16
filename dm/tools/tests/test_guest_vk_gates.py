@@ -10,8 +10,8 @@ SOURCE = REPO / 'dm/gfx/vk_android/vka_guest.c'
 sys.path.insert(0, str(REPO / 'dm/games'))
 import game  # noqa: E402
 
-WORDS = ('mailbox', 'resolve_again', 'align_uploads', 'pcache')
-SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'), ('PCACHE', 'PCACHE'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
+WORDS = ('mailbox', 'resolve_again', 'align_uploads', 'pcache', 'pdedup')
+SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'), ('PCACHE', 'PCACHE'), ('PDEDUP', 'PDEDUP'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
 
 
 def between(text, start, end):
@@ -120,6 +120,15 @@ class GuestVkGates(unittest.TestCase):
     def test_pcache_off(self):   # the game's cache (or none) before any lock
         pc = between(self.src, 'static VkPipelineCache pso_cache(VkPipelineCache c) {', '\n}\n')
         self.assertLess(pc.index('if (c || !g_pc_on) return c;'), pc.index('pthread_mutex_lock'))
+
+    def test_pdedup_off(self):   # no title ID; straight to the driver, nothing counted
+        s = self.src
+        self.assertNotIn('DM_GAME_PROGRAM_ID', s)
+        self.assertIn('if (!g_pd_on) return pso_make(c, n, ci, out);', s)
+        for f in ('static void pd_rp_note(', 'static void pd_rp_forget(', 'static void pd_drop('):
+            self.assertIn('if (!g_pd_on', between(s, f, '\n}\n'))
+        self.assertIn('if (!r && g_pd_on) atomic_fetch_add(&g_pd_c[6], 1);', s)
+        self.assertIn('if (g_pd_on) atomic_fetch_add(&g_pd_c[7], 1);', s)
 
 
 if __name__ == '__main__':

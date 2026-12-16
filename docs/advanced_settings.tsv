@@ -714,6 +714,7 @@ DM_VK_GUEST_KEEP	developer	Diagnostics			text			both
 DM_VK_GUEST_LOG	developer	Diagnostics			text			both							
 DM_VK_GUEST_MAILBOX	developer	Diagnostics			text			both							
 DM_VK_GUEST_PCACHE	developer	Diagnostics			text			both							
+DM_VK_GUEST_PDEDUP	developer	Diagnostics			text			both							
 DM_VK_GUEST_RESOLVE	developer	Diagnostics			text			both							
 DM_VK_GUEST_SPLIT	developer	Diagnostics			text			both							
 DM_VK_GW_SORT_KEEP	developer	Graphics			text			both							
