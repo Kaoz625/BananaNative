@@ -2169,6 +2169,11 @@ public final class MainActivity extends Activity {
         startActivityForResult(i, PICK_NUP);
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        Ondevice.permissionResult(this, request);   // Prepare's notification question: the job starts whatever the answer
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (Ondevice.activityResult(this, request, result, data)) return;

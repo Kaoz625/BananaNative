@@ -145,6 +145,9 @@ ondevice/java/dev/nxnative/android/PackService.java	. The file may be damaged: d
 ondevice/java/dev/nxnative/android/PackService.java	 differs from the app's dm/games/
 ondevice/java/dev/nxnative/android/PackService.java	the dump's shaders are not the ones this app knows for 
 # Prepare diagnostic log lines and a command-line option
+ondevice/java/dev/nxnative/android/Ondevice.java	the notification question answered
+ondevice/java/dev/nxnative/android/Ondevice.java	the launcher is back
+ondevice/java/dev/nxnative/android/Ondevice.java	): the job is still 
 ondevice/java/dev/nxnative/android/PackService.java	stopping: the Prepare tool made no progress for five minutes
 ondevice/java/dev/nxnative/android/PackService.java	the game's shader archive decoder failed:
 ondevice/java/dev/nxnative/android/PackService.java	--name=

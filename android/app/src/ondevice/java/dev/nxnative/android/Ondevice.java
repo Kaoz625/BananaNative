@@ -529,6 +529,9 @@ final class Ondevice {
         return j != null && GameList.samePath(g.gameDir, j.dump().getPath()) && GameList.samePath(g.packDir, j.pack().getPath());
     }
 
+    /** Android's answer to the notification question (MainActivity.onRequestPermissionsResult), yes or no: a Prepare whose start was lost as the question came up starts now */
+    static void permissionResult(MainActivity a, int request) { if (request == ASK_NOTIFY && panel != null && panel.a == a) panel.startAgain("the notification question answered", true); }
+
     static boolean activityResult(MainActivity a, int request, int result, Intent data) {
         if (request != PICK_DUMP) return false;
         if (result != MainActivity.RESULT_OK || data == null || data.getData() == null || panel == null || panel.a != a) return true;
@@ -660,6 +663,8 @@ final class Ondevice {
             resumedAt = SystemClock.elapsedRealtime();
             if (!bound) bound = a.bindService(new Intent(a, PackService.class), this, 0);   // 0: only while the service runs; never starts it
             tick();
+            startAgain("the launcher is back", false);
+            if (askPending) askNotify();   // the question pause() dropped before it was asked
         }
 
         void pause() {
@@ -1205,6 +1210,9 @@ final class Ondevice {
             new PadFocus.Builder(a).setTitle(t).setMessage(msg).setPositiveButton(yes, (d, w) -> r.run()).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
         }
 
+        private File startAwaited;    // a job whose start was sent as Android's notification question came up (startService): sent again if it has not started (startAgain)
+        private String startAwaitedState;   // its state then
+        private boolean askPending;   // the notification question is posted and not asked yet: pause() drops it with the handler's messages, resume() posts it again
         private boolean userAsked;   // the player started this Prepare (Add game, Prepare again): its sheet opens when the job starts, an automatic update never opens it
 
         void startService(Job j) {
@@ -1214,12 +1222,47 @@ final class Ondevice {
                 userAsked = false;
             }
             if (userAsked) { userAsked = false; if (!sheetShowing()) h.post(() -> sheet(a)); }
-            // Android 13+: the progress notification needs the user's yes; the job runs either way (without it the notification shows only in the task manager)
-            if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                a.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFY);
-            a.startForegroundService(new Intent(a, PackService.class).setAction(PackService.ACTION_START).putExtra(PackService.EXTRA_JOB, j.file.getPath()));
+            a.startForegroundService(startIntent(j));
             if (!bound) bound = a.bindService(new Intent(a, PackService.class), this, 0);
             resumedAt = SystemClock.elapsedRealtime();
+            // Android 13+: the progress notification needs the user's yes; the job runs either way (without it the notification shows only in the task manager). Asked after
+            // the start, not in the same tick: a start sent while the question came up was lost (the service never created, the job left "pending" until Start was tapped).
+            // The start is also sent again when the launcher is back from the question, whatever the answer, if the job has not started by then (startAgain)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                startAwaited = j.file;
+                startAwaitedState = j.state();
+                askNotify();
+            }
+        }
+
+        private final Runnable ask = this::askNow;
+
+        private void askNow() { askPending = false; if (android.os.Build.VERSION.SDK_INT >= 33 && !a.isFinishing()) a.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFY); }
+
+        private void askNotify() {   // once: a question still waiting is replaced, not doubled
+            askPending = true;
+            h.removeCallbacks(ask);
+            h.postDelayed(ask, 500);
+        }
+
+        private Intent startIntent(Job j) { return new Intent(a, PackService.class).setAction(PackService.ACTION_START).putExtra(PackService.EXTRA_JOB, j.file.getPath()); }
+
+        /**
+         * Back from Android's notification question (the answer, or the launcher resumed): the job whose start was sent as the question came up is started again when it
+         * is still as it was then (the service never took it: not queued, not running). The service takes a start it already has as before (PackService.onStartCommand).
+         * answered: the question's answer came (the last chance: nothing is awaited after it); a resume of the launcher may come before the question shows
+         */
+        void startAgain(String why, boolean answered) {
+            File f = startAwaited;
+            String was = startAwaitedState;
+            if (f == null) return;
+            Job j;
+            try { j = Job.read(f); } catch (IOException e) { startAwaited = null; return; }
+            String s = j.state();
+            if (answered || !s.equals(was) || s.equals("running") || s.equals("done")) startAwaited = null;
+            if (!s.equals(was) || s.equals("running") || s.equals("done")) return;   // the service took it (queued, running) or it ended
+            android.util.Log.i("nxpack", "Prepare: the start is sent again (" + why + "): the job is still " + s + " (" + f + ")");
+            try { a.startForegroundService(startIntent(j)); } catch (RuntimeException e) { android.util.Log.w("nxpack", "Prepare: sending the start again", e); }
         }
 
         /** from: who asked (PackService.EXTRA_FROM: launcher or adb), for the logs */
