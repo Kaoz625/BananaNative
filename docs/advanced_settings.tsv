@@ -561,6 +561,7 @@ DM_TIME	developer	Game			text			both
 DM_TIME_OFFSET	developer	Game			text			both							
 DM_TOUCH_HAPTICS	developer	Input			text			both							
 DM_TOUCH_LOG	developer	Diagnostics			text			both							
+DM_TOUCH_MOUSE	developer	Input			text			both							
 DM_TZ	developer	Game			text			both							
 DM_UDC_SELFTEST	developer	Diagnostics			text			both							
 DM_UE_COARSER_MESHES	developer	Game			text			both							
