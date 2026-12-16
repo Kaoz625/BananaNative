@@ -1480,7 +1480,7 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 
 ## Guest Vulkan on Android
 
-Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing and the resolve after a pass below.
+Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing, the resolve after a pass and the aligned uploads below.
 
 ### Guest Vulkan passed through to the device's driver (Android)
 
@@ -1558,6 +1558,13 @@ Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 
 - **Cause:** SDL3's GPU layer resolves a multisampled target with a render pass that loads the colour attachment, names a resolve attachment and draws nothing. Vulkan resolves at the end of the subpass whether or not it drew; Qualcomm's driver leaves the resolve attachment as it was when the pass has no draw.
 - **Fix:** for a profile with the `guest_vk` word `resolve_again` (`DM_VK_GUEST_RESOLVE` overrides it), `vka_guest.c` notes the resolve pairs of each one-subpass render pass, stores their multisampled attachments, and after the pass ends resolves each pair again with `vkCmdResolveImage` over the render area and the layers the pass rendered (the framebuffer's layer count, or with multiview the views of the subpass's view mask; cut at the smaller view, `vka_rsrange.h`), between two barriers (`rs_after`; where the driver did resolve, the result is the same). A pair is skipped without transfer usage, in an undefined or present layout, or with an imageless framebuffer; `vkCreateRenderPass2` is not covered. The records it keeps (image usage, views, framebuffers, render passes) go when the game destroys the object. Log: `resolve attachments resolved again after their pass`.
 - **Found on:** Mewgenics on the AYN Thor (Adreno 740), Qualcomm's driver, its 4x scene at the title.
+
+### Buffer-to-image copies off the texel block
+
+- **Symptom:** textures garbled into bands or noise (Mewgenics: backgrounds and the battle board), different from run to run, on Qualcomm's driver; the bytes in the game's staging buffer are right.
+- **Cause:** Vulkan requires a buffer-to-image copy's `bufferOffset` to be a multiple of the format's texel block size (16 bytes for BC3). The game packs its uploads into one staging buffer without that alignment, so a BC3 upload often starts 8 bytes off; NVIDIA's driver copies it as asked, Qualcomm's does not.
+- **Fix:** for a profile with the `guest_vk` word `align_uploads` (`DM_VK_GUEST_ALIGN_UPLOADS` overrides it), such a region is first copied with `vkCmdCopyBuffer`, which has no alignment rule, into upload space of the host's on a 256-byte offset, its pitches kept, and goes to the image from there (`ua_copy`; 8-, 16-, 32-, 64- and 128-bit formats, BC, ETC2/EAC and ASTC). The space belongs to the command buffer and comes back when the game begins it again, frees it or resets or destroys its pool (`DM_VK_GUEST_CB_RECLAIM`); idle space beyond 32 MB goes back to the driver at the next submission. Copies that keep the rule go to the driver as made. Log: `uploads whose buffer offset breaks Vulkan's alignment rule`.
+- **Found on:** Mewgenics on the AYN Thor (Adreno 740), Qualcomm's driver, from the title.
 
 ### Switch-driver habits made valid for the phone's driver
 
