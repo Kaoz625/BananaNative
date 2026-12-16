@@ -304,12 +304,26 @@ final class Prefs {
     /** A saved cap as one of PACE_CAPS: the highest at or below it, 20 below that (the main screen's 15 for the other games). Since 20 was added a saved 20 or 15 (only the main
      *  screen's default can be one) is 20 fps here, where it was 30 */
     static int paceOf(int v) { return v <= 0 || v >= 60 ? 0 : v >= 45 ? 45 : v >= 40 ? 40 : v >= 30 ? 30 : 20; }
+    /** A game whose profile has guest_vk high_rate (a Vulkan game whose frame limit may go above 60: vka_guest.c hr_fps) */
+    static boolean highRate(String titleId) { Profile p = Profile.of(titleId); return p != null && p.highRate; }
+    /** paceOf for this game: a high_rate game keeps a saved 120 or 90 (Profile.HIGH_CAPS) */
+    static int paceOf(String titleId, int v) { for (int h : Profile.HIGH_CAPS) if (v == h && highRate(titleId)) return v; return paceOf(v); }
+    /** A limited game's frame limit choices (PACE_CAPS; a high_rate game's also 120 and 90 where this display's fastest mode reaches them: Profile.paceCaps) */
+    static int[] paceCaps(Context c, String titleId) { return Profile.paceCaps(PACE_CAPS, highRate(titleId), highRate(titleId) ? maxHz(c) : 0); }
+    /** The fastest refresh rate among the main display's modes (Hz), 0 when it can't be read */
+    static float maxHz(Context c) {
+        android.hardware.display.DisplayManager dm = c.getSystemService(android.hardware.display.DisplayManager.class);
+        android.view.Display d = dm == null ? null : dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        float hz = 0;
+        if (d != null) for (android.view.Display.Mode m : d.getSupportedModes()) hz = Math.max(hz, m.getRefreshRate());
+        return hz;
+    }
     static String paceLabel(int v) { return Tx.s(R.string.game_n_fps, v <= 0 ? 60 : v); }   // 0 is 60: the game's own fastest rate, where the decoupling's rate is clamped
     /** A limited game's cap as saved, without capOf (which turns 45 and 40 into 30 for the other games): its own, else its profile's fps_limit, else the main screen's default, as one of PACE_CAPS */
     static int paceCap(Context c, String titleId) {
         int pl = profileLimit(titleId);
         Integer r = recCap(c, titleId);   // the recommended limit comes before the profile's and the main screen's (Recommend.effective)
-        return paceOf(of(c).getInt(gameKey("fps_cap", titleId), r != null ? r : pl > 0 ? pl : of(c).getInt("fps_cap", -1)));
+        return paceOf(titleId, of(c).getInt(gameKey("fps_cap", titleId), r != null ? r : pl > 0 ? pl : of(c).getInt("fps_cap", -1)));
     }
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }

@@ -1112,15 +1112,16 @@ final class GameSettings {
     }
 
     private static void cap(MainActivity a, Game g, Runnable done) {
-        if (Prefs.limited(g.titleId)) {   // a frame limit, no locking (Prefs.PACE_CAPS)
-            String[] labels = new String[Prefs.PACE_CAPS.length + 1];
+        if (Prefs.limited(g.titleId)) {   // a frame limit, no locking (Prefs.paceCaps: PACE_CAPS, and 120 / 90 for a high_rate game where the display has them)
+            int[] caps = Prefs.paceCaps(a, g.titleId);
+            String[] labels = new String[caps.length + 1];
             int pl = Prefs.profileLimit(g.titleId);   // the profile's own default (fps_limit), else the main screen's
             Integer rc = Prefs.recCap(a, g.titleId);
             labels[0] = rc != null ? Tx.s(R.string.game_recommended_value, Prefs.paceLabel(rc)) : pl > 0 ? Tx.s(R.string.game_default_this_games, Prefs.paceLabel(Prefs.paceOf(pl))) : Tx.s(R.string.game_default_settings_value, Prefs.paceLabel(Prefs.paceOf(Prefs.fpsCap(a))));
             int checked = 0, cur = Prefs.paceCap(a, g.titleId);
-            for (int k = 0; k < Prefs.PACE_CAPS.length; k++) { labels[k + 1] = Prefs.paceLabel(Prefs.PACE_CAPS[k]); if (Prefs.ownFpsCap(a, g.titleId) && Prefs.PACE_CAPS[k] == cur) checked = k + 1; }
+            for (int k = 0; k < caps.length; k++) { labels[k + 1] = Prefs.paceLabel(caps[k]); if (Prefs.ownFpsCap(a, g.titleId) && caps[k] == cur) checked = k + 1; }
             new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_title_for, Tx.s(R.string.common_frame_rate_cap), g.name)).setSingleChoiceItems(labels, checked, (x, w) -> {
-                Prefs.fpsCap(a, g.titleId, w == 0 ? null : Prefs.PACE_CAPS[w - 1]);
+                Prefs.fpsCap(a, g.titleId, w == 0 ? null : caps[w - 1]);
                 x.dismiss(); done.run();
             }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
             return;

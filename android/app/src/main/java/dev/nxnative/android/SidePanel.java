@@ -700,16 +700,17 @@ final class SidePanel extends FrameLayout {
 
         head(Tx.s(R.string.common_frame_rate_cap));   // the game's own frame rate; frame generation (below, its own heading) adds frames on top
         caps = new RadioGroup(act);
-        if (Prefs.limited(game())) {   // a frame limit, no locking (Prefs.PACE_CAPS)
+        if (Prefs.limited(game())) {   // a frame limit, no locking (Prefs.paceCaps: PACE_CAPS, and 120 / 90 for a high_rate game where the display has them)
             int cur = Prefs.paceCap(act, game());
-            for (int i = 0; i < Prefs.PACE_CAPS.length; i++) {
+            int[] pc = Prefs.paceCaps(act, game());
+            for (int i = 0; i < pc.length; i++) {
                 RadioButton b = new RadioButton(act);
-                b.setId(3000 + i); b.setText(Prefs.paceLabel(Prefs.PACE_CAPS[i]));
-                if (Prefs.PACE_CAPS[i] == cur) b.setChecked(true);
+                b.setId(3000 + i); b.setText(Prefs.paceLabel(pc[i]));
+                if (pc[i] == cur) b.setChecked(true);
                 caps.addView(b);
             }
             caps.setOnCheckedChangeListener((g, id) -> {
-                int v = Prefs.PACE_CAPS[id - 3000];
+                int v = pc[id - 3000];
                 Prefs.fpsCap(act, game(), v);
                 Native.fpsLimitSet(v > 0 ? v : Prefs.paced(game()) ? 60 : 0);   // 60 fps: a paced game's fastest rate; for another, no limit (the game's own interval)
                 refresh();

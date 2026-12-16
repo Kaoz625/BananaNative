@@ -185,6 +185,14 @@ public final class LauncherJvmTest {
         // The DLSS stand-in's Upscaler row (build.gradle dlssOf, the 17th column, after fps_limit): only with "1"
         check(!l.get(0).dlss && !lim.dlss && Profile.parse("04007EF01F8AE000\tF\t0\tx\t\t\t\t\t\t\t\t\t\t\t\t\t1").get(0).dlss
                 && !Profile.parse("04007EF01F8AE000\tF\t0\tx\t\t\t\t\t\t\t\t\t\t\t\t1\t").get(0).dlss, "dlss column");
+        // guest_vk high_rate (build.gradle highRateOf, the 37th column): only with "1"; its frame limit list adds 120 and 90 where the display's fastest mode reaches them
+        check(Profile.parse("0400FFFF00000001\tM\t0\tx" + "\t".repeat(33) + "1").get(0).highRate && !Profile.parse("0400FFFF00000001\tM\t0\tx" + "\t".repeat(32) + "1\t").get(0).highRate
+                && !l.get(0).highRate, "high_rate column");
+        int[] pace = {0, 45, 40, 30, 20};
+        check(java.util.Arrays.equals(Profile.paceCaps(pace, false, 120f), pace) && java.util.Arrays.equals(Profile.paceCaps(pace, true, 60f), pace)
+                && java.util.Arrays.equals(Profile.paceCaps(pace, true, 0f), pace), "no high_rate, or a 60 Hz / unknown display: the list as before");
+        check(java.util.Arrays.equals(Profile.paceCaps(pace, true, 120.00001f), new int[] {120, 90, 0, 45, 40, 30, 20}) && java.util.Arrays.equals(Profile.paceCaps(pace, true, 119.5f), new int[] {120, 90, 0, 45, 40, 30, 20})
+                && java.util.Arrays.equals(Profile.paceCaps(pace, true, 90f), new int[] {90, 0, 45, 40, 30, 20}), "high_rate: 120 and 90 up to the display's fastest mode");
         check(Profile.versionName(0).equals("the base game") && Profile.versionName(458752).equals("update 458752"), "versionName");
         check(Profile.of("040074A01BF12000") != null && Profile.of("0100000000010000") == null, "Profile.of over BuildConfig.NX_PROFILES");
         check(Profile.missing("0100000000010000", "Mario").startsWith("This app version does not include Mario (0100000000010000).") && Profile.missing("040074A01BF12000", null) == null, "Profile.missing");
