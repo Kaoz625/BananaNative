@@ -10,8 +10,8 @@ SOURCE = REPO / 'dm/gfx/vk_android/vka_guest.c'
 sys.path.insert(0, str(REPO / 'dm/games'))
 import game  # noqa: E402
 
-WORDS = ('mailbox', 'resolve_again', 'align_uploads')
-SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
+WORDS = ('mailbox', 'resolve_again', 'align_uploads', 'pcache')
+SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'), ('PCACHE', 'PCACHE'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
 
 
 def between(text, start, end):
@@ -41,9 +41,9 @@ class GuestVkGates(unittest.TestCase):
         return g
 
     def test_words_on_a_made_up_profile(self):
-        h = game.header_one(self.with_words('mailbox'))
+        h = game.header_one(self.with_words('mailbox pcache'))
         for w in WORDS:
-            self.assertIn(f'#define DM_GAME_GVK_{w.upper()} {int(w in ("mailbox",))}', h)
+            self.assertIn(f'#define DM_GAME_GVK_{w.upper()} {int(w in ("mailbox", "pcache"))}', h)
 
     def test_unknown_or_repeated_word(self):
         for bad in ('mailbox resolve', 'mailbox mailbox'):
@@ -116,6 +116,10 @@ class GuestVkGates(unittest.TestCase):
         self.assertEqual(s.count('"vkCreateBuffer"'), 1)   # loaded in ua_slots alone
         for f in ('static uas_chunk *ua_get(', 'static int ua_copy(', 'static int ua_make(', 'static void ua_trim(void) {'):
             self.assertNotIn('vkGetDeviceProcAddr', between(s, f, '\n}\n'), f)
+
+    def test_pcache_off(self):   # the game's cache (or none) before any lock
+        pc = between(self.src, 'static VkPipelineCache pso_cache(VkPipelineCache c) {', '\n}\n')
+        self.assertLess(pc.index('if (c || !g_pc_on) return c;'), pc.index('pthread_mutex_lock'))
 
 
 if __name__ == '__main__':

@@ -37,6 +37,9 @@
 #ifndef DM_GAME_GVK_ALIGN_UPLOADS
 #define DM_GAME_GVK_ALIGN_UPLOADS 0
 #endif
+#ifndef DM_GAME_GVK_PCACHE
+#define DM_GAME_GVK_PCACHE 0
+#endif
 
 void mtl_present_progress(uint64_t *queued, uint64_t *done);
 void mtl_present_wait_until(uint64_t ticket, uint64_t deadline);
@@ -153,6 +156,7 @@ static void cbs_slots(void);   // ("Buffer-to-image copies": command buffers' up
 static void rs_slots(void);    // ("Render passes": the framebuffers' and views' slots through the functions that note and forget them)
 static int g_rs_on;   // the resolve after a render pass is on for this game (set once, in gv_up)
 static int g_ua_on;   // the aligned uploads are on for this game (set once, in gv_up)
+static int g_pc_on;   // the host's pipeline cache is on for this game (set once, in gv_up)
 static _Atomic int g_up;   // 1 the device is up and the slots are filled, -1 no device
 static pthread_mutex_t g_up_mu = PTHREAD_MUTEX_INITIALIZER;
 static int gv_up(void) {
@@ -172,6 +176,7 @@ static int gv_up(void) {
 #undef FILL_R
             g_rs_on = VKA_ENV("DM_VK_GUEST_RESOLVE", DM_GAME_GVK_RESOLVE_AGAIN) != 0;
             g_ua_on = VKA_ENV("DM_VK_GUEST_ALIGN_UPLOADS", DM_GAME_GVK_ALIGN_UPLOADS) != 0;
+            g_pc_on = VKA_ENV("DM_VK_GUEST_PCACHE", DM_GAME_GVK_PCACHE) != 0;
             rs_slots();
             ua_slots();
             cbs_slots();
@@ -1268,9 +1273,24 @@ static int pso_fix_logic(VkGraphicsPipelineCreateInfo *ci, VkPipelineColorBlendS
     GRED_ONCE("a pipeline with logic op %d: the device has no logic ops, drawn without", cb->logicOp);
     return 1;
 }
+// Pipelines made without a pipeline cache: Mewgenics (SDL's GPU layer, which passes none) makes the same few pipelines again every frame at some screens (about 3 a
+// frame at a battle prompt). The Switch's driver finds them again cheaply; Qualcomm's compiled each one anew, a whole core for the game's main thread (its shader
+// compiler 70 % of the thread). Such a call takes a pipeline cache of the host's (made once, kept for the process), from which the driver gives back a pipeline it
+// has made before. On where the profile says so (guest_vk pcache: Mewgenics); DM_VK_GUEST_PCACHE=0/1 overrides (read once): off, the calls go as the game made them
+static VkPipelineCache pso_cache(VkPipelineCache c) {
+    static int made; static VkPipelineCache g; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (c || !g_pc_on) return c;   // (off: the call as the game made it)
+    pthread_mutex_lock(&mu);   // (a pipeline costs far more than the lock)
+    if (!made) { made = 1;
+                 VkPipelineCacheCreateInfo pi = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+                 if (gvs_vkCreatePipelineCache && ((PFN_vkCreatePipelineCache)gvs_vkCreatePipelineCache)(V.dev, &pi, NULL, &g) == VK_SUCCESS) GLOG("pipelines made without a pipeline cache: they go through one of the host's");
+                 else { g = VK_NULL_HANDLE; GRED("no pipeline cache of the host's: pipelines made without one are made as the game asks"); } }
+    c = g; pthread_mutex_unlock(&mu);
+    return c;
+}
 GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     GV_IN("vkCreateGraphicsPipelines");
-    (void)d; (void)a;
+    (void)d; (void)a; c = pso_cache(c);
     VkGraphicsPipelineCreateInfo *cc = malloc(n * sizeof *cc); VkPipelineColorBlendStateCreateInfo *cbs = malloc(n * sizeof *cbs); vin_fix *fx = calloc(n, sizeof *fx);
     if (cc && cbs && fx) {
         memcpy(cc, ci, n * sizeof *cc);
@@ -1289,7 +1309,7 @@ GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t
 }
 GVB(vkCreateComputePipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     GV_IN("vkCreateComputePipelines");
-    (void)d; (void)a;
+    (void)d; (void)a; c = pso_cache(c);
     uint64_t f = vka_fp_host(NULL); VkResult r = R.vkCreateComputePipelines(V.dev, c, n, ci, NULL, out); vka_fp_back(f);
     if (r) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 16) GRED("vkCreateComputePipelines (%u): %d", n, r); }
     return r;
