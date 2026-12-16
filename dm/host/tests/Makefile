@@ -51,6 +51,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_mtf_glyph
 	$(B)/t_mtf_size
 	$(B)/t_mtf_speed
+	$(B)/t_mewg_clock
 	$(B)/t_mtf_wide
 	$(B)/t_pkp_aspect
 	$(B)/t_android_pkp_ui43
@@ -937,6 +938,9 @@ $(B)/t_mtf_size: t_mtf_size.c ../android/mtf_size.c ../hle.h ../dm.h $(GAME_H) |
 run: $(B)/t_mtf_speed
 $(B)/t_mtf_speed: t_mtf_speed.c ../android/mtf_speed.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_mtf_speed.c -lm -pthread
+run: $(B)/t_mewg_clock
+$(B)/t_mewg_clock: t_mewg_clock.c ../android/mewg_clock.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_mewg_clock.c -lm -pthread
 run: $(B)/t_mtf_wide
 $(B)/t_mtf_wide: t_mtf_wide.c ../android/mtf_wide.c ../android/wide_shape.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_mtf_wide.c -lm -pthread

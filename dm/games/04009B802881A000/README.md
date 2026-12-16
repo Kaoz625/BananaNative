@@ -13,11 +13,11 @@ Tags: **[V]** checked against the game files or the host source, **[I]** inferre
 | `sys_resource 0x4000000`, `core_mask 0x3f` | `game.tsv` | from the NPDM: 64 MB of system resource, cores 0-5 [V] |
 | `shader_note` "no NVN shaders", empty shader tables | `game.tsv`, `shader_map.tsv` | the game's shaders are SPIR-V files that go to the phone's driver through the Vulkan layer; there is no NVN shader to split or translate |
 | `guest_vk mailbox resolve_again align_uploads pcache pdedup` | `game.tsv` | the guest Vulkan layer's fixes this game needs, on for this profile only; see [Found on this game](#found-on-this-game) |
-| `fps_limit 60` | `game.tsv` | 60 fps by default, as the game ran before; the launcher's Frame rate cap row offers a frame limit; see [Android](#android) |
+| `guest_vk high_rate`, `fps_limit 60` | `game.tsv` | 60 fps by default, as the game ran before; the launcher's Frame rate cap then also offers 120 and 90 where the display has a mode that fast, and the game clock gate keeps the game at real speed at a limit other than 60; see [Android](#android) and [Game speed](#game-speed) |
 | `touch_mouse nmouse` | `game.tsv` | the launcher's Touch input row (Virtual gamepad / Mouse / Off): the game reads the Switch 2 mouse and draws its own pointer; see [Input](#input) |
 | `touch_panel 1920x1080` | `game.tsv` | its SDL divides touch positions by 1920 / 1080 (`main+0xc43f0c` / `+0xc43f10`) |
 
-There is no shader override and no game patch; the host's changes for it are general mechanisms behind the profile keys above.
+There is no shader override. [`patches.py`](patches.py) has one observation gate for the game clock (see [Game speed](#game-speed)); the host's other changes for it are general mechanisms behind the profile keys above.
 
 ## Graphics
 
@@ -76,6 +76,25 @@ Measured on the AYN Thor (Adreno 740, 11 GB), 2026-12-15, test builds of this pr
 - Without the host's pipeline cache the battle prompt took a whole core (15.9 ms of main thread a frame, most of it the driver's shader compiler); with the cache, 4.65 ms.
 - Resident memory grows in a sawtooth at the battle prompt (net about +0.5 MB a minute); the cause is open.
 
+Frame limits above 60 (`guest_vk high_rate`, the launcher's 120 and 90 fps), measured on the Thor (main panel 60 and 120 Hz), Turnip (Mesa 27.0.0-devel), 2026-12-15, a test build of this profile [V]:
+
+| Where | 60 fps | 90 fps | 120 fps |
+|---|---|---|---|
+| the title | 60.0, GPU 401 MHz | 90.0, GPU 475 MHz | 120.0, GPU 615-680 MHz |
+| the house at night in a thunderstorm, 14 cats (a converted PC save) | 60.0, GPU 401 MHz | 90.0, GPU 550 MHz | 120.0, GPU 680 MHz (89 % busy); 119.7-119.9 over a 10-minute run |
+| the map in rain | 60.0, GPU 401 MHz | 90.0, GPU 615 MHz | about 109 (GPU-bound: 8.4 ms a frame at the highest clock) |
+| the slot list | | | about 108 (GPU-bound) |
+
+- These figures are from before the game clock gate: at that build the game ran at fps / 60 of real speed (see [Game speed](#game-speed)). The intro's events fell at the same times at 60 and 120 fps only because the loading loop that plays it times itself with the real clock.
+- 90 fps on a 120 Hz panel shows frames for 1, 1, 2 refreshes (8.3 and 16.7 ms).
+- The GPU's governor raised its clock for 90 and 120 by itself.
+- At 120 fps in the house the CPU reached 95 °C and the GPU 86 °C over 10 minutes; the thermal status stayed 0 (none).
+- The title stalls once for about 0.2 s some 55 s after Play, at every limit; the cause is open.
+
+## Game speed
+
+- **Cause [V, disassembly and the Thor].** The frame-time function `main+0xaf13e0` snaps each frame to whole periods of a vsync clock (`main+0x140b510`: rate 60.0 and snap flag 1 from its init at `0xaf1540`), and nothing writes the clock's "now". So every frame is exactly 1/60 s of game time, and the game runs at fps / 60 of real speed: 1.73x at the slot list's 103.6 fps, 0.50x at a 30 cap, about 0.88x in the house at 53 fps. Music runs on its own clock. The game's `vsync`, `update_rate` and `framerate_cap` settings do not reach it.
+- **Fix (`patches.py`, `dm/host/android/mewg_clock.c`).** An observation gate on the function's first read of the clock (`0xaf13ec`). While the profile has `guest_vk high_rate` and a frame limit other than 60 is set, the host writes the clock's rate as 1 / the real time since the last frame (1 to 100 ms; a longer gap, a pause or a load, counts as 1/60 s), so the game's own path gives each frame its real length. At 60, the profile's default limit, the game runs as it always has; turning the limit back to 60 puts back rate 60.0. `DM_MEWG_CLOCK=off` turns the gate off; `DM_MEWG_CLOCK_LOG=1` logs the game time against real time every 300 frames. A second arm that wrote real time into the clock and let the game's own smoothed path run was tried and dropped: it replays a long gap (a load) afterwards, up to 1.093x real speed over 300 frames with a 134 ms frame.
 
 ## Found on this game
 
