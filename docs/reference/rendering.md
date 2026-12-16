@@ -1480,7 +1480,7 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 
 ## Guest Vulkan on Android
 
-Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing below.
+Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing and the resolve after a pass below.
 
 ### Guest Vulkan passed through to the device's driver (Android)
 
@@ -1551,6 +1551,13 @@ Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 
 - **Cause:** SDL3's GPU API checks the present mode a game sets (`SDL_SetGPUSwapchainParameters`) against `vkGetPhysicalDeviceSurfacePresentModesKHR`, and the nn::vi surface listed FIFO only. Mewgenics asks for `SDL_GPU_PRESENTMODE_MAILBOX`, so SDL fails and the game aborts with "Failed to set swapchain".
 - **Fix:** the surface lists FIFO and MAILBOX (`vka_guest.c` `present_modes`) for a profile with the `guest_vk` word `mailbox` (`DM_VK_GUEST_MAILBOX` overrides it); other games see FIFO alone. The mode a swapchain is created with is only logged: every guest frame still goes through the host's present thread and its FIFO pacing (`vka_present.c`).
 - **Found on:** Mewgenics on the AYN Thor (Adreno 740), at boot.
+
+### Resolve attachments of a pass that draws nothing
+
+- **Symptom:** every frame is black but for what the game draws after its scene (Mewgenics: the cursor), on Qualcomm's driver; the game's own resolve pass runs (`DM_VK_GUEST_LOG=1` shows the render pass with a resolve attachment).
+- **Cause:** SDL3's GPU layer resolves a multisampled target with a render pass that loads the colour attachment, names a resolve attachment and draws nothing. Vulkan resolves at the end of the subpass whether or not it drew; Qualcomm's driver leaves the resolve attachment as it was when the pass has no draw.
+- **Fix:** for a profile with the `guest_vk` word `resolve_again` (`DM_VK_GUEST_RESOLVE` overrides it), `vka_guest.c` notes the resolve pairs of each one-subpass render pass, stores their multisampled attachments, and after the pass ends resolves each pair again with `vkCmdResolveImage` over the render area, between two barriers (`rs_after`; where the driver did resolve, the result is the same). A pair is skipped without transfer usage, in an undefined or present layout, or with an imageless framebuffer; `vkCreateRenderPass2` is not covered. The records it keeps (image usage, views, framebuffers, render passes) go when the game destroys the object. Log: `resolve attachments resolved again after their pass`.
+- **Found on:** Mewgenics on the AYN Thor (Adreno 740), Qualcomm's driver, its 4x scene at the title.
 
 ### Switch-driver habits made valid for the phone's driver
 
