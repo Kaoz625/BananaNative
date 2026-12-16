@@ -9,6 +9,7 @@ Update 1.0.1 (v65536) over the base game, SDK 11.4.0. Nintendo's Wii-era engine,
 | Every pixel shader writing exactly colours 0 and 1 | [`dual_want.tsv`](dual_want.tsv) | Metal only; see [Rendering](#rendering) |
 | `depth_mode zero` | [`game.tsv`](game.tsv) | the game's last `nvnDeviceSetDepthMode` at boot is near = 0, so the pipeline bases made before it runs take the `main0_z` vertex entries |
 | 4 GB layout: `mem_reserve 0xd0000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | no system resource in the NPDM: the game uses `SetHeapSize`, 696 MB of bss, so a 2.5 GB heap region (it takes 2.46 GB) |
+| `DM_PAD_STYLE=<device>=dual`, and a `:left` slot in `DM_DSU_SLOTS` for the pair's left Joy-Con | `env.txt` (Android) | motion controls take only a Joy-Con pair, so docked only; see [Android: a controller shown as a Joy-Con pair or one Joy-Con](../../../docs/reference/services.md#android-a-controller-shown-as-a-joy-con-pair-or-one-joy-con) |
 
 No rewriter cuts of its own, no `patches.py`.
 
@@ -44,7 +45,7 @@ General host changes first needed here upstream (seedds/nxnative); each applies 
 - **A shader's cache key covers its `dual_want.tsv` row** (`dmsh_build.py` `shader_key`): A shader added to `dual_want.tsv` keeps its cached build.
 - **A pool registered over memory an earlier pool held counts older dirty-page stamps as written** (`nvn_dirty.c` `born`): A pool registered over memory an earlier pool held counts older stamps as written. Seen in a fork for Android that shares `nvn_dirty.c` (Skyloft drawn with the opening's meshes after a new game); not seen on the Mac.
 - **Dual-source blending on Android without the list** (`vka_spvpatch.c` `vka_spv_dual_source`; the Android library builds no `MOD_DUAL` for `dual_want.tsv`): [A SRC1 blend on a pixel shader no profile list named](../../../docs/reference/shaders.md#a-src1-blend-on-a-pixel-shader-no-profile-list-named-android). The six shaders issue #928 found one at a time are why lists are not trusted; not run on a phone with this game.
-- **Controller motion from a DSU server on Android** (`android/motion_dsu.c`): [Android: controller motion from a DSU server](../../../docs/reference/services.md#android-controller-motion-from-a-dsu-server). Checked by the log only: the game takes motion from detached Joy-Cons.
+- **Controller motion from a DSU server on Android** (`android/motion_dsu.c`): [Android: controller motion from a DSU server](../../../docs/reference/services.md#android-controller-motion-from-a-dsu-server). Its motion controls take it only with the controller shown as a Joy-Con pair (next line).
 - **A controller shown as a Joy-Con pair on Android** (`pad_style_rules.h`, `dm_pad_style`): [Android: a controller shown as a Joy-Con pair or one Joy-Con](../../../docs/reference/services.md#android-a-controller-shown-as-a-joy-con-pair-or-one-joy-con). Its motion controls take detached Joy-Cons only; with `DM_PAD_STYLE=…=dual` the sword follows the right Joy-Con and the shield the left.
 
 ## Android

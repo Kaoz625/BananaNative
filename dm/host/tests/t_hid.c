@@ -815,6 +815,8 @@ static void t_joy_styles(void) {
     g_signals = 0; vibration_calls = 0;
     h_hid_SetStyles(STYLE_HANDHELD | STYLE_JOYLEFT | STYLE_JOYRIGHT | 1u << 5);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYRIGHT && h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYRIGHT && g_signals == 2, "single Joy-Cons only: each whole controller is a right Joy-Con");
+    CHECK(h_hid_GetJoyAssign(&(uint32_t){0}) == JOY_ASSIGN_SINGLE && h_hid_GetJoyAssign(&(uint32_t){1}) == JOY_ASSIGN_SINGLE && h_hid_GetJoyAssign(&(uint32_t){NPAD_HANDHELD}) == JOY_ASSIGN_DUAL,
+          "single Joy-Cons only, no style of the player's own: single assignment; the Handheld npad stays dual");
     dm_pad_set(0, 0, 0, 0, 0); dm_input_set(DM_BTN_UP | DM_BTN_L | DM_BTN_MINUS | DM_BTN_B, -20000, 18000, 500, 0);
     fill(&s, 0, STYLE_JOYRIGHT);
     CHECK(s.buttons == (DM_BTN_X | DM_BTN_R | DM_BTN_PLUS | DM_BTN_B | 1u << 20 | 1u << 21) && s.lx == 0 && s.ly == 0 && s.rx == -20000 && s.ry == 18000,
@@ -845,6 +847,7 @@ static void t_joy_styles(void) {
     g_mode = 0;
     h_hid_SetStyles(STYLE_HANDHELD | STYLE_JOYRIGHT);
     CHECK(h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == STYLE_HANDHELD && h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYRIGHT, "handheld: player 1 stays Handheld, player 2 is a right Joy-Con");
+    CHECK(h_hid_GetJoyAssign(&(uint32_t){NPAD_HANDHELD}) == JOY_ASSIGN_DUAL && h_hid_GetJoyAssign(&(uint32_t){1}) == JOY_ASSIGN_SINGLE, "handheld: Handheld dual, player 2's right Joy-Con single");
     g_mode = 1; h_hid_SetStyles(0xffffffffu);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "every style supported: full-key again");
 
@@ -853,6 +856,8 @@ static void t_joy_styles(void) {
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY && g_signals == 1,
           "a player's own style: player 1 a pair, player 2 still full-key, only player 1's style event signalled");
     CHECK(h_hid_SixHandles(h, 2, &id, STYLE_FULLKEY | STYLE_JOYDUAL) == 2, "a player shown as a pair gets two sensors");
+    CHECK(six_left(0x2) && !six_left(0x10002) && !six_left(0x22) && !six_left(0xff) && !six_left(0x102),
+          "the left sensor: a pair's device 0 only, not its right one, a style byte past 31 (0x22 would shift to the JoyDual bit) or a pair handle on a full-key npad");
     g_signals = 0; dm_pad_style(0, DM_PAD_STYLE_DUAL);
     CHECK(!g_signals, "the same style again signals nothing");
     dm_pad_style(1, DM_PAD_STYLE_RIGHT);
@@ -870,6 +875,17 @@ static void t_joy_styles(void) {
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "one-player game: a style for a player not yet connected changes nothing");
     g_signals = 0; dm_pad_players(3);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && g_signals >= 1, "one-player game: player 2's pair connecting shows player 1 as a pair and signals it");
+    {   SixAxisState left; float z[3] = {0, 0, 0}; uint32_t lh = 0x2;
+        dm_motion_set_hid_left(1, (float[]){-0.4f, 0, -1}, z, motion_now - 5000000);
+        dm_motion_set(0, (float[]){0.6f, 0, -0.8f}, z);   // player 1's own controller, newer
+        h_hid_SixStates(&left, 1, &lh);
+        CHECK(fabsf(left.acc[0] + 0.4f) < 1e-4f, "one-player game: the merged pair's left Joy-Con keeps the left sensor over player 1's newer controller");
+        SixAxisState hist[2]; h_hid_SixStates(hist, 2, &lh);
+        CHECK(fabsf(hist[0].acc[0] + 0.4f) < 1e-4f && fabsf(hist[1].acc[0] + 0.4f) < 1e-4f, "one-player game: the left sensor's history is the left Joy-Con's too");
+        dm_motion_clear_hid_left(1);
+        h_hid_SixStates(&left, 1, &lh);
+        CHECK(fabsf(left.acc[0] - 0.6f) < 1e-4f, "one-player game: no left Joy-Con motion: the left sensor reads the freshest controller");
+        dm_motion_clear(0); }
     uint64_t merged_epoch = dm_haptics_epoch(1);
     h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && dm_haptics_epoch(1) > merged_epoch, "restyling player 1 stops the merged player's rumble too");

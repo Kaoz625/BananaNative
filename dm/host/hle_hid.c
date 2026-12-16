@@ -387,7 +387,8 @@ static const char *style_name(uint32_t style) {
 static void style_log(uint32_t id) {   // for a player with its own style (dm_pad_style)
     int p = player_of(id);
     uint32_t shown = style_of(id), chosen = p >= 0 ? chosen_style(p) : 0;
-    if (shown && chosen) LOG("hid: player %d is shown as a %s%s", p + 1, style_name(shown), shown == chosen ? "" : ", not its own style: the game does not support it");
+    const char *why = id == NPAD_HANDHELD ? ", not its own style: handheld mode" : ", not its own style: the game does not support it";
+    if (shown && chosen) LOG("hid: player %d is shown as a %s%s", p + 1, style_name(shown), shown == chosen ? "" : why);
 }
 static void npad_restyled(uint32_t id) {
     int p = player_of(id);
@@ -414,7 +415,10 @@ void dm_pad_style(int p, dm_pad_style_kind kind) {
 // otherwise keep reading the npad that went away. When it changed is kept for the controller applet a game opens because of it (ctrl_support)
 static _Atomic uint64_t g_mode_change_ns; static _Atomic int g_mode_changed;
 #define MODE_APPLET_NS 5000000000ull
-void dm_hid_opmode_changed(void) { atomic_store(&g_mode_change_ns, now_ns()); atomic_store(&g_mode_changed, 1); style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD); }
+void dm_hid_opmode_changed(void) {
+    atomic_store(&g_mode_change_ns, now_ns()); atomic_store(&g_mode_changed, 1); style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD);
+    if (styles_set()) style_log(connected_id());
+}
 // The controllers appear (styles_set above): the style events bound before fire, as on a connect. why: what lifted it, for the log (red: a game that never set them)
 static void styles_now(int red, const char *why) {
     if (styles_set() || atomic_exchange(&g_styles_set, 1) == 1) return;   // once, whichever thread comes first
@@ -438,7 +442,7 @@ void dm_pad_players(uint32_t mask) {
     uint32_t was_first = style_of(0), old = atomic_exchange(&g_players, mask);
     for (int p = 1; p < DM_PLAYERS; p++) if ((old ^ mask) >> p & 1) {
         if (!(mask >> p & 1)) dm_pad_set_player(p, 0, 0, 0, 0, 0);   // a controller that went away leaves nothing pressed
-        if (atomic_load(&g_ids_supported) & id_bit((uint32_t)p)) style_changed((uint32_t)p);
+        if (atomic_load(&g_ids_supported) & id_bit((uint32_t)p)) { style_changed((uint32_t)p); style_log((uint32_t)p); }
     }
     if (style_of(0) != was_first) npad_restyled(0);   // a merged player with its own style came or went (chosen_style)
     note_merged();
@@ -699,7 +703,7 @@ HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; 
     if (atomic_exchange(&g_ids_supported, m) == m) return;
     for (int p = 0; p < DM_PLAYERS; p++) dm_haptics_clear(p);
     LOG("hid supported controller ids %#x (bit n: No n+1, bit 8 Handheld, bit 9 Other)", m);
-    for (int p = 1; p < DM_PLAYERS; p++) if ((uint32_t)reported(p) != (was >> p & 1)) style_changed((uint32_t)p);
+    for (int p = 1; p < DM_PLAYERS; p++) if ((uint32_t)reported(p) != (was >> p & 1)) { style_changed((uint32_t)p); style_log((uint32_t)p); }
     if (style_of(0) != was_first) npad_restyled(0);   // player 1 merges other players now, or no longer (chosen_style)
     note_merged();
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
@@ -827,7 +831,7 @@ enum { MOTION_HIST = 64 };
 typedef struct { pthread_mutex_t mu; motion_state st; uint64_t last_ns, received_ns, logged; struct { motion_state st; uint64_t t; } hist[MOTION_HIST]; uint32_t hist_w, hist_n; } live_motion;
 static live_motion g_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
 static live_motion g_hid_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
-// The left Joy-Con of a player's pair (dm_motion_set_hid_left): the pair's left sensor reads it while it is fresh (motion_live's left), every other sensor the player's own
+// The left Joy-Con of a player's pair (dm_motion_set_hid_left): the pair's left sensor reads it while it is fresh (motion_pick), every other sensor the player's own
 static live_motion g_hid_left_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
 static live_motion g_phone_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
 static pthread_once_t g_motion_once = PTHREAD_ONCE_INIT;
@@ -892,26 +896,33 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // copies a s
     pthread_mutex_unlock(&m->mu);
     return t;
 }
-// A player's freshest controller source: for the left sensor of a pair (left), its left Joy-Con's own while fresh, else the player's
-static uint64_t motion_controller_copy(int i, int left, motion_state *st, live_motion **from) {
-    live_motion *order[3] = {left ? &g_hid_left_motion[i] : NULL, &g_motion[i], &g_hid_motion[i]};
-    for (int k = 0; k < 3; k++) {
-        uint64_t t = order[k] ? motion_copy(order[k], st) : 0;
-        if (t) { if (from) *from = order[k]; return t; }
+static uint64_t motion_controller_copy(int i, motion_state *st, live_motion **from) {   // a player's controller source, its own sensors before the HID stream
+    live_motion *order[2] = {&g_motion[i], &g_hid_motion[i]};
+    for (int k = 0; k < 2; k++) {
+        uint64_t t = motion_copy(order[k], st);
+        if (t) { *from = order[k]; return t; }
     }
     return 0;
+}
+// The freshest source of the players in src (a one-player game's merged players too, as the buttons are). The left sensor of a pair (left) takes a fresh left Joy-Con first,
+// so player 1's own controller cannot take a merged pair's left sensor
+static live_motion *motion_pick(uint32_t src, int left, motion_state *out) {
+    live_motion *best = NULL;
+    for (int pass = left ? 0 : 1; pass < 2 && !best; pass++) {
+        uint64_t newest = 0;
+        for (int i = 0; i < DM_PLAYERS; i++) if (src >> i & 1) {
+            motion_state st; live_motion *m = &g_hid_left_motion[i];
+            uint64_t t = pass ? motion_controller_copy(i, &st, &m) : motion_copy(m, &st);
+            if (t > newest) { newest = t; best = m; *out = st; }
+        }
+    }
+    return best;
 }
 static int motion_live(int p, int left, motion_state *out) {
     if (p < 0 || p >= DM_PLAYERS) return 0;
     pthread_once(&g_motion_once, motion_env);
     if (!p && g_phone_mode > 0) return motion_copy(&g_phone_motion, out) != 0;
-    // Match the button path: in a one-player game, a controller in another slot also drives player 1.
-    uint32_t src = p ? 1u << p : 1u | merged_players(); uint64_t newest = 0;
-    for (int i = 0; i < DM_PLAYERS; i++) if (src >> i & 1) {
-        motion_state st; uint64_t t = motion_controller_copy(i, left, &st, NULL);
-        if (t > newest) { newest = t; *out = st; }
-    }
-    if (newest) return 1;
+    if (motion_pick(p ? 1u << p : 1u | merged_players(), left, out)) return 1;
     return !p && g_phone_mode < 0 && motion_copy(&g_phone_motion, out);
 }
 // The history of a player's live motion, as a console's six-axis history holds it: out[i] is the sample that was current i * SIX_PERIOD_NS ago (out[0] the newest; times
@@ -937,11 +948,7 @@ static int motion_live_hist(int p, int left, motion_state *out, int n) {
     if (p < 0 || p >= DM_PLAYERS || n <= 0) return 0;
     pthread_once(&g_motion_once, motion_env);
     if (!p && g_phone_mode > 0) return motion_hist(&g_phone_motion, out, n);
-    uint32_t src = p ? 1u << p : 1u | merged_players(); uint64_t newest = 0; live_motion *best = NULL;
-    for (int i = 0; i < DM_PLAYERS; i++) if (src >> i & 1) {
-        motion_state st; live_motion *m = NULL; uint64_t t = motion_controller_copy(i, left, &st, &m);
-        if (t > newest) { newest = t; best = m; }
-    }
+    motion_state st; live_motion *best = motion_pick(p ? 1u << p : 1u | merged_players(), left, &st);
     if (best) return motion_hist(best, out, n);
     return !p && g_phone_mode < 0 ? motion_hist(&g_phone_motion, out, n) : 0;
 }
@@ -971,7 +978,7 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
 // two sensors, the others one. A handle reads as connected while its controller is connected in that style; otherwise its entries are zero (not connected) and the count 0.
 // Only player 1's controller shakes (DM_BTN_SHAKE comes from the keyboard, the iPhone and DM_KEYS, all player 1)
 // The handle names the left Joy-Con of a pair: a JoyDual handle's device 0 while the npad is shown as a pair
-static int six_left(uint32_t h) { return 1u << (h & 0xff) == STYLE_JOYDUAL && (h >> 16 & 0xff) == 0 && style_of(h >> 8 & 0xff) & STYLE_JOYDUAL; }
+static int six_left(uint32_t h) { return (h & 0xff) == (uint32_t)__builtin_ctz(STYLE_JOYDUAL) && (h >> 16 & 0xff) == 0 && style_of(h >> 8 & 0xff) & STYLE_JOYDUAL; }
 static int six_connected(uint32_t h) { return (h & 0xff) < 32 && (style_of(h >> 8 & 0xff) >> (h & 0xff) & 1); }
 static int six_states(SixAxisState *out, int n, uint32_t h) {
     if (n <= 0) return 0;
