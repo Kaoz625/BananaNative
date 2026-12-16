@@ -17,6 +17,7 @@ void dm_motion_set_hid_left(int p, const float acc[3], const float rot[3], uint6
 }
 void dm_motion_clear_hid_left(int p) { pthread_mutex_lock(&g_rec_mu); g_left_cleared = p; pthread_mutex_unlock(&g_rec_mu); }
 static int left_sets(void) { pthread_mutex_lock(&g_rec_mu); int s = g_left_sets; pthread_mutex_unlock(&g_rec_mu); return s; }
+static int recorded(const int *v) { pthread_mutex_lock(&g_rec_mu); int x = *v; pthread_mutex_unlock(&g_rec_mu); return x; }   // a value the client thread writes
 static _Atomic int g_pad_a_player = -1, g_pad_b_player = -1;   // the players input_android.c would say the devices "Pad A" and "Pad B" are
 int nxhost_input_player_named(const char *name) {
     return !strcmp(name, "Pad A") ? atomic_load(&g_pad_a_player) : !strcmp(name, "Pad B") ? atomic_load(&g_pad_b_player) : -1;
@@ -119,9 +120,9 @@ int main(void) {
     base = sets();
     reply(fd, &from, 1, 0.5f);
     for (int i = 0; i < 100 && !left_sets(); i++) usleep(10000);
-    assert(left_sets() == 1 && g_left_player == 2 && sets() == base);
+    assert(left_sets() == 1 && recorded(&g_left_player) == 2 && sets() == base);
     dm_dsu_motion_stop();
-    assert(g_left_cleared == 2 && g_cleared == -1);   // the left Joy-Con's motion ends with the client, the player's own is untouched
+    assert(recorded(&g_left_cleared) == 2 && recorded(&g_cleared) == -1);   // the left Joy-Con's motion ends with the client, the player's own is untouched
 
     // A pair's two slots: the device moving player hands both streams over and clears neither on the player they move to
     setenv("DM_DSU_SLOTS", "Pad A,0,0,Pad A:left", 1); atomic_store(&g_pad_a_player, 0); g_cleared = -1; g_left_cleared = -1;
@@ -133,8 +134,8 @@ int main(void) {
     for (int i = 0; i < 100 && left_sets() < left_base + 1; i++) usleep(10000);
     atomic_store(&g_pad_a_player, 1);
     reply(fd, &from, 0, 0.5f); assert(wait_sets(base + 2) == base + 2 && g_set_player == 1);
-    for (int i = 0; i < 100 && g_left_cleared < 0; i++) usleep(10000);
-    assert(g_cleared == 0 && g_left_cleared == 0);   // player 1 loses both streams on the first sample after the move
+    for (int i = 0; i < 100 && recorded(&g_left_cleared) < 0; i++) usleep(10000);
+    assert(recorded(&g_cleared) == 0 && recorded(&g_left_cleared) == 0);   // player 1 loses both streams on the first sample after the move
     dm_dsu_motion_stop();
     close(fd);
     puts("t_android_dsu: passed");

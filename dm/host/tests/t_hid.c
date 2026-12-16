@@ -861,9 +861,9 @@ static void t_joy_styles(void) {
     g_signals = 0; dm_pad_style(0, DM_PAD_STYLE_DUAL);
     CHECK(!g_signals, "the same style again signals nothing");
     dm_pad_style(1, DM_PAD_STYLE_RIGHT);
-    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY && h_hid_GetJoyAssign(&(uint32_t){1}) == 0, "a style the game does not take: the host's choice, dual assignment");
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY && h_hid_GetJoyAssign(&(uint32_t){1}) == JOY_ASSIGN_DUAL, "a style the game does not take: the host's choice, dual assignment");
     h_hid_SetStyles(STYLE_FULLKEY | STYLE_JOYRIGHT);
-    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYRIGHT && h_hid_GetJoyAssign(&(uint32_t){1}) == 1 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY,
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYRIGHT && h_hid_GetJoyAssign(&(uint32_t){1}) == JOY_ASSIGN_SINGLE && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY,
           "once the game takes it: a right Joy-Con with single assignment; the pair it no longer takes falls back to full-key");
     dm_pad_style(0, DM_PAD_STYLE_AUTO); dm_pad_style(1, DM_PAD_STYLE_AUTO); h_hid_SetStyles(0xffffffffu);
     CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY, "back to the host's choice");
@@ -896,6 +896,10 @@ static void t_joy_styles(void) {
     g_signals = 0; ids((uint32_t[]){0, 1, NPAD_HANDHELD}, 3);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYDUAL && g_signals >= 2,
           "a game for two: player 2's pair is its own npad again, player 1 full-key, both signalled");
+    g_signals = 0; dm_pad_players(1);
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == 0 && g_signals == 1, "a styled player leaving, as players_changed orders it (gone, then its style reset): one style event, its npad empty");
+    g_signals = 0; dm_pad_style(1, DM_PAD_STYLE_AUTO);
+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == 0 && !g_signals, "the style reset after it left shows the game nothing, no full-key npad in between");
     dm_pad_style(1, DM_PAD_STYLE_AUTO); h_hid_SetStyles(0xffffffffu); ids((uint32_t[]){0, 1, 2, 3, 4, 5, 6, 7, NPAD_HANDHELD, 0x10}, 10);
     dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); dm_pad_set_player(1, 0, 0, 0, 0, 0); dm_pad_players(1);
 }

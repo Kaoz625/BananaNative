@@ -1,6 +1,6 @@
 # The Legend of Zelda: Skyward Sword HD (`01002DA013484000`)
 
-Update 1.0.1 (v65536) over the base game, SDK 11.4.0. Nintendo's Wii-era engine, ported by Tantalus, on NVN. Modules `main`, `subsdk0` (GLSLC, NVN's runtime shader compiler), `subsdk1` (NintendoSDK_movie) and `sdk`. Tested on the Mac only, from a new game through the opening to Skyloft: 60 fps, about 1.8 GB resident, no red lines. Combat, the Sailcloth, flight, the dungeons and the iPhone are not tested here; the reporter of issue #928 played on through the Sailcloth tutorial on 1.0.0 and 1.0.1.
+Update 1.0.1 (v65536) over the base game, SDK 11.4.0. Nintendo's Wii-era engine, ported by Tantalus, on NVN. Modules `main`, `subsdk0` (GLSLC, NVN's runtime shader compiler), `subsdk1` (NintendoSDK_movie) and `sdk`. Tested on the Mac, from a new game through the opening to Skyloft (Android: [below](#android)): 60 fps, about 1.8 GB resident, no red lines. Combat, the Sailcloth, flight, the dungeons and the iPhone are not tested here; the reporter of issue #928 played on through the Sailcloth tutorial on 1.0.0 and 1.0.1.
 
 ## What it needs
 
@@ -9,7 +9,6 @@ Update 1.0.1 (v65536) over the base game, SDK 11.4.0. Nintendo's Wii-era engine,
 | Every pixel shader writing exactly colours 0 and 1 | [`dual_want.tsv`](dual_want.tsv) | Metal only; see [Rendering](#rendering) |
 | `depth_mode zero` | [`game.tsv`](game.tsv) | the game's last `nvnDeviceSetDepthMode` at boot is near = 0, so the pipeline bases made before it runs take the `main0_z` vertex entries |
 | 4 GB layout: `mem_reserve 0xd0000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | no system resource in the NPDM: the game uses `SetHeapSize`, 696 MB of bss, so a 2.5 GB heap region (it takes 2.46 GB) |
-| `DM_PAD_STYLE=<device>=dual`, and a `:left` slot in `DM_DSU_SLOTS` for the pair's left Joy-Con | `env.txt` (Android) | motion controls take only a Joy-Con pair, so docked only; see [Android: a controller shown as a Joy-Con pair or one Joy-Con](../../../docs/reference/services.md#android-a-controller-shown-as-a-joy-con-pair-or-one-joy-con) |
 
 No rewriter cuts of its own, no `patches.py`.
 
@@ -50,7 +49,8 @@ General host changes first needed here upstream (seedds/nxnative); each applies 
 
 ## Android
 
-This profile is upstream nxnative's (seedds/nxnative), taken as it is; the shader tables are the same files Peanuts Native (igawa6/peanuts-native) packs. Peanuts Native packed it on Linux (2,470 shaders, all valid) and played it on an AYN Thor (Adreno 740, Turnip) from a save in the Knight Academy: 60 fps, about 0.9 GB, graphics and HUD right indoors. Two log lines there, each once: a sampler's reduction mode is not applied, and a colour clear of the alpha channel alone is skipped (the Vulkan replay had no masked clear). The game clears alpha before it writes its fog there for the depth of field, so Skyloft outdoors is the scene to check; not done. Not run with this tree's build.
+This profile is upstream nxnative's (seedds/nxnative), taken as it is; the shader tables are the same files Peanuts Native (igawa6/peanuts-native) packs. Peanuts Native packed it on Linux (2,470 shaders, all valid) and played it on an AYN Thor (Adreno 740, Turnip) from a save in the Knight Academy: 60 fps, about 0.9 GB, graphics and HUD right indoors. Two log lines there, each once: a sampler's reduction mode is not applied, and a colour clear of the alpha channel alone is skipped (the Vulkan replay had no masked clear). The game clears alpha before it writes its fog there for the depth of field, so Skyloft outdoors is the scene to check; not done. This tree's build (v0.3.54 with the controller changes) ran it on the same Thor for its motion controls only (2026-12-14), not for its rendering.
 
 - **Open: the pool registered over memory an earlier pool held** (`nvn_dirty.c` `born`, upstream nxnative b65b9b0fc, PR #2356) is not in this tree. Peanuts Native, which has it, saw Skyloft drawn with the opening's meshes after a new game without it.
+- **Motion controls** take only a controller shown as a Joy-Con pair, so docked only. An optional switch, not part of the profile: `DM_PAD_STYLE=<device>=dual`, with a `:left` slot in `DM_DSU_SLOTS` for the pair's left Joy-Con ([Android: a controller shown as a Joy-Con pair or one Joy-Con](../../../docs/reference/services.md#android-a-controller-shown-as-a-joy-con-pair-or-one-joy-con)).
 - No transform feedback: neither note names a shader of this game that captures vertex outputs, so the Vulkan replay's transform feedback is not needed here as far as is known.
