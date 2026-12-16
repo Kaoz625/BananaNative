@@ -157,12 +157,14 @@ static int failed(mvhw *m) {
     if (m->red++ < 1) LOG("[RED] nn::codec: %s failed (%s, %ld): libvpx decodes the stream from its last key frame", m->name, m->fail, m->fail_code);
     return 1;
 }
-// DM_CODEC_VPX_HW_FAIL=<n> (a diagnostic, off): the hardware decoder is taken as failed at the n-th packet of each stream, to check the way back to libvpx on a phone whose decoder works
-static uint64_t fail_at(void) { const char *e = getenv("DM_CODEC_VPX_HW_FAIL"); return e && *e ? strtoull(e, NULL, 10) : 0; }
-int mvhw_send(mvhw *m, const uint8_t *p, size_t n, int64_t ts_ns) {
+// DM_CODEC_VPX_HW_FAIL=<n> (a diagnostic, off): the hardware decoder is taken as failed at the n-th packet of each stream, to check the way back to libvpx on a phone whose decoder
+// works; =key<n>: at the first key frame from the n-th packet, before it goes in (pictures of the group before it are then still inside: hle_codec_video.c cv_keep_packet)
+static uint64_t fail_at(int *key) { const char *e = getenv("DM_CODEC_VPX_HW_FAIL"); *key = e && !strncmp(e, "key", 3); return e && *e ? strtoull(e + (*key ? 3 : 0), NULL, 10) : 0; }
+int mvhw_send(mvhw *m, const uint8_t *p, size_t n, int64_t ts_ns, int key) {
     if (failed(m)) return -1;
     if (!n) return 0;
-    uint64_t at = fail_at(); if (at && ++m->pkts == at) { m->fail = "DM_CODEC_VPX_HW_FAIL"; m->fail_code = (long)at; return failed(m) ? -1 : 0; }
+    int fk; uint64_t at = fail_at(&fk); m->pkts++;
+    if (at && (fk ? key && m->pkts >= at : m->pkts == at)) { m->fail = "DM_CODEC_VPX_HW_FAIL"; m->fail_code = (long)m->pkts; return failed(m) ? -1 : 0; }
     if (m->eos_sent) { AMediaCodec_flush(m->c); m->pending = m->eos_sent = m->eos_done = 0; }   // packets after an end of stream without a Flush: a new stream
     ssize_t i = input_slot(m);
     if (i >= 0) {
