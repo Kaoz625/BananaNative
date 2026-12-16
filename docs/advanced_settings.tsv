@@ -710,6 +710,7 @@ DM_VK_GUEST_ALIGN_UPLOADS	developer	Diagnostics			text			both
 DM_VK_GUEST_CAPTURE	developer	Diagnostics			text			both							
 DM_VK_GUEST_CB_RECLAIM	developer	Diagnostics			text			both							
 DM_VK_GUEST_FPCR	developer	Diagnostics			text			both							
+DM_VK_GUEST_HIGH_RATE	developer	Diagnostics			text			both							
 DM_VK_GUEST_KEEP	developer	Diagnostics			text			both							
 DM_VK_GUEST_LOG	developer	Diagnostics			text			both							
 DM_VK_GUEST_MAILBOX	developer	Diagnostics			text			both							

@@ -44,6 +44,9 @@
 #ifndef DM_GAME_GVK_PDEDUP
 #define DM_GAME_GVK_PDEDUP 0
 #endif
+#ifndef DM_GAME_GVK_HIGH_RATE
+#define DM_GAME_GVK_HIGH_RATE 0
+#endif
 
 void mtl_present_progress(uint64_t *queued, uint64_t *done);
 void mtl_present_wait_until(uint64_t ticket, uint64_t deadline);
@@ -1816,6 +1819,22 @@ static void swap_wait_init(void) {
     pthread_condattr_destroy(&attr);
 }
 
+// A frame limit above the host's rate, for a game whose profile asks (guest_vk high_rate; DM_VK_GUEST_HIGH_RATE=0/1 overrides, read once): the acquire and the present
+// follow the limit (DM_FPS_LIMIT at start, the launcher's in-game panel while the game runs: read at each call), up to 240 fps, where mtl_fps_target() (60) is otherwise
+// the most a limit can leave. The present's period then asks the window for that rate (vka_present.c frame_rate) and holds each image for it. The launcher offers rates
+// up to the display's fastest mode only. Returns 0 (the host's rate, as before) without the word or with a limit at or below base. A game that counts every frame as a
+// fixed step of game time runs faster at a higher rate, so the word is a profile's, never on for every game.
+// vka_guest_high_rate: whether the word (or its switch) is on, the one answer for the layer and for host code that follows the game's rate
+int vka_guest_high_rate(void) { static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_GUEST_HIGH_RATE", DM_GAME_GVK_HIGH_RATE) != 0; return on; }
+static int hr_fps(int base) {
+    if (!vka_guest_high_rate()) return 0;
+    int nxhost_fps_limit_get(void) __attribute__((weak));
+    int lim = nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0, r = lim > base ? (lim > 240 ? 240 : lim) : 0;
+    static _Atomic int said = -1;
+    if (atomic_exchange(&said, r) != r) GLOG("guest frame rate %d fps (%s; guest_vk high_rate)", r ? r : base, r ? "the frame limit" : "the host's");
+    return r;
+}
+
 GVB(vkAcquireNextImageKHR, VkResult, VkDevice d, VkSwapchainKHR s, uint64_t timeout, VkSemaphore sem, VkFence f, uint32_t *idx) {
     GV_IN("vkAcquireNextImageKHR");
     (void)d;
@@ -1826,6 +1845,7 @@ GVB(vkAcquireNextImageKHR, VkResult, VkDevice d, VkSwapchainKHR s, uint64_t time
         int lim = nxhost_fps_limit_get();
         if (lim > 0 && lim < fps) fps = lim;
     }
+    { int hr = hr_fps(mtl_fps_target()); if (hr) fps = hr; }
     uint64_t period = 1000000000ull / (uint64_t)(fps > 0 ? fps : 60);
     uint64_t start = now_ns();
     uint64_t deadline = timeout > UINT64_MAX - start ? UINT64_MAX : start + timeout;
@@ -1883,7 +1903,8 @@ GVB(vkQueuePresentKHR, VkResult, VkQueue q, const VkPresentInfoKHR *pi) {
     GV_IN("vkQueuePresentKHR");
     (void)q; dm_gfx_enter();
     int crop[4]; dm_vi_layer_crop(crop);   // the vi layer crop (hle_vi.c): Super Mario Galaxy shows the top-left 1280x720 of its 1920x1080 swapchain in handheld mode
-    double period = 1.0 / mtl_fps_target();
+    int hr = hr_fps(mtl_fps_target());
+    double period = 1.0 / (hr ? hr : mtl_fps_target());
     VkResult res = VK_SUCCESS;
     pthread_once(&g_swap_once, swap_wait_init);
     pthread_mutex_lock(&g_pres_mu);

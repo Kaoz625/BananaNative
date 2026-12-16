@@ -10,8 +10,8 @@ SOURCE = REPO / 'dm/gfx/vk_android/vka_guest.c'
 sys.path.insert(0, str(REPO / 'dm/games'))
 import game  # noqa: E402
 
-WORDS = ('mailbox', 'resolve_again', 'align_uploads', 'pcache', 'pdedup')
-SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'), ('PCACHE', 'PCACHE'), ('PDEDUP', 'PDEDUP'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
+WORDS = ('mailbox', 'resolve_again', 'align_uploads', 'pcache', 'pdedup', 'high_rate')
+SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'), ('PCACHE', 'PCACHE'), ('PDEDUP', 'PDEDUP'), ('HIGH_RATE', 'HIGH_RATE'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
 
 
 def between(text, start, end):
@@ -41,9 +41,9 @@ class GuestVkGates(unittest.TestCase):
         return g
 
     def test_words_on_a_made_up_profile(self):
-        h = game.header_one(self.with_words('mailbox pcache'))
+        h = game.header_one(self.with_words('mailbox pcache high_rate'))
         for w in WORDS:
-            self.assertIn(f'#define DM_GAME_GVK_{w.upper()} {int(w in ("mailbox", "pcache"))}', h)
+            self.assertIn(f'#define DM_GAME_GVK_{w.upper()} {int(w in ("mailbox", "pcache", "high_rate"))}', h)
 
     def test_unknown_or_repeated_word(self):
         for bad in ('mailbox resolve', 'mailbox mailbox'):
@@ -139,6 +139,18 @@ class GuestVkGates(unittest.TestCase):
         dp = between(s, 'static void pd_destroy_w(', '\n}\n')
         self.assertLess(dp.index('pdt_release(&g_pdt,'), dp.index('pd_real_destroy('))
         self.assertNotIn('PD_NB', s)   # (no scan of every chain: the table's index, vka_pdtab.h)
+
+    def test_high_rate_off(self):   # the host's rate as before: the acquire's min(mtl_fps_target(), limit), the present's 1 / mtl_fps_target()
+        s = self.src
+        hr = between(s, 'static int hr_fps(int base) {', '\n}\n')
+        self.assertLess(hr.index('if (!vka_guest_high_rate()) return 0;'), hr.index('nxhost_fps_limit_get'))
+        self.assertIn('r = lim > base ?', hr)   # a limit at or below the host's rate: 0 as well
+        acq = between(s, 'GVB(vkAcquireNextImageKHR,', '\n}\n')
+        old = 'int fps = mtl_fps_target();\n    int nxhost_fps_limit_get(void) __attribute__((weak));\n    if (nxhost_fps_limit_get) {\n        int lim = nxhost_fps_limit_get();\n        if (lim > 0 && lim < fps) fps = lim;\n    }\n'
+        self.assertIn(old + '    { int hr = hr_fps(mtl_fps_target()); if (hr) fps = hr; }\n    uint64_t period = 1000000000ull / (uint64_t)(fps > 0 ? fps : 60);', acq)
+        pres = between(s, 'GVB(vkQueuePresentKHR,', '\n}\n')
+        self.assertIn('int hr = hr_fps(mtl_fps_target());\n    double period = 1.0 / (hr ? hr : mtl_fps_target());', pres)
+        self.assertEqual(s.count('hr_fps('), 3)   # its definition, the acquire, the present
 
 
 if __name__ == '__main__':
