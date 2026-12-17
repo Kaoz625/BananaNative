@@ -678,6 +678,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** none needed in the split. `dm/gfx/tools/runtime_shaders.py` (its search for saved shaders ported from switch2mac's `find_runtime_shaders.py`) runs the split's readers over a game's NVN2 resource files and `main` and reports every NVN2 control section no reader pairs with a code area, the stage the split gives each program against the control section's stage byte (+0x56), and with `--switch2mac` / `--map` / `--dump` how many of switch2mac's keys, a map's keys or saved shaders the files hold. For a shader in no file, the Mac host's `DM_NVN_SHDUMP=<dir>` saves it (`<key>.ctl` with the whole 0xd8-byte NVN2 section, `<key>.code`), and the split takes such a folder from `<version dir>/nvn_shdump` or `DM_NVN_SHDUMP_DIR` (`nvn_dumps`; a section of only 0x48 bytes, from an older host, or bytes that do not hash to the file name are left out with a red line).
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) 1.8.0: 11,604 NVN2 shaders in 103 files and `main`, every NVN2 control section paired, all in the 1.8.0 map; 300 of switch2mac's 321 keys are among them (the other 21 are `Shader/Drive` shaders 1.8.0 changed).
 
+### Flat pixel inputs at unwritten mesh locations
+
+- **Symptom:** The splitter reports `per-primitive values [] (second header) are not the flat inputs` for a mesh with no primitive output header.
+- **Cause:** Flat interpolation also applies to per-vertex values and default inputs. Different pixel shaders can consume different subsets of one mesh's outputs.
+- **Fix:** Use the second header to identify per-primitive locations. Check each pixel shader for interpolated components at those locations. Keep the existing per-vertex defaults (0, 0, 0, 1) for locations absent from both output maps.
+- **Found on:** [Super Mario Party Jamboree – Nintendo Switch 2 Edition + Jamboree TV](../../dm/games/0400965017338001/README.md).
+
 ### NVN2 task and mesh programs filed under their SPH's stage
 
 - **Symptom:** every domain shader of an NVN2 game fails to translate (Mario Kart World: all 13), and mesh draws (`DrawMeshTasks`) have no program.
@@ -685,7 +692,7 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** shader library side resolved; Android host side implemented: on the phone the world-map title builds its mesh pipelines and draws them, with no failed pipeline (2026-11-03, after azmasm/switch2mac):
   - Split: `nvn2_stage` takes task (6) and mesh (7) from +0x56 too, as `bnsh_shaders` does for programs in a graphics slot. They go to `ts_*.bin` / `ms_*.bin`, map stages `task` / `mesh`. `mesh_facts` writes each one's layout to the answer table: `local` (+0x58 threads); `mesh` [+0x60 most vertices, +0x62 most primitives, +0x5a task memory bytes, the per-vertex planes from the SPH's output map, then -1 and the per-primitive values]; `pair`.
   - Per-primitive values: the output map of the program's second header, a geometry-type SPH at control +0x64 in the code area (0: none; after pahorema/kartnative's notes, MIT). On Mario Kart World 1.8.0 they are 1, 1, 1, 5 and 13 values in the five families, the same counts the translated code stores.
-  - Pairing: `bahs_variations` pairs agl BAHS binaries of kinds 4 (task) and 5 (mesh) as it pairs vertex (0) and fragment (1). A variation is (fragment, task, mesh) or (fragment, mesh), so each mesh program has its pixel shader and each task its mesh programs (`pair`). The flat inputs of that pixel shader that the mesh does not write per vertex must be the second header's values (all 19 agree; a difference is a red line). A layout the split cannot read (other output-map bits, a header past the code area) is a red line and leaves the program without a layout.
+  - Pairing: `bahs_variations` pairs agl BAHS binaries of kinds 4 (task) and 5 (mesh) as it pairs vertex (0) and fragment (1). A variation is (fragment, task, mesh) or (fragment, mesh), so each mesh program has its pixel shader and each task its mesh programs (`pair`). The second header determines which locations require flat interpolation (see [flat inputs](#flat-pixel-inputs-at-unwritten-mesh-locations)). A layout the split cannot read (other output-map bits, a header past the code area) is a red line and leaves the program without a layout.
   - Translator: `InstEmitAmpereMesh.cs` (GPL-3.0-or-later, from switch2mac's `nx2_lower`) takes 0x923 (stage memory loads: the workgroup index, the task payload) and 0x927 (stores: the payload with the mesh workgroup count at +4, the per-vertex planes in 32-vertex chunks, then the per-primitive values in 32-primitive chunks, the primitive bytes with the count at byte 3). `SpirvMeshEntry.cs` writes TaskEXT / MeshEXT for SPV_EXT_mesh_shader:
     - Every per-vertex output is a vec4 array at its generic location, and every per-primitive one the same, decorated `PerPrimitiveEXT`.
     - Indices go to `PrimitiveTriangleIndicesEXT`, and the payload is `TaskPayloadWorkgroupEXT`.
@@ -2201,11 +2208,19 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** expand `shader_split.py` to inspect stage slots 7 and 8 for task and mesh programs, adding them to `shader_map.tsv` with appropriate stage tags.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
 
+### Starter shaders in add-ons and main
+
+- **Symptom:** a welcome dialog on a black screen while the shader layer builds the scene during play.
+- **Cause:** the starter scan only matched base and update RomFS paths. It could not resolve `/aoc/romfs/` records or BNSH embedded in the executable.
+- **Fix:** when the starter list needs those sources, `shader_seed.py` indexes the archive's add-on RomFS trees under the split prefix and scans the main image for BNSH. Each request must match the runtime key. Seeding supplies inputs for compilation, so a cold library can still show incomplete frames.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#found-on-this-game).
+
 ### A ray tracing shader in NVN2 BNSH program slot 6 drops its whole archive
 
 - **Symptom:** the split logs `[RED] … BNSH @0x0 variation 0: NVN2 stage slot 6 holds a None shader, not a task or mesh shader`, then `[RED] 1 file(s) could not be read, their shaders are left out`, and the pack stops with `[RED] the dump's shaders lack 1006 of the 6766 in the profile's shader_map.tsv`.
-- **Cause:** `bnsh_shaders` (`shader_split.py`) stopped with `red()` on any shader in the NVN2 slots past the six NVN stages that was not a task or mesh shader, and a stop inside a RomFS file leaves the whole file out: Welcome Tour's `libexgfx_resident.ounce.bea` holds `gfxshaderrt/multi_bounce_opaque.bnsh`, a ray tracing shader by its folder, in slot 6, and the archive's other 1,006 shaders went with it. Upstream nxnative's split reads only the task and mesh slots and skips the rest.
-- **Fix:** such a shader is left out alone, with one `[RED]` line naming the slot and its control section's stage byte; the host has no ray tracing (`nvnProgramBuilderSetRayTracingModules` is unimplemented).
+- **Cause:** `bnsh_shaders` (`shader_split.py`) stopped with `red()` on any shader in the NVN2 slots past the six NVN stages that was not a task or mesh shader, and a stop inside a RomFS file leaves the whole file out: Welcome Tour's `libexgfx_resident.ounce.bea` holds `gfxshaderrt/multi_bounce_opaque.bnsh`, a ray tracing shader by its folder, in slot 6, and the archive's other 1,006 shaders went with it.
+- **Fix:** isolate slot 6 stage 8 in `rt_modules.bin` and `rt_modules.tsv`. Link modules by RTCore fingerprint with `dmsh_rt_build.py` and emit relative-path translation jobs (`rt_*.json`, `.code`, `.manifest`). The upstream hit-context update handles the live AS-derived boundary slot 256 in successor blocks that previously stopped both Jamboree jobs. The Android renderer still lacks ray dispatch.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#found-on-this-game).
 - **Found on:** [Nintendo Switch 2 Welcome Tour](../../dm/games/040057C02159A000/README.md#found-on-this-game).
 
 ### A Vulkan shader library past 4 GiB

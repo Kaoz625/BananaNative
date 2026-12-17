@@ -241,6 +241,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Super Mario Odyssey](0100000000010000/README.md) | `0100000000010000` | 1.4.1 | 7.3.2 | Nintendo EPD (sead / agl, NintendoWare) | NVN |
 | [Super Mario Odyssey - Nintendo Switch 2 Edition](0400000000010000/README.md) | `0400000000010000` | 1.4.1 (base, Android experimental) | 20.5.4 (Ounce) | Nintendo EPD (sead / agl, NintendoWare) | NVN2 |
 | [Super Mario Party Jamboree](0100965017338000/README.md) | `0100965017338000` | 2.3.0 | 17.5.9 | NintendoWare Bezel Engine 2.9 | NVN |
+| [Super Mario Party Jamboree - Nintendo Switch 2 Edition + Jamboree TV](0400965017338001/README.md) | `0400965017338001` | 2.3.0 (Switch 2) | 20.5.8 (Ounce) | NintendoWare Bezel Engine | NVN2 |
 | [Super Mario RPG](0100BC0018138000/README.md) | `0100BC0018138000` | 1.0.1 | 14.3.1 | Unity 2021.3.15f1 IL2CPP, CRIWARE | NVN |
 | [Super Monkey Ball Banana Rumble](010031F019294000/README.md) | `010031F019294000` | 2.20 | 17.5.8 | Unity 2022.3.30f1 IL2CPP, CRIWARE, FMOD | NVN |
 | [Super Nintendo Entertainment System – Nintendo Classics](01008D300C50C000/README.md) | `01008D300C50C000` | 6.0.0 | 20.5.21 | Nintendo's own SNES emulator (Lua UI) | NVN |
