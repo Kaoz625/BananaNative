@@ -105,6 +105,18 @@ class GuestVkGates(unittest.TestCase):
         self.assertLess(up.index('g_ua_on = '), up.index('cbs_slots();'))
         self.assertEqual(s.count('VKA_ENV("DM_VK_GUEST_CB_RECLAIM", '), 1)
 
+    def test_upload_space_functions_set_before_recording(self):   # the driver's functions for the upload space: all set in gv_up before g_up is published, none on the recording path
+        s = self.src
+        up = between(s, 'static int gv_up(void) {', '// ---------- Small tables')
+        self.assertLess(up.index('g_ua_on = VKA_ENV('), up.index('ua_slots();'))
+        self.assertLess(up.index('ua_slots();'), up.index('atomic_store_explicit(&g_up,'))
+        sl = between(s, 'static void ua_slots(void) {', '\n}\n')
+        self.assertLess(sl.index('if (!g_ua_on) return;'), sl.index('vkGetDeviceProcAddr'))
+        self.assertIn('if (ua_cbuf && ua_bind && ua_dbuf) uas_set(&g_uas,', sl)
+        self.assertEqual(s.count('"vkCreateBuffer"'), 1)   # loaded in ua_slots alone
+        for f in ('static uas_chunk *ua_get(', 'static int ua_copy(', 'static int ua_make(', 'static void ua_trim(void) {'):
+            self.assertNotIn('vkGetDeviceProcAddr', between(s, f, '\n}\n'), f)
+
 
 if __name__ == '__main__':
     unittest.main()

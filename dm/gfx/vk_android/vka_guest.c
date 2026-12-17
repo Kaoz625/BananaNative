@@ -18,6 +18,7 @@
 // Switches: DM_VK_GUEST_LOG=1 logs object creation; DM_VK_GUEST_KEEP=0 leaves DONT_CARE attachments to the driver.
 #include "vka.h"
 #include "vka_rsrange.h"
+#include "vka_uaspace.h"
 #include "../../host/hle.h"
 #include <vulkan/vulkan_vi.h>
 #include <string.h>
@@ -147,6 +148,7 @@ GV_PASS_D(GV_TRAMP)
 #define GV_DECL(f) PFN_##f f;
 static struct { GV_REAL_D(GV_DECL) } R;
 
+static void ua_slots(void);    // ("Buffer-to-image copies": the driver's functions that make the upload space, set before any command buffer is recorded)
 static void cbs_slots(void);   // ("Buffer-to-image copies": command buffers' upload space back when they are freed or their pool reset or destroyed)
 static void rs_slots(void);    // ("Render passes": the framebuffers' and views' slots through the functions that note and forget them)
 static int g_rs_on;   // the resolve after a render pass is on for this game (set once, in gv_up)
@@ -171,6 +173,7 @@ static int gv_up(void) {
             g_rs_on = VKA_ENV("DM_VK_GUEST_RESOLVE", DM_GAME_GVK_RESOLVE_AGAIN) != 0;
             g_ua_on = VKA_ENV("DM_VK_GUEST_ALIGN_UPLOADS", DM_GAME_GVK_ALIGN_UPLOADS) != 0;
             rs_slots();
+            ua_slots();
             cbs_slots();
             dm_fault_hook_register(gv_fault);
             if (V.qf != 0) GRED("the device's graphics queue family is %u, not 0: the game's queue family indices (0) are not translated", V.qf);
@@ -733,9 +736,8 @@ GV(vkDestroyRenderPass, void, VkDevice d, VkRenderPass rp, const VkAllocationCal
     R.vkDestroyRenderPass(V.dev, rp, NULL);
 }
 // Per command buffer: the open pass, for the transfer commands inside one (a buffer is recorded by one thread at a time)
-struct ua_chunk;
 typedef struct { VkRenderPass rp, resume; VkFramebuffer fb; VkRect2D area; VkSubpassContents contents; uint32_t subpass; int open, rec; uint64_t begins; VkCommandBuffer late; int late_open, late_ready;
-                 struct ua_chunk *ua; VkCommandPool pool; } cb_pass;   // (ua: the buffer's aligned upload space, "Buffer-to-image copies"; pool: the one it came from)
+                 uas_chunk *ua; VkCommandPool pool; } cb_pass;   // (ua: the buffer's aligned upload space, "Buffer-to-image copies"; pool: the one it came from)
 static gv_map g_cbp;   // command buffer → cb_pass (malloc'd, kept for the buffer's life)
 static _Atomic uint64_t g_split_n;
 static cb_pass *cbp(VkCommandBuffer cb, int make) {
@@ -875,32 +877,39 @@ GV(vkCmdBlitImage, void, VkCommandBuffer cb, VkImage s, VkImageLayout sl, VkImag
 // pitches kept, and goes to the image from there. The space belongs to the command buffer and is reused once the game begins that buffer again (it has finished then:
 // Vulkan's rule for a vkBeginCommandBuffer). On where the profile says so (guest_vk align_uploads: Mewgenics);
 // DM_VK_GUEST_ALIGN_UPLOADS=0/1 overrides (read once): off, such copies go as the game made them
-typedef struct ua_chunk { struct ua_chunk *next; VkBuffer buf; VkDeviceMemory mem; VkDeviceSize size, used; } ua_chunk;
-static ua_chunk *g_ua_free; static pthread_mutex_t g_ua_mu = PTHREAD_MUTEX_INITIALIZER;
+// The space's chunks, free list and figures (vka_uaspace.h): every chunk made (live), the high-water mark of that, and the idle ones on the free list. Idle space beyond
+// UA_IDLE_MAX is given back to the driver at the next submission (a chunk is idle only once the buffer it served can no longer be pending: begun again, freed, or its
+// pool reset or destroyed, all of which Vulkan allows only then). DM_VK_GUEST_LOG=1 logs the figures every 60 s
+static uas_pool g_uas = UAS_POOL_INIT;
 static _Atomic uint64_t g_ua_n;
-// Upload space in use: every chunk (live), the high-water mark of that, and the idle ones on the free list (under g_ua_mu). Idle space beyond UA_IDLE_MAX is given back
-// to the driver at the next submission (a chunk is idle only once the buffer it served can no longer be pending: begun again, freed, or its pool reset or destroyed,
-// all of which Vulkan allows only then). DM_VK_GUEST_LOG=1 logs the figures every 60 s
-#define UA_IDLE_MAX ((VkDeviceSize)32 << 20)
-static VkDeviceSize g_ua_live, g_ua_hw, g_ua_idle; static uint64_t g_ua_trims;
+#define UA_IDLE_MAX ((uint64_t)32 << 20)
 static _Atomic uint64_t g_cbs_n[3];   // buffers freed, pools reset, pools destroyed (the 60 s line)
-static void ua_release(cb_pass *s) {
-    pthread_mutex_lock(&g_ua_mu);
-    while (s->ua) { ua_chunk *c = s->ua; s->ua = c->next; c->used = 0; c->next = g_ua_free; g_ua_free = c; g_ua_idle += c->size; }
-    pthread_mutex_unlock(&g_ua_mu);
-}
+static void ua_release(cb_pass *s) { uas_release(&g_uas, &s->ua); }
+// The driver's functions that make a chunk: loaded all together in gv_up, before g_up lets any command buffer record (a recording thread that loaded them itself let
+// another see vkCreateBuffer set and vkBindBufferMemory not yet, and send its upload unaligned). Not all there: no upload space, uploads go as the game made them
 static PFN_vkCreateBuffer ua_cbuf; static PFN_vkBindBufferMemory ua_bind; static PFN_vkDestroyBuffer ua_dbuf;
+static int ua_make(void *ctx, uint64_t sz, uas_chunk *c) {   // big stack (the copy's trampoline)
+    (void)ctx; VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE;
+    VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = sz, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    VkMemoryRequirements mr; VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    if (ua_cbuf(V.dev, &bi, NULL, &b)) return 1;
+    R.vkGetBufferMemoryRequirements(V.dev, b, &mr); ai.allocationSize = mr.size; ai.memoryTypeIndex = g_gtype[0];
+    if (R.vkAllocateMemory(V.dev, &ai, NULL, &m)) { ua_dbuf(V.dev, b, NULL); GRED_ONCE("no memory for aligned upload space: a misaligned upload goes as the game made it"); return 1; }
+    if (ua_bind(V.dev, b, m, 0)) { ua_dbuf(V.dev, b, NULL); R.vkFreeMemory(V.dev, m, NULL); return 1; }
+    c->buf = (uint64_t)(uintptr_t)b; c->mem = (uint64_t)(uintptr_t)m; return 0;
+}
+static void ua_unmake(void *ctx, uas_chunk *c) { (void)ctx; ua_dbuf(V.dev, (VkBuffer)(uintptr_t)c->buf, NULL); R.vkFreeMemory(V.dev, (VkDeviceMemory)(uintptr_t)c->mem, NULL); }
+static void ua_slots(void) {   // gv_up, with g_ua_on set and g_up not yet published
+    if (!g_ua_on) return;
+    ua_cbuf = (PFN_vkCreateBuffer)vk.vkGetDeviceProcAddr(V.dev, "vkCreateBuffer"); ua_bind = (PFN_vkBindBufferMemory)vk.vkGetDeviceProcAddr(V.dev, "vkBindBufferMemory");
+    ua_dbuf = (PFN_vkDestroyBuffer)vk.vkGetDeviceProcAddr(V.dev, "vkDestroyBuffer");
+    if (ua_cbuf && ua_bind && ua_dbuf) uas_set(&g_uas, &(uas_fns){ua_make, ua_unmake, NULL});
+    else GRED("the driver's vkCreateBuffer, vkBindBufferMemory or vkDestroyBuffer is missing: no aligned upload space, uploads go as the game made them");
+}
 static void ua_trim(void) {   // big stack (vkQueueSubmit): idle chunks beyond UA_IDLE_MAX go back to the driver, largest first; and the 60 s log line
     static uint64_t last; uint64_t now = now_ns();
-    ua_chunk *drop = NULL;
-    pthread_mutex_lock(&g_ua_mu);
-    while (g_ua_idle > UA_IDLE_MAX && g_ua_free && ua_dbuf) {
-        ua_chunk **pp = &g_ua_free, **big = pp; for (; *pp; pp = &(*pp)->next) if ((*pp)->size > (*big)->size) big = pp;
-        ua_chunk *c = *big; *big = c->next; g_ua_idle -= c->size; g_ua_live -= c->size; g_ua_trims++; c->next = drop; drop = c;
-    }
-    VkDeviceSize live = g_ua_live, hw = g_ua_hw, idle = g_ua_idle; uint64_t trims = g_ua_trims;
-    pthread_mutex_unlock(&g_ua_mu);
-    while (drop) { ua_chunk *c = drop; drop = c->next; ua_dbuf(V.dev, c->buf, NULL); R.vkFreeMemory(V.dev, c->mem, NULL); free(c); }
+    uas_unmake(&g_uas, uas_trim(&g_uas, UA_IDLE_MAX));
+    pthread_mutex_lock(&g_uas.mu); uint64_t live = g_uas.live, hw = g_uas.hw, idle = g_uas.idle, trims = g_uas.trims; pthread_mutex_unlock(&g_uas.mu);
     if (g_log && hw && now - last >= 60000000000ull) { last = now;
         GLOG("aligned upload space: %llu KiB held (%llu KiB idle), high-water %llu KiB, %llu chunks given back, %llu uploads realigned so far; command buffers freed %llu, "
              "pools reset %llu, destroyed %llu", (unsigned long long)(live >> 10), (unsigned long long)(idle >> 10), (unsigned long long)(hw >> 10), (unsigned long long)trims,
@@ -927,29 +936,7 @@ static uint32_t ua_block(VkFormat f, uint32_t *bw, uint32_t *bh) {
     }
     return 0;
 }
-static ua_chunk *ua_get(cb_pass *s, VkDeviceSize need) {   // space for need bytes on a 256-byte offset, in one of the buffer's chunks (big stack: may make one)
-    ua_chunk *c = s->ua;
-    if (c && ((c->used + 255) & ~(VkDeviceSize)255) + need <= c->size) return c;
-    pthread_mutex_lock(&g_ua_mu);
-    ua_chunk **pp = &g_ua_free; while (*pp && (*pp)->size < need) pp = &(*pp)->next;
-    if ((c = *pp)) { *pp = c->next; g_ua_idle -= c->size; }
-    pthread_mutex_unlock(&g_ua_mu);
-    if (!c) {
-        if (!ua_cbuf) { ua_cbuf = (PFN_vkCreateBuffer)vk.vkGetDeviceProcAddr(V.dev, "vkCreateBuffer"); ua_bind = (PFN_vkBindBufferMemory)vk.vkGetDeviceProcAddr(V.dev, "vkBindBufferMemory");
-                        ua_dbuf = (PFN_vkDestroyBuffer)vk.vkGetDeviceProcAddr(V.dev, "vkDestroyBuffer"); }
-        VkDeviceSize sz = need < (4u << 20) ? (4u << 20) : (need + 0xfffff) & ~(VkDeviceSize)0xfffff;
-        VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = sz, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-        VkMemoryRequirements mr; VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        if (!ua_cbuf || !ua_bind || !ua_dbuf || !(c = calloc(1, sizeof *c))) { free(c); return NULL; }
-        if (ua_cbuf(V.dev, &bi, NULL, &c->buf)) { free(c); return NULL; }
-        R.vkGetBufferMemoryRequirements(V.dev, c->buf, &mr); ai.allocationSize = mr.size; ai.memoryTypeIndex = g_gtype[0];
-        if (R.vkAllocateMemory(V.dev, &ai, NULL, &c->mem)) { ua_dbuf(V.dev, c->buf, NULL); free(c); GRED_ONCE("no memory for aligned upload space: a misaligned upload goes as the game made it"); return NULL; }
-        if (ua_bind(V.dev, c->buf, c->mem, 0)) { ua_dbuf(V.dev, c->buf, NULL); R.vkFreeMemory(V.dev, c->mem, NULL); free(c); return NULL; }
-        c->size = sz;
-        pthread_mutex_lock(&g_ua_mu); g_ua_live += sz; if (g_ua_live > g_ua_hw) g_ua_hw = g_ua_live; pthread_mutex_unlock(&g_ua_mu);
-    }
-    c->used = 0; c->next = s->ua; s->ua = c; return c;
-}
+static uas_chunk *ua_get(cb_pass *s, VkDeviceSize need) { return uas_get(&g_uas, &s->ua, need); }   // space for need bytes on a 256-byte offset, in one of the buffer's chunks (big stack: may make one)
 static int ua_copy(VkCommandBuffer cb, VkBuffer src, VkImage d, VkImageLayout dl, uint32_t n, const VkBufferImageCopy *r) {   // 1 when done here
     if (!g_ua_on || !n) return 0;
     pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_imgf, (uint64_t)(uintptr_t)d); VkFormat f = k >= 0 ? (VkFormat)g_imgf.v[k] : VK_FORMAT_UNDEFINED; pthread_mutex_unlock(&g_obj_mu);
@@ -967,17 +954,17 @@ static int ua_copy(VkCommandBuffer cb, VkBuffer src, VkImage d, VkImageLayout dl
             VkDeviceSize pitch = (VkDeviceSize)((rl + bw - 1) / bw) * bs, rows = (VkDeviceSize)(L ? L - 1 : 0) * ((ih + bh - 1) / bh) + (h + bh - 1) / bh;
             bc[i].srcOffset = r[i].bufferOffset; bc[i].size = rows ? (rows - 1) * pitch + (VkDeviceSize)((w + bw - 1) / bw) * bs : 0; need += 256 + bc[i].size;
         }
-        ua_chunk *c = ua_get(s, need);
+        uas_chunk *c = ua_get(s, need);
         if (c) {
             VkDeviceSize at = c->used;
             for (uint32_t i = 0; i < n; i++) { at = (at + 255) & ~(VkDeviceSize)255; o[i] = r[i]; o[i].bufferOffset = at; bc[i].dstOffset = at; at += bc[i].size; }
             c->used = at;
             VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT};
             R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
-            R.vkCmdCopyBuffer(cb, src, c->buf, n, bc);
+            R.vkCmdCopyBuffer(cb, src, (VkBuffer)(uintptr_t)c->buf, n, bc);
             mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; mb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
             R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
-            R.vkCmdCopyBufferToImage(cb, c->buf, d, dl, n, o);
+            R.vkCmdCopyBufferToImage(cb, (VkBuffer)(uintptr_t)c->buf, d, dl, n, o);
             uint64_t q = atomic_fetch_add(&g_ua_n, 1) + 1;
             if (q == 1 || q == 1000 || q == 100000) GLOG("uploads whose buffer offset breaks Vulkan's alignment rule (format %d, offset %llu), copied to an aligned place first: %llu so far",
                                                          f, (unsigned long long)r[0].bufferOffset, (unsigned long long)q);
