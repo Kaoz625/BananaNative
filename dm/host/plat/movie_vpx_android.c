@@ -116,7 +116,9 @@ static const uint8_t *out_data(const uint8_t *b, size_t sz, const AMediaCodecBuf
     return info->offset >= 0 && (size_t)info->offset + (size_t)info->size <= sz ? b + info->offset : NULL;
 }
 static void drain(mvhw *m, int64_t wait_us) {
-    while (m->c && !m->fail) {
+    // Its queue full, the rest wait inside MediaCodec (the caller takes every picture after each packet: hle_codec_video.c cv_decode1); the oldest was dropped, a picture lost
+    // with no fallback
+    while (m->c && !m->fail && m->nq < QMAX) {
         AMediaCodecBufferInfo info; ssize_t i = AMediaCodec_dequeueOutputBuffer(m->c, &info, wait_us);
         if (i == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) { out_format(m); continue; }
         if (i == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) continue;
@@ -133,7 +135,6 @@ static void drain(mvhw *m, int64_t wait_us) {
                 AMediaCodec_releaseOutputBuffer(m->c, (size_t)i, false);
                 return;
             }
-            if (m->nq == QMAX) { if (!m->red++) LOG("[RED] nn::codec: %s picture queue full, the oldest picture dropped", m->name); vpx_img_free(m->q[0].img); memmove(m->q, m->q + 1, (size_t)--m->nq * sizeof m->q[0]); }
             m->q[m->nq].img = im; m->q[m->nq].ts = (int64_t)info.presentationTimeUs * 1000; m->nq++;
             m->pending = 0;
         }
