@@ -1756,11 +1756,152 @@ def viper_zip_member(z, info):
     if zlib.crc32(out) & 0xFFFFFFFF != info.CRC: red(f'{info.filename}: CRC mismatch after the LZ4 chunks')
     return bytes(out)
 
-def zip_member(z, name):
-    """A zip member's data: zipfile's, or viper_zip_member's for a member the directory calls stored at another size than its file size (Star Fox)"""
+CPCK = b"CPCK"
+
+def local_zip_member(z, info):
+    """A member whose local header spells its name with backslashes where the central directory has slashes (CryEngine's .pak files in Crysis 2 and 3 Remastered:
+    'config\\CVarGroups\\sys_spec_Full.cfg' against 'config/CVarGroups/sys_spec_Full.cfg'), which zipfile refuses as a name mismatch: read from the local header
+    with the same checks zipfile makes otherwise (the names equal once the separators are, stored or Deflate, the size and the CRC)"""
+    if info.flag_bits & 1: red(f'{info.filename}: encrypted member')
+    z.fp.seek(info.header_offset); h = z.fp.read(30)
+    if len(h) < 30 or h[:4] != ZIP: red(f'{z.filename or "zip"}/{info.filename}: no local header at {info.header_offset:#x}')
+    flags, method = struct.unpack_from('<HH', h, 6)
+    if method != info.compress_type: red(f'{info.filename}: local header compression method {method} differs from directory {info.compress_type}')
+    nlen, xlen = struct.unpack_from('<HH', h, 26)
+    local = z.fp.read(nlen)
+    if len(local) != nlen: red(f'{info.filename}: truncated local header name')
+    try: local_name = local.decode('utf-8' if flags & 0x800 else (getattr(z, 'metadata_encoding', None) or 'cp437'))
+    except UnicodeDecodeError: red(f'{info.filename}: undecodable local header name {local!r}')
+    if local_name.replace('\\', '/') != info.orig_filename.replace('\\', '/'):
+        red(f'{info.filename}: the local header names {local!r}')
+    z.fp.seek(info.header_offset + 30 + nlen + xlen); d = z.fp.read(info.compress_size)
+    # CryEngine also marks empty placeholders as Deflate without storing a stream.
+    if info.compress_type == 8 and info.compress_size == info.file_size == 0: out = b''
+    elif info.compress_type == 0: out = d[:info.file_size]
+    elif info.compress_type == 8:
+        dec = zlib.decompressobj(-15)
+        try: out = dec.decompress(d, info.file_size + 1)
+        except zlib.error as e: red(f'{info.filename}: invalid Deflate stream ({e})')
+        if not dec.eof: red(f'{info.filename}: incomplete or oversized Deflate stream')
+    else: red(f'{info.filename}: compression method {info.compress_type}, not stored or Deflate')
+    if len(out) != info.file_size or zlib.crc32(out) & 0xFFFFFFFF != info.CRC: red(f'{info.filename}: {len(out)} of {info.file_size} bytes, or a CRC mismatch, from the local header')
+    return out
+
+def zip_member(z, name, viper):
+    """Standard ZIP reads use the member's original size and verify its CRC, including Saber's stored members with alignment padding."""
+    import zipfile
     info = z.getinfo(name)
-    if info.compress_type == 0 and info.compress_size != info.file_size: return viper_zip_member(z, info)
-    return z.read(name)
+    if viper and info.compress_type == 0 and info.compress_size != info.file_size: return viper_zip_member(z, info)
+    try: return z.read(info)
+    except zipfile.BadZipFile as e:
+        if 'File name in directory' not in str(e): raise
+        return local_zip_member(z, info)
+
+def saber_sdc_blocks(d, label, combined):
+    """Saber's Switch caches use either a dated, single-stream header or an index followed by consecutive zlib streams."""
+    first, second, third = field(d, '<3I', 0, label)
+    if combined:
+        if first != 20230112 or second != len(d) - 12 or not 0 < third <= 1 << 30:
+            red(f'{label}: invalid combined shader cache header')
+        streams = [(12, second, third)]
+    else:
+        data = len(d) - third
+        if not 16 <= data <= len(d) or not 0 < first <= (data - 16) // 8:
+            red(f'{label}: invalid indexed shader cache header')
+        streams, at, index_count, offset = [], 16, 0, data
+        for i in range(first):
+            size, entries = field(d, '<2I', at, label)
+            at += 8
+            if at + entries * 12 > data or not 0 < size <= len(d) - offset:
+                red(f'{label}: invalid shader cache block {i}')
+            # Equal hashes can carry different suffixes. Each index entry is
+            # hash, decoded size, suffix length, then that many bytes.
+            for _ in range(entries):
+                at += 12 + field(d, '<I', at + 8, label)[0]
+                if at > data: red(f'{label}: invalid shader cache block {i}')
+            streams.append((offset, size, None))
+            index_count += entries
+            offset += size
+        if at != data or index_count != second or offset != len(d):
+            red(f'{label}: shader cache block sizes do not fill the file')
+    for offset, size, expected in streams:
+        where = f'{label} block at {offset:#x}'
+        budget = expected if expected is not None else min(1 << 30, max(1 << 20, 256 * size))
+        decoder = zlib.decompressobj()
+        try:
+            body = decoder.decompress(d[offset:offset + size], budget + 1)
+        except zlib.error as e:
+            red(f'{where}: invalid zlib stream ({e})')
+        if not decoder.eof or decoder.unused_data or len(body) > budget or (expected is not None and len(body) != expected):
+            red(f'{where}: zlib stream does not match its declared or bounded size')
+        yield offset, body
+
+def saber_sdc_shaders(d, label, combined):
+    """Byte-packed stages. Four u64s before the NVN control give control offset (0x20), control length, code length and code offset."""
+    out = []
+    for block, body in saber_sdc_blocks(d, label, combined):
+        end = 0
+        for magic in re.finditer(re.escape(CTL_MAGIC), body):
+            c = magic.start()
+            if c < end + 0x20 or field(body, '<Q', c - 0x20, label)[0] != 0x20: continue
+            where = f'{label}#SDC@{block:#x}:{c - 0x20:#x}'
+            nctl, ncode, pcode = field(body, '<3Q', c - 0x18, where)
+            if nctl < 0x754 or pcode != 0x20 + nctl or not ncode:
+                red(f'{where}: invalid shader record lengths')
+            ctl = span(body, c, nctl, where)
+            code = span(body, c + nctl, ncode, where)
+            st = glslc_stage(ctl, code)
+            why = check(where, st, ctl, code) if st else 'unknown stage'
+            if why: red(f'{where}: {why}')
+            out.append((where, st, ctl, code))
+            end = c + nctl + ncode
+    if not out: red(f'{label}: no NVN shader records in the cache')
+    return out
+
+def cry_lzss(src, n, label):
+    """CryEngine's LZSS (Okumura's: a flag byte per 8 items, bit set = a literal, else a 12-bit position and a 4-bit length + 3 in a 4 KB ring that starts at 4078, filled with
+    spaces) → n bytes. The fill matters: a record's first references reach into ring bytes nothing wrote yet, and with zeros there a shader came out with 0x00 where the game has 0x20
+    (control +0x0c and +0x70c, or one byte of the code: another key, so "not in the shader map")"""
+    ring, r, out, i, flags = bytearray(b' ' * 4096), 4078, bytearray(), 0, 0
+    while len(out) < n and i < len(src):
+        flags >>= 1
+        if not flags & 0x100: flags = src[i] | 0xff00; i += 1
+        if flags & 1:
+            if i >= len(src): break
+            out.append(src[i]); ring[r] = src[i]; r = (r + 1) & 4095; i += 1
+        else:
+            if i + 1 >= len(src): break
+            pos, ln = src[i] | (src[i + 1] & 0xf0) << 4, (src[i + 1] & 0x0f) + 3; i += 2
+            for k in range(ln):
+                c = ring[(pos + k) & 4095]; out.append(c); ring[r] = c; r = (r + 1) & 4095
+    if len(out) != n: red(f'{label}: LZSS gives {len(out)} of {n} bytes')
+    return bytes(out)
+
+def cpck_shaders(d, label):
+    """CryEngine's shader cache files (.fxcb / .cfxb in Crysis 2 and 3 Remastered, Switch, Saber's port): 'CPCK', u32 version (10), u32 entry count, u32 directory offset; the directory has
+    12 bytes an entry: u32 name hash, u32 size (low 24 bits; 0x80 in the top byte = compressed), u32 offset. A compressed entry is a u32 size and CryEngine's LZSS (cry_lzss). An entry holds one
+    shader as a bare GLSLC record, no BNSH around it: the code area (magic 0x12345678 first, as long as the control section's +0x704) immediately before the control section (0x98761234)"""
+    out = []
+    if len(d) < 16: return out
+    ver, n, diroff = struct.unpack_from('<3I', d, 4)
+    if ver != 10 or not 16 <= diroff or diroff + 12 * n != len(d): return out   # another CPCK file with no such directory at its end (the caches' lookupdata.bin): no shaders
+    for k in range(n):
+        h, size, off = field(d, '<3I', diroff + 12 * k, label)
+        size, packed = size & 0xffffff, size >> 31
+        if off < 16 or off + size > diroff: red(f'{label}: CPCK entry {h:#010x} lies outside the data area')
+        if packed and size < 4: red(f'{label}: compressed CPCK entry {h:#010x} is shorter than its 4-byte decoded size')
+        e = cry_lzss(d[off + 4:off + size], field(d, '<I', off, label)[0], f'{label}#{h:08x}') if packed else d[off:off + size]
+        for m in re.finditer(re.escape(CTL_MAGIC), e):
+            c = m.start()
+            if c + 0x708 > len(e): continue
+            nctl, ncode = struct.unpack_from('<I', e, c + 0x20)[0], struct.unpack_from('<I', e, c + 0x704)[0]
+            if not 0 < ncode <= c or c + nctl > len(e): continue
+            ctl, code = e[c:c + nctl], e[c - ncode:c]
+            st = glslc_stage(ctl, code)
+            if st and not check(label, st, ctl, code): out.append((f'{label}#CPCK{h:08x}', st, ctl, code))
+    return out
+
+
 
 def viper_shader(d, label):
     """Star Fox's shader binaries (its engine's _vrender_shader_binary_t, one per data.zip member): the GLSLC output magic, u32 code length, u32 control length, u32 0, a 64-bit hash, then the
@@ -1804,8 +1945,23 @@ def zip_shaders(path, rel, names, out):
     GLSLC output of a vertex and a pixel shader)"""
     import zipfile
     with open(path, 'rb') as source, zipfile.ZipFile(source) as z:
+        source.seek(0)
+        viper = source.read(4) == VZIP
         for nm in names:
-            d = zip_member(z, nm); n = len(out)
+            # CryEngine terrain tiles contain two dimensions and RGB pixels. Identify
+            # them before inflating the body (Crysis 3 ships a short Canyon tile).
+            if os.path.basename(rel).lower() == 'terraintexture.pak' and re.fullmatch(r'tile\d+_\d+\.raw', nm):
+                info = z.getinfo(nm)
+                if info.file_size > 8:
+                    with z.open(info) as tile: width, height = struct.unpack('<II', tile.read(8))
+                    if info.file_size == 8 + 3 * width * height: continue
+            d = zip_member(z, nm, viper)
+            label = f'/{rel}/{nm}'
+            name = nm.replace('\\', '/').rsplit('/', 1)[-1].lower()
+            if name == 'shadercachenx.sdc' or name.startswith(('common_nx64_', 'nx64_')) and name.endswith('.sdc'):
+                out.extend(saber_sdc_shaders(d, label, combined=name == 'shadercachenx.sdc'))
+                continue
+            n = len(out)
             scan_blob(d, f'/{rel}/{nm}', out)
             if len(out) == n and d[:4] != b'MSHD' and b'\x91\x68\x86\x19' in d: out += glslc_shaders(d, f'/{rel}/{nm}', need=False)
 
@@ -4573,6 +4729,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # a Level-5 single-stage object
     if d[:4] == VFS2: out.extend(vfs2_shaders(d, label)); return
+    if d[:4] == CPCK: out.extend(cpck_shaders(d, label)); return
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
     if d[:12] == ANVIL_CODE: out.extend(anvil_shaders(d, label)); return   # Anvil's ShaderDataNVN.bin: shader records from its first byte
     if bytes(d[:4]) in NXSH_STAGES: out.append(nxsh_shader(d, 0, label, strict=True)); return
@@ -4689,7 +4846,7 @@ def pixel_input_cover(shaders):
         k = min(ins, key=lambda k: (-len(ins[k] & left), k)); cover.append(k); left -= ins[k]
     return cover
 
-SINGLE_STAGE = ('#NVN@', '#NNDXDHSC', '#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#NXSD@', '#SHDR#', '#NXSH@', '#SCIMITAR:', '#CGSB')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#SDC@', '#CPCK', '#NVN@', '#NNDXDHSC', '#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#NXSD@', '#SHDR#', '#NXSH@', '#SCIMITAR:', '#CGSB')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -5452,8 +5609,8 @@ def scan_unity(job, rel, found, trees, assets):
 
 
 def scan_whole_data(path, rel, head, found, trees, d, job):
-    if d[:4] == b'SHN!':
-        found += shn_shaders(d, '/' + rel)
+    if d[:4] in (b'SHN!', CPCK):
+        scan_blob(d, '/' + rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[4:5] == b'\x78' and path.endswith('.gz') and (z := gust_gz(d)) is not None: d = z   # Gust's chunked zlib (gust_gz)
     if is_shadercache_nx(d):   # BioShock Remastered / BioShock 2 Remastered RomFS shader cache: zlib blocks joined, then NVN records (shadercache_nx)
