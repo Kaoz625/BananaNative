@@ -205,6 +205,10 @@ public final class LauncherJvmTest {
         boolean low = true;
         for (int[] l2 : new int[][] {only60, with120, with90, to90}) for (int v : pace) low &= Profile.effectiveCap(v, l2) == v;
         check(low, "60 and below: always the saved value");
+        // The Recommended settings row (Prefs.recStates) shows that limit too, not the saved one
+        check(Profile.paceName(120, only60).equals("60") && Profile.paceName(90, only60).equals("60") && Profile.paceName(120, to90).equals("60"), "the Recommended row: a saved 120 or 90 the display has no mode for shows 60");
+        check(Profile.paceName(120, with120).equals("120") && Profile.paceName(90, with90).equals("90") && Profile.paceName(90, to90).equals("90"), "the Recommended row: a saved 120 or 90 the display has shows it");
+        check(Profile.paceName(0, only60).equals("60") && Profile.paceName(45, only60).equals("45") && Profile.paceName(20, with120).equals("20"), "the Recommended row: 60 and below as saved (0 is 60)");
         check(Profile.versionName(0).equals("the base game") && Profile.versionName(458752).equals("update 458752"), "versionName");
         check(Profile.of("040074A01BF12000") != null && Profile.of("0100000000010000") == null, "Profile.of over BuildConfig.NX_PROFILES");
         check(Profile.missing("0100000000010000", "Mario").startsWith("This app version does not include Mario (0100000000010000).") && Profile.missing("040074A01BF12000", null) == null, "Profile.missing");
