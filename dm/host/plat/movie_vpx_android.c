@@ -11,7 +11,9 @@
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 #include <stdatomic.h>
+#ifndef NX_LINUX
 #include <android/api-level.h>
+#endif
 
 #define QMAX 24          // pictures taken from the decoder and not yet given
 #define PENDING_MAX 8    // packets sent since the last picture came out before a send waits for one
@@ -107,10 +109,15 @@ static vpx_image_t *to_i420(mvhw *m, const uint8_t *p, size_t n) {
 }
 // An output buffer's picture: info->size bytes from the pointer returned, or NULL when there is none. Up to API 35, AMediaCodec_getOutputBuffer returns the buffer's data
 // already at its offset, and neither info->offset nor the size it returns is defined there: the picture is info->size bytes from that pointer (to_i420 checks they hold a
-// whole picture of the output format). From API 36 it returns the buffer's start and its capacity, and the picture is at info->offset
+// whole picture of the output format). From API 36 it returns the buffer's start and its capacity, and the picture is at info->offset. The aarch64 Linux host
+// (linux/host, NX_LINUX) has no API level: its AMediaCodec (linux/shim/shim_media.c) is a stub that never starts, and the API 36 reading, checked against the capacity, stands
 static const uint8_t *out_data(const uint8_t *b, size_t sz, const AMediaCodecBufferInfo *info) {
+#ifdef NX_LINUX
+    const int api = 36;
+#else
     static int api;
     if (!api) api = android_get_device_api_level();
+#endif
     if (!b || info->size <= 0) return NULL;
     if (api <= 35) return b;
     return info->offset >= 0 && (size_t)info->offset + (size_t)info->size <= sz ? b + info->offset : NULL;
