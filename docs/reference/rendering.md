@@ -969,6 +969,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** `t_android_memu` (`dm/host/tests`): hand-written task, triangle, points and per-primitive fixtures converted and passed by `spirv-val`; with `DM_VK_MEMU_LIB=<dmsh_vk.lib>` every task and mesh module of a library (OoT: 20 task and 500 mesh modules at both GL depth values, 15 pixel shaders, all valid). The compute forms were also run against the original modules in a SPIR-V interpreter (one workgroup, random inputs, mesh-only and task configurations): 490 of the 500 mesh modules (10 too large for the interpreter) and all 20 task modules give bit-identical outputs. Not yet on the phone.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on Turnip V39 (no mesh shading).
 
+### Flickering black and white blocks when a packed RGB9E5 image is sampled on Turnip
+
+- **Symptom:** Rectangular black and white streaks flicker over the scene before UI composition. Forcing sysmem or serializing draws and flushing caches leaves the blocks in place.
+- **Cause:** A compute pass writes packed words through an `R32_UINT` storage view. The upscaler reads those words through an `E5B9G9R9_UFLOAT_PACK32` view of the same image. Turnip excludes RGB9E5 from UBWC in `tu_image.cc` (`ubwc_possible`). Some builds still allocate compressed storage when the base format is B10G11R11. The format list allows the views but cannot make their compression layouts compatible.
+- **Fix:** On Turnip with `VK_EXT_image_compression_control`, request `VK_IMAGE_COMPRESSION_DISABLED_EXT` at image creation for storage images that allow both views. Keep the format list chained so the views remain valid. The check runs again when a texture gains storage usage. Other images keep the driver's compression choice.
+- **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game).
+
 ### Mesh draws through compute: white streaks where a depth prepass and an EQUAL pass meet
 
 - **Symptom:** (Android, mesh draws through compute: a driver without `VK_EXT_mesh_shader`) white streaks, dashes and blocks on scenery drawn with mesh shaders, white specks on the grass; the same on Turnip T30 and Turnip Gen8 V39, unchanged with a larger arena (`DM_VK_MESH_EMU_MB`).
