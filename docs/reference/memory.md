@@ -981,3 +981,10 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** the kernel changes the protection of a host page once, but the tracker stored protection and generations per pool. Only the first matching range took protection, and a release racing a later protection could leave a sibling marked read-only while the page was writable.
 - **Fix:** take all overlapping descriptors before protecting the span. Release checks revisit earlier ranges when shared protection raced the scan. Ordinary pools keep batched protection, and placed-map swaps still hold the update mutex.
 - **Found on:** synthetic overlap, pool retirement, page-fault and host-write races on Android. The upstream report was found in the shared NVN page tracker.
+
+### Highest-fit placement fragments a small alias region
+
+- **Symptom:** A 192 MiB address reservation fails with several GiB free.
+- **Cause:** SDK 7–11 searches from the top and retains guards around aligned reservations. Free space ends up scattered below the live regions.
+- **Fix:** Match the allocator loop and its exit contract uniquely. On Android, record the ten placement changes in the fixups table. Apple packs keep the original loop because the iOS embedder needs two-field headers and maps signed text read-only. The loader checks all original instructions before applying lowest-fit placement below 64 GiB. This trades the 4 KiB guard gaps for contiguous space. At 64 GiB or above the original loop remains intact. The SDK node and alignment rules also check constructor data flow, reject ambiguous matches and keep older VammManager changes paired.
+- **Found on:** [New Pokémon Snap, SDK 10.8.2](https://github.com/seedds/nxnative/commit/175e9c44f).

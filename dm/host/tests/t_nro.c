@@ -71,6 +71,13 @@ static void rtld_manual_lookup(void) {
 void *dm_bigstack_caller(void *caller) { return caller; }
 
 int main(void) {
+    uint32_t loop[10] = {0};
+    module_t sdk = {.base = (uint8_t *)loop, .size = sizeof loop, .text_end = sizeof loop, .n_alias_cut = 10};
+    for (unsigned i = 0; i < 10; i++) { sdk.alias_cut[i].off = 4 * i; sdk.alias_cut[i].new_word = i + 1; }
+    apply_alias_cuts(&sdk, 64ull << 30);
+    for (unsigned i = 0; i < 10; i++) assert(!loop[i]);
+    apply_alias_cuts(&sdk, 5ull << 30);
+    for (unsigned i = 0; i < 10; i++) assert(loop[i] == i + 1);
     rtld_manual_lookup();
     FILE *manifest = tmpfile(); assert(manifest);
     fputs("# NRO manifest\n\nrefused 00 128\n", manifest);
