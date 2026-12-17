@@ -1159,6 +1159,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 
 ## Shaders
 
+- A covered pixel is discarded, or translation stops at Ampere opcode 0x920 or a SURED form. → [Missing pixel coverage and unsupported Ampere attribute and reduction instructions](../reference/shaders.md#missing-pixel-coverage-and-unsupported-ampere-attribute-and-reduction-instructions)
 - the intro and HUD draw. The 3D scene is black, and the host reports `shader … is not in the shader map` when it starts drawing the world. The split finds only shaders in `main`. → [Super Evil Megacorp PAK2 shader resources](../reference/shaders.md#super-evil-megacorp-pak2-shader-resources)
 - Alien: Isolation’s Cathode archives were treated as Splintered Fate shader archives. → [An unrelated PAK2 archive stops shader discovery](../reference/shaders.md#an-unrelated-pak2-archive-stops-shader-discovery)
 - The game reaches the title screen, but the host reports `shader … is not in the shader map` and `program has no vertex shader`. The split has already read the player's Unity assets and the ordinary Addressables bundles. → [UnityFS bundles with a short prefix](../reference/shaders.md#unityfs-bundles-with-a-short-prefix)

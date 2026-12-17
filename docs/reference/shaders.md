@@ -2,6 +2,13 @@
 
 ## Containers by engine
 
+### Missing pixel coverage and unsupported Ampere attribute and reduction instructions
+
+- **Symptom:** A covered pixel is discarded, or translation stops at Ampere opcode 0x920 or a SURED form.
+- **Cause:** PIXLD.COVMASK left its destination unset. AL2P lacked a decoder entry. SURED matched a single order and eviction encoding.
+- **Fix:** Read word zero of the fragment input SampleMask. Add the attribute byte offset to the source register for AL2P. Decode the three-bit reduction operation independently of the order and eviction fields while checking reserved fields and operand sizes.
+- **Found on:** [Battle for Neighborville](https://github.com/seedds/nxnative/commit/9085e4116), [Metroid Prime 4](https://github.com/seedds/nxnative/commit/e86111427) and [Pokémon Scarlet](https://github.com/seedds/nxnative/commit/71f334fd5).
+
 ### Super Evil Megacorp PAK2 shader resources
 
 - **Symptom:** the intro and HUD draw. The 3D scene is black, and the host reports `shader … is not in the shader map` when it starts drawing the world. The split finds only shaders in `main`.
