@@ -314,10 +314,15 @@ final class Prefs {
     static float maxHz(Context c) {
         android.hardware.display.DisplayManager dm = c.getSystemService(android.hardware.display.DisplayManager.class);
         android.view.Display d = dm == null ? null : dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
-        float hz = 0;
-        if (d != null) for (android.view.Display.Mode m : d.getSupportedModes()) hz = Math.max(hz, m.getRefreshRate());
-        return hz;
+        if (d == null) return 0;
+        android.view.Display.Mode[] modes = d.getSupportedModes();
+        float[] hz = new float[modes.length];
+        for (int i = 0; i < modes.length; i++) hz[i] = modes[i].getRefreshRate();
+        return Profile.maxHz(hz);
     }
+    /** The frame limit that applies to a limited game now (Profile.effectiveCap): paceCap where this display's list offers it, else 0 (60). Launch, Game settings and the
+     *  in-game panel all use it; the saved value (paceCap) is not changed */
+    static int effectivePaceCap(Context c, String titleId) { return Profile.effectiveCap(paceCap(c, titleId), paceCaps(c, titleId)); }
     static String paceLabel(int v) { return Tx.s(R.string.game_n_fps, v <= 0 ? 60 : v); }   // 0 is 60: the game's own fastest rate, where the decoupling's rate is clamped
     /** A limited game's cap as saved, without capOf (which turns 45 and 40 into 30 for the other games): its own, else its profile's fps_limit, else the main screen's default, as one of PACE_CAPS */
     static int paceCap(Context c, String titleId) {

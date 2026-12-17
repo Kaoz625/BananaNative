@@ -984,6 +984,11 @@ final class Profile {
         System.arraycopy(hi, 0, out, 0, n); System.arraycopy(caps, 0, out, n, caps.length);
         return out;
     }
+    /** The fastest of a display's mode refresh rates (Hz), 0 for none (Prefs.maxHz reads the main display's supported modes) */
+    static float maxHz(float[] modes) { float hz = 0; for (float m : modes) hz = Math.max(hz, m); return hz; }
+    /** The frame limit that applies: the saved one (Prefs.paceCap) where the list (paceCaps) offers it, else 0 (60). A saved 120 or 90 on a display with no mode for it
+     *  is 60 at launch, in Game settings and in the in-game panel alike; the saved value stays, so it applies again on a display that has the mode */
+    static int effectiveCap(int saved, int[] offered) { for (int v : offered) if (v == saved) return saved; return 0; }
 
     private static List<Profile> all;
 

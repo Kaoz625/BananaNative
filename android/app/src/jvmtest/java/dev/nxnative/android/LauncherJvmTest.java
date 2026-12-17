@@ -193,6 +193,18 @@ public final class LauncherJvmTest {
                 && java.util.Arrays.equals(Profile.paceCaps(pace, true, 0f), pace), "no high_rate, or a 60 Hz / unknown display: the list as before");
         check(java.util.Arrays.equals(Profile.paceCaps(pace, true, 120.00001f), new int[] {120, 90, 0, 45, 40, 30, 20}) && java.util.Arrays.equals(Profile.paceCaps(pace, true, 119.5f), new int[] {120, 90, 0, 45, 40, 30, 20})
                 && java.util.Arrays.equals(Profile.paceCaps(pace, true, 90f), new int[] {90, 0, 45, 40, 30, 20}), "high_rate: 120 and 90 up to the display's fastest mode");
+        // The frame limit that applies (Prefs.effectivePaceCap: launch, Game settings and the in-game panel), from the saved limit and fake display mode lists
+        float[] hz60 = {60f}, hz60120 = {60f, 120.00001f}, hz6090120 = {59.94f, 90f, 120f}, hz6090 = {60f, 90f};
+        check(Profile.maxHz(hz60) == 60f && Profile.maxHz(hz6090120) == 120f && Profile.maxHz(new float[0]) == 0f, "maxHz of a mode list");
+        int[] only60 = Profile.paceCaps(pace, true, Profile.maxHz(hz60)), with120 = Profile.paceCaps(pace, true, Profile.maxHz(hz60120)),
+              with90 = Profile.paceCaps(pace, true, Profile.maxHz(hz6090120)), to90 = Profile.paceCaps(pace, true, Profile.maxHz(hz6090));
+        check(Profile.effectiveCap(120, only60) == 0 && Profile.effectiveCap(90, only60) == 0, "a saved 120 or 90 on a 60 Hz display: 60");
+        check(Profile.effectiveCap(120, with120) == 120 && Profile.effectiveCap(90, with120) == 90, "a saved 120 or 90 on a 60/120 Hz display: kept");
+        check(Profile.effectiveCap(120, with90) == 120 && Profile.effectiveCap(90, with90) == 90, "a saved 120 or 90 on a 60/90/120 Hz display: kept");
+        check(Profile.effectiveCap(120, to90) == 0 && Profile.effectiveCap(90, to90) == 90, "a saved 120 on a 60/90 Hz display: 60; a saved 90: kept");
+        boolean low = true;
+        for (int[] l2 : new int[][] {only60, with120, with90, to90}) for (int v : pace) low &= Profile.effectiveCap(v, l2) == v;
+        check(low, "60 and below: always the saved value");
         check(Profile.versionName(0).equals("the base game") && Profile.versionName(458752).equals("update 458752"), "versionName");
         check(Profile.of("040074A01BF12000") != null && Profile.of("0100000000010000") == null, "Profile.of over BuildConfig.NX_PROFILES");
         check(Profile.missing("0100000000010000", "Mario").startsWith("This app version does not include Mario (0100000000010000).") && Profile.missing("040074A01BF12000", null) == null, "Profile.missing");
