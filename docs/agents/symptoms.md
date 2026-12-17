@@ -559,6 +559,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - an outdated Switch 2 upgrade add-on can bring up an error without its Horizon code, and application errors can omit the publisher's error category in the Android log. → [Upgrade and application error codes in the Android log](../reference/services.md#upgrade-and-application-error-codes-in-the-android-log)
 - Daily-event games can see a user clock change after a host restart or reboot. → [A host reboot changes the user clock context](../reference/services.md#a-host-reboot-changes-the-user-clock-context)
 - A guest faults in CharModel::Initialize after a refused system-data mount for 0400000000000802. → [NX-format Mii system data on Switch 2](../reference/services.md#nx-format-mii-system-data-on-switch-2)
+- Downwell crashes when reporting an offline leaderboard error. → [Global symbol lookup honors forced replacements](../reference/services.md#global-symbol-lookup-honors-forced-replacements)
+- A file opened with standard input closed looks like a null handle. → [Host file descriptor zero](../reference/services.md#host-file-descriptor-zero)
 
 ## Movies
 
@@ -663,6 +665,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - the sound stops and a cutscene that runs by the audio clock freezes (Metroid Dread, at the game's 45,692nd render); the thread dump's `audren:` line shows the render count stopped while the updates go on. → [The audio renderer stops for good: a wait for the render lock counted as running](../reference/audio.md#the-audio-renderer-stops-for-good-a-wait-for-the-render-lock-counted-as-running)
 - abort at boot in SDK 22's audio input subsystem when listing virtual audio input devices. → [No virtual audio input devices (SDK 22)](../reference/audio.md#no-virtual-audio-input-devices-sdk-22)
 - AudioOut can accept buffers it cannot later return. → [Bound in-flight AudioOut buffers and start release workers on demand](../reference/audio.md#bound-in-flight-audioout-buffers-and-start-release-workers-on-demand)
+- An empty stream waits indefinitely for permission to write its first block. → [OutputStream startup event](../reference/audio.md#outputstream-startup-event)
 
 ## Frame rate
 
