@@ -1,8 +1,9 @@
 // Mewgenics game clock (android/mewg_clock.c) on a sparse copy of main's layout, with the frame-time function main+0xaf13e0 modelled here from its disassembly: the clock gives
-// each frame its real length (game time = real time to the tick at 120, 109 steady, 90 in 1-1-2, 30 and uneven frames), a pause or load counts as one 1/60 s frame, a limit of 60
-// or none writes nothing, a live 120 -> 60 -> 120 puts back rate 60.0 exactly with no output at or below 0, and DM_MEWG_CLOCK=off, no high_rate, another build, a GOT that does
-// not match, x9 not the clock, a timer without frequency and a clock not in the game's own state at the on edge (now, prev, err, flag, rate) write nothing; x9 not the clock
-// while on writes rate 60.0 back once. Every case runs in its own process.
+// each frame its real length (game time = real time to the tick at 120, 109 steady, 90 in 1-1-2, 30 and uneven frames), at the 60 cap (a limit of 60, or none) too: 54 fps
+// runs at real speed, a full 60 gives 1/60 s a frame and rate 60.0 (with +-0.3 ms of jitter the rate stays near 60.0 and game time = real time); a pause or load counts as one
+// 1/60 s frame; a live 120 -> 60 -> 120 -> none -> 120 keeps real speed with no output at or below 0; DM_MEWG_CLOCK=off, no high_rate, another build, a GOT that does
+// not match, x9 not the clock, a timer without frequency and a clock not in the game's own state at the on edge (now, prev, err, flag, rate) write nothing, at 120 and at the
+// 60 cap; x9 not the clock while on writes rate 60.0 back once. Every case runs in its own process.
 #include "../android/mewg_clock.c"
 #include <assert.h>
 #include <math.h>
@@ -106,25 +107,43 @@ static void gate_gap(void) {   // a 5 s pause: one 1/60 s frame, no fast-forward
     int64_t o = frame(8333333); assert(o >= 16666666 && o <= 16666667);   // 1/60 s, give or take the carry's 1 tick
     for (int i = 0; i < 60; i++) { o = frame(8333333); assert(o > 8000000 && o < 8700000); }
 }
-static void gate_60(void) {   // the profile's default limit and no limit: nothing written, the output today's 1/60 s
-    setup(MEWG_CLOCK_BUILD, 1, 1000000000);
-    g_lim = 60; for (int i = 0; i < 300; i++) assert(frame(8333333) == 16666666);
-    g_lim = 0; for (int i = 0; i < 300; i++) assert(frame(8333333) == 16666666);
-    assert(g_writes == 0);
+static uint64_t t54(int i) { (void)i; return 18518519; }
+static uint64_t t60j(int i) { return 16666667 + (uint64_t)((i * 7919) % 600000) - 300000; }   // 60 fps with +-0.3 ms of jitter
+// n frames of times(i) at the 60 cap: the largest distance of the written rate from 60.0 (from frame 2 on)
+static double rate_dev(int n, uint64_t (*times)(int)) {
+    double d = 0;
+    for (int i = 0; i < n; i++) { frame(times(i)); if (i >= 2) d = fmax(d, fabs(getd(M_CLOCK + S_RATE) - 60.0)); }
+    return d;
 }
-static void gate_switch(void) {   // live 120 -> 60 -> 120: rate 60.0 back exactly, 1/60 s again, no output at or below 0
+static void cap60(int lim) {   // the 60 cap (a limit of 60, or none: the game's own interval): real speed below 60 fps, rate 60.0 at a full 60
     setup(MEWG_CLOCK_BUILD, 1, 1000000000);
-    int64_t mn; run(1200, t120, &mn); assert(mn > 0);
-    g_lim = 60;
-    for (int i = 0; i < 600; i++) assert(frame(16666667) == 16666666);
-    assert(get8(M_CLOCK + S_RATE) == RATE_60 && g_img[M_CLOCK + S_FLAG] == 1 && get8(M_CLOCK + S_NOW) == 0 && get8(M_TIMER + T_PREV) == 0 && get8(M_TIMER + T_ERR) == 0);
-    g_lim = 120; double r = run(1200, t120, &mn); assert(mn > 0 && fabs(r - 1) < 1e-6);
+    g_lim = lim;
+    int64_t mn; double r = run(3000, t54, &mn); assert(fabs(r - 1) < 1e-6 && mn > 0);   // 54 fps: real speed (it was 54 / 60 = 0.9)
+    frame(16666667);   // its output is the last 54 fps frame's length
+    for (int i = 0; i < 300; i++) { int64_t o = frame(16666667); assert(o >= 16666666 && o <= 16666667); }   // a full 60: 1/60 s a frame, as before, to the tick
+    double d60 = rate_dev(600, t60); assert(d60 < 60e-6);   // the rate 60.0 within 1e-6 of it
+    double dj = rate_dev(3000, t60j); r = run(3000, t60j, &mn); assert(fabs(r - 1) < 1e-6 && mn > 0 && dj < 1.2);   // +-0.3 ms: game time = real time, the rate 58.9-61.1
+    printf("t_mewg_clock: cap %d: 54 fps ratio 1, full 60 rate 60.0 +-%.2g, jitter +-0.3 ms rate 60.0 +-%.3f\n", lim, d60, dj); fflush(stdout);
+}
+static void gate_60(void) { cap60(60); }
+static void gate_none(void) { cap60(0); }
+static void gate_switch(void) {   // live 120 -> 60 -> 120 -> none -> 120: each frame its real length all along, no output at or below 0
+    setup(MEWG_CLOCK_BUILD, 1, 1000000000);
+    int64_t mn; double r = run(1200, t120, &mn); assert(mn > 0 && fabs(r - 1) < 1e-6);
+    g_lim = 60; r = run(1200, t54, &mn); assert(mn > 0 && fabs(r - 1) < 1e-6);
+    for (int i = 0; i < 60; i++) frame(16666667);
+    assert(fabs(getd(M_CLOCK + S_RATE) - 60.0) < 60e-6 && g_img[M_CLOCK + S_FLAG] == 1 && get8(M_CLOCK + S_NOW) == 0 && get8(M_TIMER + T_PREV) == 0);
+    g_lim = 120; r = run(1200, t120, &mn); assert(mn > 0 && fabs(r - 1) < 1e-6);
+    g_lim = 0; r = run(1200, t54, &mn); assert(mn > 0 && fabs(r - 1) < 1e-6);
+    g_lim = 120; r = run(1200, t120, &mn); assert(mn > 0 && fabs(r - 1) < 1e-6);
 }
 static void nothing(const char *env, const char *val, const char *build, int got, int64_t freq, int high) {
     if (env) setenv(env, val, 1);
     if (!high) setenv("DM_VK_GUEST_HIGH_RATE", "0", 1);
     setup(build, got, freq);
     for (int i = 0; i < 300; i++) assert(frame(8333333) == 16666666);
+    g_lim = 60; for (int i = 0; i < 300; i++) assert(frame(18518519) == 16666666);   // the 60 cap at 54 fps: 1/60 s a frame, the game's own
+    g_lim = 0; for (int i = 0; i < 300; i++) assert(frame(18518519) == 16666666);
     assert(g_writes == 0);
 }
 static void gate_mode_off(void) { nothing("DM_MEWG_CLOCK", "off", MEWG_CLOCK_BUILD, 1, 1000000000, 1); }
@@ -181,8 +200,9 @@ int main(void) {
     in_child(gate_rates, "120, 109, 9.2 ms, 90 in 1-1-2, uneven, 30");
     in_child(gate_freq, "a 19.2 MHz timer");
     in_child(gate_gap, "a 5 s pause");
-    in_child(gate_60, "limit 60 and none: nothing written");
-    in_child(gate_switch, "live 120 -> 60 -> 120");
+    in_child(gate_60, "the 60 cap: real speed at 54 fps, rate 60.0 at 60");
+    in_child(gate_none, "no limit (the game's own 60): as the 60 cap");
+    in_child(gate_switch, "live 120 -> 60 -> 120 -> none -> 120");
     in_child(gate_mode_off, "DM_MEWG_CLOCK=off");
     in_child(gate_no_high, "no high_rate");
     in_child(gate_other_build, "another main build");
