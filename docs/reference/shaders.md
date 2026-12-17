@@ -17,6 +17,13 @@
 - **Fix:** Match the version and the reserved upper word of the entry count before entering the Super Evil Megacorp reader.
 - **Found on:** [nxnative regression](https://github.com/seedds/nxnative/commit/e44161e5c).
 
+### Loose Unity assets skipped before the second pass
+
+- **Symptom:** The split reports `NameError: name 'args' is not defined` for serialized files such as `Data/resources.assets` and omits their shaders.
+- **Cause:** When a stripped asset needs a type tree from a bundle, `scan_whole_data` catches `unityfs.NoTree` but refers to the caller's job variable. The outer scanner classifies the resulting exception as an unreadable file.
+- **Fix:** Pass the original scan job to the deferred reader so the second pass can read it with the collected trees. The loose asset test in `test_unity_compute.py` exercises both passes.
+- **Found on:** [Overcooked! 2 - Nintendo Switch 2 Edition](../../dm/games/04006FD0080B2001/README.md).
+
 ### UnityFS bundles with a short prefix
 
 - **Symptom:** The game reaches the title screen, but the host reports `shader … is not in the shader map` and `program has no vertex shader`. The split has already read the player's Unity assets and the ordinary Addressables bundles.
