@@ -17,6 +17,7 @@
 // The functions that call into the driver's compiler or wait run on the thread's big host stack (hle_bigstack.c): a game thread's stack may be small.
 // Switches: DM_VK_GUEST_LOG=1 logs object creation; DM_VK_GUEST_KEEP=0 leaves DONT_CARE attachments to the driver.
 #include "vka.h"
+#include "vka_rsrange.h"
 #include "../../host/hle.h"
 #include <vulkan/vulkan_vi.h>
 #include <string.h>
@@ -473,8 +474,8 @@ static gv_map g_swapimg;   // the images of the swapchains (value: 1)
 // pass's resolve pairs, kept only while the resolve is on (g_rs_on). An entry goes when the game destroys its object, before the driver's destroy (a handle the driver
 // then hands out again is noted anew), so a game that makes and destroys views and framebuffers all the time does not grow the tables
 typedef struct { VkImage img; uint32_t mip, layer, layers; } rs_view;
-typedef struct { uint32_t n; VkImageView v[16]; } rs_fb;
-typedef struct { uint32_t n; struct { uint32_t c, r; VkImageLayout cl, rl; } p[8]; } rs_rp;
+typedef struct { uint32_t n, layers; VkImageView v[16]; } rs_fb;   // (layers: the framebuffer's own layer count)
+typedef struct { uint32_t n, vmask; struct { uint32_t c, r; VkImageLayout cl, rl; } p[8]; } rs_rp;   // (vmask: the subpass's view mask, 0 without multiview)
 static gv_map g_imgu;   // image → its usage
 static gv_map g_rsview, g_rsfb, g_rsrp;   // view → rs_view, framebuffer → rs_fb, render pass → rs_rp (malloc'd)
 static void rs_put(gv_map *m, uint64_t k, void *p) {
@@ -662,6 +663,9 @@ static uint32_t rs_pairs(const VkRenderPassCreateInfo *ci, rs_rp *o) {
     o->n = 0;
     if (!g_rs_on || ci->subpassCount != 1 || !ci->pSubpasses[0].pResolveAttachments) return 0;   // (off: no pairs, the pass made exactly as before)
     const VkSubpassDescription *sp = ci->pSubpasses;
+    o->vmask = 0;   // multiview: the views the subpass renders (VkRenderPassMultiviewCreateInfo), each at its own layer
+    for (const VkBaseInStructure *x = ci->pNext; x; x = x->pNext)
+        if (x->sType == VK_STRUCTURE_TYPE_RENDER_PASS_MULTIVIEW_CREATE_INFO) { const VkRenderPassMultiviewCreateInfo *mv = (const void *)x; if (mv->subpassCount && mv->pViewMasks) o->vmask = mv->pViewMasks[0]; }
     for (uint32_t i = 0; i < sp->colorAttachmentCount && o->n < 8; i++) {
         uint32_t c = sp->pColorAttachments[i].attachment, r = sp->pResolveAttachments[i].attachment;
         if (c >= ci->attachmentCount || r >= ci->attachmentCount || ci->pAttachments[c].samples == VK_SAMPLE_COUNT_1_BIT) continue;   // (also VK_ATTACHMENT_UNUSED)
@@ -759,14 +763,15 @@ GV(vkCmdBeginRenderPass, void, VkCommandBuffer cb, const VkRenderPassBeginInfo *
 GV(vkCmdNextSubpass, void, VkCommandBuffer cb, VkSubpassContents c) { cb_pass *s = cbp(cb, 0); if (s) s->subpass++; R.vkCmdNextSubpass(cb, c); }
 // Resolve attachments: Qualcomm's driver leaves a pass's resolve attachments as they were when the pass draws nothing. SDL's GPU layer resolves a multisampled target
 // with such a pass (colour LOAD, a resolve attachment, no draw): Mewgenics resolves its 4x scene that way, and every frame came out black but for the cursor drawn after
-// it. Once a pass with resolve attachments ends, each pair is resolved again with vkCmdResolveImage over the render area (where the driver did resolve, the same result).
+// it. Once a pass with resolve attachments ends, each pair is resolved again with vkCmdResolveImage over the render area and the layers the pass rendered (where the driver
+// did resolve, the same result).
 // On where the profile says so (guest_vk resolve_again: Mewgenics); DM_VK_GUEST_RESOLVE=0/1 overrides (read once): off, render passes, views and framebuffers go to the
 // driver as the game made them and nothing is noted
 static _Atomic uint64_t g_rs_n;
 static VkResult rs_fb_create(VkDevice d, const VkFramebufferCreateInfo *ci, const VkAllocationCallbacks *a, VkFramebuffer *out) {
     (void)d; (void)a; VkResult r = R.vkCreateFramebuffer(V.dev, ci, NULL, out);
     if (!r) { rs_fb *f = NULL;
-              if (!(ci->flags & VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT) && ci->attachmentCount <= 16 && (f = malloc(sizeof *f))) { f->n = ci->attachmentCount; memcpy(f->v, ci->pAttachments, f->n * sizeof f->v[0]); }
+              if (!(ci->flags & VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT) && ci->attachmentCount <= 16 && (f = malloc(sizeof *f))) { f->n = ci->attachmentCount; f->layers = ci->layers; memcpy(f->v, ci->pAttachments, f->n * sizeof f->v[0]); }
               rs_put(&g_rsfb, (uint64_t)(uintptr_t)*out, f); }
     return r;
 }
@@ -781,7 +786,7 @@ static void rs_slots(void) {
     if (gvs_vkDestroyImageView) { rs_dview = (PFN_vkDestroyImageView)gvs_vkDestroyImageView; gvs_vkDestroyImageView = (void *)rs_view_destroy; }
 }
 static void rs_after(VkCommandBuffer cb, const cb_pass *s) {
-    rs_rp pr; rs_fb fb; pr.n = 0; fb.n = 0;
+    rs_rp pr; rs_fb fb; pr.n = 0; pr.vmask = 0; fb.n = 0; fb.layers = 0;
     pthread_mutex_lock(&g_obj_mu);
     int k = gv_map_find(&g_rsrp, (uint64_t)(uintptr_t)s->rp), f = k >= 0 ? gv_map_find(&g_rsfb, (uint64_t)(uintptr_t)s->fb) : -1;
     if (k >= 0 && f >= 0) { pr = *(const rs_rp *)(uintptr_t)g_rsrp.v[k]; fb = *(const rs_fb *)(uintptr_t)g_rsfb.v[f]; }
@@ -801,22 +806,28 @@ static void rs_after(VkCommandBuffer cb, const cb_pass *s) {
         VkImageLayout cl = pr.p[i].cl, rl = pr.p[i].rl;
         if (cl == VK_IMAGE_LAYOUT_UNDEFINED || rl == VK_IMAGE_LAYOUT_UNDEFINED || cl == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR || rl == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR) {
             GRED_ONCE("a resolve pair left in layouts %d/%d: not resolved after its pass", cl, rl); continue; }
-        uint32_t layers = vc.layers < vr.layers ? vc.layers : vr.layers;
-        VkImageMemoryBarrier ib[2] = {
-            {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT, .oldLayout = cl,
-             .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = vc.img,
-             .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, vc.mip, 1, vc.layer, layers}},
-            {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = rl,
-             .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = vr.img,
-             .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, vr.mip, 1, vr.layer, layers}}};
-        R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, ib);
-        VkImageResolve rg = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, vc.mip, vc.layer, layers}, .srcOffset = {s->area.offset.x, s->area.offset.y, 0},
-                             .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, vr.mip, vr.layer, layers}, .dstOffset = {s->area.offset.x, s->area.offset.y, 0},
-                             .extent = {s->area.extent.width, s->area.extent.height, 1}};
-        R.vkCmdResolveImage(cb, vc.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vr.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &rg);
-        ib[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; ib[0].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT; ib[0].oldLayout = ib[0].newLayout; ib[0].newLayout = cl;
-        ib[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; ib[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT; ib[1].oldLayout = ib[1].newLayout; ib[1].newLayout = rl;
-        R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 2, ib);
+        // the layers the pass rendered (vka_rsrange.h): the framebuffer's layer count, or with multiview the views of the mask, cut at the smaller view; the others are not touched
+        rsr_range rg_l[RSR_MAX]; uint32_t nr = rsr_ranges(fb.layers, pr.vmask, vc.layers, vr.layers, rg_l);
+        if (!nr) continue;
+        VkImageMemoryBarrier ib[2 * RSR_MAX]; VkImageResolve rg[RSR_MAX];
+        for (uint32_t j = 0; j < nr; j++) {
+            ib[2 * j] = (VkImageMemoryBarrier){VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT, .oldLayout = cl,
+                .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = vc.img,
+                .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, vc.mip, 1, vc.layer + rg_l[j].first, rg_l[j].count}};
+            ib[2 * j + 1] = (VkImageMemoryBarrier){VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = rl,
+                .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = vr.img,
+                .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, vr.mip, 1, vr.layer + rg_l[j].first, rg_l[j].count}};
+            rg[j] = (VkImageResolve){.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, vc.mip, vc.layer + rg_l[j].first, rg_l[j].count}, .srcOffset = {s->area.offset.x, s->area.offset.y, 0},
+                                     .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, vr.mip, vr.layer + rg_l[j].first, rg_l[j].count}, .dstOffset = {s->area.offset.x, s->area.offset.y, 0},
+                                     .extent = {s->area.extent.width, s->area.extent.height, 1}};
+        }
+        R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2 * nr, ib);
+        R.vkCmdResolveImage(cb, vc.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vr.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, nr, rg);
+        for (uint32_t j = 0; j < 2 * nr; j++) {
+            ib[j].srcAccessMask = j & 1 ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_TRANSFER_READ_BIT; ib[j].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+            ib[j].oldLayout = ib[j].newLayout; ib[j].newLayout = j & 1 ? rl : cl;
+        }
+        R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 2 * nr, ib);
         uint64_t n = atomic_fetch_add(&g_rs_n, 1) + 1;
         if (n == 1 || n == 1000 || n == 100000) GLOG("resolve attachments resolved again after their pass: %llu so far (%ux%u)", (unsigned long long)n, s->area.extent.width, s->area.extent.height);
     }

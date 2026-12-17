@@ -160,6 +160,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_placediag
 	$(B)/t_android_placefail
 	$(B)/t_android_rplist
+	$(B)/t_android_rsrange
 	$(B)/t_android_gmem
 	$(B)/t_android_vdef
 	$(B)/t_android_fpenv
@@ -807,6 +808,10 @@ run: $(B)/t_android_placediag
 $(B)/t_android_placediag: t_android_placediag.c $(VKA)/vka_placediag.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ $<
 
+# The layers the resolve after a render pass covers: the framebuffer's layer count, or the view mask with multiview, cut at the smaller view (vka_rsrange.h)
+run: $(B)/t_android_rsrange
+$(B)/t_android_rsrange: t_android_rsrange.c $(VKA)/vka_rsrange.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rsrange.c
 # Whether placed maps work at all (vka_placefail.h)
 $(B)/t_android_placefail: t_android_placefail.c $(VKA)/vka_placefail.h $(VKA)/vka_skipwarn.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_placefail.c
