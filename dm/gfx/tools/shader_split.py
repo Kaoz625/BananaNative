@@ -110,7 +110,7 @@ KEY_SKIP = tuple(int(x, 0) for x in GAME.get('shader_key_skip', '0+0').split('+'
 CTL_MAGIC, GFX_MAGIC, CS_MAGIC = bytes.fromhex('34127698'), bytes.fromhex('78563412'), bytes.fromhex('79563412')
 STAGES = ['vs', 'hs', 'ds', 'gs', 'ps', 'cs']
 # An NVN2 BNSH program has stage slots past those six: 7 holds the task shader and 8 the mesh shader (The Legend of Zelda: Ocarina of Time's Model and Foliage .bfsha,
-# 1,699 task and 1,739 mesh shaders; read from the six slots alone, every mesh-shaded draw was missing from the map and dropped). Slot 6 holds Nintendo Switch 2 Welcome Tour's ray tracing shader, which is left out (bnsh_shaders)
+# 1,699 task and 1,739 mesh shaders; read from the six slots alone, every mesh-shaded draw was missing from the map and dropped). Slot 6 can hold a stage-8 RTCore module.
 NVN2_SLOTS = [None, None, None]
 SPH_STAGE = {1: 'vs', 2: 'hs', 3: 'ds', 4: 'gs', 5: 'ps'}
 def sph_stage(code):
@@ -120,7 +120,7 @@ def sph_stage(code):
     if len(code) < 0x34: return None   # shorter than the header and SPH word 0
     w = struct.unpack_from('<I', code, 0x30)[0]
     return 'vs' if (w >> 10) & 0xf == 0 and w & 0x1f == 1 else SPH_STAGE.get((w >> 10) & 0xf)
-STAGE_NAME = {'vs': 'vertex', 'hs': 'hull', 'ds': 'domain', 'gs': 'geometry', 'ps': 'pixel', 'cs': 'compute', 'ts': 'task', 'ms': 'mesh'}   # shader_map.tsv column 3 (task / mesh: NVN2 only)
+STAGE_NAME = {'vs': 'vertex', 'hs': 'hull', 'ds': 'domain', 'gs': 'geometry', 'ps': 'pixel', 'cs': 'compute', 'ts': 'task', 'ms': 'mesh', 'rt': 'raytracing'}   # shader_map.tsv column 3 (task / mesh: NVN2 only)
 
 def red(msg) -> NoReturn: sys.exit('[RED] ' + msg)
 
@@ -227,7 +227,7 @@ def entry(where, st, ctl, code, key):
     (KEEP) keeps only what the tables need of it: the first 0x80 bytes of its code area (a pixel shader's SPH input map: ps_inputs, mesh_facts) and of its control section
     (0x760 of a compute shader's: its thread group and shared memory). Task and mesh programs are kept whole (mesh_facts reads their code)"""
     meta = (shader_sig(ctl, code), record_problem(ctl, code))
-    if KEEP is not None and key not in KEEP and st not in ('ts', 'ms'): return (where, st, ctl[:0x760 if st == 'cs' else 0x80], code[:0x80], meta + (False,))
+    if KEEP is not None and key not in KEEP and st not in ('ts', 'ms', 'rt'): return (where, st, ctl[:0x760 if st == 'cs' else 0x80], code[:0x80], meta + (False,))
     return (where, st, bytes(ctl), bytes(code), meta + (True,))
 
 _REGISTERED = None
@@ -269,6 +269,11 @@ def check(where, st, ctl, code):
     """control section and code area consistent; returns the reason if not"""
     if ctl[:4] != CTL_MAGIC or len(ctl) < 0x24 or len(ctl) < ctl_len(ctl): return 'bad control section'
     if nvn2_ctl(ctl):   # NVN2: Ampere code, a 0x80-byte SPH and no code header; the control section names the code area's length at +0x44 (dmsh_ampere.py)
+        if st == 'rt':
+            if len(ctl) < 0x68 or ctl[0x56] != 8: return 'invalid RTCore header'
+            size, offset, length = struct.unpack_from('<III', ctl, 0x5c)
+            if not size or offset < 0x68 or offset % 8 or offset + size > len(ctl): return 'invalid RTCore metadata extent'
+            if length != len(code): return 'RTCore code length mismatch'
         return None if struct.unpack_from('<I', ctl, 0x44)[0] == len(code) else 'control +0x44 does not match the code area length'
     # a compute code area may have no header (SDK 10's Super Mario 3D World + Bowser's Fury and D2R: instructions start at +0; dmsh_build strips only a 0x12345679 header)
     if st == 'cs' and code[:4] in (CS_MAGIC, GFX_MAGIC) and code[:4] != CS_MAGIC or st != 'cs' and code[:4] != GFX_MAGIC: return 'code area header magic does not match the stage'
@@ -294,10 +299,10 @@ def bnsh_shaders(d, base, label):
                 pctl, pcode, ncode, nctl = struct.unpack_from('<QQII', d, base + sc + 8)
                 if not (0x48 <= nctl < 0x10000 and base + pctl + nctl <= len(d) and base + pcode + ncode <= len(d)) or not nvn2_ctl(d[base + pctl:base + pctl + nctl]): continue
                 st = nvn2_stage(d[base + pctl:base + pctl + nctl], d[base + pcode:base + pcode + ncode])
-                # Another kind of NVN2 shader in these slots (Nintendo Switch 2 Welcome Tour: slot 6 of libexgfx_resident.ounce.bea's gfxshaderrt/multi_bounce_opaque.bnsh,
-                # a ray tracing shader by its folder; the host has no ray tracing, nvnProgramBuilderSetRayTracingModules is unimplemented) is left out with this shader alone.
-                # red() here stopped the whole file: the archive's other 1,006 shaders were left out of the split with it, as upstream's split, which reads only the task and mesh slots, never did
-                if st not in ('ts', 'ms'):
+                # Slot 6 is an optional RTCore module, with its own metadata following the control header.
+                if si == 6 and nctl > 0x56 and d[base + pctl + 0x56] == 8:
+                    st = 'rt'
+                elif st not in ('ts', 'ms'):
                     ctl6 = d[base + pctl:base + pctl + nctl]
                     print(f'[RED] {where} variation {v}: NVN2 stage slot {si} holds a shader of stage byte {ctl6[0x56] if len(ctl6) > 0x56 else None} ({st}), not a task or mesh shader; left out', flush=True)
                     continue
@@ -4924,8 +4929,8 @@ def mesh_facts(key, st, ctl, code, keys, mesh_pairs):
     (control +0x5f) when it is not 3 (triangles, the translator's default): 1 for points (Zelda: Ocarina of Time's five point meshes, one index byte per primitive;
     lines are not seen and refused). The per-primitive values are the output map of the program's second header, at control +0x64 in the code area (0: none;
     a geometry-type header, which NVK reads as a passthrough geometry stage's for per-primitive attributes; after pahorema/kartnative docs/reference/shaders-sm86.md, MIT).
-    The flat inputs (pixel SPH from byte 0x18, 2 bits per component, 1 = flat) of the pixel shaders its BAHS variation draws it with (var_pairs) that the mesh does not write
-    per vertex must be those values: Mario Kart World 1.8.0's 19 mesh programs agree; a difference is a red line. A task program has [0, 0, task memory bytes].
+    A pixel input at a per-primitive location must be flat. Flat interpolation alone does not identify a primitive output:
+    per-vertex values and default values at unwritten locations can also be flat. A task program has [0, 0, task memory bytes].
     "pair": the mesh's pixel shaders / the task's mesh programs, for the library build"""
     def warn(why):   # one program's layout not understood: a red line, and no layout (the translator then refuses it), not the end of the split
         print(f'[RED] {st} program {key}: {why}', flush=True); return {'local': [max(threads, 1), 1, 1], 'shared': 0, 'pair': pairs}
@@ -4945,20 +4950,23 @@ def mesh_facts(key, st, ctl, code, keys, mesh_pairs):
     planes = [132] * (code[0x35] >> 3 & 1) + [c for c in range(4) if code[0x35] >> (4 + c) & 1] + [4 + i for i in range(128) if code[0x36 + i // 8] >> (i % 8) & 1] + \
         [133 + i for i in range(8) if code[0x48] >> i & 1]
     layout = [maxv, maxp, payload, *planes]
-    flats, reads = set(), set()
-    for ps in pairs:
-        pcode = keys[ps][3] if ps in keys else b''
-        if len(pcode) < 0x38: continue
-        imap = [(pcode[0x18 + i // 4] >> (i % 4 * 2)) & 3 for i in range(128)]
-        flats.add(tuple(4 + i for i in range(128) if imap[i] == 1 and 4 + i not in planes))
-        reads |= {i // 4 for i in range(128) if imap[i]}
-    if len(flats) > 1: print(f'[RED] mesh program {key}: its pixel shaders {pairs} differ in flat inputs, one per-primitive layout cannot serve them', flush=True)
     second = struct.unpack_from('<I', ctl, 0x64)[0]
     if second and len(code) < second + 0x50: return warn(f'control +0x64 {second:#x} is past its code area ({len(code):#x} bytes)')
     h = code[second:second + 0x50] if second else bytes(0x50)
     if any(h[0x30:0x35]) or h[0x35] & 0xf or any(h[0x46:0x50]): return warn('its per-primitive header has outputs besides position and the generic vectors')
     prim = tuple(c for c in range(4) if h[0x35] >> (4 + c) & 1) + tuple(4 + i for i in range(128) if h[0x36 + i // 8] >> (i % 8) & 1)
-    if flats and next(iter(flats)) != prim: print(f'[RED] mesh program {key}: per-primitive values {list(prim)} (second header) are not the flat inputs {list(next(iter(flats)))} of its pixel shaders {pairs}', flush=True)
+    # PerPrimitiveEXT applies to a whole location. Check only inputs each pixel shader consumes there.
+    primitive_locations = {(c - 4) // 4 for c in prim if c >= 4}
+    reads = set()
+    for ps in pairs:
+        pcode = keys[ps][3] if ps in keys else b''
+        if len(pcode) < 0x38: continue
+        for loc, modes in enumerate(pcode[0x18:0x38]):
+            if not modes: continue
+            reads.add(loc)
+            # Two bits per component: 0 unused, 1 flat, 2 or 3 interpolated.
+            if loc in primitive_locations and modes & 0xaa:
+                print(f'[RED] mesh program {key}: pixel shader {ps} interpolates per-primitive location {loc}', flush=True)
     if prim: layout += [-1, *prim]
     # -2: generic vectors the pixel shaders read that the mesh writes neither per vertex nor per primitive, given as (0, 0, 0, 1) like a vertex shader's padded outputs
     have = {(c - 4) // 4 for c in planes + list(prim) if 4 <= c < 132}
@@ -6286,6 +6294,9 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             yield 'nvn_shdump', last_entries(missing), var_pairs(missing), {}
 
     keys, pairs, per_src = merge_results(shader_results(), registered_sources())
+    # RTCore modules link together. Keep their original metadata and code out of the independent raster/compute jobs.
+    rt = {k: keys.pop(k) for k in sorted(k for k, v in keys.items() if v[1] == 'rt')}
+    for v in rt.values(): per_src[group(v[0])] -= 1
     geo = {(a, b) for a, b, *t in pairs if t == ['geo']}; pairs -= {(a, b, 'geo') for a, b in geo}
     mesh_pairs = {x for x in pairs if x[2:] in (('mesh',), ('task',))}; pairs -= mesh_pairs
     prog = {(a, b) for a, b, *t in pairs if t} - pairs; pairs = {x for x in pairs if len(x) == 2}
@@ -6337,7 +6348,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
                + f'; compute shader answers {len(facts)} rows')
     tfiles = ('# kind: evidence  the RomFS files the split found shaders in, first appearances or not (generated by dm/gfx/tools/shader_split.py with DM_SPLIT_FILES, do not edit): '
               'the targeted split reads these and the files shader_map.tsv names\n' + ''.join(r + '\n' for r in holding))
-    return {'keys': keys, 'order': order, 'rows': rows, 'map': tmap, 'facts': tfacts, 'pairs': tpairs, 'pso': tpso, 'geo': tgeo, 'files': tfiles, 'npairs': len(pairs), 'bad': bad, 'summary': summary}
+    return {'keys': keys, 'rt': rt, 'order': order, 'rows': rows, 'map': tmap, 'facts': tfacts, 'pairs': tpairs, 'pso': tpso, 'geo': tgeo, 'files': tfiles, 'npairs': len(pairs), 'bad': bad, 'summary': summary}
 
 def write_package_records(pkg, keys, rows, order):
     """Write the sorted records and close all writers before the next source group."""
@@ -6360,12 +6371,53 @@ def write_package_records(pkg, keys, rows, order):
     return kept
 
 
+def write_rt_modules(pkg, modules):
+    """RTCore inputs in key order. The record lengths delimit binary metadata even if it contains a magic word."""
+    path = os.path.join(pkg, 'rt_modules.bin')
+    index = os.path.join(pkg, 'rt_modules.tsv')
+    for name in os.listdir(pkg):
+        if re.fullmatch(r'rt_[0-9a-f]{32}\.(?:code|json|manifest)', name):
+            os.unlink(os.path.join(pkg, name))
+    if not modules:
+        for f in (path, index):
+            if os.path.isfile(f): os.unlink(f)
+        return
+    with open(path, 'wb') as out, open(index, 'w', encoding='utf-8', newline='\n') as table:
+        table.write('package\tindex\tstage\tdm_ctl_sha16\tsource\n')
+        for i, key in enumerate(sorted(modules)):
+            where, _, ctl, code, _ = modules[key]
+            out.write(package_record(ctl, code))
+            table.write(f'rt_modules.bin\t{i}\traytracing\t{key}\t{where}\n')
+    import dmsh_rt_build as rt
+    records = (dict(key=k, control=v[2], code=v[3]) for k, v in modules.items())
+    groups, bad = rt.group_records(records)
+    for k, why in bad:
+        print(f'[RED] RTCore module {k:016x}: {why}', flush=True)
+    linked = 0
+    for fingerprint, group in groups.items():
+        try:
+            plan = rt.make_job(group)
+        except rt.InvalidModule as e:
+            print(f'[RED] RTCore {fingerprint.hex()}: {e}', flush=True)
+            continue
+        # Relative code paths let the same jobs run on the phone from the package directory.
+        key = 'rt_' + fingerprint.hex()
+        job = dict(key=key, stage='cs', arch='sm86', code=key + '.code', local=[8, 4, 1],
+                   tex={}, img={}, attr={}, fout={}, c1='', debug=False, reduced=False, rt=plan.rt)
+        with open(os.path.join(pkg, job['code']), 'wb') as f: f.write(plan.code)
+        with open(os.path.join(pkg, key + '.manifest'), 'w', encoding='utf-8') as f: json.dump(plan.manifest, f, sort_keys=True)
+        with open(os.path.join(pkg, key + '.json'), 'w', encoding='utf-8') as f: json.dump([job], f, sort_keys=True)
+        linked += len(plan.modules)
+    print(f'RTCore: linked {linked}/{len(modules)} modules for translation (Vulkan dispatch unsupported)', flush=True)
+
+
 def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
     """The package (each record written as it is made: the package is never in memory whole) and the tables of split_tables"""
     bad = t['bad']
     if bad: print(f'[RED] {len(bad)} file(s) could not be read, their shaders are left out (first: {bad[0]})', flush=True)   # build_ipa_from_nsp.py reads this line
     for why in bad: print(f'unreadable: {why}', flush=True)   # each one, also those a resumed split kept: the phone's shaders step says why the map differs (PackService.splitMatchesProfile)
     kept = write_package_records(pkg, t['keys'], t['rows'], t['order'])
+    write_rt_modules(pkg, t.get('rt', {}))
     sel = os.path.join(pkg, 'selected.txt')   # the keys whose code the package holds (DM_SPLIT_SELECTED): the phone's shaders step splits again when its selection needs others
     if KEEP is not None:
         with open(sel, 'w', encoding='utf-8', newline='\n') as f: f.write(''.join(k + '\n' for k in sorted(KEEP)))
