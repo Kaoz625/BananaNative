@@ -256,6 +256,7 @@ void nxhost_input_touch(int action, int id, float x, float y) {
     // DM_TOUCH_MOUSE=1, once the game has set up its pointer (dm_mouse_active, hle_hid.c): the fingers held so far are let go where they went, then every touch drives the mouse
     int mouse = dm_mouse_active();
     if (mouse != g_touch.mouse) { touch_release_all(); g_touch.mouse = mouse; LOG("input: the touch screen %s", mouse ? "drives the emulated mouse (the on-screen controls are not hit)" : "is the touch screen again"); }
+    if (action == AM_CANCEL && g_touch.mouse) dm_mouse_cancel();   // a cancelled touch is not a lift: the mouse ends it with no click, so the empty finger set below clicks nothing
     int r = nxin_touch_event(&g_touch, action, id, x, y);
     if (r & 1) publish_touch_pad();
     if (r & 2) publish_fingers();
