@@ -1032,9 +1032,10 @@ int main(void) {
         if (!pid) {
             int bad = 0;
             if (g_fslog) fclose(g_fslog);
-            g_fslog = fopen(lp, "w");
+            g_fslog = NULL; g_fslog_once = (pthread_once_t)PTHREAD_ONCE_INIT;
             setenv("DM_SAVE", s4, 1);
             setenv("DM_FSLOG", lp, 1);
+            pthread_once(&g_fslog_once, fslog_init);   // The log must not take descriptor zero.
             g_nmnt = 0;
             if (h_fs_MountSave("save", NULL) != RES_OK) _exit(1);
             close(STDIN_FILENO);
