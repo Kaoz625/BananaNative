@@ -187,9 +187,18 @@ int mvhw_send(mvhw *m, const uint8_t *p, size_t n, int64_t ts_ns, int key) {
 int mvhw_take(mvhw *m, int eos, vpx_image_t **img, int64_t *ts_ns) {
     if (failed(m)) return -1;
     drain(m, 0);
-    if (!m->nq && eos && !m->eos_done) {   // the end of the stream: every picture still inside comes out
-        if (!m->eos_sent) { ssize_t i = input_slot(m); if (i >= 0) { AMediaCodec_queueInputBuffer(m->c, (size_t)i, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM); m->eos_sent = 1; } }
+    // The end of the stream: every picture still inside comes out. Its submission refused, or no end of stream back within a second with no picture meanwhile, is a failure
+    // (libvpx then decodes from the last key frame): taken as sent and returning no picture, the caller ended the stream with pictures still inside
+    if (!m->nq && eos && !m->eos_done) {
+        if (!m->eos_sent) {
+            ssize_t i = input_slot(m);   // (none for a second: failed already)
+            if (i >= 0) {
+                media_status_t st = AMediaCodec_queueInputBuffer(m->c, (size_t)i, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
+                if (st == AMEDIA_OK) m->eos_sent = 1; else if (!m->fail) { m->fail = "queueInputBuffer returned an error for the end of the stream"; m->fail_code = st; }
+            }
+        }
         for (int k = 0; k < 50 && !m->eos_done && !m->nq && !m->fail; k++) drain(m, 20000);
+        if (!m->eos_done && !m->nq && !m->fail) { m->fail = "no end of stream back for a second"; m->fail_code = m->pending; }
     }
     if (failed(m)) return -1;
     if (!m->nq) return 0;

@@ -814,7 +814,12 @@ static void *cv_worker(void *a) {
         // packet, and Mario Tennis Fever's player counts each as a packet it may send (CV_HOLD)
         int before = cv_load(d); d->nq--; d->busy = 0;
         if (gen == d->qgen && !d->quit) { cv_deliver(d, pic, pts, n, p->eos, dns, p->size || p->eos); drain_from(d, 0, before); }
-        else for (int k = 0; k < n; k++) cv_img_free(pic[k]);   // decoded across a Stop / Flush or Finalize: given up
+        else {   // decoded across a Stop / Flush or Finalize: given up, with the pictures it queued past its room (rq), which the next loop would have fed into the new stream
+            for (int k = 0; k < n; k++) cv_img_free(pic[k]);
+#if PLAT_ANDROID
+            cv_rq_clear(d);
+#endif
+        }
         pthread_cond_broadcast(&d->idle);
         free(p);
     }
