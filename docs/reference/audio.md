@@ -4,6 +4,13 @@ The audio renderer (`dm/host/hle_audren.c`), AudioOut, audio devices and codecs.
 
 ## Audio renderer
 
+### A short guest AudioOut tail delays the next refill
+
+- **Symptom:** Two 320-frame buffers starve a 240-frame device callback when the producer needs one callback to refill a descriptor.
+- **Cause:** Waiting until the second callback to release the first descriptor leaves only 160 frames before the next request.
+- **Fix:** At the end of a direct device callback, copy up to 10 ms of the remaining guest PCM before returning its descriptor. Drain that copy first and advance the playback count only after its last sample. Flush discards any remaining copy. OutputStream, AudioRenderer, the feeder ring and the silent sink keep their release timing.
+- **Found on:** [Taiko no Tatsujin: Rhythm Festival](https://github.com/seedds/nxnative/commit/8db1a3f01).
+
 ### Running the SDK's own renderer on the CPU
 
 Check whether the SDK carries the renderer: list the `sdk` module's exports for `nn::audio::server::` and `nn::audio::dsp::CommandListProcessor`. If they are there ([Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md), SDK 16), do not write a mixer:
