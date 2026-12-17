@@ -175,7 +175,12 @@ def load_patches():
         for kind, table in tables.items():
             if kind == 'SDK_MATCH_CUTS': continue
             if kind == 'MATCH_CUTS' and os.path.basename(path) in SHARED:   # SDK-wide and engine-wide
-                for mod, rules in getattr(m, kind, {}).items(): tables['SDK_MATCH_CUTS'].setdefault(mod, []).extend(rules)
+                for mod, rules in getattr(m, kind, {}).items():
+                    # Apple packs also feed gen_embed.py, which needs two-field headers
+                    # and embeds signed, read-only text. Only Android can defer placement here.
+                    if TARGET != 'android':
+                        rules = [rule for rule in rules if not rule.get('alias_only')]
+                    tables['SDK_MATCH_CUTS'].setdefault(mod, []).extend(rules)
                 continue
             if kind in ('MATCH_CUTS', 'MATCH_FRAME_STEP', 'MATCH_STUBS'):
                 if os.path.basename(path) in SHARED: continue

@@ -539,8 +539,8 @@ class ExternalRegistry(unittest.TestCase):
         p = root / self.gid / 'patches.py'; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
         return p
 
-    def registry(self, roots=None):
-        ns: dict[str, Any] = dict(__file__=str(self.tools / 'patch_nso.py'), os=os, glob=glob, importlib=importlib)   # exec adds the registry's tables to these globals
+    def registry(self, roots=None, target="android"):
+        ns: dict[str, Any] = dict(TARGET=target, __file__=str(self.tools / 'patch_nso.py'), os=os, glob=glob, importlib=importlib)   # exec adds the registry's tables to these globals
         with mock.patch.dict(os.environ, DM_GAMES_DIR=os.pathsep.join(map(str, roots or [self.external]))):
             exec(REGISTRY_CODE, ns)
         return ns['PATCHES'], ns['PATCH_WHERE']
@@ -557,6 +557,13 @@ class ExternalRegistry(unittest.TestCase):
         (self.tools / 'engine_patches.py').write_text("MATCH_CUTS = {'main': ['engine rule'], 'sdk': ['engine sdk rule']}\n")
         tables, _ = self.registry()
         self.assertEqual(tables['SDK_MATCH_CUTS'], {'sdk': ['sdk rule', 'engine sdk rule'], 'main': ['engine rule']})
+
+    def test_deferred_placement_only_on_android(self):
+        rules = [{'name': 'ordinary'}, {'name': 'placement', 'alias_only': True}]
+        (self.tools / 'sdk_patches.py').write_text(f"MATCH_CUTS = {{'sdk': {rules!r}}}\n")
+        for target, expected in [('apple', rules[:1]), ('android', rules)]:
+            tables, _ = self.registry(target=target)
+            self.assertEqual(tables['SDK_MATCH_CUTS']['sdk'], expected)
 
     def test_repository_patches_under_bracketed_directory(self):
         tools = self.tmp / 'game [0400486024DEC000][v131072]' / 'dm/tools'; tools.mkdir(parents=True)
