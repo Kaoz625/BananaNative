@@ -16,7 +16,9 @@
 //
 // On while the guest Vulkan layer's high_rate is on (vka_guest_high_rate: guest_vk high_rate or DM_VK_GUEST_HIGH_RATE, which paces the game above 60) and the frame limit (nxhost_fps_limit_get, live: the launcher's cap and the in-game panel) is set and not 60;
 // DM_MEWG_CLOCK=off keeps it off. At 60, the profile's default limit, the game runs as it always has. The callback writes guest memory only; it checks the build, the clock's GOT
-// slot and x9 at the gate. Gate frame (entry.S dm_gate): x0..x30 at r[0..30].
+// slot and x9 at the gate, and at the on edge the timer's frequency and that the clock is in the game's own state (now 0, prev 0, err 0, flag 1, rate 60.0); a failed check
+// before the gate is on turns it off for the session and writes nothing; one while it is on (x9, frequency) writes back rate 60.0 once, then nothing.
+// Gate frame (entry.S dm_gate): x0..x30 at r[0..30].
 #include "hle.h"
 #include "dm.h"
 #include <stdlib.h>
@@ -144,12 +146,17 @@ static void mewg_clock_gate(uint64_t *r, int param) {
     int lim = nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
     int want = wanted(lim);
     if (want != g_on) {
-        if (want) {
+        if (want) {   // every check before the first write: a failed one turns the gate off for the session and writes nothing
             int64_t freq = (int64_t)rd8(g_timer + T_FREQ);
             if (freq <= 0) { LOG("[RED] mewg clock: the timer's frequency is %lld; the game clock is left as it is", (long long)freq); g_dead = 1; return; }
-            if (rd8(g_clock + S_NOW) || rd8(g_timer + T_PREV) || *(volatile uint8_t *)(g_clock + S_FLAG) != 1)
-                LOG("[RED] mewg clock: the clock is not in the game's own state at the on edge (now %llu prev %llu); written anyway", (unsigned long long)rd8(g_clock + S_NOW),
-                    (unsigned long long)rd8(g_timer + T_PREV));
+            uint64_t now = rd8(g_clock + S_NOW), prev = rd8(g_timer + T_PREV), err = rd8(g_timer + T_ERR), rate = rd8(g_clock + S_RATE);
+            uint8_t flag = *(volatile uint8_t *)(g_clock + S_FLAG);
+            if (now || prev || err || flag != 1 || rate != RATE_60) {
+                LOG("[RED] mewg clock: the clock is not in the game's own state at the on edge (now %llu prev %llu err %lld flag %u rate %#llx); off for this session, "
+                    "the game clock is left as it is", (unsigned long long)now, (unsigned long long)prev, (long long)err, flag, (unsigned long long)rate);
+                g_dead = 1;
+                return;
+            }
             LOG("mewg clock: on (the vsync rate from real time; frame limit %d fps)", lim);
             g_last = 0; g_carry = 0; stats_reset();
         } else {

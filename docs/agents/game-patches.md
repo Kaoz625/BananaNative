@@ -601,7 +601,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 - **1.1.21220 `main`** `2b5b50dd…` ([patches.py:12](../../dm/games/04009B802881A000/patches.py#L12))
   - gate 44 at `+0xaf13ec`: frame-time function main+0xaf13e0: the snap flag's load (ldrb w10,[x9,#0x10]); x9 the vsync clock (+0 now, +8 rate, +0x10 flag), the timer (+0 output, +8 frequency, +0x10 prev, +0x18 error) at x9 - 0x38
-  - host [mewg_clock.c:25](../../dm/host/android/mewg_clock.c#L25): build check
+  - host [mewg_clock.c:27](../../dm/host/android/mewg_clock.c#L27): build check
 
 ### Monster Hunter Rise
 

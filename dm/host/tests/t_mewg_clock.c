@@ -1,7 +1,8 @@
 // Mewgenics game clock (android/mewg_clock.c) on a sparse copy of main's layout, with the frame-time function main+0xaf13e0 modelled here from its disassembly: the clock gives
 // each frame its real length (game time = real time to the tick at 120, 109 steady, 90 in 1-1-2, 30 and uneven frames), a pause or load counts as one 1/60 s frame, a limit of 60
 // or none writes nothing, a live 120 -> 60 -> 120 puts back rate 60.0 exactly with no output at or below 0, and DM_MEWG_CLOCK=off, no high_rate, another build, a GOT that does
-// not match, x9 not the clock and a timer without frequency write nothing. Every case runs in its own process.
+// not match, x9 not the clock, a timer without frequency and a clock not in the game's own state at the on edge (now, prev, err, flag, rate) write nothing; x9 not the clock
+// while on writes rate 60.0 back once. Every case runs in its own process.
 #include "../android/mewg_clock.c"
 #include <assert.h>
 #include <math.h>
@@ -136,6 +137,32 @@ static void gate_no_freq(void) {   // the game's own frame divides by the freque
     for (int i = 0; i < 300; i++) { callbacks[OBS_MEWG_CLOCK](r, 0); g_now += 8333333; }
     assert(g_writes == 0 && getd(M_CLOCK + S_RATE) == 60.0 && g_img[M_CLOCK + S_FLAG] == 1);
 }
+// The on edge with the clock not in the game's own state: the gate turns off for the session and writes nothing (one case for each field it checks)
+static void off_state(uint64_t off, int byte, uint64_t v) {
+    setup(MEWG_CLOCK_BUILD, 1, 1000000000);
+    if (byte) g_img[off] = (uint8_t)v; else put8(off, v);
+    uint64_t r[32] = {0}; r[9] = (uint64_t)(uintptr_t)g_img + M_CLOCK;
+    uint64_t rate = get8(M_CLOCK + S_RATE);
+    for (int i = 0; i < 300; i++) { callbacks[OBS_MEWG_CLOCK](r, 0); g_now += 8333333; }
+    assert(g_writes == 0 && g_dead && !g_on && get8(M_CLOCK + S_RATE) == rate);
+    if (byte) assert(g_img[off] == (uint8_t)v); else assert(get8(off) == v);
+}
+static void gate_state_now(void) { off_state(M_CLOCK + S_NOW, 0, 123456789); }
+static void gate_state_prev(void) { off_state(M_TIMER + T_PREV, 0, 987654321); }
+static void gate_state_err(void) { off_state(M_TIMER + T_ERR, 0, (uint64_t)-5); }
+static void gate_state_flag(void) { off_state(M_CLOCK + S_FLAG, 1, 0); }
+static void gate_state_rate(void) { off_state(M_CLOCK + S_RATE, 0, 0x404d800000000000ull); }   // 59.0
+// x9 not the clock while the gate is on: rate 60.0 written back once, then nothing
+static void gate_x9_while_on(void) {
+    setup(MEWG_CLOCK_BUILD, 1, 1000000000);
+    run(300, t120, NULL);
+    int w = g_writes;
+    uint64_t r[32] = {0}; r[9] = (uint64_t)(uintptr_t)g_img + M_CLOCK + 0x40;
+    for (int i = 0; i < 300; i++) { callbacks[OBS_MEWG_CLOCK](r, 0); game_frame(); g_now += 8333333; }
+    assert(g_writes == w + 1 && get8(M_CLOCK + S_RATE) == RATE_60 && g_dead && !g_on);
+    for (int i = 0; i < 300; i++) frame(8333333);
+    assert(g_writes == w + 1);
+}
 static void gate_bad_x9(void) {
     setup(MEWG_CLOCK_BUILD, 1, 1000000000);
     uint64_t r[32] = {0}; r[9] = (uint64_t)(uintptr_t)g_img + M_CLOCK + 0x40;
@@ -162,6 +189,12 @@ int main(void) {
     in_child(gate_bad_got, "a GOT that does not match");
     in_child(gate_no_freq, "a timer without frequency");
     in_child(gate_bad_x9, "x9 not the clock");
+    in_child(gate_state_now, "the clock's now not 0 at the on edge: nothing written");
+    in_child(gate_state_prev, "the timer's prev not 0 at the on edge: nothing written");
+    in_child(gate_state_err, "the timer's error not 0 at the on edge: nothing written");
+    in_child(gate_state_flag, "the snap flag not 1 at the on edge: nothing written");
+    in_child(gate_state_rate, "the rate not 60.0 at the on edge: nothing written");
+    in_child(gate_x9_while_on, "x9 not the clock while on: rate 60.0 back once, then nothing");
     printf("t_mewg_clock: ok\n");
     return 0;
 }
