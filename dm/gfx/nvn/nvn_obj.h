@@ -14,7 +14,7 @@
 typedef struct { uint32_t flags; } dev_builder_t;                       FITS(dev_builder_t, NVNdeviceBuilder);
 typedef struct { uint32_t magic, flags, origin, depth_mode; void *dbg_cb, *dbg_data; } dev_t_;  FITS(dev_t_, NVNdevice);
 
-typedef struct { NVNdevice *dev; uint32_t flags; uint64_t cmd_sz, comp_sz, ctl_sz, flush; void *mem; uint64_t mem_sz; } queue_builder_t;
+typedef struct { NVNdevice *dev; uint32_t flags, rt_size_plus_one; uint64_t cmd_sz, comp_sz, ctl_sz, flush; void *mem; uint64_t mem_sz; } queue_builder_t;
 FITS(queue_builder_t, NVNqueueBuilder);
 typedef struct { uint32_t magic; NVNdevice *dev; uint64_t submits; int origin_ll; uint64_t serial; } queue_t;  FITS(queue_t, NVNqueue);
 
@@ -182,6 +182,7 @@ enum {
     OP_DEPTH_BOUNDS,   // SetDepthBounds (p_depth_bounds; nvn_dbnd.h)
     OP_PATCH_SIZE,   // SetPatchSize (p_patch_size)
     OP_AS_BUILD,   // expanded into inline buffer updates at submit
+    OP_AS_EXEC, OP_AS_COPY, OP_BIND_AS, OP_RT_DISPATCH,
     OP_COUNT_
 };
 // Payload (immediately follows op_hdr)

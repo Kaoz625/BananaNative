@@ -896,8 +896,11 @@ DM_VK_REPLAY_NICE	developer	Graphics			text			both
 DM_VK_ROWS	developer	Graphics			text			both							
 DM_VK_RP_AREA	developer	Graphics			text			both							
 DM_VK_RP_SHARED	developer	Graphics			text			both							
+DM_VK_RT	developer	Graphics			text			both							
+DM_VK_RT_LIBRARY	internal	Diagnostics			text			both						test harness	
 DM_VK_RT_LOG	developer	Diagnostics			text			both							
 DM_VK_RT_LOG_LINES	developer	Diagnostics			text			both							
+DM_VK_RT_PROBE	developer	Diagnostics			text			both							
 DM_VK_SAMP_SLOTS	developer	Diagnostics			text			both							
 DM_VK_SB_PEEK	developer	Diagnostics			text			both							
 DM_VK_SB_PEEK_AT	developer	Diagnostics			text			both							

@@ -37,6 +37,17 @@ add_custom_command(OUTPUT ${GEN}/depth_copy_words.h
   COMMAND ${NX_GLSLC} -O --target-env=vulkan1.1 -mfmt=c ${DEPTH_COPY} -o ${GEN}/depth_copy_words.h
   DEPENDS ${DEPTH_COPY} VERBATIM)
 add_custom_target(nx_depth_copy DEPENDS ${GEN}/depth_copy_words.h)
+set(RT_WORDS)
+foreach(kernel instances probe)
+  set(src ${GFX}/vk_android/rt_${kernel}.comp)
+  set(dst ${GEN}/rt_${kernel}_words.h)
+  add_custom_command(OUTPUT ${dst}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+    COMMAND ${NX_GLSLC} -O --target-env=vulkan1.2 -mfmt=c ${src} -o ${dst}
+    DEPENDS ${src} VERBATIM)
+  list(APPEND RT_WORDS ${dst})
+endforeach()
+add_custom_target(nx_rt_words DEPENDS ${RT_WORDS})
 
 # Mach-O assembly → ELF assembly (macho_asm_to_elf.py), so the Apple sources stay as they are
 set(ASM_IN ${HOST}/entry.S ${GFX}/nvn/nvn_entry.S ${GFX}/nvn/nvn_thunks.S)
@@ -137,7 +148,7 @@ function(nxhost_add tgt game)
     add_custom_target(${tgt}_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/game.py seed ${game} ${SEED_H} BYPRODUCTS ${SEED_H} COMMENT "prewarm seed ${game}")
   endif()
   add_library(${tgt} SHARED ${HOST_C} ${GFX_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-  add_dependencies(${tgt} ${tgt}_seed nx_gsr2_convert nx_depth_copy)
+  add_dependencies(${tgt} ${tgt}_seed nx_gsr2_convert nx_depth_copy nx_rt_words)
   target_include_directories(${tgt} PRIVATE ${GEN} ${GEN}/${game} ${GFX}/nvn/include ${TP}/vulkan-headers/include ${TP}/libvpx ${TP}/libvpx/config ${TP}/dav1d/include ${TP}/stb_vorbis ${HOST} ${NX_COOP_VENDOR_DIR})
   # DM_NUP_ZSTD: compressed files of a NUP container are decompressed with zstddec (dm/host/nup_image.h)
   target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD NX_ONLINE=1 NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)

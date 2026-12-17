@@ -179,6 +179,19 @@ static vkpg_lib_stamp g_lib_stamp;     // its stamp <file>.lib as last read or w
 // DM_VK_PCACHE_SKIP_UNCHANGED (restart; default 1): a save whose blob is the file already on disk (vkpg_pcache_unchanged) is not written, and the stamp is written only
 // when its text changes. 0: no hash is taken, and every save writes the blob and its stamp (the behaviour before 2026-12-04)
 static int pc_skip_on(void) { return VKA_ENV("DM_VK_PCACHE_SKIP_UNCHANGED", 1) != 0; }
+
+// Use the game's pipeline cache for the ray-query kernels too. As with ordinary
+// compute pipelines, hold the stats lock only while publishing the counters.
+VkResult vka_rt_compile(const VkComputePipelineCreateInfo *info, VkPipeline *out) {
+    VkResult r = vk.vkCreateComputePipelines(V.dev, g_pc, 1, info, NULL, out);
+    if (!r) {
+        pthread_mutex_lock(&g_mu);
+        g_made++;
+        pthread_mutex_unlock(&g_mu);
+    }
+    return r;
+}
+
 static uint64_t g_ngfx, g_ncs, g_nfail, g_ncs_over, g_create_ns, g_frame_made;   // all pipelines made (frame path, background and prewarm); g_frame_made / g_create_ns: on the frame path only
 static uint64_t g_probe_hit, g_probe_miss, g_probe_miss_ns;          // GPL: the cache-only try before a link (VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT)
 static _Atomic uint64_t g_save_ns_total, g_hy_draws, g_pw_wait_ns;

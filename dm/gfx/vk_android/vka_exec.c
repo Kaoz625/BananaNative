@@ -35,7 +35,7 @@ static VkCommandBuffer g_cb;   // the submission being recorded (NULL without a 
 #include "vka_retire.h"
 static uint64_t g_cur_fence;   // the replay's reserved fence, or 0 when reserved at commit
 VkCommandBuffer vka_rp_cb(void) { return g_cb; }
-enum { POST_OQ_REPORT = 5, POST_OQ_DISCARD = 6, POST_OQ_ACCUMULATE = 8 };
+enum { POST_OQ_REPORT = 5, POST_OQ_DISCARD = 6, POST_OQ_ACCUMULATE = 8, POST_RT = 9 };
 typedef struct { int kind; uint32_t mode, v, type; uint64_t addr, q0, q1; } pop;   // kind 1 event, 2 counter report, 3 frame span, 4 report marker (DM_VK_RC_LOG), 7 completion time (DM_VK_TSCAL); occlusion q0..q1 are query sequence numbers
 static pop *g_post; static int g_npost, g_postcap;
 static uint64_t g_frame, g_stat_ops, g_stat_draws, g_stat_skipped;
@@ -388,9 +388,13 @@ static uint64_t sh_get(uint32_t qi, uint32_t use, PFN_vkGetQueryPoolResults get)
     if (atomic_load(&g_slot_use[slot]) == use && !get(V.dev, g_sqp, qi, 1, 8, &t, 8, VK_QUERY_RESULT_64_BIT) && atomic_load(&g_slot_use[slot]) == use) return t;
     return sh_find(j, idx, use, &t) ? t : 0;   // (reused before or during the read, which then fails or reads the reset query: saved by sh_save)
 }
+void vka_rt_report(uint32_t *words, uint64_t tag) {
+    post((pop){.kind = POST_RT, .addr = (uintptr_t)words, .q0 = tag});
+}
+
 static void post_run(void *ops_, int n) {   // the completion thread, in submission order, before the fence reads as done
     pop *ops = ops_;
-    for (int i = 0; i < n; i++) if (ops[i].kind < 1 || ops[i].kind > POST_OQ_ACCUMULATE) {   // (diagnostic: an op array that is not one, see vka_dev.c's checks of the post records)
+    for (int i = 0; i < n; i++) if (ops[i].kind < 1 || ops[i].kind > POST_RT) {   // (diagnostic: an op array that is not one, see vka_dev.c's checks of the post records)
         static _Atomic int k; if (atomic_fetch_add(&k, 1) < 8) VRED("completion effects: op %d of %d has kind %d (address %#llx): not an op array (freed or overwritten); its effects are dropped (not freed)",
                                                                    i, n, ops[i].kind, (unsigned long long)ops[i].addr);
         return;
@@ -417,6 +421,16 @@ static void post_run(void *ops_, int n) {   // the completion thread, in submiss
         if (nt && atomic_fetch_sub(&tslog, 1) > 0) VLOG("ts log: submission completes at %.2f ms, %d timestamp reports spanning %.2f ms (%s):%s ... last%s", fmod((double)g / 1e6, 100000.0), nt, (double)(last - first) / 1e6, g_sqp ? "segment" : "submission", b, lb); }
     for (int i = 0, q = 0; i < n; i++) {
         if (ops[i].kind == 4) { atomic_store(&g_rc_done, ops[i].addr); continue; }   // DM_VK_RC_LOG: this submission's reports up to here are written
+        if (ops[i].kind == POST_RT) {
+            // The submission's scratch allocation is live until this callback returns.
+            const uint32_t *v = (const void *)(uintptr_t)ops[i].addr;
+            static unsigned faults, checked;
+            if (v[0]) {
+                if (faults++ < 8) VRED("[rt] program %llu shader fault %u at %#x, detail %#x, function %#x",
+                                      (unsigned long long)ops[i].q0, v[0], v[1], v[2], v[3]);
+            } else if (!checked++) VLOG("[rt] completed game dispatch without a shader fault");
+            continue;
+        }
         if (ops[i].kind == POST_OQ_REPORT || ops[i].kind == POST_OQ_DISCARD || ops[i].kind == POST_OQ_ACCUMULATE) { oq_done(&ops[i], ticks); continue; }
         if (ops[i].kind == 7) { atomic_store(&g_cal_post[(ops[i].q0 - 1) % VKA_NSLOT], now_ns()); continue; }   // this slot's submission had its completion processed now
         if (ops[i].kind == 3) {   // the frame's span to here (the adaptive GPU clock floor)
@@ -1153,6 +1167,7 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     g_hrec[fence % NHREC].sub_ns = now_ns();
     g_slot[g_slot_k].fence = fence;
     if (vka_nan_on() || vka_texstats_on()) vka_nan_commit(fence);
+    vka_rt_retire(fence);
     vka_scratch_retire(fence);
     vka_memu_retire(fence);   // (mesh draws through compute: the submission's arena)
     if (r) {
@@ -2244,6 +2259,12 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_DRAW_IDX: if (S.rc_skip) vka_rtlog_skip(&S.rt, S.has_rt, &S.d, "skipped by a render condition");
                           if (!S.rc_skip && g_cb) { p_draw_idx t; g_stat_draws++; mdx_before_draw(p, NULL); qdx_before_draw(p, NULL); memu_before_draw(p, NULL); uint64_t sk = 0; if (g_oqc.count) vka_draw_stats(NULL, &sk, NULL, NULL);
                           vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, NULL, draw_idx_rec(a, h.size, &t)); oq_lost(sk); } else if (!S.rc_skip && g_oqc.count) g_oqc.lost++; break;
+        case OP_AS_EXEC: case OP_AS_COPY: case OP_BIND_AS: case OP_RT_DISPATCH:
+            if (V.ray_query && g_cb && h.size >= 8) {
+                vka_rp_end(); vka_ub_flush(); vka_disp_settle(g_cb); vka_gbar_settle(g_cb);
+                vka_rt_exec(g_cb, h.op, a, h.size - 8, &S.d);
+            }
+            break;
         case OP_DISPATCH: mdx_write(); qdx_write(); if (!S.rc_skip && g_cb) vka_dispatch(&S.d, a); break;
         case OP_TF_STATE: vka_tf_state(a, g_cb); break;   // transform feedback's byte counts, and what was captured copied out at End / Pause (vka_tf.c); the state itself: vka_state_op above
         case OP_DRAW_TEX: not_yet(h.op); if (!S.rc_skip && g_oqc.count) { g_oqc.lost++; g_oqs_skip++; } break;

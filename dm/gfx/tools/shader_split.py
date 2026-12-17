@@ -6702,7 +6702,7 @@ def write_rt_modules(pkg, modules):
         with open(os.path.join(pkg, key + '.manifest'), 'w', encoding='utf-8') as f: json.dump(plan.manifest, f, sort_keys=True)
         with open(os.path.join(pkg, key + '.json'), 'w', encoding='utf-8') as f: json.dump([job], f, sort_keys=True)
         linked += len(plan.modules)
-    print(f'RTCore: linked {linked}/{len(modules)} modules for translation (Vulkan dispatch unsupported)', flush=True)
+    print(f'RTCore: linked {linked}/{len(modules)} modules for translation (Vulkan direct variants: vk_rt_pack.py)', flush=True)
 
 
 def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
