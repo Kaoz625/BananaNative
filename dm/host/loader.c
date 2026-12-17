@@ -439,6 +439,14 @@ static void read_layout(module_t *m, const char *dir) {
             if (m->n_ue_cvar == (int)(sizeof m->ue_cvar / sizeof *m->ue_cvar) || strlen(key + 8) >= sizeof m->ue_cvar[0].name) die("%s: too many Unreal console variables, or too long a name: %s", path, key);
             snprintf(m->ue_cvar[m->n_ue_cvar].name, sizeof m->ue_cvar[0].name, "%s", key + 8); m->ue_cvar[m->n_ue_cvar++].off = v;
         }
+        else if (!strcmp(key, "ALIAS_CUT")) {
+            unsigned i = m->n_alias_cut;
+            if (i >= sizeof m->alias_cut / sizeof *m->alias_cut || (v & 3) ||
+                sscanf(line, "# %*s %*s %x %x", &m->alias_cut[i].old_word, &m->alias_cut[i].new_word) != 2)
+                die("%s: invalid ALIAS_CUT", path);
+            m->alias_cut[i].off = v;
+            m->n_alias_cut++;
+        }
         else if (!strcmp(key, "BUILD_ID")) sscanf(line, "# %*s %32s", m->build_id);
 #if PLAT_ANDROID
         else if (!strcmp(key, "REQUIRES_LSE") && v && !(getauxval(AT_HWCAP) & HWCAP_ATOMICS))
@@ -525,7 +533,24 @@ void dm_fps_state_apply(void) {
     // The frame limit (DM_FPS_LIMIT, on Android the profile's fps_limit) caps the step too (hle_fpslock.c dm_fps_step_fold)
     dm_fps_step_fold();
 }
+// The SDK placement loop is a single change. Validate every original word before writing any.
+static void apply_alias_cuts(module_t *m, uint64_t alias) {
+    if (!m->n_alias_cut || alias >= (64ull << 30)) return;
+    if (m->n_alias_cut != sizeof m->alias_cut / sizeof *m->alias_cut || m->text_end > m->size)
+        die("%s: incomplete alias placement loop", m->name);
+    for (unsigned i = 0; i < m->n_alias_cut; i++) {
+        uint64_t off = m->alias_cut[i].off;
+        if (off >= m->text_end || m->text_end - off < 4 || (i && off <= m->alias_cut[i-1].off) ||
+            *(uint32_t *)(m->base + off) != m->alias_cut[i].old_word)
+            die("%s: alias placement mismatch at %#llx", m->name, (unsigned long long)off);
+    }
+    for (unsigned i = 0; i < m->n_alias_cut; i++)
+        *(uint32_t *)(m->base + m->alias_cut[i].off) = m->alias_cut[i].new_word;
+}
+
 static void install_key_page(module_t *m) {
+    const char *as = getenv("DM_ALIAS_SIZE");
+    apply_alias_cuts(m, as && *as ? strtoull(as, NULL, 0) : DM_GAME_MEM_ALIAS);
     if (m->key_page_off + m->key_page_size > m->size) die("%s: key page out of range", m->name);
     uint64_t *page = (uint64_t *)(m->base + m->key_page_off);
     memset(page, 0, m->key_page_size);
