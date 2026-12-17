@@ -112,6 +112,13 @@ class FrostbiteTests(unittest.TestCase):
         self.assertEqual(fb.resources(self.root, fb.COMPILED_BYTECODE),
                          {(str(root / 'Patch/NX/second/cas_02.cas'), 123, 30): (42, 'example')})
 
+        # A four-byte CAS ID still indexes the list when persistent IDs are present.
+        chunks = dbo_obj('installChunks', [dbo_obj(None, [dbo_str('name', 'first'), dbo_i32('persistentIndex', 1)]),
+                                           dbo_obj(None, [dbo_str('name', 'second'), dbo_i32('persistentIndex', 0)])], kind=1)
+        (root / 'Data/layout.toc').write_bytes(toc_file(dbo_obj(None, [dbo_obj('installManifest', [chunks])])))
+        self.assertEqual(fb.resources(self.root, fb.COMPILED_BYTECODE),
+                         {(str(root / 'Patch/NX/second/cas_02.cas'), 123, 30): (42, 'example')})
+
     def test_patch_table_references_base_cas_on_same_platform(self):
         root = Path(self.root)
         (root / 'Data/NX').rename(root / 'Data/Sprout')

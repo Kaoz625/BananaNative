@@ -80,11 +80,13 @@ def _read(p):
 
 
 def install_chunks(romfs):
-    """Map each persistentIndex (or ordinal in older layouts) to its install folder."""
+    """Keep ordinal and persistent IDs separate. The same number can name different folders."""
     d = _read(os.path.join(romfs, 'Data', 'layout.toc'))
     (_, lay), _ = dbobject(d, TOC_BODY)
     if not isinstance(lay, dict) or 'installManifest' not in lay: raise ValueError('Data/layout.toc: no installManifest')
-    return {c.get('persistentIndex', i) & 0xffffffff: c['name'] for i, c in enumerate(lay['installManifest']['installChunks'])}
+    chunks = lay['installManifest']['installChunks']
+    return ({i: c['name'] for i, c in enumerate(chunks)},
+            {c.get('persistentIndex', i) & 0xffffffff: c['name'] for i, c in enumerate(chunks)})
 
 
 def tocs(romfs):
@@ -130,7 +132,7 @@ def toc_bundles(d, what, sb=None):
 def cas_path(romfs, platform, cid, chunks):
     """The cas file a cas id names"""
     pi, n = cid[2:] if len(cid) == 4 else struct.unpack_from('>IH', cid, 2)
-    if pi not in chunks: raise ValueError(f'cas id {cid.hex()}: no install chunk has persistentIndex {pi:#x}')
+    if pi not in chunks: raise ValueError(f'cas id {cid.hex()}: unknown install chunk {pi:#x}')
     return os.path.join(romfs, 'Patch' if cid[1] else 'Data', platform, *(p for p in chunks[pi].split('/') if p), f'cas_{n:02d}.cas')
 
 
@@ -154,10 +156,12 @@ def manifest(d, off, order='<'):
 def resources(romfs, rtype):
     """Every res of type rtype (a name_hash) the bundles of every superbundle hold → {(cas path, offset, stored size): (size, name)}, each stored copy once. Data/ and Patch/ are read
     alike: a shader's key is its content, so a base copy the update replaced only adds a shader the game no longer uses"""
-    chunks, out = install_chunks(romfs), {}
+    ordinal, persistent = install_chunks(romfs)
+    out = {}
     for platform, t in tocs(romfs):
         sibling = t[:-4] + ".sb"
         sb = _read(sibling) if os.path.exists(sibling) else None
+        chunks = ordinal if sb is not None else persistent
         bundles, found = {}, []
         for index, ((cid, off, size), ents) in enumerate(toc_bundles(_read(t), t, sb)):
             path = None if cid is None else cas_path(romfs, platform, cid, chunks)
