@@ -1431,7 +1431,7 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 
 ## Guest Vulkan on Android
 
-Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver.
+Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 64 and Super Mario Sunshine, Super Mario Galaxy, Hades, Minecraft, Re:ZERO) pass their Vulkan calls to the phone's own driver (`dm/gfx/vk_android/vka_guest.c`). The entries below are what the Switch's driver lets pass and the phone's does not; each fix makes the game's commands valid Vulkan, so it holds on every driver. The fixes found on one game so far run only for a profile whose `guest_vk` key names them ([dm/games/README.md](../../dm/games/README.md), each with a `DM_VK_GUEST_*` switch that overrides it): the mailbox listing below.
 
 ### Guest Vulkan passed through to the device's driver (Android)
 
@@ -1488,6 +1488,14 @@ Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 
 - **Cause:** the format is optional; neither Qualcomm's driver on the Adreno 740 nor Turnip samples it (the twin's log line shows on both). Super Mario 64 keeps N64 textures in linear R4G4 images the CPU writes (upstream's reference, Packed 16-bit and 8-bit formats). Every other packed 16-bit format it uses is sampled by both drivers.
 - **Fix:** such an image is made as an `R4G4B4A4_UNORM_PACK16` twin with memory of its own. The game sees the 1-byte layout it asked for (memory requirements, `vkGetImageSubresourceLayout`) and binds its memory as the twin's source; before each submission every twin whose source bytes changed since its last unpack is unpacked into it (r and g from the high and low nibble), and its views read b as 0 and a as 1. Only linear, single-level, single-layer 2D images the CPU writes. `vkGetPhysicalDeviceFormatProperties` reports R4G4 as sampled in linear images.
 - **Found on:** Super Mario 3D All-Stars' Super Mario 64 (`010049900F546001`): 32x32 images from boot.
+
+### A game that asks for the mailbox present mode
+
+- **Symptom:** the game stops before its first frame with an `nn::diag` abort; the guest log has shown one `[gvk] swapchain … present mode 2` (FIFO) line.
+- **Cause:** SDL3's GPU API checks the present mode a game sets (`SDL_SetGPUSwapchainParameters`) against `vkGetPhysicalDeviceSurfacePresentModesKHR`, and the nn::vi surface listed FIFO only. Mewgenics asks for `SDL_GPU_PRESENTMODE_MAILBOX`, so SDL fails and the game aborts with "Failed to set swapchain".
+- **Fix:** the surface lists FIFO and MAILBOX (`vka_guest.c` `present_modes`) for a profile with the `guest_vk` word `mailbox` (`DM_VK_GUEST_MAILBOX` overrides it); other games see FIFO alone. The mode a swapchain is created with is only logged: every guest frame still goes through the host's present thread and its FIFO pacing (`vka_present.c`).
+- **Found on:** Mewgenics on the AYN Thor (Adreno 740), at boot.
+
 ### Switch-driver habits made valid for the phone's driver
 
 - `ArrayStride` on a struct member ([Vulkan shaders generated at run time](#vulkan-shaders-generated-at-run-time)): copied onto the array type and the member decoration dropped, so the module validates (`vkg_spv_strides`; all 552 of Super Mario Sunshine's modules with one pass `spirv-val`).

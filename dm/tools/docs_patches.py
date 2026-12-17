@@ -270,6 +270,9 @@ SWITCH_BINDING = [
     ('jit_route', '', {'what': 'a route for the nn::jit capture', 'now': 'game', 'goal': 'game', 'purpose': 'runtime', 'why': "the game's own menus, for the image an iPhone serves"}),
     ('jit_out_code', '', {'what': 'where a nn::jit output lists the code it made', 'now': 'game', 'goal': 'game', 'purpose': 'runtime', 'why': "the layout of the game's own output buffer, for the image an iPhone serves"}),
     ('op_mode', '', {'what': 'the operation mode at start', 'now': 'game', 'goal': 'game', 'purpose': 'runtime', 'why': "the game's controls (handheld: the touch screen instead of a gyro pointer)"}),
+    ('guest_vk', '', {'what': "the guest Vulkan layer's fixes for a game that renders with Vulkan itself, on where the profile names them", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
+     'why': "each makes the game's Vulkan valid on the phone's driver or saves driver work, but was run on one game only",
+     'kept': 'per game until the other games that render with Vulkan themselves (Super Mario 3D All-Stars, Super Mario Galaxy 1 and 2, Hades) are run with them on the phone'}),
 ]
 
 
