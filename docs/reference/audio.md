@@ -440,3 +440,10 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Cause:** Admission counted only pending buffers, and polling outputs started a release worker without an event.
 - **Fix:** Count accepted buffers until reclaim and start a worker only when a guest provides an event.
 - **Found on:** Upstream nxnative. [`cb08cd2dd`](https://github.com/seedds/nxnative/commit/cb08cd2dd) [`cf43fe450`](https://github.com/seedds/nxnative/commit/cf43fe450)
+
+### OutputStream startup event
+
+- **Symptom:** An empty stream waits indefinitely for permission to write its first block.
+- **Cause:** Only completion of a queued block signaled the event.
+- **Fix:** On transition to started, reclaim released blocks and signal the bound event outside the lock if the queue has room.
+- **Found on:** [Upstream regression](https://github.com/seedds/nxnative/commit/551a60fd7).

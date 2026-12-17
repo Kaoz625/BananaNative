@@ -1793,3 +1793,17 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** A Switch 2 game can request the NX-format MiiModel archive under a Switch 2 system-data ID.
 - **Fix:** Route that ID to the existing Mii stand-in. The Android host generates the files in its own system-data directory.
 - **Found on:** [Mario Kart 8 Deluxe 4.0.1](../../dm/games/0400152000022000/README.md).
+
+### Global symbol lookup honors forced replacements
+
+- **Symptom:** Downwell crashes when reporting an offline leaderboard error.
+- **Cause:** Global lookup returned the raw SDK function even when relocation used a host replacement.
+- **Fix:** Check for a loaded definition before applying the forced replacement. Keep host lookups direct and optional probes absent.
+- **Found on:** [Upstream regression](https://github.com/seedds/nxnative/commit/e1f2c6e82).
+
+### Host file descriptor zero
+
+- **Symptom:** A file opened with standard input closed looks like a null handle.
+- **Cause:** Shifting descriptor zero left still gives zero.
+- **Fix:** Encode host descriptors plus one and check the range when decoding. Image handles retain their existing encoding.
+- **Found on:** [Upstream regression](https://github.com/seedds/nxnative/commit/4e6ff0d2c).
