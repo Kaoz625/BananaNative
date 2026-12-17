@@ -202,6 +202,17 @@ def load_patches():
     return tables, where
 PATCHES, PATCH_WHERE = load_patches()
 BUILD_ID = MOD.build_id[:0x10].hex()
+# Share the unwind index and lazy text snapshot only during read-only rule selection.
+_match_module = None
+def match_input(rules):
+    global _match_module
+    if not rules: return IMG
+    if _match_module is None:
+        from nso_match import Image, MatchError
+        try: _match_module = Image(IMG, TEXT_END)
+        except MatchError: _match_module = IMG  # Preserve each rule's normal miss report.
+    return _match_module
+
 alias_only = set()
 cuts = list(PATCHES['CUTS'].get(BUILD_ID, []))
 VARIANT = os.environ.get('DM_PATCH_VARIANT', '')
@@ -228,8 +239,10 @@ if BUILD_ID not in PATCHES['CUTS']:
             if bid: own.add(bid)
             if bid and bid != BUILD_ID and PATCHES['CUTS'].get(bid): known.append((bid, c[2], len(PATCHES['CUTS'][bid])))
     outcomes, sdk_outcomes = [], []
-    cuts += resolve(IMG, TEXT_END, PATCHES['MATCH_CUTS'].get(profile, {}).get(NAME, []), outcomes=outcomes)
-    cuts += resolve(IMG, TEXT_END, PATCHES['SDK_MATCH_CUTS'].get(sdk_rule_module(NAME, IMG), []), outcomes=sdk_outcomes, red=False, alias_only=alias_only)
+    rules = PATCHES['MATCH_CUTS'].get(profile, {}).get(NAME, [])
+    cuts += resolve(match_input(rules), TEXT_END, rules, outcomes=outcomes)
+    rules = PATCHES['SDK_MATCH_CUTS'].get(sdk_rule_module(NAME, IMG), [])
+    cuts += resolve(match_input(rules), TEXT_END, rules, outcomes=sdk_outcomes, red=False, alias_only=alias_only)
     if BUILD_ID not in own and (known or outcomes or sdk_outcomes):   # a build the game was brought up on lost nothing
         os.makedirs(outdir, exist_ok=True)
         with open(os.path.join(outdir, NAME + '.match.tsv'), 'w', encoding='utf-8', newline='\n') as f:
@@ -241,7 +254,8 @@ if BUILD_ID not in PATCHES['CUTS']:
 FS_MATCH = None
 if NAME == 'main' and BUILD_ID not in PATCHES['FRAME_STEP']:
     from nso_match import locate_stub
-    FS_MATCH = locate_stub(IMG, TEXT_END, PATCHES['MATCH_FRAME_STEP'].get(os.path.basename(os.environ.get('DM_GAME', '').rstrip('/')), {}).get(NAME, []))
+    step_rules = PATCHES['MATCH_FRAME_STEP'].get(os.path.basename(os.environ.get('DM_GAME', '').rstrip('/')), {}).get(NAME, [])
+    FS_MATCH = locate_stub(match_input(step_rules), TEXT_END, step_rules)
 # Ordinary matched stubs do not declare a frame step. Keep their FPS dependency
 # separate: finding the engine interval alone does not prove every consumer scales.
 STUB_RULES = PATCHES['MATCH_STUBS'].get(os.path.basename(os.environ.get('DM_GAME', '').rstrip('/')), {}).get(NAME, [])
@@ -250,12 +264,13 @@ NATIVE_FPS_BLOCKED = any(r.get('fps_required', False) for r in STUB_RULES)
 STUB_MATCH = None
 if STUB_RULES and BUILD_ID not in PATCHES['STUBS']:
     from nso_match import locate_stub
-    STUB_MATCH = locate_stub(IMG, TEXT_END, [{k: v for k, v in r.items() if k != 'fps_required'} for r in STUB_RULES])
+    STUB_MATCH = locate_stub(match_input(STUB_RULES), TEXT_END, [{k: v for k, v in r.items() if k != 'fps_required'} for r in STUB_RULES])
 # The frame step state page is the page after the key page. An appended patch area starts on the first 64 KB boundary after the key page, which is that page itself when the key
 # page ends on such a boundary (Hades II's v0 main): a main that gets the state page then starts its patch area 64 KB later. Nothing has been written to the patch area yet, and
 # every other module keeps its layout
 if (BUILD_ID in PATCHES['FRAME_STEP'] or FS_MATCH) and NAME == 'main' and not FAR and PATCH_OFF < KEY_PAGE_OFF + 0x4000 + 0x1000:
     PATCH_OFF += 0x10000
+_match_module = None
 for off, ob, nb, why in cuts:
     ob, nb = bytes.fromhex(ob), bytes.fromhex(nb)
     assert len(ob) == len(nb) and IMG[off:off + len(ob)] == ob, f'cut original bytes mismatch {off:#x}: {bytes(IMG[off:off + len(ob)]).hex()}'

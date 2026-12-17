@@ -85,6 +85,18 @@ class Matching(unittest.TestCase):
         self.original = image({0x100: caller(0x100, 0x500), 0x500: [0xd2800020, RET]})
         self.rule = Image(self.original, 0x2000).recipe(0x108, 'e00317aa', 'e0124091', 'heap')
 
+    def test_image_shares_lazy_text_view(self):
+        from nso_match import Function
+        mod = Image(self.original, 0x2000)
+        first = Function(mod, 0x100, [])
+        second = Function(mod, 0x500, [])
+        self.assertIsNone(mod._text)
+        self.assertIs(first.text, second.text)
+        self.assertTrue(first.text.readonly)
+        self.assertEqual(first.text[0x108 // 4], MOV)
+        self.assertEqual(resolve(mod, 0x2000, [self.rule], lambda _: None),
+                         resolve(self.original, 0x2000, [self.rule], lambda _: None))
+
     def test_sdk_wide_rules_apply_to_nnsdk_in_subsdk(self):
         from nso_match import sdk_rule_module
         for marker in (b'NintendoSdk_nnSdk-Generic_20_5_7', b'NintendoSDK_nnSdk-18_3_0'):
