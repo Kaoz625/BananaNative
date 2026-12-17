@@ -19,6 +19,7 @@
 #include "vka.h"
 #include "vka_rsrange.h"
 #include "vka_uaspace.h"
+#include "vka_pdtab.h"
 #include "../../host/hle.h"
 #include <vulkan/vulkan_vi.h>
 #include <string.h>
@@ -235,8 +236,7 @@ static void gv_map_del(gv_map *m, uint64_t k) { int f = gv_map_find(m, k); if (f
 // On where the profile says so (guest_vk pdedup: Mewgenics); DM_VK_GUEST_PDEDUP=0/1 overrides (read once, at device creation). DM_VK_GUEST_LOG=1 logs the counts every 60 s
 enum { PDR_COUNT, PDR_FLAGS, PDR_PNEXT, PDR_RP, PDR_SHAPE, PDR_CAP, PDR_MEM, PDR_N };
 static const char *const pd_rname[PDR_N] = {"several", "flags", "pNext", "render pass", "shape", "table full", "memory"};
-enum { PD_NB = 32768, PD_CAP = 16384, PD_MAXSUB = 32 };
-#define PD_ALL ((uint64_t)~0ull)
+enum { PD_MAXSUB = 32 };
 typedef struct { uint8_t *p; size_t n, cap; int bad; } pd_buf;   // bad: 0 or PDR_* + 1
 static void pd_put(pd_buf *b, const void *v, size_t n) {
     if (b->bad || !n) return;
@@ -248,13 +248,12 @@ static void pd_u64(pd_buf *b, uint64_t v) { pd_put(b, &v, 8); }
 #define PD_FAIL(b, r) do { if (!(b)->bad) (b)->bad = (r) + 1; return; } while (0)
 // A render pass's content (what was asked of vkCreateRenderPass / 2), and per subpass whether it has a depth/stencil attachment and how many colour attachments
 typedef struct { int nodedup; uint32_t nsub; uint8_t ds[PD_MAXSUB], nc[PD_MAXSUB], cu[PD_MAXSUB]; size_t n; uint8_t b[]; } pd_rp;
-typedef struct pd_ent { struct pd_ent *next; uint64_t h; VkPipeline pipe; VkPipelineLayout layout; VkShaderModule mod[8]; uint32_t nmod; size_t n; uint8_t key[]; } pd_ent;
-typedef struct { uint64_t refs; pd_ent *ent; } pd_ref;
 static int g_pd_on;
-static pthread_mutex_t g_pd_mu = PTHREAD_MUTEX_INITIALIZER;   // the table, the references and the render passes
-static pd_ent **g_pd_tab; static uint32_t g_pd_n;   // PD_NB chains; live entries
-static gv_map g_pd_refs, g_pd_rps;   // pipeline → pd_ref, render pass → pd_rp (malloc'd)
-static uint64_t g_pd_live;   // pipelines held through the table (made by the driver, not yet destroyed)
+static pthread_mutex_t g_pd_mu = PTHREAD_MUTEX_INITIALIZER;   // the render passes
+static gv_map g_pd_rps;   // render pass → pd_rp (malloc'd)
+// The table (vka_pdtab.h, its own lock): entries by key, each pipeline's references, and the entries that name each module and layout, so a module's or layout's
+// destroy looks only at the entries that name it (not at every chain, under the lock, at each destroy)
+static pdt g_pdt; static int g_pdt_up;
 static _Atomic uint64_t g_pd_c[8], g_pd_pass[PDR_N];   // creates, hits, misses, races, dropped entries, driver destroys, modules made, modules destroyed
 static PFN_vkDestroyPipeline pd_real_destroy; static PFN_vkDestroyPipelineLayout pd_real_dlayout;
 static uint64_t pd_hash(const uint8_t *p, size_t n) {
@@ -345,7 +344,7 @@ static void pd_rp_forget(VkRenderPass rp) {   // vkDestroyRenderPass: the record
     if (old) atomic_fetch_add(&g_pd_rpn[2], 1);
 }
 // A graphics pipeline's key (b), and the modules and layout it names (e); b->bad says why the create is not deduplicated
-static void pd_key(const VkGraphicsPipelineCreateInfo *ci, pd_buf *b, pd_ent *e) {
+static void pd_key(const VkGraphicsPipelineCreateInfo *ci, pd_buf *b, pdt_names *e) {
     if (ci->sType != VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO) PD_FAIL(b, PDR_SHAPE);
     if (ci->flags & ~(VkPipelineCreateFlags)VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT) PD_FAIL(b, PDR_FLAGS);   // derivatives and every other flag: made as asked
     for (const VkBaseInStructure *s = ci->pNext; s; s = s->pNext)
@@ -359,7 +358,7 @@ static void pd_key(const VkGraphicsPipelineCreateInfo *ci, pd_buf *b, pd_ent *e)
     if (ok) { pd_u64(b, rp->n); pd_put(b, rp->b, rp->n); }
     pthread_mutex_unlock(&g_pd_mu);
     if (!ok) PD_FAIL(b, PDR_RP);
-    pd_u32(b, ci->subpass); pd_u64(b, (uint64_t)(uintptr_t)ci->layout); e->layout = ci->layout;
+    pd_u32(b, ci->subpass); pd_u64(b, (uint64_t)(uintptr_t)ci->layout); e->layout = (uint64_t)(uintptr_t)ci->layout;
     pd_u64(b, (uint64_t)(uintptr_t)ci->basePipelineHandle); pd_u32(b, (uint32_t)ci->basePipelineIndex);
     // stages
     if (!ci->stageCount || ci->stageCount > 5 || !ci->pStages) PD_FAIL(b, PDR_SHAPE);
@@ -369,7 +368,7 @@ static void pd_key(const VkGraphicsPipelineCreateInfo *ci, pd_buf *b, pd_ent *e)
         if (s->pNext) PD_FAIL(b, PDR_PNEXT);
         if (!s->module || !s->pName) PD_FAIL(b, PDR_SHAPE);
         size_t ln = strnlen(s->pName, 257); if (ln > 256) PD_FAIL(b, PDR_SHAPE);
-        all |= s->stage; e->mod[e->nmod++] = s->module;
+        all |= s->stage; e->mod[e->nmod++] = (uint64_t)(uintptr_t)s->module;
         pd_u32(b, s->flags); pd_u32(b, s->stage); pd_u64(b, (uint64_t)(uintptr_t)s->module); pd_u32(b, (uint32_t)ln); pd_put(b, s->pName, ln);
         const VkSpecializationInfo *sp = s->pSpecializationInfo; pd_u32(b, !!sp);
         if (sp) {
@@ -454,51 +453,26 @@ static void pd_key(const VkGraphicsPipelineCreateInfo *ci, pd_buf *b, pd_ent *e)
         if (!((dyn >> VK_DYNAMIC_STATE_BLEND_CONSTANTS) & 1)) pd_put(b, cb->blendConstants, sizeof cb->blendConstants);
     }
 }
-static pd_ent *pd_find(uint64_t h, const uint8_t *k, size_t n) {   // under g_pd_mu
-    for (pd_ent *e = g_pd_tab[h & (PD_NB - 1)]; e; e = e->next) if (e->h == h && e->n == n && !memcmp(e->key, k, n)) return e;
-    return NULL;
-}
-static void pd_unlink(pd_ent *e) {   // under g_pd_mu: out of the lookup (its pipeline stays while the game holds it)
-    pd_ent **pp = &g_pd_tab[e->h & (PD_NB - 1)]; while (*pp && *pp != e) pp = &(*pp)->next;
-    if (*pp) *pp = e->next;
-    int f = gv_map_find(&g_pd_refs, (uint64_t)(uintptr_t)e->pipe); if (f >= 0) ((pd_ref *)(uintptr_t)g_pd_refs.v[f])->ent = NULL;
-    g_pd_n--; free(e);
-}
-// Entries that name a destroyed module (what = 0) or layout (what = 1), or all of them (key PD_ALL: vkDestroyDevice)
+// Entries that name a destroyed module (what = PDT_MOD) or layout (PDT_LAYOUT) leave the lookup, before the driver's destroy (the handle may come back for other code)
 static void pd_drop(uint64_t key, int what) {
-    if (!g_pd_on || !g_pd_tab) return;
-    uint64_t n = 0;
-    pthread_mutex_lock(&g_pd_mu);
-    for (uint32_t i = 0; i < PD_NB && g_pd_n; i++)
-        for (pd_ent *e = g_pd_tab[i], *nx; e; e = nx) {
-            nx = e->next; int hit = key == PD_ALL;
-            if (!hit && what == 1) hit = (uint64_t)(uintptr_t)e->layout == key;
-            if (!hit && what == 0) for (uint32_t m = 0; m < e->nmod; m++) if ((uint64_t)(uintptr_t)e->mod[m] == key) hit = 1;
-            if (hit) { pd_unlink(e); n++; }
-        }
-    pthread_mutex_unlock(&g_pd_mu);
+    if (!g_pd_on || !g_pdt_up) return;
+    uint64_t n = pdt_drop(&g_pdt, key, what);
     if (n) atomic_fetch_add(&g_pd_c[4], n);
 }
 static void pd_destroy_w(VkDevice d, VkPipeline p, const VkAllocationCallbacks *a) {   // vkDestroyPipeline's slot: the driver's at the game's last reference
     (void)a; if (!p) return;
-    pthread_mutex_lock(&g_pd_mu);
-    int f = gv_map_find(&g_pd_refs, (uint64_t)(uintptr_t)p);
-    if (f < 0) { pthread_mutex_unlock(&g_pd_mu); pd_real_destroy(d, p, NULL); return; }   // not one of the table's
-    pd_ref *r = (pd_ref *)(uintptr_t)g_pd_refs.v[f];
-    if (--r->refs) { pthread_mutex_unlock(&g_pd_mu); return; }
-    gv_map_del(&g_pd_refs, (uint64_t)(uintptr_t)p); g_pd_live--;
-    if (r->ent) { pd_ent *e = r->ent; pd_ent **pp = &g_pd_tab[e->h & (PD_NB - 1)]; while (*pp && *pp != e) pp = &(*pp)->next; if (*pp) *pp = e->next; g_pd_n--; free(e); }
-    pthread_mutex_unlock(&g_pd_mu);
-    free(r); atomic_fetch_add(&g_pd_c[5], 1);
+    int r = pdt_release(&g_pdt, (uint64_t)(uintptr_t)p);
+    if (!r) return;   // still referenced
+    if (r > 0) atomic_fetch_add(&g_pd_c[5], 1);   // (r < 0: not one of the table's)
     pd_real_destroy(d, p, NULL);
 }
 static void pd_dlayout_w(VkDevice d, VkPipelineLayout l, const VkAllocationCallbacks *a) {   // vkDestroyPipelineLayout's slot
-    (void)a; if (l) pd_drop((uint64_t)(uintptr_t)l, 1);
+    (void)a; if (l) pd_drop((uint64_t)(uintptr_t)l, PDT_LAYOUT);
     pd_real_dlayout(d, l, NULL);
 }
 static void pd_slots(void) {
     g_pd_on = VKA_ENV("DM_VK_GUEST_PDEDUP", DM_GAME_GVK_PDEDUP) != 0;
-    if (g_pd_on && gvs_vkDestroyPipeline && gvs_vkDestroyPipelineLayout && (g_pd_tab = calloc(PD_NB, sizeof *g_pd_tab))) {
+    if (g_pd_on && gvs_vkDestroyPipeline && gvs_vkDestroyPipelineLayout && !pdt_init(&g_pdt)) { g_pdt_up = 1;
         pd_real_destroy = (PFN_vkDestroyPipeline)gvs_vkDestroyPipeline; pd_real_dlayout = (PFN_vkDestroyPipelineLayout)gvs_vkDestroyPipelineLayout;
         gvs_vkDestroyPipeline = (void *)pd_destroy_w; gvs_vkDestroyPipelineLayout = (void *)pd_dlayout_w;
     } else g_pd_on = 0;
@@ -507,7 +481,7 @@ static void pd_slots(void) {
 static void pd_log(void) {
     static _Atomic uint64_t last; uint64_t now = now_ns(), l = atomic_load(&last);
     if (!g_log || now - l < 60000000000ull || !atomic_compare_exchange_strong(&last, &l, now)) return;
-    pthread_mutex_lock(&g_pd_mu); uint32_t ents = g_pd_n; uint64_t live = g_pd_live; pthread_mutex_unlock(&g_pd_mu);
+    pthread_mutex_lock(&g_pdt.mu); uint32_t ents = g_pdt.n; uint64_t live = g_pdt.live; pthread_mutex_unlock(&g_pdt.mu);
     char why[160]; size_t o = 0; why[0] = 0;
     for (int i = 0; i < PDR_N; i++) o += (size_t)snprintf(why + o, sizeof why - o, "%s%s %llu", i ? ", " : "", pd_rname[i], (unsigned long long)atomic_load(&g_pd_pass[i]));
     GLOG("pipeline dedup: %llu creates, %llu hits, %llu misses, %llu races; made as asked: %s; %u entries, %llu pipelines held, %llu destroyed at the last reference, %llu entries dropped; "
@@ -746,7 +720,7 @@ GVB(vkCreateDevice, VkResult, VkPhysicalDevice pd, const VkDeviceCreateInfo *ci,
     GLOG("CreateDevice: %u queues; extensions %s; features the device lacks (VkPhysicalDeviceFeatures member index):%s", nq, ext, mn ? miss : " none");
     *out = V.dev; return VK_SUCCESS;
 }
-GV(vkDestroyDevice, void, VkDevice d, const VkAllocationCallbacks *a) { (void)d; (void)a; pd_drop(PD_ALL, 0); }   // the replay's device stays (the present keeps using it)
+GV(vkDestroyDevice, void, VkDevice d, const VkAllocationCallbacks *a) { (void)d; (void)a; if (g_pd_on && g_pdt_up) { uint64_t n = pdt_drop_all(&g_pdt); if (n) atomic_fetch_add(&g_pd_c[4], n); } }   // the replay's device stays (the present keeps using it)
 GV(vkGetDeviceQueue, void, VkDevice d, uint32_t fam, uint32_t idx, VkQueue *q) { (void)d; (void)fam; (void)idx; *q = V.q; }
 GV(vkGetDeviceQueue2, void, VkDevice d, const VkDeviceQueueInfo2 *i, VkQueue *q) { (void)d; *q = i->flags ? VK_NULL_HANDLE : V.q; }   // (no protected queues)
 
@@ -1479,7 +1453,7 @@ GVB(vkCreateShaderModule, VkResult, VkDevice d, const VkShaderModuleCreateInfo *
 GV(vkDestroyShaderModule, void, VkDevice d, VkShaderModule m, const VkAllocationCallbacks *a) {
     (void)d; (void)a; if (!m) return;
     pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_vcode, (uint64_t)(uintptr_t)m); void *keep = k >= 0 ? (void *)(uintptr_t)g_vcode.v[k] : NULL; if (k >= 0) gv_map_del(&g_vcode, (uint64_t)(uintptr_t)m); pthread_mutex_unlock(&g_obj_mu);
-    free(keep); if (g_pd_on) atomic_fetch_add(&g_pd_c[7], 1); pd_drop((uint64_t)(uintptr_t)m, 0);   // (entries that name it leave the lookup: the handle may come back for other code)
+    free(keep); if (g_pd_on) atomic_fetch_add(&g_pd_c[7], 1); pd_drop((uint64_t)(uintptr_t)m, PDT_MOD);   // (entries that name it leave the lookup: the handle may come back for other code)
     R.vkDestroyShaderModule(V.dev, m, NULL);
 }
 // A pipeline whose vertex input has a scaled format the device cannot fetch: the copies it is made from (its stage array, vertex input state, attributes) and the
@@ -1617,39 +1591,33 @@ static VkResult pso_make(VkPipelineCache c, uint32_t n, const VkGraphicsPipeline
     else if (k <= n || !(k & (k - 1)) || (k & ~(k - 1)) < n) OLOG("graphics pipelines so far: %llu", (unsigned long long)k);
     return r;
 }
+// The driver's create of a miss (pdt_create, the table's lock released) and its destroy of one another thread made first
+typedef struct { VkPipelineCache c; const VkGraphicsPipelineCreateInfo *ci; uint64_t h; size_t n; const pdt_names *nm; } pd_mk;
+static int pd_make(void *ctx, uint64_t *p) {
+    const pd_mk *m = ctx; VkPipeline q = VK_NULL_HANDLE;
+    OLOG("pipeline dedup miss: key %016llx, %zu bytes, layout %#llx, modules %#llx %#llx", (unsigned long long)m->h, m->n, (unsigned long long)m->nm->layout,
+         (unsigned long long)m->nm->mod[0], (unsigned long long)m->nm->mod[1]);
+    VkResult r = pso_make(m->c, 1, m->ci, &q); *p = (uint64_t)(uintptr_t)q; return (int)r;
+}
+static void pd_unmake(void *ctx, uint64_t p) { (void)ctx; pd_real_destroy(V.dev, (VkPipeline)(uintptr_t)p, NULL); }
 // The game's call: through the dedup table when it is on and the create is one it understands ("Pipelines made again"), else made as asked
 GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     (void)d; (void)a;
     if (!g_pd_on) return pso_make(c, n, ci, out);
     atomic_fetch_add(&g_pd_c[0], n);
-    pd_buf b = {0}; pd_ent tmp = {0};
+    pd_buf b = {0}; pdt_names tmp = {0};
     if (n != 1) b.bad = PDR_COUNT + 1; else pd_key(ci, &b, &tmp);
     if (b.bad) { atomic_fetch_add(&g_pd_pass[b.bad - 1], n); free(b.p); VkResult r = pso_make(c, n, ci, out); pd_log(); return r; }
     uint64_t h = pd_hash(b.p, b.n);
-    pthread_mutex_lock(&g_pd_mu);
-    pd_ent *e = pd_find(h, b.p, b.n);
-    if (e) { int f = gv_map_find(&g_pd_refs, (uint64_t)(uintptr_t)e->pipe); if (f >= 0) ((pd_ref *)(uintptr_t)g_pd_refs.v[f])->refs++; *out = e->pipe; }
-    pthread_mutex_unlock(&g_pd_mu);
-    if (e) { free(b.p); atomic_fetch_add(&g_pd_c[1], 1); pd_log(); return VK_SUCCESS; }
-    // a miss: made with the lock released, then put in the table (another thread may have put the same key meanwhile: that one is kept, this one destroyed)
-    atomic_fetch_add(&g_pd_c[2], 1);
-    OLOG("pipeline dedup miss: key %016llx, %zu bytes, layout %#llx, modules %#llx %#llx", (unsigned long long)h, b.n, (unsigned long long)(uintptr_t)tmp.layout,
-         (unsigned long long)(uintptr_t)tmp.mod[0], (unsigned long long)(uintptr_t)tmp.mod[1]);
-    VkPipeline p = VK_NULL_HANDLE; VkResult r = pso_make(c, 1, ci, &p);
-    if (r != VK_SUCCESS || !p) { free(b.p); *out = p; pd_log(); return r; }
-    pd_ent *ne = malloc(sizeof *ne + b.n); pd_ref *nr = malloc(sizeof *nr); VkPipeline dup = VK_NULL_HANDLE; int pass = 0;
-    pthread_mutex_lock(&g_pd_mu);
-    pd_ent *o = pd_find(h, b.p, b.n);
-    if (o) { int f = gv_map_find(&g_pd_refs, (uint64_t)(uintptr_t)o->pipe); if (f >= 0) ((pd_ref *)(uintptr_t)g_pd_refs.v[f])->refs++; dup = p; p = o->pipe; }
-    else if (!ne || !nr) pass = PDR_MEM + 1;
-    else if (g_pd_n >= PD_CAP) pass = PDR_CAP + 1;   // full: made as asked from now on, the entries there kept
-    else { *ne = tmp; ne->h = h; ne->pipe = p; ne->n = b.n; memcpy(ne->key, b.p, b.n); ne->next = g_pd_tab[h & (PD_NB - 1)]; g_pd_tab[h & (PD_NB - 1)] = ne; g_pd_n++;
-           nr->refs = 1; nr->ent = ne; gv_map_put(&g_pd_refs, (uint64_t)(uintptr_t)p, (uint64_t)(uintptr_t)nr); g_pd_live++; ne = NULL; nr = NULL; }
-    pthread_mutex_unlock(&g_pd_mu);
-    free(ne); free(nr); free(b.p);
-    if (dup) { pd_real_destroy(V.dev, dup, NULL); atomic_fetch_add(&g_pd_c[3], 1); }
-    if (pass) atomic_fetch_add(&g_pd_pass[pass - 1], 1);
-    *out = p; pd_log(); return VK_SUCCESS;
+    // the table's entry, else made with the lock released and put in the table (another thread may have put the same key meanwhile: that one is kept, this one destroyed)
+    pd_mk m = {c, ci, h, b.n, &tmp}; uint64_t p = 0; int r = 0;
+    int st = pdt_create(&g_pdt, h, b.p, b.n, &tmp, pd_make, pd_unmake, &m, &p, &r);
+    free(b.p); *out = (VkPipeline)(uintptr_t)p;
+    atomic_fetch_add(&g_pd_c[st == PDT_HIT ? 1 : 2], 1);   // (a miss also when the driver failed it)
+    if (st == PDT_FAIL) { pd_log(); return (VkResult)r; }
+    if (st == PDT_RACE) atomic_fetch_add(&g_pd_c[3], 1);
+    if (st == PDT_FULL || st == PDT_NOMEM) atomic_fetch_add(&g_pd_pass[st == PDT_FULL ? PDR_CAP : PDR_MEM], 1);   // full: made as asked from now on, the entries there kept
+    pd_log(); return VK_SUCCESS;
 }
 GVB(vkCreateComputePipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     GV_IN("vkCreateComputePipelines");

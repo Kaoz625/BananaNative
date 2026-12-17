@@ -130,6 +130,16 @@ class GuestVkGates(unittest.TestCase):
         self.assertIn('if (!r && g_pd_on) atomic_fetch_add(&g_pd_c[6], 1);', s)
         self.assertIn('if (g_pd_on) atomic_fetch_add(&g_pd_c[7], 1);', s)
 
+    def test_pdedup_entries_go_before_the_driver_destroys(self):   # a module's or layout's entries leave the lookup before the driver's destroy (its handle may come back)
+        s = self.src
+        dm = between(s, 'GV(vkDestroyShaderModule,', '\n}\n')
+        self.assertLess(dm.index('pd_drop((uint64_t)(uintptr_t)m, PDT_MOD);'), dm.index('R.vkDestroyShaderModule('))
+        dl = between(s, 'static void pd_dlayout_w(', '\n}\n')
+        self.assertLess(dl.index('pd_drop((uint64_t)(uintptr_t)l, PDT_LAYOUT);'), dl.index('pd_real_dlayout('))
+        dp = between(s, 'static void pd_destroy_w(', '\n}\n')
+        self.assertLess(dp.index('pdt_release(&g_pdt,'), dp.index('pd_real_destroy('))
+        self.assertNotIn('PD_NB', s)   # (no scan of every chain: the table's index, vka_pdtab.h)
+
 
 if __name__ == '__main__':
     unittest.main()

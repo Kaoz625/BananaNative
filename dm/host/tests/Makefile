@@ -162,6 +162,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_rplist
 	$(B)/t_android_rsrange
 	$(B)/t_android_uaspace
+	$(B)/t_android_pdtab
 	$(B)/t_android_gmem
 	$(B)/t_android_vdef
 	$(B)/t_android_fpenv
@@ -498,9 +499,10 @@ resolution: $(B)/t_resolution
 	$(B)/t_resolution 1 60 old
 	$(B)/t_resolution 1 30 wrong
 	@for fps in 0 30 60; do for mode in 0 1 unset invalid; do $(B)/t_resolution $$mode $$fps asia || exit 1; done; done
-tsan: $(B)/t_audio_spsc_tsan $(B)/t_hid_tsan fgui-tsan $(B)/t_android_uaspace_tsan
+tsan: $(B)/t_audio_spsc_tsan $(B)/t_hid_tsan fgui-tsan $(B)/t_android_uaspace_tsan $(B)/t_android_pdtab_tsan
 	$(B)/t_audio_spsc_tsan
 	$(B)/t_android_uaspace_tsan
+	$(B)/t_android_pdtab_tsan
 	TMPDIR="$(abspath $(B))" $(B)/t_hid_tsan
 
 MEM_FLAGS = -O1 -Wall -Werror -Wno-unused-function -Imemory_profile -I..
@@ -820,6 +822,12 @@ $(B)/t_android_uaspace: t_android_uaspace.c $(VKA)/vka_uaspace.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_uaspace.c -lpthread
 $(B)/t_android_uaspace_tsan: t_android_uaspace.c $(VKA)/vka_uaspace.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=thread -I.. -o $@ t_android_uaspace.c -lpthread
+# The pipeline dedup table: concurrent identical creates, reference-counted destruction, module/layout/pipeline handle reuse, a destroy's work (vka_pdtab.h); also under ThreadSanitizer (make tsan)
+run: $(B)/t_android_pdtab
+$(B)/t_android_pdtab: t_android_pdtab.c $(VKA)/vka_pdtab.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_pdtab.c -lpthread
+$(B)/t_android_pdtab_tsan: t_android_pdtab.c $(VKA)/vka_pdtab.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=thread -I.. -o $@ t_android_pdtab.c -lpthread
 # Whether placed maps work at all (vka_placefail.h)
 $(B)/t_android_placefail: t_android_placefail.c $(VKA)/vka_placefail.h $(VKA)/vka_skipwarn.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_placefail.c
