@@ -34,13 +34,13 @@ class PrepareStart(unittest.TestCase):
 
     def test_the_start_is_sent_again_if_the_job_did_not_start(self):
         od = (OD / 'Ondevice.java').read_text(encoding='utf-8')
-        again = od[od.index('void startAgain(String why) {'):]
+        again = od[od.index('void startAgain(String why, boolean answered) {'):]
         again = again[:again.index('\n        }\n')]
         self.assertIn('awaited.again(', again, 'every outstanding job, not only the last one')
-        self.assertIn('a.startForegroundService(startIntent(w.getKey()))', again)
+        self.assertIn('a.startForegroundService(startIntent(w.getKey())); if (answered) awaited.drop(w.getKey());', again, 'sent again after the answer: done with')
         self.assertIn('"running"', start_awaited(od), 'a job the service took is not started again')
-        self.assertRegex(od, r'void resume\(\) \{[^}]*startAgain\("[^"]+"\);', 'the launcher back (also a launcher made again): sent again')
-        self.assertRegex(od, r'static void permissionResult\([^)]*\) \{[^\n]*panel\.startAgain\("[^"]+"\);', 'the answer, yes or no: sent again')
+        self.assertRegex(od, r'void resume\(\) \{[^}]*startAgain\("[^"]+", false\);', 'the launcher back (also a launcher made again): sent again, kept until taken')
+        self.assertRegex(od, r'static void permissionResult\([^)]*\) \{[^\n]*panel\.startAgain\("[^"]+", true\);', 'the answer, yes or no: sent again, then done with')
         self.assertIn('awaited = new StartAwaited(new File(a.getFilesDir(), ', od, 'kept on disk, not in the activity')
         self.assertIn('Ondevice.permissionResult(this, request);', (MAIN / 'MainActivity.java').read_text(encoding='utf-8'))
 
@@ -100,6 +100,17 @@ public final class Driver {
         check(w.again(job::get).size() == 4, "all four still as they were");
         save(c, "failed"); save(d, "paused"); save(e, "done"); job.remove(f);
         check(w.again(job::get).isEmpty() && new Holder.StartAwaited(store).paths().isEmpty(), "saved again (failed, paused), done, gone: dropped");
+        // the answer came and both starts went out again (Panel.startAgain drops each one sent): a resume sends nothing more, also when the service saved no job
+        // file (it had the job queued already, or its save failed), and a launcher made again has nothing either
+        String g = new File(args[0], "g/job.json").getPath(), k = new File(args[0], "k/job.json").getPath();
+        save(g, "pending"); save(k, "pending"); sent(w, g); sent(w, k);
+        Map<String, String> answer = w.again(job::get);
+        check(answer.keySet().equals(new LinkedHashSet<>(List.of(g, k))), "the answer: both sent again");
+        for (String p : answer.keySet()) w.drop(p);
+        check(w.again(job::get).isEmpty() && !store.exists(), "after the answer's starts, job files unchanged: nothing sent again on a resume, no file");
+        check(new Holder.StartAwaited(store).paths().isEmpty(), "a launcher made again: nothing outstanding");
+        w.drop(g);
+        check(!store.exists(), "a drop of a job not outstanding changes nothing");
         System.out.println("ok " + n);
     }
 }

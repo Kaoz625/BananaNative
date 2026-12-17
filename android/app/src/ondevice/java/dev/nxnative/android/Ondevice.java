@@ -530,7 +530,7 @@ final class Ondevice {
     }
 
     /** Android's answer to the notification question (MainActivity.onRequestPermissionsResult), yes or no: a Prepare whose start was lost as the question came up starts now */
-    static void permissionResult(MainActivity a, int request) { if (request == ASK_NOTIFY && panel != null && panel.a == a) panel.startAgain("the notification question answered"); }
+    static void permissionResult(MainActivity a, int request) { if (request == ASK_NOTIFY && panel != null && panel.a == a) panel.startAgain("the notification question answered", true); }
 
     static boolean activityResult(MainActivity a, int request, int result, Intent data) {
         if (request != PICK_DUMP) return false;
@@ -558,7 +558,8 @@ final class Ondevice {
     /**
      * The Prepare jobs whose start was sent as Android's notification question came up (Panel.startService), each with its state and its job file's save time (Job.updated)
      * then, until the service takes it: the job file was saved again (PackService writes "queued" when it takes a start; a pause, a failure or the player's own change also
-     * saves it), or it is "queued", "running" or "done", or its job file is gone. Every outstanding job is sent again (Panel.startAgain),
+     * saves it), or it is "queued", "running" or "done", or its job file is gone, or it was sent again once the answer came (drop: the question no longer stands in its
+     * way, so a service that takes a start without saving its job file is not sent it again at each resume). Every outstanding job is sent again (Panel.startAgain),
      * so a second start before the answer does not replace the first one. Kept in a small file in the app's files folder, so a launcher made again (a rotation, a process
      * the system ended) still has them. Plain Java (test_android_prepare_start.py runs it on the JVM with a fake job state)
      */
@@ -583,6 +584,9 @@ final class Ondevice {
         void add(String path, String state, long updated) { jobs.put(path, key(state, updated)); save(); }
 
         java.util.Set<String> paths() { return java.util.Collections.unmodifiableSet(jobs.keySet()); }
+
+        /** The job at path needs no further start (sent again after the answer) */
+        void drop(String path) { if (jobs.remove(path) != null) save(); }
 
         /** The jobs to start again, path -> state: those whose job file was not saved since (now: a job's key(state, updated) now, null when it cannot be read). The others
          *  are dropped: the service took them, or the job moved on */
@@ -720,7 +724,7 @@ final class Ondevice {
             resumedAt = SystemClock.elapsedRealtime();
             if (!bound) bound = a.bindService(new Intent(a, PackService.class), this, 0);   // 0: only while the service runs; never starts it
             tick();
-            startAgain("the launcher is back");
+            startAgain("the launcher is back", false);
             if (askPending) askNotify();   // the question pause() dropped before it was asked
         }
 
@@ -1305,12 +1309,13 @@ final class Ondevice {
         /**
          * Back from Android's notification question (the answer, yes or no, or the launcher resumed, also a launcher made again): every job whose start was sent as the question
          * came up is started again while its job file is as it was then (the service never took it: not saved since, not queued, not running). Each stays outstanding until then,
-         * so a second Prepare started before the answer does not replace the first. The service takes a start it already has as before (PackService.onStartCommand)
+         * so a second Prepare started before the answer does not replace the first. The service takes a start it already has as before (PackService.onStartCommand).
+         * answered: the answer came; a job sent again then is done with (dropped), as the question no longer stands in the way: a later resume does not send it again
          */
-        void startAgain(String why) {
+        void startAgain(String why, boolean answered) {
             for (java.util.Map.Entry<String, String> w : awaited.again(f -> { try { Job n = Job.read(new File(f)); return StartAwaited.key(n.state(), n.updated()); } catch (IOException x) { return null; } }).entrySet()) {
                 android.util.Log.i("nxpack", "Prepare: the start is sent again (" + why + "): the job is still " + w.getValue() + " (" + w.getKey() + ")");
-                try { a.startForegroundService(startIntent(w.getKey())); } catch (RuntimeException e) { android.util.Log.w("nxpack", "Prepare: sending the start again", e); }
+                try { a.startForegroundService(startIntent(w.getKey())); if (answered) awaited.drop(w.getKey()); } catch (RuntimeException e) { android.util.Log.w("nxpack", "Prepare: sending the start again", e); }
             }
         }
 
