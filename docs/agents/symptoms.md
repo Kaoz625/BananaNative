@@ -95,6 +95,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - If a phone reaches critical heat while Prepare rewrites code, a later cooldown can send the same module back to the start. → [Critical heat interrupted the code rewrite](../reference/packing.md#critical-heat-interrupted-the-code-rewrite)
 - Android desktop packing reports a program ID mismatch when a dump contains a Switch base and a complete Switch 2 update. → [A complete Switch 2 update is rejected against its Switch base](../reference/packing.md#a-complete-switch-2-update-is-rejected-against-its-switch-base)
 - A shader split on Windows misses indexed sources or writes labels that differ from the same split on Android or macOS. → [Windows path separators in IoStore and Frostbite](../reference/packing.md#windows-path-separators-in-iostore-and-frostbite)
+- `nro_collect.py` stops in `smash_arc.files` with `ZstdError: Unable to decompress Zstandard data: Unknown frame descriptor` on `data.arc`. → [Launch-format Smash ARC file system tables](../reference/packing.md#launch-format-smash-arc-file-system-tables)
 
 ## Rewriter
 
@@ -1436,6 +1437,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A shader scan can be killed while preparing a Unity game with a multi-gigabyte bundle. → [Large UnityFS bundles exhaust memory during Prepare](../reference/shaders.md#large-unityfs-bundles-exhaust-memory-during-prepare)
 - Prepare runs out of memory while resuming a shader split with many large archive jobs already scanned. → [Resuming shader discovery can exhaust memory](../reference/shaders.md#resuming-shader-discovery-can-exhaust-memory)
 - An NVN2 menu movie preview is black because the movie enhancement dispatch lacks its shader. → [An NDVE movie pack with two NDSR sections](../reference/shaders.md#an-ndve-movie-pack-with-two-ndsr-sections)
+- the split reports `[RED] N file(s) could not be read` with `BadZipFile: File name in directory 'config/CVarGroups/sys_spec_Full.cfg' and header b'config\\CVarGroups\\sys_spec_Full.cfg' differ`, for nearly every `.pak` in RomFS, and finds a few dozen shaders (`main`'s): Crysis 2 Remastered, 22. → [CryEngine's CPCK shader caches in backslash-named `.pak` archives](../reference/shaders.md#cryengines-cpck-shader-caches-in-backslash-named-pak-archives)
 
 ## Cheats on a Switch
 
