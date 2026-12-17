@@ -2,6 +2,8 @@
 
 Three projects from Ryujinx 1.3.2: `Ryujinx.Graphics.Shader`, `Ryujinx.Common` and `Spv.Generator`, with these local changes:
 
+- Android source revision 2026-12-19.2 combines nxnative's [per-location interpolation](https://github.com/seedds/nxnative/commit/a7df99f84) and [indexed input loads](https://github.com/seedds/nxnative/commit/c24d35bfd). Fragment shaders read statically known locations directly and select dynamic locations with a structured switch. This keeps interpolation qualifiers on their individual Vulkan inputs without gathering them into a private array.
+
 - Android source revision 2026-12-19.1 adds nxnative's [Ampere BRX chaining](https://github.com/seedds/nxnative/commit/3100a2a0d) and [FMNMX simplification](https://github.com/seedds/nxnative/commit/a2e949f67). The Android operand comparison accepts identical objects and matching register, constant or constant-buffer operands. It leaves distinct modifier and denormal-flush expressions alone.
 
 - Android source revision 2026-12-19 advances the physical ALD and AST byte address by four per word, including across location boundaries. ALD captures its address before writing any destination register.
