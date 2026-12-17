@@ -677,12 +677,14 @@ static int64_t cv_hw_tag(cv_dec *d, int64_t ts) {
     uint64_t s = ++d->hw_seq; d->hw_tag_last = t; d->hw_sent[s % 256].seq = s; d->hw_sent[s % 256].tag = t; d->hw_sent[s % 256].ts = ts;
     return t;
 }
-static void cv_hw_pic(cv_dec *d, int64_t tag_ns, int64_t *ts) {   // a picture's packet (hw_last_seq) and the game's time from MediaCodec's
+// A picture's packet (hw_last_seq) and the game's time from MediaCodec's. 0: no packet in flight had that time, and the decoder is taken as failed (cv_decode1): given, the
+// picture's packet would stay unknown, and a later replay would skip by the packet before it (pictures shown again) and the key-frame rule keep the wrong group
+static int cv_hw_pic(cv_dec *d, int64_t tag_ns, int64_t *ts) {
     int64_t t = tag_ns / 1000;
     for (uint64_t s = d->hw_seq; s > d->hw_seq0 && s + 256 > d->hw_seq; s--)
-        if (d->hw_sent[s % 256].seq == s && d->hw_sent[s % 256].tag == t) { d->hw_last_seq = s; *ts = d->hw_sent[s % 256].ts; return; }
-    static int r; if (r++ < 4) LOG("[RED] nn::codec %s decoder %u: a picture with a time no packet in flight had (%lld us)", k_cv_name[d->codec], d->id, (long long)t);
-    *ts = tag_ns;
+        if (d->hw_sent[s % 256].seq == s && d->hw_sent[s % 256].tag == t) { d->hw_last_seq = s; *ts = d->hw_sent[s % 256].ts; return 1; }
+    static int r; if (r++ < 4) LOG("[RED] nn::codec %s decoder %u: a picture with a time no packet in flight had (%lld us): libvpx decodes the stream from its last key frame", k_cv_name[d->codec], d->id, (long long)t);
+    return 0;
 }
 static int cv_keep_out(const cv_dec *d, int i) { return d->hw_any && d->keep_seq0 + (uint64_t)(i - 1) <= d->hw_last_seq; }   // the pictures of keep's packets before i all came out
 static int cv_keep_packet(cv_dec *d, const void *data, uint64_t size, int64_t ts, uint64_t seq) {   // 1: the packet starts with a key frame
@@ -755,7 +757,7 @@ static int cv_decode1(cv_dec *d, const void *data, uint64_t size, int64_t ts, bo
         // stream nothing asked for them again (the maintainer's test: one of three)
         vpx_image_t *im; int64_t p, t;
         while (r >= 0 && (r = mvhw_take(d->hw, eos, &im, &p)) == 1) {
-            cv_hw_pic(d, p, &t);
+            if (!cv_hw_pic(d, p, &t)) { cv_img_free(im); r = -1; break; }
             if (n < cap) { pic[n] = im; pts[n++] = t; } else cv_rq_push(d, im, t);
             nx_mck_picture(&d->keep); d->hw_last = t; d->hw_any = 1;
         }
