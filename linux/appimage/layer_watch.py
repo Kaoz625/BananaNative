@@ -13,12 +13,14 @@
 # (shader_seed.py), from that RomFS spec (`<game.nup>:update/<v>/romfs`).
 # Measured on the AYN Odin 2 Pro (12 GB, no swap; linux/odin-test/layertest.sh, 2026-11-17): Mario Kart World with no library, 1,767 requests built in
 # 6 minutes beside the running game, the builder at most ~300 MB, MemAvailable never under 693 MiB.
-# Guards (environment, MiB): a batch starts only with MemAvailable >= NX_LAYER_MIN_MB (500); a running batch is stopped below NX_LAYER_STOP_MB (250)
-# (shader_layer.py carries the results of a stopped run to the next one); the layer folder stays under NX_LAYER_MAX_MB (2048) and the volume keeps
-# 1 GiB free (--max-bytes); one build at a time per layer folder (a lock file). The builder runs at nice 19 in the idle I/O class with one worker.
+# Guards (environment, MiB), the same for the starter list's extraction and for every batch: it starts only with MemAvailable >= NX_LAYER_MIN_MB (500) and
+# is stopped below NX_LAYER_STOP_MB (250) (shader_layer.py carries the results of a stopped run to the next one); nothing starts with the layer folder at
+# NX_LAYER_MAX_MB (2048, --max-bytes) or with no more than 1 GiB free on the volume, whatever the folder holds; one build at a time per layer folder (a lock
+# file). The builder runs at nice 19 in the idle I/O class with one worker.
 import argparse, fcntl, os, shutil, signal, subprocess, sys, time
 
 TICK_S = 5
+DISK_KEEP = 1 << 30   # the free space the volume keeps
 
 
 def mem_available_mib():
@@ -35,9 +37,12 @@ def alive(pid):
     except PermissionError: return True
 
 
-def folder_bytes(root):
-    n = 0
-    for dp, _, fn in os.walk(root):
+def folder_bytes(root, chain):
+    """What --max-bytes limits, counted as shader_layer.py layer_bytes(root, version) does: the requests, this version's results and library and the folder's own
+    files, not the folders of other versions (lib/v-<other>). Not imported: this runs in the system's Python, shader_layer.py in the packer's"""
+    n, lib = 0, os.path.join(root, 'lib')
+    for dp, ds, fn in os.walk(root):
+        if dp == lib: ds[:] = [d for d in ds if not d.startswith('v-') or d == f'v-{chain}']
         for f in fn:
             try: n += os.lstat(os.path.join(dp, f)).st_size
             except OSError: pass
@@ -129,10 +134,36 @@ class Watch:
         self.last_out = ''.join(out)
         return p.returncode
 
+    def short_of_memory(self):
+        """MemAvailable when nothing may start with it (under NX_LAYER_MIN_MB), else None"""
+        m = mem_available_mib()
+        return m if m < self.min_mb else None
+
+    def quota(self):
+        """The bytes the layer folder may hold now (--max-bytes), or 0 when nothing may be written: NX_LAYER_MAX_MB=0, or the disk has no more than the 1 GiB
+        it keeps, whatever the folder already holds"""
+        free = shutil.disk_usage(self.a.root).free
+        room = free - DISK_KEEP
+        cap = min(self.max_mb << 20, folder_bytes(self.a.root, self.a.chain) + room) if room > 0 else 0
+        if cap <= 0: self.once('quota', f'the disk keeps 1 GiB free ({free >> 20} MiB free) or NX_LAYER_MAX_MB is 0: nothing more is built'); return 0
+        return cap
+
     def seed(self):
+        """Write the starter list as requests, under the guards a build starts with. → None, or what stopped it before it started: 'memory' or 'quota'"""
         mark = os.path.join(self.a.root, f'.seeded-{self.a.chain}')
         first = os.path.join(self.a.src, 'dm/games', self.a.game, 'shader_first.tsv')
         if os.path.exists(mark) or not os.path.isfile(first): return
+        m = self.short_of_memory()
+        if m is not None:
+            self.once('mem', f'the starter list ' + ('is left for the first start' if self.a.prepare else 'waits') + f': {m} MiB available, it starts at {self.min_mb} (NX_LAYER_MIN_MB)')
+            return 'memory'
+        self.said.discard('mem')
+        cap = self.quota()
+        if not cap: return 'quota'
+        if folder_bytes(self.a.root, self.a.chain) >= cap:   # (shader_layer.py first deletes what a stopped build left behind: without --build it builds nothing)
+            if self.run(['shader_layer.py', '--game', self.a.game, '--root', self.a.root, '--max-bytes', str(cap)], 'the folder check') is None: return 'memory'
+        if folder_bytes(self.a.root, self.a.chain) >= cap:
+            self.once('quota', f'the shader folder is full ({self.max_mb} MiB, NX_LAYER_MAX_MB): nothing more is built'); return 'quota'
         t = time.time()
         args = ['shader_seed.py', '--game', self.a.game, '--root', self.a.root, '--first', first, '--romfs', self.a.seed_romfs, '--jobs', '4' if self.a.prepare else '2']
         if self.a.seed_main: args += ['--main', self.a.seed_main]   # (a game whose shader archives are indexed by NROs in main's boot stub: Mario Tennis Fever)
@@ -144,10 +175,8 @@ class Watch:
         if rc == 0 and any(l.startswith('seeded ') and not l.startswith('seeded 0 ') for l in out): open(mark, 'w').close()   # (a run that found none is tried again)
 
     def build(self):
-        free = shutil.disk_usage(self.a.root).free
-        cap = min(self.max_mb << 20, folder_bytes(self.a.root) + free - (1 << 30))
-        if cap <= 0:   # (shader_layer.py takes --max-bytes 0 as no limit: with 1 GiB or less free on the disk, or NX_LAYER_MAX_MB=0, nothing is built)
-            self.once('quota', f'the disk keeps 1 GiB free ({free >> 20} MiB free) or NX_LAYER_MAX_MB is 0: nothing more is built'); return 3
+        cap = self.quota()
+        if not cap: return 3   # (shader_layer.py takes --max-bytes 0 as no limit, so it is not started)
         t = time.time()
         batch = ['--batch', '100000'] if self.a.prepare else []   # (Prepare: the whole starter list in one build, as before; while playing: shader_layer.py's own size)
         rc = self.run(['shader_layer.py', '--game', self.a.game, '--root', self.a.root, '--build', '--max-bytes', str(cap)] + batch, 'a build')
@@ -164,8 +193,8 @@ class Watch:
         while True:
             n = pending(self.a.root, self.a.chain)
             if not n: self.note(f'all built ({self.builds} builds)' if self.builds else 'nothing to build'); return
-            m = mem_available_mib()
-            if m < self.min_mb: self.note(f'stopped: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB); {n} are built while you play'); return
+            m = self.short_of_memory()
+            if m is not None: self.note(f'stopped: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB); {n} are built while you play'); return
             rc = self.build()
             if rc is None or rc == 3: return   # (stopped for memory, or the quota: run() and build() said why)
             left = pending(self.a.root, self.a.chain)
@@ -177,14 +206,16 @@ class Watch:
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: self.note('another build of this game runs: this one leaves it'); return
         self.note(f'on (game {self.a.game}, folder {self.a.root})')
-        if self.a.seed_romfs: self.seed()
-        if self.a.prepare: return self.prepare()
-        full = False
+        held = self.seed() if self.a.seed_romfs else None
+        if self.a.prepare: return None if held else self.prepare()   # (held: the next start writes the list and builds it while you play)
+        full = held == 'quota'
         while alive(self.a.host_pid):
-            n = pending(self.a.root, self.a.chain)
+            if held == 'memory':   # (the list comes first, as at the start)
+                held = self.seed(); full = held == 'quota'
+            n = 0 if held else pending(self.a.root, self.a.chain)
             if n and not full:
-                m = mem_available_mib()
-                if m < self.min_mb: self.once('mem', f'waiting: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB)')
+                m = self.short_of_memory()
+                if m is not None: self.once('mem', f'waiting: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB)')
                 else:
                     self.said.discard('mem')
                     full = self.build() == 3

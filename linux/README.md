@@ -237,9 +237,9 @@ carry to the next build). A Quick Prepare also builds the game's starter list (`
 then `shader_layer.py`, both through `layer_watch.py --prepare`, under the same guards as while playing) before the game is ready: a game's first frames can need shaders whose work is skipped while they are
 missing (Star Fox from the desktop, before this: five compute shaders missing in the first 30 s, then a black picture with sound for
 the whole run). A pack with no library that has no starter shaders yet (one made elsewhere) gets them at its first start. Until a shader is built, what uses it is not drawn: things pop in
-during the first minutes, and a little at each new place. Guards: a batch starts only with 500 MiB available (`NX_LAYER_MIN_MB`),
-a running one stops below 250 (`NX_LAYER_STOP_MB`), the folder stays under 2 GiB (`NX_LAYER_MAX_MB`) and the disk keeps 1 GiB
-free; one build at a time per game. At Prepare a guard that stops the starter list never fails the Prepare: what is left is built while playing. It needs pack tools of this AppImage's shader version (Prepare downloads them once; after an update, the earlier AppImage's
+during the first minutes, and a little at each new place. Guards: the starter list's extraction and each batch start only with 500 MiB available (`NX_LAYER_MIN_MB`),
+a running one stops below 250 (`NX_LAYER_STOP_MB`), the folder (without other versions' libraries) stays under 2 GiB (`NX_LAYER_MAX_MB`) and nothing
+starts with 1 GiB or less free on the disk; one build at a time per game. At Prepare a guard that stops the starter list never fails the Prepare: what is left is built while playing. It needs pack tools of this AppImage's shader version (Prepare downloads them once; after an update, the earlier AppImage's
 tools serve while the shader version is the same). `NX_LAYER=0` (Settings ›
 Shaders while playing) turns it off. The game window says how many shaders were built and offers **Build all shaders** (Prepare
 with every shader) and **Prepare again (Quick)**. Measured on the Odin 2 (Mario Kart World 1.8.0, 2026-11-17, headless attract mode, 6 min after a Quick Prepare of 76 s): the starter list's
