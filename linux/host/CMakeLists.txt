@@ -127,6 +127,7 @@ add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/gam
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
 add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
 add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_depth_copy nx_fsr_zflip nx_ndsr nx_rt_words)
+target_sources(nxhost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/prepare_screen.c)   # the compiling-shaders screen (front_sdl.c)
 set_target_properties(nxhost PROPERTIES OUTPUT_NAME nxhost_${GAME})
 target_include_directories(nxhost BEFORE PRIVATE ${SHIM}/include)
 # SDL3 (window, gamepads, audio): headers and library of the target system copied into linux/sysroot, else SDL3 built from source (linux/build.sh)
