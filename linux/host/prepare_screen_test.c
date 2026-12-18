@@ -19,4 +19,10 @@ int main(int c,char**v){ prep_state s; prep_pic p;
   int lit=0; for(int k=0;k<p.w*p.h;k++) lit+=p.px[4*k]>100; CK(lit>100);
   if(i==2&&c>1){SDL_Surface*q=SDL_CreateSurfaceFrom(p.w,p.h,SDL_PIXELFORMAT_RGBA32,p.px,p.w*4);SDL_SaveBMP(q,v[1]);} free(p.px);}
  CK(prep_draw(NULL,1920,1080,&p)&&!p.bw&&!prep_on_skip(&p,1920,1080,960,540)); free(p.px);
+
+ { prep_eta e={0}; prep_state q={1337,2537,1}; CK(prep_eta_left(&e,100,&q)==-1);   // a burst before the first answer, then 24 a second
+  int l=0; for(double t=0.25;t<=20;t+=0.25){ q.done=1337+(int)(24*t); l=prep_eta_left(&e,100+t,&q); if(t<3)CK(l==-1); else CK(l>0&&abs(l-(int)((2537-q.done)/24.0))<=4); }
+  for(double t=20;t<=40;t+=0.25) l=prep_eta_left(&e,100+t,&q);
+  CK(l==-1); q.done=2537; CK(prep_eta_left(&e,141,&q)==0); }   // nothing made for a whole window; done
+ { prep_eta e={0}; prep_state q={0,3000,-1}; int l=0; for(double t=0;t<=30;t+=0.25){ q.done=t<10?(int)(100*t):1000+(int)(10*(t-10)); l=prep_eta_left(&e,t,&q);} CK(abs(l-180)<=5); }   // fast, then slow: the fast part is forgotten
  printf("%s\n",bad?"FAILED":"all passed"); return bad; }

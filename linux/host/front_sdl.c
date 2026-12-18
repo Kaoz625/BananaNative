@@ -120,6 +120,12 @@ static void hold_update(void) {
     if (on && !g_hold) fprintf(stderr, "[front] compiling shaders: the screen shown (%s)\n", b);
     if (!on) fprintf(stderr, "[front] compiling shaders: over\n");
     g_hold = on ? 1 : 2;
+    if (on) {   // the time left by the speed of the last seconds, in place of the host's
+        static prep_eta eta; static Uint64 t0, said; Uint64 now = SDL_GetTicks(); if (!t0) t0 = said = now;
+        int host = st.left; st.left = prep_eta_left(&eta, (double)now / 1000, &st);
+        if (now - said >= 5000) { said = now; fprintf(stderr, "[front] compiling shaders: %d of %d, %d s after the screen came; %d s left (the host says %d)\n", st.done, st.total, (int)((now - t0) / 1000), st.left, host); }
+        snprintf(b, sizeof b, "%d %d %d", st.done, st.total, st.left);
+    }
     static char last[64]; static int lw, lh;
     if (on && !strcmp(b, last) && lw == g_anw.width && lh == g_anw.height) return;   // nothing changed
     strcpy(last, b); lw = g_anw.width; lh = g_anw.height;

@@ -12,6 +12,15 @@ int prep_parse(const char *s, prep_state *st) {
     st->done = d < t ? d : t; st->total = t; st->left = l < 0 ? -1 : l;
     return 1;
 }
+int prep_eta_left(prep_eta *e, double now, const prep_state *st) {
+    if (!e->n || now - e->t[(e->n - 1) % PREP_SAMPLES] >= 0.24) { e->t[e->n % PREP_SAMPLES] = now; e->done[e->n % PREP_SAMPLES] = st->done; e->n++; }
+    unsigned k = e->n > PREP_SAMPLES ? e->n - PREP_SAMPLES : 0;
+    while (k + 1 < e->n && now - e->t[k % PREP_SAMPLES] > PREP_WINDOW) k++;   // the oldest sample in the window
+    double dt = now - e->t[k % PREP_SAMPLES]; int made = st->done - e->done[k % PREP_SAMPLES];
+    if (st->done >= st->total) return 0;
+    if (dt < PREP_FIRST || made <= 0) return -1;
+    return (int)(dt * (st->total - st->done) / made + 0.5);
+}
 static void thousands(int v, char *b, size_t n) { if (v >= 1000) snprintf(b, n, "%d,%03d", v / 1000, v % 1000); else snprintf(b, n, "%d", v); }   // (at most 8,192 keys: DM_VK_PREWARM_MAX)
 void prep_count(const prep_state *st, char *buf, size_t n) {
     char a[24], b[24]; thousands(st->done, a, sizeof a); thousands(st->total, b, sizeof b);
