@@ -63,6 +63,8 @@ class SeadRate(unittest.TestCase):
         self.assertEqual(list(words), [0xffffffff, NOP, RET])
         self.assertEqual(list(words[1:]), [NOP, RET])
         if sys.byteorder == 'little':
+            if not isinstance(words, memoryview):
+                self.fail("expected a zero-copy instruction view")
             self.assertIs(words.obj, image)
         with self.assertRaises(struct.error):
             nso_code._sead_words(image, len(image) + 1)
