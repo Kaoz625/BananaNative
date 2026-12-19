@@ -109,6 +109,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_input
 	$(B)/t_android_dsu
 	$(B)/t_android_shlib
+	$(B)/t_android_spv_kill_demote
 	$(B)/t_android_imgmem
 	$(B)/t_android_zshare
 	$(B)/t_android_texlimit
@@ -834,6 +835,10 @@ run: $(B)/t_android_updepth
 $(B)/t_android_updepth: t_android_updepth.c $(VKA)/vka_updepth.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_updepth.c
 
+# Early discards ahead of implicit derivatives made demotions to a helper invocation (vka_spvpatch.c), validated by spirv-val when it is on the PATH.
+run: $(B)/t_android_spv_kill_demote
+$(B)/t_android_spv_kill_demote: t_android_spv_kill_demote.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_spv_kill_demote.c $(VKA)/vka_spvpatch.c
 # The replay's SPIR-V rewrite of integer-fed vertex inputs (vka_spvpatch.c): the selftest's vertex shader, validated by spirv-val when it is on the PATH; DM_VK_SPV_DIR=<.spv folder> adds those modules
 $(B)/t_android_spvpatch: t_android_spvpatch.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h $(VKA)/vka_selftest_spv.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_spvpatch.c $(VKA)/vka_spvpatch.c

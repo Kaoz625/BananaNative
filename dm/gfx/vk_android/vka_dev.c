@@ -280,6 +280,7 @@ static int init_once(void) {
     V.draw_count = f12.drawIndirectCount;
     V.minmax = f12.samplerFilterMinmax;   // (enabled with the rest of f12)
     V.int64 = f2.features.shaderInt64;   // (enabled with the rest of f2)
+    V.demote = f13.shaderDemoteToHelperInvocation && VKA_ENV("DM_VK_KILL_DEMOTE", 1);   // (enabled with the rest of f13; DM_VK_KILL_DEMOTE=0: early discards as built)
     V.bda = f12.bufferDeviceAddress; V.uab = f12.descriptorBindingSampledImageUpdateAfterBind && f12.descriptorBindingPartiallyBound && f12.runtimeDescriptorArray;
     V.sampled_nonuniform = f12.shaderSampledImageArrayNonUniformIndexing;
     V.placed = placed && fmp.memoryMapPlaced; V.placed_range = placed && fmp.memoryMapRangePlaced; V.unmap_reserve = placed && fmp.memoryUnmapReserve;
