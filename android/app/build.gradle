@@ -24,7 +24,7 @@ def nxPlay = providers.gradleProperty('nxPlay').getOrElse('false') == 'true'
 def nxApp = providers.gradleProperty('nxApp').getOrElse('')
 if (nxApp && !(nxApp ==~ /[a-z][a-z0-9]*/)) throw new GradleException("nxApp must be lower-case letters and digits, not $nxApp")
 if (nxApp && nxPlay) throw new GradleException('nxApp and nxPlay build different apps: give one of them')
-// -PnxLive=true builds the public release (dev.bananative.android, "Banana Native"): the play app's behaviour (saves/<id>, no test switches), not debuggable, signed
+// -PnxLive=true builds the public release (dev.bananative.app, "Banana Native"): the play app's behaviour (saves/<id>, no test switches), not debuggable, signed
 // with the release key named by the environment (NX_SIGN_STORE, NX_SIGN_ALIAS, NX_SIGN_PASS; the key never lives in this repository). -PnxVersion sets its version
 // -PnxMovedTo=<https URL> adds a permanent card to Home, "Updates are moving to a new lead maintainer", that opens the URL: the last release of a signing key hands the project over (docs/maintainers/handover.md); empty for every other build
 def nxMovedTo = providers.gradleProperty('nxMovedTo').getOrElse('')
@@ -32,7 +32,7 @@ if (nxMovedTo && !(nxMovedTo ==~ /https:\/\/[^\s"\\]+/)) throw new GradleExcepti
 def nxLive = providers.gradleProperty('nxLive').getOrElse('false') == 'true'
 if (nxLive && (nxPlay || nxApp)) throw new GradleException('nxLive builds the release app: give neither nxPlay nor nxApp')
 def nxVersion = providers.gradleProperty('nxVersion').getOrElse('0.1-bringup')
-// -PnxReleaseKind=major|hotfix|critical|preview says which kind of release this build is (the release notes' "Update type" line; preview for a vX.Y.Z-preview tag). The launcher shows a
+// -PnxReleaseKind=major|hotfix|critical|preview says which kind of release this build is (the release notes' "Update type" line; preview for an rX.Y.Z-preview tag). The launcher shows a
 // Preview or Hotfix chip on Home and a line in Settings › Updates for it, and the logs name it. Empty (the default) is a test build of unknown kind; a versionName ending in "-preview" is a preview
 def nxReleaseKind = providers.gradleProperty('nxReleaseKind').getOrElse('')
 if (nxReleaseKind && !(nxReleaseKind in ['major', 'hotfix', 'critical', 'preview'])) throw new GradleException("nxReleaseKind must be major, hotfix, critical or preview, not $nxReleaseKind")
@@ -159,7 +159,7 @@ def windowChoicesOf = { String game -> tsvRows(game, 'res_choice').collect { c -
 // A window_row game with window_scene: "window:<n>:<the game's own WxH>:<the largest WxH>" (the launcher lists its choices by the 3D scene: Profile.sceneWindows)
 def windowSceneOf = { String game -> def s = tsvRows(game, 'window_scene'); def w = tsvRows(game, 'window_row')
     s.isEmpty() || w.isEmpty() || s[0].size() < 2 || w[0].size() < 4 ? '' : "window:${s[0][1].trim()}:${w[0][3].trim()}:${(w[0].size() > 4 ? w[0][4] : w[0][3]).trim()}" }
-def resolutionOf = { String game -> !renderOf(game).isEmpty() ? renderOf(game) : !windowTableOf(game).isEmpty() ? windowTableOf(game) : !windowSceneOf(game).isEmpty() ? windowSceneOf(game) : !tsvRows(game, 'window_fn').isEmpty() || !tsvRows(game, 'res_levels').isEmpty() || !tsvRows(game, 'window_row').isEmpty() ? 'window' + (windowChoicesOf(game).isEmpty() ? '' : ';' + windowChoicesOf(game)) : graphicsScaleOf(game) }
+def resolutionOf = { String game -> !tsvRows(game, 'display_tiers').isEmpty() ? 'display' : !renderOf(game).isEmpty() ? renderOf(game) : !windowTableOf(game).isEmpty() ? windowTableOf(game) : !windowSceneOf(game).isEmpty() ? windowSceneOf(game) : !tsvRows(game, 'window_fn').isEmpty() || !tsvRows(game, 'res_levels').isEmpty() || !tsvRows(game, 'window_row').isEmpty() ? 'window' + (windowChoicesOf(game).isEmpty() ? '' : ';' + windowChoicesOf(game)) : graphicsScaleOf(game) }
 // The RomFS checks (game.tsv romfs_check rows, as "<path>|<line>|<expected or main>", ';' between them: Profile.romfsChecks, RomfsCheck.java)
 def romfsChecksOf = { String game -> tsvRows(game, 'romfs_check').findAll { it.size() >= 4 }.collect { c -> [c[1].trim(), c[2].trim(), c[3].trim().replaceAll(/[\\"]/, ' ')].join('|') }.join(';') }
 // The profile's GPU timestamp mode (game.tsv gpu_timestamps: segment or submission, the host's default when it has no row): Game settings › GPU timing names it as "Game default"
@@ -300,8 +300,9 @@ android {
     ndkVersion '28.2.13676358'
 
     defaultConfig {
-        applicationId nxLive ? 'dev.bananative.android' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxApp" : 'dev.nxnative.android'
-        resValue 'string', 'app_name', nxPlay || nxLive ? 'Banana Native' : nxApp ? nxLabel : 'Banana Native test'
+        applicationId nxLive ? 'dev.bananative.app' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxApp" : 'dev.nxnative.android'
+        resValue 'string', 'app_name', nxLive && nxReleaseKind == 'preview' ? 'Banana Native Preview' :
+                (nxPlay || nxLive ? 'Banana Native' : nxApp ? nxLabel : 'Banana Native test')
         minSdk nxMinSdk
         targetSdk 35
         versionCode nxVersionCode
@@ -320,7 +321,7 @@ android {
         buildConfigField 'int', 'NX_MIN_SDK', "$nxMinSdk"
         // The play app and the release behave alike (saves/<id>, the user's build tag, no test switches); every other app is a test app
         buildConfigField 'boolean', 'NX_PLAY', "${nxPlay || nxLive}"
-        // The public release (dev.bananative.android) alone checks GitHub for a newer release at start (Updater; a test app only through its update.txt)
+        // The public release (dev.bananative.app) alone checks Forgejo for a newer release at start (Updater; a test app only through its update.txt)
         buildConfigField 'boolean', 'NX_LIVE', "$nxLive"
         // The shader library the host loads: <pack>/shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib (vka_shader.c); the launcher checks a pack has it before starting the game
         buildConfigField 'String', 'NX_DMSH_CHAIN', "\"${defineOf('dm/gfx/nvn/dmsh_chain.h', 'DMSH_CHAIN')}\""

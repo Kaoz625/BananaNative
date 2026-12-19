@@ -254,6 +254,20 @@
 
 ## Packing on the phone
 
+### Final assembly restarts during Android memory pressure
+
+- **Symptom:** After all shaders finish, Android kills the packer and its replacement. The launcher asks for Retry.
+- **Cause:** The sticky service restart can arrive during the same low-memory event. The service counted another attempt before checking available RAM. On a 12 GB Thor the second packer died with only 67 MiB resident. The source of peak system pressure remains open.
+- **Fix:** Before counting a final assembly attempt, check Android’s low-memory flag and available memory above its threshold. Allow for the estimated 1.5 GiB assembly peak, capped at one third of physical memory. After an interruption or low reading, require two healthy readings. User pause still interrupts the wait and two genuine interrupted attempts still stop the job.
+- **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#found-on-this-game), 3.0.0 on Android.
+
+### Prepare retains Python tool globals between steps (Android)
+
+- **Symptom:** A shader build finishes but the packer still holds memory when the game starts.
+- **Cause:** The embedded interpreter survives a step. A function created by `runpy.run_path` refers back to the dictionary that holds it. Dropping the tool from `sys.modules` leaves this cycle and its buffers alive until a cyclic collection runs. The runner test reproduces this with automatic collection disabled.
+- **Fix:** Collect unreachable cycles after the tool frame unwinds, including on failure. This frees Python objects for reuse. Native heaps, allocator retention and peak memory during a step remain separate concerns. Android can still reclaim the idle process.
+- **Found on:** [Fire Emblem Fortune's Weave](../../dm/games/04007EF01F8AE000/README.md#found-on-this-game).
+
 ### Prepare can open an archive but needs the game's decoder (Android)
 
 - **Symptom:** Finding shaders reports unreadable GFPAK, PKZ, Trinity or Unreal archive members that need Oodle or LZ5. Pokémon Legends: Arceus 1.1.1 had 678 such GFPAKs.

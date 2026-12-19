@@ -560,6 +560,7 @@
     <string name="prepare_cannot_prepare_this_dump">Cannot prepare this dump</string>
     <string name="prepare_preparing_is_not_finished">Preparing is not finished</string>
     <string name="prepare_update_the_pack">Update the pack?</string>
+    <string name="prepare_wait_memory">Waiting for free memory. Preparation will continue automatically.</string>
     <string name="prepare_build_all_shaders_now">Build all shaders now?</string>
     <string name="prepare_prepare_shaders">Prepare shaders?</string>
     <string name="prepare_this_pack_was_made_by">This pack was made by the simulated engine: it is a placeholder, so the game is not started. Play is enabled because the pack and its library are complete.</string>
@@ -1402,7 +1403,7 @@
     <string name="settings_the_release_sources">the release sources</string>
     <string name="settings_is_not_a_release_version">) is not a release version: nothing to compare.</string>
     <string name="settings_this_build_s_version">This build\'s version (</string>
-    <string name="settings_only_the_release_app_dev">Only the release app (dev.bananative.android) checks for updates. A test app checks when update.txt in its files folder names repo= or url=.</string>
+    <string name="settings_only_the_release_app_dev">Only the release app (dev.bananative.app) checks for updates. A test app checks when update.txt in its files folder names repo= or url=.</string>
     <string name="settings_no_release_source">no release source</string>
     <string name="settings_did_not_answer_in_time">" did not answer in time)"</string>
     <string name="settings_s_answer_is_too_large">\'s answer is too large</string>

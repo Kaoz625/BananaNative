@@ -365,6 +365,9 @@ def header_one(g):
             sys.exit(f"{g.id}: romfs_check takes <path in the RomFS> <line, from 1, or key:<name> of a MessagePack map> <expected text (no | or ;), or main for the version's main build ID>: {rc}")
     try: scene_args(g)   # the launcher's 3D scene choices passed as game arguments (build.gradle sceneOf, SceneRes)
     except ValueError as e: sys.exit(f'{g.id}: {e}')
+    if g.values('display_tiers'):
+        if g.values('display_tiers') != [['on']] or any(g.values(k) for k in ('window_fn', 'window_table', 'window_row', 'res_levels', 'graphics_scale', 'render_cfg')):
+            sys.exit(f'{g.id}: display_tiers takes one on row and no other resolution mechanism')
     aw = g.get('android_window', '')   # the Android launcher's default Game resolution for this game when the player chose none (Prefs.gameWindow): one of Prefs.WINDOWS
     if aw and aw not in ('1920x1080', 'original', '1280x720'): sys.exit(f'{g.id}: android_window must be 1920x1080, original or 1280x720: {aw}')
     pl = g.get('pad_layout', 'simple')   # the virtual gamepad's first layout (DmGamepad.m; afterwards whatever the player switched to in game is kept): simple = 2D, full = 3D (D-pad, right stick, L3 / R3),

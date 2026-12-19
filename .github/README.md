@@ -56,7 +56,7 @@ phone (Polish and Thai too, where the game has them) or can be set per game. [Ex
 Each game is prepared once into a **pack** (its code rewritten for Android, its shaders translated for Vulkan). A
 computer does this much faster than the phone.
 
-First install the APK from [Releases](https://git.eden-emu.dev/moceure/BananaNative/releases) and allow **All files access**. Later versions come through the app's own updater.
+First install the APK from [Releases](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/releases) and allow **All files access**. Later versions come through the app's own updater.
 
 **PC (Windows) or Mac** ([guide](../docs/guides/pc-mac-packing.md)). Mac: tested. Windows: new and not yet tested on a
 real PC — please report how it goes.
@@ -77,10 +77,10 @@ only rewrite code when its key changes (a few minutes). A computer is recommende
 
 - Settings › **Readiness check** says what your phone is missing and fixes most items.
 - A game's ⋯ button › **Storage** › **Share log** shares its log.
-- Open an [issue](https://git.eden-emu.dev/moceure/BananaNative/issues/new/choose) with the form; questions are welcome there too. More: [Troubleshooting](../docs/guides/troubleshooting.md).
+- Open an [issue](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/new/choose) with the form; questions are welcome there too. More: [Troubleshooting](../docs/guides/troubleshooting.md).
 
 > [!IMPORTANT]
-> The official place for Banana Native is [git.eden-emu.dev/moceure/BananaNative](https://git.eden-emu.dev/moceure/BananaNative) (the GitHub repository
+> The official place for Banana Native is [git.eden-emu.dev/Wick3dPhant0m/BananaNative](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative) (the GitHub repository
 > is not available at the moment): download the APK only from its releases. Nobody
 > from the project will ask you for money, keys or game files.
 
@@ -109,7 +109,7 @@ only rewrite code when its key changes (a few minutes). A computer is recommende
 Each game's note says what is known and what is open ([games table](../dm/games/README.md#games)); working on the code:
 [docs/agents](../docs/agents/README.md), [android/README.md](../android/README.md). The experimental games need the
 most help: see the issues marked
-[help wanted](https://git.eden-emu.dev/moceure/BananaNative/issues?state=open&labels=help+wanted).
+[help wanted](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues?state=open&labels=help+wanted).
 
 ## Licence and credits
 

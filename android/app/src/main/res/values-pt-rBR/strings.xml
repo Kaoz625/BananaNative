@@ -533,6 +533,7 @@
     <string name="prepare_cannot_prepare_this_dump">Não é possível preparar este dump</string>
     <string name="prepare_preparing_is_not_finished">A preparação não foi concluída</string>
     <string name="prepare_update_the_pack">Atualizar o pacote?</string>
+    <string name="prepare_wait_memory">Aguardando liberação de memória. A preparação continuará automaticamente.</string>
     <string name="prepare_build_all_shaders_now">Compilar todos os shaders agora?</string>
     <string name="prepare_prepare_shaders">Preparar shaders?</string>
     <string name="prepare_this_pack_was_made_by">Este pacote foi criado pelo motor simulado: é um espaço reservado, então o jogo não é iniciado. Jogar está habilitado porque o pacote e sua biblioteca estão completos.</string>
@@ -1322,7 +1323,7 @@
     <string name="settings_the_release_sources">as fontes de lançamento</string>
     <string name="settings_is_not_a_release_version">) não é uma versão de lançamento: nada para comparar.</string>
     <string name="settings_this_build_s_version">A versão desta build (</string>
-    <string name="settings_only_the_release_app_dev">Apenas o app de lançamento (dev.bananative.android) verifica atualizações. Um app de teste verifica quando update.txt na pasta de arquivos informa repo= ou url=.</string>
+    <string name="settings_only_the_release_app_dev">Apenas o app de lançamento (dev.bananative.app) verifica atualizações. Um app de teste verifica quando update.txt na pasta de arquivos informa repo= ou url=.</string>
     <string name="settings_no_release_source">nenhuma fonte de lançamento</string>
     <string name="settings_did_not_answer_in_time">" não respondeu a tempo)"</string>
     <string name="settings_s_answer_is_too_large">" enviou uma resposta grande demais"</string>

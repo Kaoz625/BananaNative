@@ -809,6 +809,14 @@ final class GameSettings {
     }
 
     static String windowChoiceLabel(Profile p, String choice) {
+        if (p != null && p.displayTiers()) {
+            switch (p.windowChoice(choice)) {
+                case "1280x720": return Tx.s(R.string.game_performance) + " (720p)";
+                case "1920x1080": return Tx.s(R.string.game_clarity_balanced) + " (1080p)";
+                case "2560x1440": return Tx.s(R.string.game_lsfg_quality) + " (1440p)";
+                default: return Tx.s(R.string.game_automatic) + " (2160p)";
+            }
+        }
         // by the 3D scene for a game that names it (Profile.sceneWindows, sceneName)
         String name = p != null && p.sceneWindows() != null ? p.sceneName(p.sceneChoice(choice), false) : Prefs.windowName(choice, false);
         return p == null ? name : p.windowLabel(choice, name);
