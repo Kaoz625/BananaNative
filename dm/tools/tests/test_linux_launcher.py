@@ -40,6 +40,7 @@ def load(appdir, home, conf):
     for m in qt.values(): m.__getattr__ = lambda name: Qt
     env = {'NX_APPDIR': str(appdir), 'NX_CONF': str(conf), 'HOME': str(home), 'XDG_DATA_HOME': str(home / 'data')}
     spec = importlib.util.spec_from_file_location('linux_launcher', REPO / 'linux/appimage/launcher.py')
+    assert spec and spec.loader
     m = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, qt), patch.dict(os.environ, env): spec.loader.exec_module(m)
     return m
