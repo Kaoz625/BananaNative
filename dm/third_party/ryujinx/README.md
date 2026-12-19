@@ -2,6 +2,10 @@
 
 Three projects from Ryujinx 1.3.2: `Ryujinx.Graphics.Shader`, `Ryujinx.Common` and `Spv.Generator`, with these local changes:
 
+- Android source revision 2026-12-19 advances the physical ALD and AST byte address by four per word, including across location boundaries. ALD captures its address before writing any destination register.
+
+- Android source revision 2026-12-17 adds Ampere [AL2P](https://github.com/seedds/nxnative/commit/e86111427), [SURED order and eviction fields](https://github.com/seedds/nxnative/commit/71f334fd5) and Maxwell [PIXLD.COVMASK](https://github.com/seedds/nxnative/commit/9085e4116). The SURED decoder retains this branch's U32 and U64 size checks. The SPIR-V pixel input reads SampleMask word zero.
+
 - Maxwell `FMUL` and `FFMA` emit the `.FMZ` zero-factor selection with flush-to-zero. [nxnative a167b5ecb](https://github.com/seedds/nxnative/commit/a167b5ecb).
 - `BranchElimination` preserves branches whose edges supply distinct phi inputs. [nxnative b1c871552](https://github.com/seedds/nxnative/commit/b1c871552).
 - `TensorPass` tracks additional operand reuse and gather hints for NDSR HMMA. Android's Vulkan lowering uses the original operands and the final output pointer. [nxnative b51e9cb42](https://github.com/seedds/nxnative/commit/b51e9cb42).

@@ -1169,6 +1169,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 
 ## Shaders
 
+- A covered pixel is discarded, or translation stops at Ampere opcode 0x920 or a SURED form. → [Missing pixel coverage and unsupported Ampere attribute and reduction instructions](../reference/shaders.md#missing-pixel-coverage-and-unsupported-ampere-attribute-and-reduction-instructions)
 - the intro and HUD draw. The 3D scene is black, and the host reports `shader … is not in the shader map` when it starts drawing the world. The split finds only shaders in `main`. → [Super Evil Megacorp PAK2 shader resources](../reference/shaders.md#super-evil-megacorp-pak2-shader-resources)
 - Alien: Isolation’s Cathode archives were treated as Splintered Fate shader archives. → [An unrelated PAK2 archive stops shader discovery](../reference/shaders.md#an-unrelated-pak2-archive-stops-shader-discovery)
 - The split reports `NameError: name 'args' is not defined` for serialized files such as `Data/resources.assets` and omits their shaders. → [Loose Unity assets skipped before the second pass](../reference/shaders.md#loose-unity-assets-skipped-before-the-second-pass)
