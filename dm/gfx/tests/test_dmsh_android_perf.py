@@ -56,6 +56,15 @@ class ShaderPerf(unittest.TestCase):
         self.assertEqual(codes.count(246), 1)  # One loop.
         self.assertLessEqual(codes.count(250), 6)  # Three bounds checks, two cases and the loop.
 
+    def test_predicated_switch_shares_fallthrough(self):
+        # A skipped BRX reaches block 2 without computing a selector. The dispatch
+        # must compare block 4 first, even with repeated, unsorted table entries.
+        ops = self.shader([ldc(1, 2, 0), branch(0x949, 0, pred=0, ra=1),
+                           WORK, bra(3, 6), WORK, bra(5, 6)], (4, 2, 4))
+        constants = {a[1]: a[2] for op, a in ops if op == 43}
+        self.assertEqual([constants.get(a[-1]) for op, a in ops if op == 170], [64])
+        self.assertEqual(sum(op == 234 for op, _ in ops), 2)
+
     def test_switch_fallthrough(self):
         ops = self.shader([ldc(1, 2, 0), branch(0x949, 0, ra=1), WORK, WORK, bra(4, 6), WORK], (3, 2, 5))
         # Target 3 has a second predecessor. Compare 5 and 3 first so 2 can fall through to 3.
