@@ -648,12 +648,12 @@ public final class PackService extends Service {
             am.getMemoryInfo(m);
             boolean ready = PackPolicy.packReady(m.lowMemory, m.availMem, m.threshold, m.totalMem);
             if (ready && !confirm) {
-                if (waiting) stepLog(j, "memory available for final assembly: " + (m.availMem >> 20) + " MiB");
+                if (waiting) stepLog(j, "final assembly ready, availableMiB=" + (m.availMem >> 20));
                 return true;
             }
             confirm = !ready;
             if (!waiting) {
-                stepLog(j, "waiting for memory before final assembly: " + (m.availMem >> 20) + " MiB available, " + starts + " interrupted starts");
+                stepLog(j, "final assembly waiting for memory, availableMiB=" + (m.availMem >> 20) + ", interruptedStarts=" + starts);
                 j.stepNote("pack", Tx.s(R.string.prepare_wait_memory));
                 save(j, true);
                 waiting = true;

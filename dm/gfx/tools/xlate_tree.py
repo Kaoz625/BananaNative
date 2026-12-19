@@ -20,7 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '../../..'))
 DIRS = ['dm/gfx/tools/dmsh_xlate_android', 'dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader', 'dm/third_party/ryujinx/src/Ryujinx.Common',
         'dm/third_party/ryujinx/src/Spv.Generator']
-FILES = ['dm/gfx/tools/dmsh_xlate/Program.cs', 'dm/gfx/tools/dmsh_xlate/dmsh_xlate.csproj']
+# The central package versions and build properties affect NativeAOT even when no C# file changes.
+FILES = ['dm/gfx/tools/dmsh_xlate/Program.cs', 'dm/gfx/tools/dmsh_xlate/dmsh_xlate.csproj',
+         'dm/third_party/ryujinx/Directory.Build.props', 'dm/third_party/ryujinx/Directory.Packages.props']
 
 
 def files(repo=REPO):
