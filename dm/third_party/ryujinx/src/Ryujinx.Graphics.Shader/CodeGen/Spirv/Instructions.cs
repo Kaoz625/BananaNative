@@ -1999,30 +1999,31 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
         // nxnative: read indexed fragment inputs directly from per-location Input vec4 variables instead
         // of a 256-byte local array (avoids Apple AGX FB25954515: thread-stack allocas > 128 B read 0.0f
         // in fragment discard paths on both Metal 3 and Metal 4, void and colour-returning shaders).
-        private static bool TryGenerateIndexedFragmentInputLoad(CodeGenContext context, AstOperation operation, out OperationResult result)
+        private static bool TryGenerateIndexedVaryingAccess(CodeGenContext context, AstOperation operation, bool isStore, out OperationResult result)
         {
             result = OperationResult.Invalid;
-
-            if (context.IndexedFragmentInputs == null ||
-                operation.SourcesCount < 2 ||
-                operation.GetSource(0) is not AstOperand varId ||
-                varId.Type != OperandType.Constant ||
-                (IoVariable)varId.Value != IoVariable.UserDefined)
+            bool output = context.Definitions.Stage != ShaderStage.Fragment;
+            int count = operation.SourcesCount - (isStore ? 1 : 0);
+            if (context.IndexedVaryings == null ||
+                operation.StorageKind != (output ? StorageKind.Output : StorageKind.Input) ||
+                count is < 2 or > 3 ||
+                operation.GetSource(0) is not AstOperand { Type: OperandType.Constant, Value: (int)IoVariable.UserDefined })
             {
                 return false;
             }
 
-            SpvInstruction[] inputs = context.IndexedFragmentInputs;
-            AggregateType scalarType = context.IndexedFragmentInputScalarType;
+            SpvInstruction[] varyings = context.IndexedVaryings;
+            AggregateType scalarType = context.IndexedVaryingScalarType;
             SpvInstruction scalarSpvType = context.GetType(scalarType);
-            SpvInstruction vecSpvType = context.IndexedFragmentInputElemType;
-            SpvInstruction s32 = context.TypeS32();
-
-            bool hasComponent = operation.SourcesCount >= 3;
-            bool constComponent = hasComponent &&
-                operation.GetSource(2) is AstOperand compOp &&
-                compOp.Type == OperandType.Constant;
-            int constCompVal = constComponent ? ((AstOperand)operation.GetSource(2)).Value : 0;
+            SpvInstruction vecSpvType = context.IndexedVaryingElemType;
+            // For a dynamic component, extract once after the switch instead of
+            // repeating an access chain in every load case.
+            bool hasComponent = count == 3;
+            bool extract = hasComponent && !isStore && operation.GetSource(2) is not AstOperand { Type: OperandType.Constant };
+            bool scalar = hasComponent && !extract;
+            AggregateType type = scalar ? scalarType : AggregateType.Vector4 | scalarType;
+            SpvInstruction spvType = scalar ? scalarSpvType : vecSpvType;
+            StorageClass storage = output ? StorageClass.Output : StorageClass.Input;
 
             SpvInstruction ZeroScalar() => scalarType switch
             {
@@ -2037,112 +2038,96 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                 return context.ConstantComposite(vecSpvType, z, z, z, z);
             }
 
-            SpvInstruction LoadLoc(int loc, bool scalarOnly)
+            SpvInstruction Zero() => scalar ? ZeroScalar() : ZeroVec();
+
+            // Evaluate operands once, in the block dominating every case.
+            if (hasComponent && operation.GetSource(2) is AstOperand { Type: OperandType.Constant } c && (uint)c.Value >= 4u)
             {
-                if (scalarOnly)
+                if (!isStore)
                 {
-                    if ((uint)constCompVal >= 4u)
-                    {
-                        return ZeroScalar();
-                    }
-
-                    SpvInstruction ptr = context.AccessChain(
-                        context.TypePointer(StorageClass.Input, scalarSpvType),
-                        inputs[loc],
-                        context.Constant(s32, constCompVal));
-                    return context.Load(scalarSpvType, ptr);
+                    result = new OperationResult(scalarType, ZeroScalar());
                 }
-
-                return context.Load(vecSpvType, inputs[loc]);
-            }
-
-            if (operation.GetSource(1) is AstOperand locOp && locOp.Type == OperandType.Constant)
-            {
-                int loc = locOp.Value;
-                if ((uint)loc >= (uint)inputs.Length)
-                {
-                    result = hasComponent
-                        ? new OperationResult(scalarType, ZeroScalar())
-                        : new OperationResult(AggregateType.Vector4 | scalarType, ZeroVec());
-                    return true;
-                }
-
-                if (constComponent)
-                {
-                    result = new OperationResult(scalarType, LoadLoc(loc, scalarOnly: true));
-                }
-                else if (hasComponent)
-                {
-                    SpvInstruction vec = LoadLoc(loc, scalarOnly: false);
-                    SpvInstruction compIdx = context.Get(AggregateType.S32, operation.GetSource(2));
-                    result = new OperationResult(scalarType, context.VectorExtractDynamic(scalarSpvType, vec, compIdx));
-                }
-                else
-                {
-                    result = new OperationResult(AggregateType.Vector4 | scalarType, LoadLoc(loc, scalarOnly: false));
-                }
-
                 return true;
             }
 
-            SpvInstruction locIdx = context.Get(AggregateType.S32, operation.GetSource(1));
-            SpvInstruction switchType = constComponent ? scalarSpvType : vecSpvType;
-            SpvInstruction defaultLabel = context.Label();
-            SpvInstruction mergeLabel = context.Label();
-            SpvInstruction[] caseLabels = new SpvInstruction[inputs.Length];
-            Spv.Generator.IOperand[] switchTargets = new Spv.Generator.IOperand[inputs.Length * 2];
+            SpvInstruction component = hasComponent ? context.Get(AggregateType.S32, operation.GetSource(2)) : null;
+            SpvInstruction value = isStore ? context.Get(type, operation.GetSource(count)) : null;
 
-            for (int i = 0; i < inputs.Length; i++)
+            OperationResult Loaded(SpvInstruction loaded) => extract
+                ? new OperationResult(scalarType, context.VectorExtractDynamic(scalarSpvType, loaded, component))
+                : new OperationResult(type, loaded);
+
+            SpvInstruction Access(int location)
             {
-                caseLabels[i] = context.Label();
-                switchTargets[i * 2] = (SpvLiteralInteger)i;
-                switchTargets[i * 2 + 1] = caseLabels[i];
+                SpvInstruction pointer = varyings[location];
+                if (scalar)
+                {
+                    pointer = context.AccessChain(context.TypePointer(storage, scalarSpvType), pointer, component);
+                }
+                return isStore ? context.Store(pointer, value) : context.Load(spvType, pointer);
             }
 
-            context.SelectionMerge(mergeLabel, SelectionControlMask.MaskNone);
-            context.Switch(locIdx, defaultLabel, switchTargets);
-
-            SpvInstruction[] phiParams = new SpvInstruction[(inputs.Length + 1) * 2];
-            for (int i = 0; i < inputs.Length; i++)
+            if (operation.GetSource(1) is AstOperand { Type: OperandType.Constant } loc)
             {
-                context.AddLabel(caseLabels[i]);
-                SpvInstruction val = LoadLoc(i, scalarOnly: constComponent);
-                context.Branch(mergeLabel);
-                phiParams[i * 2] = val;
-                phiParams[i * 2 + 1] = caseLabels[i];
+                if ((uint)loc.Value < (uint)varyings.Length)
+                {
+                    SpvInstruction access = Access(loc.Value);
+                    if (!isStore)
+                    {
+                        result = Loaded(access);
+                    }
+                }
+                else if (!isStore)
+                {
+                    result = Loaded(Zero());
+                }
+                return true;
             }
 
-            context.AddLabel(defaultLabel);
-            SpvInstruction defaultVal = constComponent ? ZeroScalar() : ZeroVec();
-            context.Branch(mergeLabel);
-            phiParams[inputs.Length * 2] = defaultVal;
-            phiParams[inputs.Length * 2 + 1] = defaultLabel;
-
-            context.AddLabel(mergeLabel);
-            SpvInstruction selected = context.Phi(switchType, phiParams);
-
-            if (constComponent)
+            SpvInstruction index = context.Get(AggregateType.S32, operation.GetSource(1));
+            SpvInstruction fallback = context.Label();
+            SpvInstruction merge = context.Label();
+            SpvInstruction[] labels = new SpvInstruction[varyings.Length];
+            Spv.Generator.IOperand[] targets = new Spv.Generator.IOperand[labels.Length * 2];
+            for (int i = 0; i < labels.Length; i++)
             {
-                result = new OperationResult(scalarType, selected);
-            }
-            else if (hasComponent)
-            {
-                SpvInstruction compIdx = context.Get(AggregateType.S32, operation.GetSource(2));
-                result = new OperationResult(scalarType, context.VectorExtractDynamic(scalarSpvType, selected, compIdx));
-            }
-            else
-            {
-                result = new OperationResult(AggregateType.Vector4 | scalarType, selected);
+                labels[i] = context.Label();
+                targets[i * 2] = (SpvLiteralInteger)i;
+                targets[i * 2 + 1] = labels[i];
             }
 
+            context.SelectionMerge(merge, SelectionControlMask.MaskNone);
+            context.Switch(index, fallback, targets);
+            SpvInstruction[] phi = isStore ? null : new SpvInstruction[targets.Length + 2];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                context.AddLabel(labels[i]);
+                SpvInstruction access = Access(i);
+                if (!isStore)
+                {
+                    phi[i * 2] = access;
+                    phi[i * 2 + 1] = labels[i];
+                }
+                context.Branch(merge);
+            }
+
+            context.AddLabel(fallback);
+            context.Branch(merge);
+            context.AddLabel(merge);
+            if (!isStore)
+            {
+                phi[^2] = Zero();
+                phi[^1] = fallback;
+                result = Loaded(context.Phi(spvType, phi));
+            }
             return true;
         }
 
         private static OperationResult GenerateLoadOrStore(CodeGenContext context, AstOperation operation, bool isStore)
         {
-            if (!isStore && operation.StorageKind == StorageKind.Input && TryGenerateIndexedFragmentInputLoad(context, operation, out OperationResult indexedInput))
+            if (TryGenerateIndexedVaryingAccess(context, operation, isStore, out OperationResult indexedAccess))
             {
-                return indexedInput;
+                return indexedAccess;
             }
 
             // nxnative (after azmasm/switch2mac, MIT): a Switch 2 mesh program's store into its per-vertex / per-primitive planes goes straight into the mesh outputs

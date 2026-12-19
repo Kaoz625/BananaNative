@@ -642,15 +642,14 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                 };
             }
 
-            if (context.Definitions.Stage == ShaderStage.Fragment &&
-                !isOutput &&
-                !isPerPatch &&
-                ioVariable == IoVariable.UserDefined &&
-                context.Definitions.IaIndexing &&
-                !hasComponent &&
-                ioDefinition.Location == 0)
+            // The producer and fragment stage must agree on individual locations.
+            bool split = isOutput
+                ? context.Definitions.OaIndexing && context.Definitions.Stage is ShaderStage.Vertex or ShaderStage.Geometry or ShaderStage.TessellationEvaluation
+                : context.Definitions.IaIndexing && context.Definitions.Stage == ShaderStage.Fragment;
+            if (split && !isPerPatch && ioVariable == IoVariable.UserDefined &&
+                !hasComponent && ioDefinition.Location == 0 && (varType & AggregateType.Array) != 0)
             {
-                DeclareSplitIndexedFragmentInputs(context, varType);
+                DeclareSplitIndexedVaryings(context, varType, isOutput);
                 return;
             }
 
@@ -790,18 +789,19 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
         // load the single location directly and dynamic reads use OpSwitch in Instructions.cs, which
         // preserves mixed interpolation modes and avoids materializing a 256-byte thread-stack alloca
         // in Metal (Apple AGX FB25954515 reads 0.0f from >128 B allocas in fragment discard paths).
-        private static void DeclareSplitIndexedFragmentInputs(
+        private static void DeclareSplitIndexedVaryings(
             CodeGenContext context,
-            AggregateType varType)
+            AggregateType varType, bool isOutput)
         {
+            StorageClass storage = isOutput ? StorageClass.Output : StorageClass.Input;
             int count = IoMap.GetSpirvBuiltInArrayLength(IoVariable.UserDefined);
             SpvInstruction elemType = context.GetType(varType & ~AggregateType.Array);
-            SpvInstruction elemPtrType = context.TypePointer(StorageClass.Input, elemType);
-            SpvInstruction[] splitInputs = new SpvInstruction[count];
+            SpvInstruction elemPtrType = context.TypePointer(storage, elemType);
+            SpvInstruction[] varyings = new SpvInstruction[count];
 
             for (int i = 0; i < count; i++)
             {
-                ImapPixelType imap = context.Definitions.ImapTypes[i];
+                ImapPixelType imap = isOutput ? default : context.Definitions.ImapTypes[i];
                 PixelImap mode = imap.GetFirstUsedType();
 
                 if (mode != PixelImap.Unused &&
@@ -813,7 +813,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                     context.Logger.Log($"Indexed fragment input location {i} has mixed component interpolation modes ({imap.X}, {imap.Y}, {imap.Z}, {imap.W}); using {mode}.");
                 }
 
-                SpvInstruction elemVar = context.Variable(elemPtrType, StorageClass.Input);
+                SpvInstruction elemVar = context.Variable(elemPtrType, storage);
                 context.Decorate(elemVar, Decoration.Location, (LiteralInteger)i);
 
                 switch (mode)
@@ -827,12 +827,12 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                 }
 
                 context.AddGlobalVariable(elemVar);
-                splitInputs[i] = elemVar;
+                varyings[i] = elemVar;
             }
 
-            context.IndexedFragmentInputs = splitInputs;
-            context.IndexedFragmentInputElemType = elemType;
-            context.IndexedFragmentInputScalarType = varType & AggregateType.ElementTypeMask;
+            context.IndexedVaryings = varyings;
+            context.IndexedVaryingElemType = elemType;
+            context.IndexedVaryingScalarType = varType & AggregateType.ElementTypeMask;
         }
     }
 }

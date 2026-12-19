@@ -3,7 +3,7 @@ import os
 import struct
 import unittest
 
-from test_dmsh_android_inputs import instructions, translate
+from test_dmsh_android_inputs import instructions, physical_vertex_pair, translate
 
 
 RZ, PT = 255, 7
@@ -108,6 +108,23 @@ class IndexedInputs(unittest.TestCase):
         code = fragment({0: 0xaa, 1: 0x01, 2: 0xff}, indexed=indexed)
         return list(instructions(translate(self, code, arch=arch, stage='ps', subgroup_size=64,
                                            ssbo_align=64, gs_passthrough=False)))
+
+    def test_indexed_producer_interface(self):
+        vertex = list(instructions(translate(self, physical_vertex_pair(), stage='vs', arch='sm86',
+                                             subgroup_size=64, ssbo_align=64, gs_passthrough=False)))
+
+        def interface(ops, storage):
+            variables = {a[1]: a[0] for op, a in ops if op == 59 and a[2] == storage}
+            pointers = {a[0]: a[2] for op, a in ops if op == 32}
+            vectors = {a[0]: a[2] for op, a in ops if op == 23}
+            return sorted((a[2], vectors.get(pointers[variables[a[0]]]))
+                          for op, a in ops if op == 71 and a[1] == 30 and a[0] in variables)
+
+        outputs = interface(vertex, 3)
+        self.assertEqual(outputs, [(i, 4) for i in range(16)])
+        self.assertEqual(sum(op == 251 for op, _ in vertex), 2)
+        for arch, fragment in [('sm50', maxwell_fragment), ('sm86', ampere_fragment)]:
+            self.assertEqual(interface(self.shader(arch, fragment, True), 1), outputs)
 
     def test_interpolation(self):
         for arch, fragment in [('sm50', maxwell_fragment), ('sm86', ampere_fragment)]:
