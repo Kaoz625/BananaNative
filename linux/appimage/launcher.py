@@ -6,7 +6,8 @@
 #   launcher.py                 the window
 #   launcher.py --prepare <nup> prepare one game with a progress window only (for tests)
 # "Add to Steam" writes a Steam shortcut with the launch options filled in (AppRun --steam, steam_shortcut.py beside this file).
-import os, re, sys, glob, shutil, subprocess, signal
+import html, os, re, sys, glob, shutil, subprocess, signal, time
+import layer_watch
 try: import steam_shortcut
 except ImportError: steam_shortcut = None
 from PyQt6.QtCore import Qt, QProcess, QTimer
@@ -114,43 +115,19 @@ def kept_library(i, e, chain):
     h = lib_header(os.path.join(e['pack'], e['shaders'])) if e.get('pack') and e.get('shaders') else None
     return bool(h and SRC.get('abi') and h['abi'] == SRC['abi'] and h['game'].upper() == i and (h['vk_chain'], chain) in KNOWN)
 
-def layer_covers(i):
-    """Whether shaders while playing builds this game's shaders, Android's rule (ShaderLibs.layerCovers): a Switch 2 title (0400…), and the builder not switched
-    off (NX_LAYER=0, or DM_VK_LAYER=0, which stops the host's requests). AppRun's order: the environment the game starts with, then the game's own
-    <title ID>.env, then settings.env. Only such a game may have a Quick pack: for any other one a pack without a shader library never gets its shaders"""
-    if not i.upper().startswith('0400'): return False
-    game, every = env_read(os.path.join(CONF, i + '.env')), env_read(os.path.join(CONF, 'settings.env'))
-    return all((os.environ[k] if k in os.environ else game.get(k, every.get(k, '1'))) != '0' for k in ('NX_LAYER', 'DM_VK_LAYER'))
+def settings(i):
+    """The settings the game starts with, in AppRun's order: the environment, then the game's own <title ID>.env, then settings.env"""
+    return {**env_read(os.path.join(CONF, 'settings.env')), **env_read(os.path.join(CONF, i + '.env')), **os.environ}
 
-def builder_ready():
-    """Whether AppRun finds pack tools that build shaders for this AppImage's shader version: its LSRC rule (keep both the same). Those of this AppImage's commit,
-    or of another commit whose source names the same VK chain; a download that never finished (src-….part) does not count"""
-    c, chain = SRC.get('commit'), SRC.get('chain')
-    if not c or not chain or not all(os.access(os.path.join(PE, x), os.X_OK) for x in ('venv/bin/python', 'dotnet/dotnet')): return False
-    tool = lambda d: os.path.isfile(os.path.join(d, 'dm/gfx/tools/shader_layer.py'))
-    if tool(os.path.join(PE, 'src-' + c[:12])): return True
-    for d in glob.glob(os.path.join(glob.escape(PE), 'src-*')):
-        if d.endswith('.part') or not tool(d): continue
-        try:
-            with open(os.path.join(d, 'dm/gfx/nvn/dmsh_chain_vk.h'), encoding='utf-8', errors='replace') as f: h = f.read()
-        except OSError: continue
-        if f'DMSH_VK_CHAIN "{chain}"' in h: return True
-    return False
+def layer_dir(i, pack):
+    """The game's shaders built while playing: the folder its requests, Prepare's starter shaders and the builder use (layer_watch.py layer_root)"""
+    return layer_watch.layer_root(settings(i), pack, os.path.join(os.path.dirname(PE), i, 'temp'))
 
-def layer_counts(i):
-    """(built, waiting) of the game's shaders built while playing (AppRun's layer_watch.py: ~/.local/share/banananative/<ID>/temp/shader_layer)"""
-    root = os.path.join(os.path.dirname(PE), i, 'temp', 'shader_layer')
-    try: req = {f[:-4] for f in os.listdir(os.path.join(root, 'req')) if f.endswith('.ctl')}
-    except OSError: return 0, 0
-    ok = set()
-    v = SRC.get('chain')
-    try:
-        for l in open(os.path.join(root, 'lib', f'v-{v}', 'built.tsv')):
-            p = l.split('\t')
-            if len(p) > 1 and p[1].strip() == 'ok': ok.add(p[0])
-            elif p and p[0]: req.discard(p[0])
-    except OSError: pass
-    return len(ok), len(req - ok)
+def not_built(i, pack):
+    """Why nothing would build the shaders a Quick pack of this game lacks (layer_watch.py not_built), or None. Only a game without a reason may have a Quick pack"""
+    return layer_watch.not_built(i, settings(i), layer_dir(i, pack), SRC.get('chain'))
+
+def builder_ready(): return layer_watch.builder_src(PE, SRC.get('commit'), SRC.get('chain')) is not None
 
 def yes(parent, text):   # NX_LAUNCHER_YES=1: every question answered yes (unattended tests)
     return os.environ.get('NX_LAUNCHER_YES') == '1' or QMessageBox.question(parent, 'BananaNative', text) == QMessageBox.StandardButton.Yes
@@ -372,8 +349,9 @@ class Window(QWidget):
         elif chain and e.get('chain') and e['chain'] != chain and not kept_library(i, e, chain):
             st.setText('Needs preparing again: BananaNative was updated'); st.setObjectName('todo')
             button('Prepare again', lambda: self.prepare(nup), 'primary')
-        elif not e.get('library', True) and not layer_covers(i):
-            st.setText('Needs its shaders: ' + ('shaders while playing is off' if i.startswith('0400') else 'shaders while playing does not build a Switch 1 game\'s'))
+        elif not e.get('library', True) and not_built(i, pack):
+            st.setText('Needs its shaders: ' + {'off': 'shaders while playing is off', 'limit': 'the size limit of those built while playing is 0 (NX_LAYER_MAX_MB)',
+                                                'switch1': "shaders while playing does not build a Switch 1 game's"}[not_built(i, pack)])
             st.setObjectName('todo')
             det.setText(det.text() + '<br>This pack was prepared without shaders, and nothing builds them while it plays.')
             b = button('Build all shaders', lambda: self.prepare(nup, full=True), 'primary')
@@ -384,9 +362,11 @@ class Window(QWidget):
             det.setText(det.text() + '<br>This pack was prepared without shaders, and nothing builds them while it plays. Preparing downloads the tools for this BananaNative version.')
             button('Prepare again', lambda: self.prepare(nup), 'primary')
         elif not e.get('library', True):
-            built, waiting = layer_counts(i)
-            st.setText('Ready to play · shaders are built while you play'); st.setObjectName('ok')
-            det.setText(det.text() + f'<br>Shaders built so far: {built}' + (f', {waiting} waiting (built the next time you play)' if waiting else '') +
+            root = layer_dir(i, pack); built, waiting = layer_watch.counts(root, chain, layer_watch.builder_src(PE, SRC.get('commit'), chain)); on = layer_watch.limit_mb(settings(i)) > 0
+            st.setText('Ready to play · ' + ('shaders are built while you play' if on else 'no more shaders are built (NX_LAYER_MAX_MB is 0)')); st.setObjectName('ok')
+            try: bad = '<br>The last shader build failed (it is tried again when you play): ' + html.escape(open(layer_watch.failed_mark(root, chain), errors='replace').read(300).strip())
+            except OSError: bad = ''
+            det.setText(det.text() + f'<br>Shaders built so far: {built}' + (f', {waiting} waiting' + (' (built the next time you play)' if on else '') if waiting else '') + bad +
                         '<br>Until a shader is built, what uses it is not drawn: some things pop in during the first minutes.')
             button('Play', lambda: self.play(pack), 'primary')
             b = button('Build all shaders', lambda: self.prepare(nup, full=True), 'flat')
@@ -460,9 +440,9 @@ class Window(QWidget):
             return
         if full is None: full = self.ask_full(i)
         if full is None: return
-        if not full and not layer_covers(i): full = True   # (a Quick pack only where shaders while playing builds the shaders: layer_covers)
-        self.full = full
-        self.busy, self.nup, self.out = i, nup, os.path.join(PACKS, i)
+        if not full and not_built(i, os.path.join(PACKS, i)): full = True   # (a Quick pack only where its shaders are built while playing)
+        self.full = full; self.starter_failed = self.starter = False
+        self.busy, self.nup, self.out = i, nup, os.path.realpath(os.path.join(PACKS, i))   # (a pack folder that is a link: the swap is done where it leads)
         self.log = os.path.join(PE, f'prepare-{i}.log'); os.makedirs(PE, exist_ok=True); os.makedirs(PACKS, exist_ok=True)
         self.refresh()
         if need_tools: self.step.setText('Downloading the pack tools (about 10 minutes, once)…'); self.bar.setRange(0, 0); self.run_tools()
@@ -470,7 +450,11 @@ class Window(QWidget):
 
     def ask_full(self, i):
         """True: every shader first (10-40 minutes); False: the code only, shaders built while playing (a few minutes); None: cancelled"""
-        if not layer_covers(i): return True
+        why = not_built(i, os.path.join(PACKS, i))
+        if why == 'limit' and os.environ.get('NX_LAUNCHER_YES') != '1':
+            return True if QMessageBox.question(self, 'BananaNative', 'The size limit of shaders built while playing is 0 (NX_LAYER_MAX_MB), so a quick Prepare would leave the '
+                                                'game without its shaders.\n\nPrepare it with every shader now? (10-40 minutes)') == QMessageBox.StandardButton.Yes else None
+        if why: return True
         if os.environ.get('NX_LAUNCHER_YES') == '1': return os.environ.get('NX_PREPARE_FULL') == '1'
         m = QMessageBox(self); m.setWindowTitle('BananaNative'); m.setText('How should this game be prepared?')
         m.setInformativeText('Quick: the game code only, ready in a few minutes. Its shaders are built while you play: some things pop in during the first '
@@ -484,7 +468,7 @@ class Window(QWidget):
         self.logf = open(self.log, 'a'); self.proc.readyReadStandardOutput.connect(self.output)
         self.proc.finished.connect(lambda code, st: done(code == 0 and st == QProcess.ExitStatus.NormalExit))
         inh = ['kde-inhibit', '--power', '--screenSaver'] if shutil.which('kde-inhibit') else (['systemd-inhibit', '--what=idle:sleep', '--why=BananaNative'] if shutil.which('systemd-inhibit') else [])
-        args = inh + ['sh', '-c', script]; self.proc.start(args[0], args[1:])
+        args = ['setsid', '-w'] + inh + ['sh', '-c', script]; self.proc.start(args[0], args[1:])   # (a process group of its own: end_proc stops all of it)
 
     def run_tools(self):
         u, c, part = SRC.get('url'), SRC['commit'], self.src + '.part'
@@ -521,14 +505,17 @@ class Window(QWidget):
             # 2026-11-17: five compute shaders missing in the first 30 s, black picture with sound for the whole run). layer_watch.py --prepare builds it, with
             # the guards of shaders while playing (memory, the folder's quota and the disk's 1 GiB, one build a game at a time). It never fails the Prepare:
             # what is not built now is built while playing
-            lay = os.path.join(os.path.dirname(PE), self.busy, 'temp', 'shader_layer')
+            # It gets the settings the game starts with: the limits (an environment value, the game's file, settings.env) and the folder
+            lay = layer_dir(self.busy, self.out); s = settings(self.busy)
+            lim = ' '.join(f'{k}={shq(s[k])}' for k in ('NX_LAYER_MIN_MB', 'NX_LAYER_STOP_MB', 'NX_LAYER_MAX_MB') if k in s)
             first = os.path.join(self.src, 'dm/games', self.busy, 'shader_first.tsv')
             lw = os.path.join(APPDIR, 'usr/share/banananative/layer_watch.py')
-            script += (f'; n={shq(self.nup)}; [ -f "{first}" ] || exit 0; echo "stage: building the shaders the game needs first (a minute or two)"; '
+            script += (f'; n={shq(self.nup)}; [ -f "{first}" ] || exit 0; echo "{STARTER}"; '
                        f'rf=$(awk -F"\\t" \'$1=="romfs"{{print $2; exit}}\' "{self.out}.new/pack.tsv"); case "$rf" in *:*) sr="$n:${{rf#*:}}";; *) sr="$n";; esac; '
                        f'mp=; case "$sr" in *:*/romfs) mp="${{sr%/romfs}}/exefs/main";; esac; '
-                       f'python3 "{lw}" --prepare --game {self.busy} --root "{lay}" --src "{self.src}" --env "{PE}" --chain "{SRC.get("chain")}" --log - '
-                       f'--seed-romfs "$sr" ${{mp:+--seed-main}} ${{mp:+"$mp"}} || echo "stage: the first shaders were not built now: they are built while you play"; exit 0')
+                       f'{lim} python3 "{lw}" --prepare --game {self.busy} --root {shq(lay)} --src "{self.src}" --env "{PE}" --chain "{SRC.get("chain")}" --log - '
+                       f'--seed-romfs "$sr" ${{mp:+--seed-main}} ${{mp:+"$mp"}}; case $? in 0) ;; '
+                       f'{layer_watch.PUT_OFF}) echo "stage: the first shaders were not built now: they are built while you play" ;; *) echo "starter shaders failed" ;; esac; exit 0')
         open(self.log, 'w').close(); self.start(script.replace('"$0"', shq(self.nup)), self.pack_done)
 
     def output(self):
@@ -538,7 +525,8 @@ class Window(QWidget):
             if m and int(m.group(2)):
                 a, b = int(m.group(1)), int(m.group(2)); self.bar.setRange(0, 100); self.bar.setValue(5 + 90 * a // b); self.step.setText(f'Shaders: {a} of {b}')
             elif 'rewriting' in l: self.bar.setValue(2); self.step.setText('Rewriting the game code…')
-            elif l.startswith('stage: '): self.step.setText(l[7:])
+            elif l.startswith('stage: '): self.step.setText(l[7:]); self.starter = self.starter or l == STARTER
+            elif l == 'starter shaders failed': self.starter_failed = True
             elif 'linux-pack' in l or 'translator' in l or 'ready:' in l: self.step.setText(l[:100])
         self.logf.flush()
 
@@ -546,17 +534,30 @@ class Window(QWidget):
         self.logf.close()
         if not ok or not os.path.isfile(os.path.join(self.out + '.new', 'pack.tsv')):
             shutil.rmtree(self.out + '.new', ignore_errors=True); return self.failed('Preparing failed.')
+        # A layer folder inside the pack (DM_VK_LAYER_DIR) goes along to the new pack: what was built while playing, and the starter shaders just built
+        lay, real = os.path.normpath(layer_dir(self.busy, self.out)), os.path.realpath(layer_dir(self.busy, self.out))
+        at = self.out; rel = next((os.path.relpath(p, at) for p in (lay, real) if p.startswith(at + os.sep) and os.path.isdir(p)), '')
+        for part in rel.split(os.sep) if rel else ():
+            at = os.path.join(at, part)
+            if os.path.islink(at) or at == os.path.join(self.out, rel):   # (a link in the pack goes along as a link: what it leads to stays where it is)
+                to = self.out + '.new' + at[len(self.out):]
+                if not os.path.lexists(to): os.makedirs(os.path.dirname(to), exist_ok=True); os.rename(at, to)
+                break
         shutil.rmtree(self.out + '.old', ignore_errors=True)
         if os.path.isdir(self.out): os.rename(self.out, self.out + '.old')
         os.rename(self.out + '.new', self.out); shutil.rmtree(self.out + '.old', ignore_errors=True)
         subprocess.run([SELF, '--install'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         name = tsv(os.path.join(self.out, 'pack.tsv')).get('name', self.busy)
-        self.busy = None; self.proc = None; self.refresh()
-        print(f'prepared: {name}', flush=True)
+        i, self.busy, self.proc = self.busy, None, None; self.refresh()
+        print(f'prepared: {name}' + (' (its first shaders failed to build)' if self.starter_failed else ''), flush=True)
+        if self.starter_failed and os.environ.get('NX_LAUNCHER_YES') != '1':
+            tail = [l for l in open(self.log, errors='replace').read().splitlines() if 'starter shaders: ' in l][-3:]
+            QMessageBox.warning(self, 'BananaNative', f'{name} is prepared, but building its first shaders failed. It is tried again while you play; if things stay missing, '
+                                f'choose Build all shaders.\n\nFrom its log ({tilde(self.log)}):\n\n' + '\n'.join(tail))
         if os.environ.get('NX_LAUNCHER_YES') != '1':
             if steam_shortcut and name + STEAM_SUFFIX not in in_steam() and \
                QMessageBox.question(self, 'BananaNative', f'{name} is ready to play.\n\nAdd it to Steam too, to play it from Game Mode?') == QMessageBox.StandardButton.Yes:
-                self.add_steam(self.out and os.path.basename(self.out), name)
+                self.add_steam(i, name)
             else: QMessageBox.information(self, 'BananaNative', f'{name} is ready to play.')
 
     def failed(self, what):
@@ -567,23 +568,55 @@ class Window(QWidget):
 
     def stop(self):
         if self.proc and QMessageBox.question(self, 'BananaNative', 'Stop preparing? The game keeps its current pack.') == QMessageBox.StandardButton.Yes:
-            self.proc.finished.disconnect(); pid = self.proc.processId()
-            try: os.killpg(os.getpgid(pid), signal.SIGTERM)
-            except OSError: self.proc.kill()
-            subprocess.run(['pkill', '-TERM', '-f', '[s]cripts/pack_android.py'])
-            shutil.rmtree(self.out + '.new', ignore_errors=True); self.busy = None; self.proc = None; self.refresh()
+            self.stop_now(); self.busy = None; self.refresh()
 
     def closeEvent(self, ev):
         if self.proc and QMessageBox.question(self, 'BananaNative', 'A game is being prepared. Close anyway? Preparing stops.') != QMessageBox.StandardButton.Yes:
             ev.ignore(); return
-        if self.proc: self.busy = 'x'; self.stop_now()
+        if self.proc: self.stop_now()
         ev.accept()
 
     def stop_now(self):
+        """Ends what is being prepared and waits until all of it is gone (its builder's lock with it)"""
+        if not self.proc: return   # (it ended while the question was open)
         try: self.proc.finished.disconnect()
         except TypeError: pass
-        subprocess.run(['pkill', '-TERM', '-f', '[s]cripts/pack_android.py']); self.proc.kill()
+        gs = groups_of(self.proc.processId())
+        signal_groups(gs, signal.SIGTERM)
+        # layer_watch.py ends the tool it runs, which gets 10 s, then itself. Nothing else needs long: a code rewrite whose workers got the signal too can wait for them for good
+        end = time.monotonic() + (15 if self.starter else 3); self.proc.waitForFinished(1000)
+        while groups_alive(gs) and time.monotonic() < end: time.sleep(0.1)
+        signal_groups(gs, signal.SIGKILL); self.proc.waitForFinished(2000); self.proc = None
+        shutil.rmtree(self.out + '.new', ignore_errors=True)
 
+def groups_of(pid):
+    """The process groups of a process and everything it started (the packer's code rewrites and the shader tools have groups of their own), never this window's"""
+    if not pid: return set()
+    kids, group = {}, {}
+    for p in glob.glob('/proc/[0-9]*/stat'):
+        try:
+            with open(p) as f: t = f.read()
+        except OSError: continue
+        n = int(t.split(' ', 1)[0]); f = t.rsplit(')', 1)[1].split(); kids.setdefault(int(f[1]), []).append(n); group[n] = int(f[2])
+    out, todo = set(), [pid]
+    while todo: n = todo.pop(); out.add(group.get(n)); todo += kids.get(n, [])
+    return out - {None, 0, os.getpgrp()}
+
+def signal_groups(gs, sig):
+    for g in gs:
+        try: os.killpg(g, sig)
+        except OSError: pass
+
+def groups_alive(gs):
+    """Whether any process of these groups still runs (one that ended and waits for its parent does not count)"""
+    for p in glob.glob('/proc/[0-9]*/stat'):
+        try:
+            with open(p) as f: t = f.read().rsplit(')', 1)[1].split()
+        except OSError: continue
+        if int(t[2]) in gs and t[0] not in 'ZX': return True
+    return False
+
+STARTER = 'stage: building the shaders the game needs first (a minute or two)'
 STEAM_SUFFIX = steam_shortcut.SUFFIX if steam_shortcut else ' (BananaNative)'
 
 def in_steam():

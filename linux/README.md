@@ -239,9 +239,11 @@ missing (Star Fox from the desktop, before this: five compute shaders missing in
 the whole run). A pack with no library that has no starter shaders yet (one made elsewhere) gets them at its first start. Until a shader is built, what uses it is not drawn: things pop in
 during the first minutes, and a little at each new place. Guards: the starter list's extraction and each batch start only with 500 MiB available (`NX_LAYER_MIN_MB`),
 a running one stops below 250 (`NX_LAYER_STOP_MB`), the folder (without other versions' libraries) stays under 2 GiB (`NX_LAYER_MAX_MB`) and nothing
-starts with 1 GiB or less free on the disk; one build at a time per game. At Prepare a guard that stops the starter list never fails the Prepare: what is left is built while playing. It needs pack tools of this AppImage's shader version (Prepare downloads them once; after an update, the earlier AppImage's
+starts with 1 GiB or less free on the disk; one build at a time per game. The folder is `DM_VK_LAYER_DIR` when set (a relative one is under the pack; an absolute one belongs in one game's file, not in `settings.env`, as a folder holds one game's shaders): the host, the builder, Prepare and the game window all use it. Prepare takes the same settings as a start: the environment, the game's file, `settings.env`. At Prepare a guard that stops the starter list never fails the Prepare: what is left is built while playing. When the tools themselves fail, the pack is kept and the window says so;
+while playing an unchanged failure is tried again after 1 minute, doubled each time up to 16, and the game's card shows it. It needs pack tools of this AppImage's shader version (Prepare downloads them once; after an update, the earlier AppImage's
 tools serve while the shader version is the same). When an update changed the shader version and its tools are not there yet, a quick pack's card says it needs
-preparing again, not that it is ready. `NX_LAYER=0` (Settings ›
+preparing again, not that it is ready. A start from Steam or with the pack's folder checks the same: a pack without a library starts only when something can build its shaders
+(not with `NX_LAYER=0`, missing tools, or `NX_LAYER_MAX_MB=0` before any was built), else it says what to do. `NX_LAYER=0` (Settings ›
 Shaders while playing) turns it off. The game window says how many shaders were built and offers **Build all shaders** (Prepare
 with every shader) and **Prepare again (Quick)**. Measured on the Odin 2 (Mario Kart World 1.8.0, 2026-11-17, headless attract mode, 6 min after a Quick Prepare of 76 s): the starter list's
 1,359 shaders seeded in 35 s, 2,013 shaders built in 15 batches while the game ran (none failed), the builder at most 189 MB, MemAvailable

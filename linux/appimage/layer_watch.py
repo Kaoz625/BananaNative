@@ -8,7 +8,9 @@
 #   layer_watch.py --prepare --game <ID> --root … --src … --env … --log <file or -> --chain <hex> --seed-romfs <spec> [--seed-main <spec>]
 # --prepare: a Quick Prepare's starter shaders (the game window, launcher.py run_pack): the starter list is written as requests and built now, before the
 # first start, with the same guards and the same lock, faster (4 translators, 2 worker processes) and with no game to follow; it stops when nothing is left,
-# when a guard stops it (what is left is built while playing) or when a build makes no progress. Exit 0 always: it never fails the Prepare.
+# when a guard stops it (what is left is built while playing) or when a build fails or makes no progress. Exit 0: all built; 75: a guard put the rest off;
+# 1: the tools failed (the window says so; the pack is kept either way).
+#   layer_watch.py --resolve --game <ID> --pack <folder> --temp <DM_TEMP> --env <packer env> --source <the AppImage's source file>: resolve() below, for AppRun
 # --seed-romfs: the pack has no shader library, so the game's starter list (dm/games/<ID>/shader_first.tsv) is written as requests first, once a version
 # (shader_seed.py), from that RomFS spec (`<game.nup>:update/<v>/romfs`).
 # Measured on the AYN Odin 2 Pro (12 GB, no swap; linux/odin-test/layertest.sh, 2026-11-17): Mario Kart World with no library, 1,767 requests built in
@@ -20,6 +22,8 @@
 import argparse, fcntl, os, shutil, signal, subprocess, sys, time
 
 TICK_S = 5
+RETRY_S, RETRY_MAX_S, RETRY_NEW_S = 60, 960, 30   # a build that failed: tried again after 1 minute, doubled each time up to 16, or after 30 s when the requests changed
+PUT_OFF, TOOL_ERROR = 75, 1   # --prepare's exit codes (sysexits.h EX_TEMPFAIL)
 DISK_KEEP = 1 << 30   # the free space the volume keeps
 
 
@@ -49,17 +53,115 @@ def folder_bytes(root, chain):
     return n
 
 
-def pending(root, chain):
-    """requests (req/<key>.ctl) not yet settled in this version's built.tsv"""
-    try: req = {f[:-4] for f in os.listdir(os.path.join(root, 'req')) if f.endswith('.ctl')}
-    except OSError: return 0
-    built = set()
+def read_built(root, chain):
+    """{key: (ok | fail, the version that built it)}, as shader_layer.py read_built(root, version): this version's lib/v-<chain>/built.tsv or, without that file, the rows of
+    this version in <root>/built.tsv (the older place every version shared)"""
+    own = os.path.join(root, 'lib', f'v-{chain}', 'built.tsv'); mine = os.path.isfile(own); out = {}
     try:
-        for l in open(os.path.join(root, 'lib', f'v-{chain}', 'built.tsv')):
-            p = l.split('\t')
-            if p and p[0]: built.add(p[0].strip())
-    except OSError: pass
-    return len(req - built)
+        with open(own if mine else os.path.join(root, 'built.tsv'), encoding='utf-8') as f: rows = f.read().splitlines()
+    except (OSError, UnicodeDecodeError): return out
+    for l in rows:
+        c = l.split('\t')
+        if len(c) >= 2 and len(c[0]) == 16:
+            v = c[2] if len(c) > 2 else ''
+            if mine or v == chain: out[c[0]] = (c[1], v)
+    return out
+
+
+def builds_pairs(src):
+    """Whether these tools build a new pairing of built shaders and publish it: an earlier commit's with the same shader version (builder_src) may not, and then take it along
+    with the next new shader"""
+    try:
+        with open(os.path.join(src, 'dm/gfx/tools/shader_layer.py'), encoding='utf-8', errors='replace') as f: return 'built_pairs.tsv' in f.read()
+    except (OSError, TypeError): return False
+
+
+def pending(root, chain, with_pairs=True):
+    """What shader_layer.py would build now: the requests (req/<key>.ctl) this version has not settled and the (vertex, pixel) pairs of built requests (req/pairs.tsv) not in
+    the published library (lib/v-<chain>/built_pairs.tsv): a vertex shader is padded for the pixel shaders it is drawn with, so a new pairing of built shaders is work too.
+    with_pairs: builds_pairs of the tools. → {key or 'vertex<TAB>pixel'}. The same rules as its read_built, settled, pick and main (the test runs both on the same folders)"""
+    def lines(*p):
+        try:
+            with open(os.path.join(root, *p), encoding='utf-8', errors='replace') as f: return f.read().splitlines()
+        except OSError: return []
+    try: req = {f[:-4] for f in os.listdir(os.path.join(root, 'req')) if f.endswith('.ctl')}
+    except OSError: return set()
+    built = read_built(root, chain); ok = {k for k in req if built.get(k, ('',))[0] == 'ok'}
+    published = set(lines('lib', f'v-{chain}', 'built_pairs.tsv'))
+    pairs = {l for l in (lines('req', 'pairs.tsv') if with_pairs else ()) if len(l.split('\t')) == 2 and all(k in ok for k in l.split('\t'))}
+    return {k for k in req - ok if built.get(k, ('', None))[1] != chain} | (pairs - published)
+
+
+def counts(root, chain, src):
+    """(shaders built, shaders and pairs waiting) of a layer folder, for the game's card"""
+    return sum(r[0] == 'ok' for r in read_built(root, chain).values()), len(pending(root, chain, builds_pairs(src)))
+
+
+# ---- what the game window (launcher.py) and the game's start (AppRun, --resolve) both ask. env: the settings in force, the environment's value before the game's own
+# <title ID>.env before settings.env (AppRun has them in its environment by then; launcher.py reads the files)
+
+def layer_root(env, pack, temp):
+    """The layer's folder, as the host picks it (vka_layerreq.h vka_layer_root_of): DM_VK_LAYER_DIR (a relative one is under the pack, the host's working folder), else <temp>/shader_layer"""
+    r = os.path.join(pack, env.get('DM_VK_LAYER_DIR') or os.path.join(temp, 'shader_layer'))
+    return r.rstrip('/') or '/'
+
+
+def builder_src(pe, commit, chain):
+    """The source tree whose tools build shaders for this AppImage's shader version, or None: that of its own commit, else the newest of another commit that names the same VK
+    chain (after an update). A download that never finished (src-….part) does not count, nor any without the Python environment and .NET beside it"""
+    if not commit or not chain or not all(os.access(os.path.join(pe, x), os.X_OK) for x in ('venv/bin/python', 'dotnet/dotnet')): return None
+    tool = lambda d: os.path.isfile(os.path.join(d, 'dm/gfx/tools/shader_layer.py'))
+    own = os.path.join(pe, 'src-' + commit[:12])
+    if tool(own): return own
+    found = []
+    for n in os.listdir(pe):
+        d = os.path.join(pe, n)
+        if not n.startswith('src-') or n.endswith('.part') or not tool(d): continue
+        try:
+            with open(os.path.join(d, 'dm/gfx/nvn/dmsh_chain_vk.h'), encoding='utf-8', errors='replace') as f: same = f'DMSH_VK_CHAIN "{chain}"' in f.read()
+            if same: found.append((os.path.getmtime(d), d))
+        except OSError: pass
+    return max(found)[1] if found else None
+
+
+def limit_mb(env):
+    """NX_LAYER_MAX_MB, 2048 when unset or not a whole number"""
+    try: return int(env.get('NX_LAYER_MAX_MB', 2048))
+    except ValueError: return 2048
+
+
+def not_built(game, env, root, chain):
+    """Why this game's settings let nothing build the shaders a pack without a library lacks: 'switch1' (the layer builds Switch 2 titles only, 0400…, as on Android:
+    ShaderLibs.layerCovers), 'off' (NX_LAYER=0, or DM_VK_LAYER=0, which stops the host's requests), 'limit' (NX_LAYER_MAX_MB=0 and none built before), else None"""
+    if not game.upper().startswith('0400'): return 'switch1'
+    if any(env.get(k, '1') == '0' for k in ('NX_LAYER', 'DM_VK_LAYER')): return 'off'
+    if limit_mb(env) <= 0 and not os.path.isfile(os.path.join(root, 'lib', f'v-{chain}', 'dmsh_vk.lib')): return 'limit'
+    return None
+
+
+# (shown by AppRun when it does not start a pack without a library, after "<game> was prepared without its shaders, and ")
+WHY = {'switch1': "nothing builds a Switch 1 game's while it plays. Open BananaNative and choose Build all shaders.",
+       'off': 'building them while it plays is off. Open BananaNative and choose Build all shaders, or switch Shaders while playing on in Options.',
+       'limit': 'their size limit is 0 (NX_LAYER_MAX_MB), so none may be built. Open BananaNative and choose Build all shaders, or raise the limit.',
+       'tools': 'the tools that build them are missing. Open BananaNative and choose Prepare again (it downloads them) or Build all shaders.'}
+
+
+def resolve(argv):
+    """--resolve: for AppRun, before the host starts. Prints `root <folder>`, `src <tools' source tree>` when the builder can run beside the game, and `why <text>` when the
+    pack has no shader library and nothing would build its shaders (tab-separated, one a line)"""
+    ap = argparse.ArgumentParser()
+    for k in ('--game', '--pack', '--temp', '--env', '--source'): ap.add_argument(k, required=True)
+    a = ap.parse_args(argv); rows = lambda p, sep: [l.rstrip('\n').split(sep) for l in open(p, encoding='utf-8', errors='replace')]
+    sc = {r[0]: r[1] for r in rows(a.source, ' ') if len(r) > 1}; chain = sc.get('chain', '')
+    root = layer_root(os.environ, a.pack, a.temp); why = not_built(a.game, os.environ, root, chain); src = builder_src(a.env, sc.get('commit'), chain)
+    print(f'root\t{root}')
+    if src and why not in ('switch1', 'off'): print(f'src\t{src}')
+    why = why or (None if src else 'tools')
+    if why and not any(r[0] == 'shaders' and len(r) > 1 for r in rows(os.path.join(a.pack, 'pack.tsv'), '\t')): print(f'why\t{WHY[why]}')
+    return 0
+
+
+def failed_mark(root, chain): return os.path.join(root, f'.failed-{chain}')   # what the last build said when its tools failed, until one works (the game's card shows it)
 
 
 def env_mb(k, d):
@@ -77,12 +179,14 @@ class Watch:
         for k in ('APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'LD_LIBRARY_PATH', 'PYTHONPATH', 'PYTHONHOME'): self.env.pop(k, None)
         self.py = os.path.join(a.env, 'venv/bin/python'); self.tools = os.path.join(a.src, 'dm/gfx/tools')
         self.min_mb = env_mb('NX_LAYER_MIN_MB', 500); self.stop_mb = env_mb('NX_LAYER_STOP_MB', 250)
-        self.max_mb = env_mb('NX_LAYER_MAX_MB', 2048); self.said = set(); self.builds = 0; self.shaders = 0
+        self.max_mb = limit_mb(os.environ); self.said = set(); self.builds = 0
+        self.child = None; self.starting = False; self.ended = None; self.failed = self.seed_failed = False; self.pairs = builds_pairs(a.src)
 
     def end(self, sig, frame):
         """TERM or INT (the game window's Stop preparing): the tool in hand is in a session of its own, so it is stopped here, never left running without
         the guards and the lock"""
-        p = getattr(self, 'child', None)
+        if self.starting: self.ended = (sig, frame); return   # (between a tool's start and knowing its pid: run() comes back here)
+        p = self.child
         if p is not None and p.poll() is None:
             try: os.killpg(p.pid, signal.SIGTERM)
             except OSError: pass
@@ -101,9 +205,11 @@ class Watch:
 
     def run(self, args, label):
         """a tool at low priority, in a group of its own; stopped (TERM, results kept) when memory runs short. Returns its exit code, or None when stopped"""
+        self.starting = True
         p = subprocess.Popen(['nice', '-n', '19', 'ionice', '-c3', self.py] + args, cwd=self.tools, env=self.env, stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, text=True)
-        self.child = p; out = []; part = ''
+        self.child = p; self.starting = False; out = []; part = ''
+        if self.ended: self.end(*self.ended)
         os.set_blocking(p.stdout.fileno(), False)
         while p.poll() is None:
             time.sleep(1)
@@ -149,7 +255,7 @@ class Watch:
         return cap
 
     def seed(self):
-        """Write the starter list as requests, under the guards a build starts with. → None, or what stopped it before it started: 'memory' or 'quota'"""
+        """Write the starter list as requests, under the guards a build starts with. → None, or the guard that stopped it: 'memory' or 'quota'"""
         mark = os.path.join(self.a.root, f'.seeded-{self.a.chain}')
         first = os.path.join(self.a.src, 'dm/games', self.a.game, 'shader_first.tsv')
         if os.path.exists(mark) or not os.path.isfile(first): return
@@ -168,11 +274,31 @@ class Watch:
         args = ['shader_seed.py', '--game', self.a.game, '--root', self.a.root, '--first', first, '--romfs', self.a.seed_romfs, '--jobs', '4' if self.a.prepare else '2']
         if self.a.seed_main: args += ['--main', self.a.seed_main]   # (a game whose shader archives are indexed by NROs in main's boot stub: Mario Tennis Fever)
         rc = self.run(args, 'the starter list')
-        if rc is None: return
+        if rc is None: return 'memory'   # (stopped for memory: the list is written again once there is enough, or at the first start)
+        if rc: self.tool_error(f'the starter list ended with exit {rc}'); self.seed_failed = True
+        else: self.clear_mark()
         out = self.last_out.strip().splitlines()
         tail = [l for l in out if l.startswith('seeded')][-1:] if rc == 0 else out[-2:]
         self.note(f'the starter list: exit {rc}, {time.time() - t:.0f} s' + (': ' + ' | '.join(tail) if tail else ''))
         if rc == 0 and any(l.startswith('seeded ') and not l.startswith('seeded 0 ') for l in out): open(mark, 'w').close()   # (a run that found none is tried again)
+
+    def tool_error(self, what):
+        """A tool failed (not a guard that put it off): its last lines in the log and in the folder, for the game's card"""
+        self.failed = True; s = what + ': ' + ' | '.join(self.last_out.strip().splitlines()[-3:]); self.note(s)
+        try:
+            with open(failed_mark(self.a.root, self.a.chain), 'w') as f: f.write(s + '\n')
+        except OSError: pass
+
+    def clear_mark(self):
+        try: os.remove(failed_mark(self.a.root, self.a.chain))
+        except OSError: pass
+
+    def inputs(self, todo):
+        """What a build would read of these requests: the same again means the same failure"""
+        def stat(k, ext):
+            try: st = os.stat(os.path.join(self.a.root, 'req', k + ext)); return st.st_size, st.st_mtime_ns
+            except OSError: return None
+        return {(t, *(stat(k, x) for k in t.split('\t') for x in ('.ctl', '.code'))) for t in todo}
 
     def build(self):
         cap = self.quota()
@@ -184,46 +310,62 @@ class Watch:
         self.builds += 1
         timing = [l for l in self.last_out.splitlines() if l.startswith('shader_layer timing')][-1:]
         if rc == 3: self.once('quota', f'the shader folder is full ({self.max_mb} MiB, NX_LAYER_MAX_MB, or the disk keeps 1 GiB free): nothing more is built')
-        elif rc != 0: self.note(f'a build ended with exit {rc} after {time.time() - t:.0f} s: ' + ' | '.join(self.last_out.strip().splitlines()[-3:]))
+        elif rc != 0: self.tool_error(f'a build ended with exit {rc} after {time.time() - t:.0f} s')
         elif timing: self.note(timing[0])
         return rc
 
+    def pending(self): return pending(self.a.root, self.a.chain, self.pairs)
+
+    def step(self, todo):
+        """One build of what is pending. → 'done' (it settled something), 'quota' or 'memory' (a guard put it off), 'failed' (the tools failed, or settled nothing)"""
+        rc = self.build()
+        if rc is None: return 'memory'
+        if rc == 3: return 'quota'
+        if rc == 0 and not todo - self.pending(): self.tool_error(f'a build settled none of {len(todo)} requests'); rc = 1
+        if rc: return 'failed'
+        if not self.seed_failed: self.clear_mark()   # (a starter list that failed stays on the card until it is written: the next start tries it)
+        return 'done'
+
     def prepare(self):
-        """Build every request now (the starter list), each batch under the guards of shaders while playing; stop at the first guard or a batch that settles nothing"""
+        """Build every request now (the starter list), each batch under the guards of shaders while playing; stop at the first guard or a build that fails. → the exit code"""
         while True:
-            n = pending(self.a.root, self.a.chain)
-            if not n: self.note(f'all built ({self.builds} builds)' if self.builds else 'nothing to build'); return
+            todo = self.pending()
+            if not todo: self.note(f'all built ({self.builds} builds)' if self.builds else 'nothing to build'); return TOOL_ERROR if self.failed else 0
             m = self.short_of_memory()
-            if m is not None: self.note(f'stopped: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB); {n} are built while you play'); return
-            rc = self.build()
-            if rc is None or rc == 3: return   # (stopped for memory, or the quota: run() and build() said why)
-            left = pending(self.a.root, self.a.chain)
-            if rc != 0 or left >= n: self.note(f'stopped: a build left {left} of {n}; they are built while you play'); return
+            if m is not None: self.note(f'stopped: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB); {len(todo)} are built while you play'); return PUT_OFF
+            r = self.step(todo)
+            if r == 'failed': self.note(f'stopped: {len(self.pending())} left; they are tried again while you play'); return TOOL_ERROR
+            if r != 'done': return PUT_OFF   # (run() and build() said why)
 
     def loop(self):
         os.makedirs(self.a.root, exist_ok=True)
         lock = open(os.path.join(self.a.root, '.build.lock'), 'w')
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError: self.note('another build of this game runs: this one leaves it'); return
+        except OSError: self.note('another build of this game runs: this one leaves it'); return PUT_OFF
         self.note(f'on (game {self.a.game}, folder {self.a.root})')
         held = self.seed() if self.a.seed_romfs else None
-        if self.a.prepare: return None if held else self.prepare()   # (held: the next start writes the list and builds it while you play)
-        full = held == 'quota'
+        if self.a.prepare: return PUT_OFF if held else self.prepare()   # (held: the next start writes the list and builds it while you play)
+        full = held == 'quota'; fails = 0; was = None; again = new = 0.0   # (the last failed build's inputs, and when the same or changed ones may be tried)
         while alive(self.a.host_pid):
             if held == 'memory':   # (the list comes first, as at the start)
                 held = self.seed(); full = held == 'quota'
-            n = 0 if held else pending(self.a.root, self.a.chain)
-            if n and not full:
+            todo = set() if held or full else self.pending(); now = time.monotonic()
+            if todo and (not fails or now >= again or (now >= new and self.inputs(todo) != was)):
                 m = self.short_of_memory()
                 if m is not None: self.once('mem', f'waiting: {m} MiB available, a build starts at {self.min_mb} (NX_LAYER_MIN_MB)')
                 else:
-                    self.said.discard('mem')
-                    full = self.build() == 3
+                    self.said.discard('mem'); seen = self.inputs(todo); r = self.step(todo); full = r == 'quota'
+                    if r == 'done': fails = 0
+                    elif r == 'failed':
+                        fails += 1; wait = min(RETRY_S << min(fails - 1, 10), RETRY_MAX_S); now = time.monotonic(); was, again, new = seen, now + wait, now + RETRY_NEW_S
+                        self.note(f'tried again in {wait} s, or sooner with new requests')
             time.sleep(TICK_S)
-        self.note(f'the game ended: {self.builds} builds this run, {pending(self.a.root, self.a.chain)} requests left for the next one')
+        self.note(f'the game ended: {self.builds} builds this run, {len(self.pending())} requests left for the next one')
+        return 0
 
 
 def main():
+    if sys.argv[1:2] == ['--resolve']: return resolve(sys.argv[2:])
     ap = argparse.ArgumentParser()
     for k in ('--game', '--root', '--src', '--env', '--log', '--chain'): ap.add_argument(k, required=True)
     ap.add_argument('--host-pid', type=int); ap.add_argument('--seed-romfs'); ap.add_argument('--seed-main')
@@ -232,10 +374,10 @@ def main():
     if not a.prepare and a.host_pid is None: ap.error('--host-pid is needed (or --prepare)')
     w = Watch(a)
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, w.end)
-    try: w.loop()
+    try: return w.loop()
     except Exception as e:   # (never the game's problem)
         w.note(f'stopped by an error: {e!r}')
-    return 0
+        return TOOL_ERROR
 
 
 if __name__ == '__main__':
