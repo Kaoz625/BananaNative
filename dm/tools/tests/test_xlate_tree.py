@@ -32,6 +32,10 @@ class CheckLib(unittest.TestCase):
             Path(p).write_bytes(data)
             return xlate_tree.check_lib(p), subprocess.run([sys.executable, str(TOOLS / 'xlate_tree.py'), '--check-lib', p], capture_output=True, text=True)
 
+    def test_package_pins_in_tree(self):
+        for name in ('Directory.Build.props', 'Directory.Packages.props'):
+            self.assertIn('dm/third_party/ryujinx/' + name, xlate_tree.files())
+
     def test_this_tree(self):
         bad, r = self.run_check(lib(xlate_tree.sha()))
         self.assertEqual(bad, [])

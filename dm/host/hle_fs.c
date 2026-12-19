@@ -2382,8 +2382,15 @@ void dm_bcat_prepare_local_gifts(module_t *m) {
         const char *build, *directory, *file;
         int record_size;
         const char *host;
+#ifdef DM_GAME_CATALOG
+    } all[][DM_WIDTH_LOCAL_BCAT] = DM_GAME_LOCAL_BCAT;
+    __auto_type deliveries = all[DM_INDEX_LOCAL_BCAT];
+    size_t count = DM_GAME_NLOCAL_BCAT;
+#else
     } deliveries[] = DM_GAME_LOCAL_BCAT;
-    for (size_t i = 0; i < sizeof deliveries / sizeof deliveries[0]; i++) {
+    size_t count = sizeof deliveries / sizeof deliveries[0];
+#endif
+    for (size_t i = 0; i < count; i++) {
         if (strcmp(m->build_id, deliveries[i].build) ||
             !bcat_has_bundle(deliveries[i].directory, deliveries[i].file, deliveries[i].record_size)) continue;
         g_bcat_local_gifts = 1;

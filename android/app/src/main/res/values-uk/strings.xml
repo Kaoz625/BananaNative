@@ -535,6 +535,7 @@
     <string name="prepare_cannot_prepare_this_dump">Неможливо підготувати цей дамп</string>
     <string name="prepare_preparing_is_not_finished">Підготовку не завершено</string>
     <string name="prepare_update_the_pack">Оновити пак?</string>
+    <string name="prepare_wait_memory">Очікування вільної пам’яті. Підготовка продовжиться автоматично.</string>
     <string name="prepare_build_all_shaders_now">Зібрати всі шейдери зараз?</string>
     <string name="prepare_prepare_shaders">Підготувати шейдери?</string>
     <string name="prepare_this_pack_was_made_by">Цей пак створено симульованим рушієм: це заглушка, тому гра не запускається. Кнопка «Грати» активна, оскільки пак і його бібліотека повні.</string>
@@ -1333,7 +1334,7 @@
     <string name="settings_the_release_sources">джерела релізів</string>
     <string name="settings_is_not_a_release_version">) не є версією релізу: немає з чим порівняти.</string>
     <string name="settings_this_build_s_version">Версія цієї збірки (</string>
-    <string name="settings_only_the_release_app_dev">Лише релізна версія додатка (dev.bananative.android) перевіряє оновлення. Тестова збірка перевіряє їх, якщо у файлі update.txt у її папці files вказано repo= або url=.</string>
+    <string name="settings_only_the_release_app_dev">Лише релізна версія додатка (dev.bananative.app) перевіряє оновлення. Тестова збірка перевіряє їх, якщо у файлі update.txt у її папці files вказано repo= або url=.</string>
     <string name="settings_no_release_source">немає джерела релізів</string>
     <string name="settings_did_not_answer_in_time">" не відповів вчасно)"</string>
     <string name="settings_s_answer_is_too_large">повернув занадто велику відповідь</string>

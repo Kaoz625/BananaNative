@@ -2,6 +2,13 @@
 
 ## Containers by engine
 
+### NVN2 task and mesh shaders fail on primitive IDs and narrow payloads
+
+- **Symptom:** The splitter rejects the per-primitive header. With the layout supplied, translation fails on stage memory mode `0x3400` or `0xb400`.
+- **Cause:** Bit zero at offset `0x35` describes the primitive ID. The task payload decoder also treated the width bits as part of the memory selector, so only word accesses worked.
+- **Fix:** Carry the ID through the layout as plane `-4` and emit the SPIR-V per-primitive built-in. Decode bits 74 and 75 for unsigned byte, halfword and word accesses. Extract narrow reads at the addressed byte and use compare-and-swap for writes to preserve adjacent lanes. See [nxnative’s stage memory decoder](https://github.com/seedds/nxnative/commit/a82d66e2c).
+- **Found on:** [Fast Fusion](../../dm/games/040041E0212AE000/README.md#android).
+
 ### Missing pixel coverage and unsupported Ampere attribute and reduction instructions
 
 - **Symptom:** A covered pixel is discarded, or translation stops at Ampere opcode 0x920 or a SURED form.

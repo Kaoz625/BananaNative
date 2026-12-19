@@ -216,6 +216,31 @@ class Targeted(unittest.TestCase):
         self.assertEqual((big, [f[1] for f in todo]), ([], ['Shader/a.bnsh']))
         with self.assertRaises(FileNotFoundError): ss.scan_jobs(files)
 
+    def test_legacy_pairs_require_the_complete_scanned_set(self):
+        mesh = {('m', 'p', 'mesh'), ('m', 'q', 'mesh'), ('t', 'm', 'task')}
+        current = ['v\tp']
+        expected = ['m\tp', 'm\tq', 'v\tp']
+        self.assertTrue(ss.matches_legacy_pairs(expected, current, mesh))
+        for wrong in (expected[1:], expected[:-1], expected + ['x\tp'], ['m\tp', 'm\tr', 'v\tp']):
+            self.assertFalse(ss.matches_legacy_pairs(wrong, current, mesh))
+
+    def test_archive_probes_bound_romfs_reads(self):
+        import ttdat
+        reads = []
+
+        class Raw(io.BytesIO):
+            def readinto(self, buf):
+                reads.append(len(buf))
+                return super().readinto(buf)
+
+        def virtual_open(path, mode, buffering=io.DEFAULT_BUFFER_SIZE):
+            return io.BufferedReader(Raw(bytes(256)), buffering)
+
+        with mock.patch.object(ss, 'open', virtual_open), mock.patch.object(ttdat, 'open', virtual_open):
+            for probe in (ss.cra_jobs, ss.zip_jobs, ss.pdat_jobs, ss.mvgl_jobs, ss.ttdat_jobs):
+                self.assertEqual(probe([('plain', 'plain')]), ([], set()))
+        self.assertEqual(reads, [4, 4, 4, 4, 8])
+
     def test_the_full_zip_probe_prints_progress(self):   # the full scan's probe of every file counts them for the phone's card ('progress: <done>/<total>')
         files = [(str(self.rom / 'Shader/a.bnsh'), f'f{i}') for i in range(1000)]
         clock = iter(range(0, 10 ** 6))

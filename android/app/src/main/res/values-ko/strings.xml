@@ -532,6 +532,7 @@
     <string name="prepare_cannot_prepare_this_dump">이 덤프는 준비할 수 없음</string>
     <string name="prepare_preparing_is_not_finished">준비가 끝나지 않음</string>
     <string name="prepare_update_the_pack">팩을 업데이트할까요?</string>
+    <string name="prepare_wait_memory">메모리가 확보되면 준비가 자동으로 계속됩니다.</string>
     <string name="prepare_build_all_shaders_now">지금 모든 셰이더를 빌드할까요?</string>
     <string name="prepare_prepare_shaders">셰이더를 준비할까요?</string>
     <string name="prepare_this_pack_was_made_by">이 팩은 시뮬레이션 엔진으로 만든 임시 팩이라 게임을 시작하지 않아요. 팩과 라이브러리가 모두 갖춰져 있어서 플레이 버튼은 활성화돼요.</string>
@@ -1309,7 +1310,7 @@
     <string name="settings_the_release_sources">릴리스 소스</string>
     <string name="settings_is_not_a_release_version">)이(가) 릴리스 버전이 아니어서 비교할 대상이 없어요.</string>
     <string name="settings_this_build_s_version">이 빌드의 버전(</string>
-    <string name="settings_only_the_release_app_dev">릴리스 앱(dev.bananative.android)만 업데이트를 확인해요. 테스트 앱은 파일 폴더의 update.txt에 repo= 또는 url=이 있을 때 확인해요.</string>
+    <string name="settings_only_the_release_app_dev">릴리스 앱(dev.bananative.app)만 업데이트를 확인해요. 테스트 앱은 파일 폴더의 update.txt에 repo= 또는 url=이 있을 때 확인해요.</string>
     <string name="settings_no_release_source">릴리스 소스 없음</string>
     <string name="settings_did_not_answer_in_time">이(가) 제때 응답하지 않음)</string>
     <string name="settings_s_answer_is_too_large">의 응답이 너무 큼</string>

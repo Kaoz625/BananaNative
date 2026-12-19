@@ -83,6 +83,8 @@ Each step below stopped the boot before its fix:
 
 ## Boot (Android)
 
+- **Current, 2026-12-19, AYN Thor (Adreno 740, 12 GB), v458752.** With the full 22,850-shader library and Strong RAM saver, Android reported `LOW_MEMORY` on the system driver after Continue at 1920x1080 and 1280x720. Turnip 27.0.0 R3 at 1280x720 loaded a fresh copy of the same restored save and ran through 20 seconds of movement. A separate cold system-driver launch without a library stayed black for over five minutes while on-demand compilation was still progressing. Use Build all before launching. System-driver memory pressure remains open.
+
 On the arm64 Android emulator (API 36.1, SwiftShader Vulkan without placed maps, so the GPU sees no memory pool; draws and dispatches are skipped in this build), with the pack of `scripts/pack_android.py` ([android/TESTING.md, Emulator](../../../android/TESTING.md#emulator)):
 
 1. The loader stopped every boot at `key page entry 0 is 0` ([Key page entry 0 on Android](../../../docs/reference/rewriter.md#key-page-entry-0-on-android)).

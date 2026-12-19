@@ -533,6 +533,7 @@
     <string name="prepare_cannot_prepare_this_dump">Bu döküm hazırlanamıyor</string>
     <string name="prepare_preparing_is_not_finished">Hazırlama bitmedi</string>
     <string name="prepare_update_the_pack">Paket güncellensin mi?</string>
+    <string name="prepare_wait_memory">Belleğin boşalması bekleniyor. Hazırlık otomatik olarak devam edecek.</string>
     <string name="prepare_build_all_shaders_now">Tüm gölgelendiriciler şimdi oluşturulsun mu?</string>
     <string name="prepare_prepare_shaders">Gölgelendiriciler hazırlansın mı?</string>
     <string name="prepare_this_pack_was_made_by">Bu paket simüle edilmiş motorla yapıldı: yer tutucudur, bu yüzden oyun başlatılmaz. Paket ve kitaplığı tam olduğu için Oyna etkindir.</string>
@@ -1317,7 +1318,7 @@
     <string name="settings_the_release_sources">sürüm kaynakları</string>
     <string name="settings_is_not_a_release_version">) bir sürüm numarası değil: karşılaştırılacak bir şey yok.</string>
     <string name="settings_this_build_s_version">Bu sürümün sürüm numarası (</string>
-    <string name="settings_only_the_release_app_dev">Yalnızca sürüm uygulaması (dev.bananative.android) güncellemeleri denetler. Bir test uygulaması, dosyalar klasöründeki update.txt repo= veya url= belirttiğinde denetler.</string>
+    <string name="settings_only_the_release_app_dev">Yalnızca sürüm uygulaması (dev.bananative.app) güncellemeleri denetler. Bir test uygulaması, dosyalar klasöründeki update.txt repo= veya url= belirttiğinde denetler.</string>
     <string name="settings_no_release_source">sürüm kaynağı yok</string>
     <string name="settings_did_not_answer_in_time">" zamanında yanıt vermedi)"</string>
     <string name="settings_s_answer_is_too_large">\'in yanıtı çok büyük</string>

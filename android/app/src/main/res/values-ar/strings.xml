@@ -537,6 +537,7 @@
     <string name="prepare_cannot_prepare_this_dump">تعذّر تجهيز هذا التفريغ</string>
     <string name="prepare_preparing_is_not_finished">لم ينتهِ التجهيز</string>
     <string name="prepare_update_the_pack">تحديث الحزمة؟</string>
+    <string name="prepare_wait_memory">في انتظار توفر ذاكرة كافية. سيستمر التحضير تلقائيًا.</string>
     <string name="prepare_build_all_shaders_now">بناء كل المُظلِّلات الآن؟</string>
     <string name="prepare_prepare_shaders">تجهيز المُظلِّلات؟</string>
     <string name="prepare_this_pack_was_made_by">أنشأ هذه الحزمة المحرك المحاكى: وهي عنصر نائب، لذلك لا تبدأ اللعبة. «تشغيل» متاح لأن الحزمة ومكتبتها مكتملتان.</string>
@@ -1349,7 +1350,7 @@
     <string name="settings_the_release_sources">مصادر الإصدار</string>
     <string name="settings_is_not_a_release_version">) ليس رقم إصدار رسميًا: لا شيء للمقارنة.</string>
     <string name="settings_this_build_s_version">رقم إصدار هذا البناء (</string>
-    <string name="settings_only_the_release_app_dev">تطبيق الإصدار فقط (dev.bananative.android) يتحقق من التحديثات. أما تطبيق الاختبار فيتحقق عندما يحدد update.txt في مجلد ملفاته repo= أو url=.</string>
+    <string name="settings_only_the_release_app_dev">تطبيق الإصدار فقط (dev.bananative.app) يتحقق من التحديثات. أما تطبيق الاختبار فيتحقق عندما يحدد update.txt في مجلد ملفاته repo= أو url=.</string>
     <string name="settings_no_release_source">لا يوجد مصدر إصدار</string>
     <string name="settings_did_not_answer_in_time">" لم يردّ في الوقت المناسب)"</string>
     <string name="settings_s_answer_is_too_large">: الرد كبير جدًا</string>

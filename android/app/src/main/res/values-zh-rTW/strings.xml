@@ -531,6 +531,7 @@
     <string name="prepare_cannot_prepare_this_dump">無法準備此傾印</string>
     <string name="prepare_preparing_is_not_finished">準備尚未完成</string>
     <string name="prepare_update_the_pack">更新遊戲包？</string>
+    <string name="prepare_wait_memory">正在等待釋放記憶體。準備工作將自動繼續。</string>
     <string name="prepare_build_all_shaders_now">現在生成所有著色器？</string>
     <string name="prepare_prepare_shaders">準備著色器？</string>
     <string name="prepare_this_pack_was_made_by">此遊戲包由模擬引擎生成：它只是佔位內容，因此不會啟動遊戲。因為遊戲包及其庫已完整，所以“開始遊戲”可用。</string>
@@ -1306,7 +1307,7 @@
     <string name="settings_the_release_sources">發佈來源</string>
     <string name="settings_is_not_a_release_version">）不是正式版本號：無法比較。</string>
     <string name="settings_this_build_s_version">此版本的版本號（</string>
-    <string name="settings_only_the_release_app_dev">只有正式版應用程式（dev.bananative.android）會檢查更新。測試版應用程式在其 files 資料夾中的 update.txt 指定了 repo= 或 url= 時才會檢查。</string>
+    <string name="settings_only_the_release_app_dev">只有正式版應用程式（dev.bananative.app）會檢查更新。測試版應用程式在其 files 資料夾中的 update.txt 指定了 repo= 或 url= 時才會檢查。</string>
     <string name="settings_no_release_source">無發佈來源</string>
     <string name="settings_did_not_answer_in_time">" 未及時回應）"</string>
     <string name="settings_s_answer_is_too_large">" 的回應過大"</string>

@@ -339,6 +339,8 @@ final class Job {
         return j != null ? j : new JSONObject();
     }
 
+    synchronized int unfinishedStarts(String s) { return step(s).optInt("starts", 0); }
+
     synchronized String stepState(String s) { return step(s).optString("state", "pending"); }
 
     synchronized void stepState(String s, String state) {
