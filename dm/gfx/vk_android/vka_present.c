@@ -80,6 +80,8 @@ static VkImageView g_sview[MAXIMG];   // the swapchain images as colour attachme
 // window's own size as the user sees it (the place and the scale of the picture are worked out for it, then carried into the buffer). The present's overlay is not drawn
 // then (the launcher's views draw it at the screen's resolution: nxhost_overlay_state -1)
 static uint32_t g_dev_want_w, g_dev_want_h; static _Atomic int g_dev_on; static int g_win_ew, g_win_eh, g_dev_refused;   // g_dev_refused: the surface took no such extent (not asked again)
+// The display as the user sees it (the last swapchain's window, display-oriented), for a pass that sizes its work to the screen (vka_dlss.c DM_VK_DLSS_FIT); 0 before the first
+void vka_present_display_size(int *w, int *h) { *w = g_win_ew; *h = g_win_eh; }
 static int g_sview_fsr;   // this swapchain made its views for FSR or a one-pass scaler: a missing view then failed, and a new swapchain would not have it either
 static int g_fps_set; static unsigned g_refresh_n;
 static int g_fg_on;   // frame generation on (present thread): its generated frames follow the panel's refresh (vka_framegen.c), so the refresh is read on while it runs
