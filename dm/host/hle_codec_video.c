@@ -494,7 +494,13 @@ static void cv_open(cv_dec *d) {   // (re)creates the codec state: a new stream 
     }
     if (d->codec == CV_H264) { if (!d->avc) d->avc = mavc_new(); else mavc_drop(d->avc); if (d->csd_n) mavc_param_sets(d->avc, d->csd, d->csd_n); d->vpx_ok = 1; return; }
 #if PLAT_ANDROID
-    if (d->hw) mvhw_flush(d->hw); else if (atomic_load(&g_cv_hw_fails) < 2) d->hw = mvhw_open(d->codec == CV_VP9, d->w, d->h);
+    if (d->hw && mvhw_flush(d->hw) < 0) {   // a refused flush (state unknown): a new hardware decoder for the next stream, counted as a failure; from the second, libvpx
+        int k = atomic_fetch_add(&g_cv_hw_fails, 1) + 1;
+        LOG("[RED] nn::codec %s decoder %u: %s refused the flush at Stop / Flush: %s", k_cv_name[d->codec], d->id, mvhw_name(d->hw),
+            k < 2 ? "a new hardware decoder takes the next stream" : "libvpx decodes from now on (the session's second failure)");
+        mvhw_free(d->hw); d->hw = NULL;
+    }
+    if (!d->hw && atomic_load(&g_cv_hw_fails) < 2) d->hw = mvhw_open(d->codec == CV_VP9, d->w, d->h);
     snprintf(d->hw_name, sizeof d->hw_name, "%s", d->hw ? mvhw_name(d->hw) : "");
     nx_mck_clear(&d->keep); d->hw_any = 0; d->keep_key = 0; d->hw_seq0 = d->hw_seq; d->hw_tag_last = -1; cv_rq_clear(d);
 #endif

@@ -59,11 +59,20 @@ mvhw *mvhw_open(int vp9, int w, int h) {
 }
 static void q_clear(mvhw *m) { for (int i = 0; i < m->nq; i++) vpx_img_free(m->q[i].img); m->nq = 0; }
 void mvhw_free(mvhw *m) { if (!m) return; q_clear(m); if (m->c) { AMediaCodec_stop(m->c); AMediaCodec_delete(m->c); } free(m); }
-void mvhw_flush(mvhw *m) {
-    if (!m) return;
+// DM_CODEC_VPX_HW_FAIL=flush (a diagnostic): every flush is taken as refused (flush_codec), to check the way a refused one goes
+static int fail_flush(void) { const char *e = getenv("DM_CODEC_VPX_HW_FAIL"); return e && !strcmp(e, "flush"); }
+// A refused flush leaves MediaCodec's state unknown (packets and pictures of the old stream may still be inside): the decoder is taken as failed, not reused
+static int flush_codec(mvhw *m) {
+    media_status_t st = fail_flush() ? AMEDIA_ERROR_UNKNOWN : AMediaCodec_flush(m->c);
+    if (st == AMEDIA_OK) return 0;
+    if (!m->fail) { m->fail = "flush returned an error"; m->fail_code = st; }
+    return -1;
+}
+int mvhw_flush(mvhw *m) {
+    if (!m) return 0;
     q_clear(m);
-    if (m->c && !m->fail) AMediaCodec_flush(m->c);
     m->pending = m->eos_sent = m->eos_done = 0; m->pkts = 0;
+    return m->fail || flush_codec(m) < 0 ? -1 : 0;
 }
 static void out_format(mvhw *m) {
     AMediaFormat *f = AMediaCodec_getOutputFormat(m->c); int32_t v, w = m->L.cw, h = m->L.ch, stride, slice, cf = 21;
@@ -90,6 +99,9 @@ static vpx_image_t *to_i420(mvhw *m, const uint8_t *p, size_t n) {
     nx_yuv_layout L = m->L;
     if (n < nx_yuv_bytes(&L) && L.slice > L.ct + L.ch) L.slice = L.ct + L.ch;   // a decoder whose slice height overstates its buffer: the picture's own height
     if (L.kind == NXYUV_NONE || L.stride < L.cl + L.cw || L.slice < L.ct + L.ch || n < nx_yuv_bytes(&L)) { if (!m->fail) { m->fail = "a picture smaller than its output format"; m->fail_code = (long)n; } return NULL; }
+    // A chroma row of NV12 / NV21 reads 2 * ceil(cw / 2) bytes from 2 * (cl / 2): with an odd stride and an odd crop that is a byte past the row, and on the last row past what
+    // nx_yuv_bytes counted (the maintainer's 3x2 picture, stride 3, 9 bytes)
+    if (L.kind != NXYUV_I420 && 2 * (L.cl / 2) + 2 * ((L.cw + 1) / 2) > L.stride) { if (!m->fail) { m->fail = "a chroma row wider than the output stride"; m->fail_code = L.stride; } return NULL; }
     vpx_image_t *im = vpx_img_alloc(NULL, VPX_IMG_FMT_I420, (unsigned)L.cw, (unsigned)L.ch, 1); if (!im) return NULL;
     im->cs = (vpx_color_space_t)m->cs; im->range = m->full ? VPX_CR_FULL_RANGE : VPX_CR_STUDIO_RANGE;
     for (int r = 0; r < L.ch; r++) memcpy(im->planes[0] + (size_t)r * im->stride[0], p + (size_t)(L.ct + r) * L.stride + L.cl, (size_t)L.cw);
@@ -174,7 +186,10 @@ int mvhw_send(mvhw *m, const uint8_t *p, size_t n, int64_t ts_ns, int key) {
     if (!n) return 0;
     int fk; uint64_t at = fail_at(&fk); m->pkts++;
     if (at && (fk ? key && m->pkts >= at : m->pkts == at)) { m->fail = "DM_CODEC_VPX_HW_FAIL"; m->fail_code = (long)m->pkts; return failed(m) ? -1 : 0; }
-    if (m->eos_sent) { AMediaCodec_flush(m->c); m->pending = m->eos_sent = m->eos_done = 0; }   // packets after an end of stream without a Flush: a new stream
+    if (m->eos_sent) {   // packets after an end of stream without a Flush: a new stream (a refused flush: libvpx decodes it, from this key frame)
+        if (flush_codec(m) < 0) return failed(m) ? -1 : 0;
+        m->pending = m->eos_sent = m->eos_done = 0;
+    }
     ssize_t i = input_slot(m);
     if (i >= 0) {
         size_t cap = 0; uint8_t *b = AMediaCodec_getInputBuffer(m->c, (size_t)i, &cap);
