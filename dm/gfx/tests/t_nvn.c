@@ -275,6 +275,7 @@ int main(void) {
       if (!p) { unsetenv("DM_NVN_COUNT"); setenv("DM_NVN_TSV", "", 1); _exit(nvn_counting() == 0 ? 0 : 1); }
       int st = -1; if (p > 0) waitpid(p, &st, 0);
       EXPECT("empty DM_NVN_TSV: call counts off", 0, WIFEXITED(st) ? WEXITSTATUS(st) : -1); }
+    setenv("DM_NVN_COUNT", "1", 1);   // The tests below check the counting trampolines.
     // Engine-native limiters have no FPS state page. Their launcher cap must
     // still pace presents and select the display-link rate in display mode.
     { win_t w={.interval=1};nvn_present_config(60,1);dm_fps_state=NULL;
@@ -665,12 +666,13 @@ int main(void) {
         L = lin(hi); memcpy(&rh, L, sizeof rh); d = draw_idx_rec(L + 8, rh.size, &dt);
         EXPECT("indirect draw keeps its address", 0x20000, d->ind);
         // An indirect-count multi-draw: one record per draw, each naming the whole multi-draw (its size and stride: the Vulkan replay makes it at its first record with the
-        // count read by the GPU), in the same 0x38 bytes a record took before
+        // count read by the GPU). Each canonical record includes its eight-byte header.
+        const size_t mdi_bytes = 8 + sizeof(p_draw_idx);
         P(nvnCommandBufferAddCommandMemory)(&c2, &mp, 0, sizeof m); P(nvnCommandBufferBeginRecording)(&c2);
         P(nvnCommandBufferMultiDrawElementsIndirectCount)(&c2, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_SHORT, 0x10000, 0x20000, 0x30000, 3, 32);
         P(nvnCommandBufferEndRecording)(&c2);
-        EXPECT("multi-draw of 3: three 0x38-byte records, no END", 3 * 0x38, P(nvnCommandBufferGetCommandMemoryUsed)(&c2));
-        { int ok = 1; for (int i = 0; i < 3; i++) { memcpy(&rh, m + i * 0x38, sizeof rh); d = draw_idx_rec(m + i * 0x38 + 8, rh.size, &dt);
+        EXPECT("multi-draw of 3: three indexed records, no END", 3 * mdi_bytes, P(nvnCommandBufferGetCommandMemoryUsed)(&c2));
+        { int ok = 1; for (int i = 0; i < 3; i++) { memcpy(&rh, m + i * mdi_bytes, sizeof rh); d = draw_idx_rec(m + i * mdi_bytes + 8, rh.size, &dt);
               ok &= rh.op == OP_DRAW_IDX && d->ind == 0x20000 + 32u * (unsigned)i && d->mdi_cnt == 0x30000 && d->mdi_i == i && d->mdi_n == 3 && d->mdi_stride == 32; }
           EXPECT("multi-draw records: record i at 0x20000 + 32 i, count address, index, size 3, stride 32", 1, ok); }
         // A single texture bind keeps its handle 16 bytes into the command, where a game that patches recorded commands writes a new one (Luigi's Mansion 3: base + GetCommandMemoryUsed + 0x10)
@@ -1015,8 +1017,9 @@ int main(void) {
         EQ(P(nvnCommandBufferDrawArraysInstanced)(CB_, NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP, 0, 4, 3, 2));
         EQ(P(nvnCommandBufferDrawArraysInstanced)(CB_, NVN_DRAW_PRIMITIVE_POINTS, 1, 4, 0, 0));
         EQ(P(nvnCommandBufferDrawArraysIndirect)(CB_, NVN_DRAW_PRIMITIVE_LINES, 0x30000));
-        EQ(h_nvnCommandBufferDrawMeshTasks(CB_, 2, 9));
-        EQ(h_nvnCommandBufferDrawMeshTasksIndirect(CB_, 0x30040));
+        // The NVN2 entry points are Android-only. Exercise their canonical records on the null device.
+        EQ(rec_draw(CB_, (p_draw){NVN_PRIM_MESH, 2, 9, 1, 0, 0}));
+        EQ(rec_draw(CB_, (p_draw){NVN_PRIM_MESH, 0, 0, 1, 0, 0x30040}));
         EQ(P(nvnCommandBufferDrawElements)(CB_, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_INT, 99, UINT64_C(0x1234567890)));
         EQ(P(nvnCommandBufferDrawElementsBaseVertex)(CB_, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_BYTE, 6, 0x10000, -7));
         EQ(P(nvnCommandBufferDrawElementsInstanced)(CB_, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_SHORT, 6, 0x10000, 5, 1, 3));
@@ -1508,11 +1511,16 @@ int main(void) {
     }
 
     // 7. Unimplemented functions: return 0, report a failure, report only once
-    // Use a function that is still unimplemented (nvnBufferBuilderSetDefaults, used before, was implemented later and crashes on NULL)
-    unsigned ui = 0; while (strcmp(nvn_names[ui], "nvnBufferBuilderGetDevice")) ui++;
-    ((void (*)(void *))proc("nvnBufferBuilderGetDevice"))(NULL); ((void (*)(void *))proc("nvnBufferBuilderGetDevice"))(NULL);
-    EXPECT("unimplemented function marked as reported ([RED]) after a call", 1, g_unimpl_seen[ui] > 0);
-    EXPECT("unimplemented function count 2", 2, nvn_slot[ui].cnt);
+    // Select an unused stub by its actual dispatch target. A named API may have gained an implementation that dereferences its arguments.
+    unsigned ui = 0;
+    while (ui < NVN_NFUNC && (nvn_slot[ui].fn != (void *)nvn_unimpl_entry || nvn_slot[ui].cnt)) ui++;
+    EXPECT("unused NVN stub available", 1, ui < NVN_NFUNC);
+    if (ui < NVN_NFUNC) {
+        void (*stub)(void *) = (void (*)(void *))proc(nvn_names[ui]);
+        stub(NULL); stub(NULL);
+        EXPECT("unimplemented function marked as reported ([RED]) after a call", 1, g_unimpl_seen[ui] > 0);
+        EXPECT("unimplemented function count 2", 2, nvn_slot[ui].cnt);
+    }
 
     // 8. A texture buffer as 2D rows for wrapped 1D fetches (x & 0x3FFF, x >> 14; nvn_mtl.m tbuf_as_2d): full rows back to back, one short row rounded to the alignment
     {

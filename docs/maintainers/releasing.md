@@ -24,14 +24,23 @@ Read this list for every release. Each line is something that happened or nearly
 
 ## 0. The release machine (once)
 
-Releases are built on a Mac. Install: JDK 17, the Android SDK with NDK 28.2.13676358 (`android/app/local.properties` with `sdk.dir=`), the .NET 10 SDK, and a Python 3.14 environment with `lz4`, `capstone<6` and `fonttools` (the tests and the button-icon font need them). Then make the packer's native side, the **stage** every APK carries ([android/README.md](../../android/README.md)):
+Releases are built on a Mac. Use JDK 17, the Gradle 9.9.4 wrapper, Android SDK Platform 37.2, Build Tools 37.0.0, CMake 4.4.5 and NDK 30.0.16248370 (`android/app/local.properties` with `sdk.dir=`), the .NET 10 SDK, and a Python 3.14 environment with `lz4`, `capstone<6` and `fonttools` (the tests and the button-icon font need them). Then make the packer's native side, the **stage** every APK carries ([android/README.md](../../android/README.md)):
 
 ```bash
 # In a separate release checkout, rebuild the managed translator before pinning it.
+set -eu
+: "${work:?Set work to a fresh absolute build directory}"
+python3 scripts/fetch_online_deps.py
 tools=dm/gfx/tools
+mkdir -p "$work"
+xcrun -sdk macosx metal --version
+xcrun -sdk iphoneos metal --version
 dotnet publish "$tools/dmsh_xlate/dmsh_xlate.csproj" -c Release \
-  -p:XlateSourceSha="$(python3 "$tools/dmsh_chain.py" --xlate-source-sha)" -o "$tools/dmsh_xlate_bin"
+  -p:XlateSourceSha="$(python3 "$tools/dmsh_chain.py" --xlate-source-sha)" -o "$work/managed"
+# Preserve the universal launcher. A local publish produces a single-architecture apphost.
+cp "$work/managed/"*.dll "$work/managed/"*.json "$work/managed/dmsh_xlate.pdb" "$tools/dmsh_xlate_bin/"
 python3 "$tools/tool_lock.py" --update-lock
+python3 "$tools/tool_lock.py" --check-tools
 python3 "$tools/dmsh_chain.py" --header
 python3 "$tools/vk_android_build.py" --header
 

@@ -92,7 +92,7 @@ def check_archive(path):
                 return [f'invalid or duplicate entry: {name}']
             seen.add(name)
             archive.extract(member, root)
-        packaged = set(files(root)) | source(root) | (seen & (tools | {lock}))
+        packaged = set(files(str(root))) | source(root) | (seen & (tools | {lock}))
         bad = [f'missing translator input: {name}' for name in sorted(expected - seen)]
         bad += [f'unexpected translator input: {name}' for name in sorted(packaged - expected)]
         bad += [f'translator input differs from checkout: {name}' for name in sorted(expected & seen)

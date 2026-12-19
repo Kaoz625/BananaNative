@@ -1,7 +1,7 @@
 // The nxnative launcher: one APK with the host (libnxhost.so, built from android/host) and the launcher's JNI shim (libnxlaunch.so). No game code and no game data:
 // the user's pack and game folder stay on the phone's storage (android/README.md, android/TESTING.md)
 plugins {
-    id 'com.android.application' version '8.13.2'
+    id 'com.android.application' version '9.5.3'
 }
 
 def nxPython = providers.gradleProperty('nxPython').getOrElse(
@@ -295,9 +295,10 @@ def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' 
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
 android {
-    namespace 'dev.nxnative.android'
-    compileSdk 36
-    ndkVersion '28.2.13676358'
+    namespace = 'dev.nxnative.android'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    buildToolsVersion = "37.0.0"
+    ndkVersion = '30.0.16248370'
 
     defaultConfig {
         applicationId nxLive ? 'dev.bananative.app' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxApp" : 'dev.nxnative.android'
@@ -349,7 +350,7 @@ android {
             }
         }
     }
-    buildFeatures { buildConfig true }
+    buildFeatures { buildConfig = true; resValues = true }
     // The icon's variant badge: a "T" dot on the test app, none on the play app (res/drawable/ic_launcher_badge*.xml)
     sourceSets {
         main {
@@ -368,20 +369,20 @@ android {
         release {
             minifyEnabled false
             debuggable !nxLive       // bring-up builds: run-as and the app's files stay reachable over adb; the release is not debuggable
-            signingConfig nxLive ? signingConfigs.live : signingConfigs.debug
+            signingConfig = nxLive ? signingConfigs.live : signingConfigs.debug
         }
     }
     externalNativeBuild {
-        cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
+        cmake { path = file('src/main/cpp/CMakeLists.txt'); version = '4.4.5' }
     }
     packaging {
-        jniLibs { useLegacyPackaging false }   // stored uncompressed and 16 KB-aligned in the APK, mapped in place
+        jniLibs { useLegacyPackaging = false }   // stored uncompressed and 16 KB-aligned in the APK, mapped in place
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    lint { abortOnError false; checkReleaseBuilds false }
+    lint { abortOnError = false; checkReleaseBuilds = false }
 }
 
 // The log digest's tables (ExitWatch's notice, LogDigest.java): dm/tools/log_rules.tsv and log_noise.tsv, the files dm/tools/log_digest.py reads, copied at every build
@@ -390,7 +391,7 @@ def nxDigest = tasks.register('nxDigestAssets', Sync) {
     from(new File(repo, 'dm/tools')) { include 'log_rules.tsv', 'log_noise.tsv' }
     into layout.buildDirectory.dir('generated/nxdigest/assets/digest')
 }
-android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxdigest/assets'))
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxdigest/assets').get().asFile)
 tasks.named('preBuild') { dependsOn nxDigest }
 
 // The Advanced pages' table (AdvancedTable.java): docs/advanced_settings.tsv (and env_switches.tsv, for the developer rows' meanings), copied at every build into the APK's assets/advanced/ (dm/tools/advanced_switches.py keeps it
@@ -400,7 +401,7 @@ def nxAdvanced = tasks.register('nxAdvancedAssets', Sync) {
     from(new File(repo, 'dm/tools')) { include 'advanced_fix.tsv' }   // the fix finder's table (FixFinder.java, dm/tools/advanced_fix.py)
     into layout.buildDirectory.dir('generated/nxadvanced/assets/advanced')
 }
-android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxadvanced/assets'))
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxadvanced/assets').get().asFile)
 tasks.named('preBuild') { dependsOn nxAdvanced }
 
 // The shared-font stand-in (GameFonts.java, dm/third_party/fonts): Noto Sans Regular, subset, with its licence, copied at every build into the APK's assets/fonts/
@@ -408,7 +409,7 @@ def nxFontAssets = tasks.register('nxFontAssets', Sync) {
     from(new File(repo, 'dm/third_party/fonts')) { include 'NotoSans-Regular-subset.ttf', 'OFL.txt' }
     into layout.buildDirectory.dir('generated/nxfonts/assets/fonts')
 }
-android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxfonts/assets'))
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxfonts/assets').get().asFile)
 tasks.named('preBuild') { dependsOn nxFontAssets }
 
 // The Nintendo extension shared font's stand-in (button icons in game text, e.g. "Press L + R"): dm/tools/make_ext_font.py makes assets/fonts/nintendo_ext.ttf at
@@ -439,7 +440,7 @@ def nxFont = tasks.register('nxExtFont') {
         }
     }
 }
-android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxextfont/assets'))
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxextfont/assets').get().asFile)
 tasks.named('preBuild') { dependsOn nxFont }
 
 // ./gradlew apk → out/nxnative-android.apk (-PnxPlay=true: nxnative-android-play.apk; -PnxApp=<suffix>: nxnative-android-<suffix>.apk)
@@ -512,7 +513,7 @@ if (nxPackEngine == 'native') {
             }.result.get().assertNormalExitValue()
         }
     }
-    android.sourceSets.main.assets.srcDir(hookRoot)
+    android.sourceSets.main.assets.srcDir(hookRoot.get().asFile)
     tasks.named('preBuild') { dependsOn surveyHooks }
     def toolsZip = tasks.register('nxPackTools', Zip) {
         from(repo) {
@@ -556,7 +557,8 @@ if (nxPackEngine == 'native') {
         outputs.dir out
         doLast {
             def o = out.get().asFile
-            project.delete(o); o.mkdirs()
+            if (o.exists() && !o.deleteDir()) throw new GradleException("Could not clean $o")
+            java.nio.file.Files.createDirectories(o.toPath())
             def md = java.security.MessageDigest.getInstance('SHA-256')
             ['python.zip', 'tools.zip'].each { n ->
                 def f = zips.get().file(n).asFile
@@ -566,8 +568,8 @@ if (nxPackEngine == 'native') {
             new File(o, 'version.txt').text = md.digest().encodeHex().toString().substring(0, 16) + '\n'
         }
     }
-    android.sourceSets.main.jniLibs.srcDir(nxPack.map { it.dir('jni') })
-    android.sourceSets.main.assets.srcDir(nxPack.map { it.dir('assets') })
+    android.sourceSets.main.jniLibs.srcDir(nxPack.map { it.dir('jni') }.get().asFile)
+    android.sourceSets.main.assets.srcDir(nxPack.map { it.dir('assets') }.get().asFile)
     android.androidResources.noCompress.add('zip')   // the zips are deflated already; stored, they are read from the APK as they are
     tasks.named('preBuild') { dependsOn jni, assets }
 }

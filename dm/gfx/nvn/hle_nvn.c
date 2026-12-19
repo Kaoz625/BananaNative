@@ -1691,19 +1691,19 @@ NVN(nvnCommandBufferCopyCommands, void, NVNcommandBuffer *c, int n, const NVNcom
 }
 static size_t rec_expand(const uint8_t *rec_, uint8_t *out);
 // A block of canonical records the host builds from control lists (rec_linear): grows by doubling
-typedef struct { uint8_t *buf; size_t n, cap; } rec_blk;
-__attribute__((noinline)) static void rec_grow(rec_blk *b, size_t m) {
+typedef struct { uint8_t *buf; size_t n, cap; } linear_rec_block;
+__attribute__((noinline)) static void rec_grow(linear_rec_block *b, size_t m) {
     size_t cap = b->cap ? b->cap : 4096; while (cap < b->n + m) cap *= 2;
     uint8_t *nb = realloc(b->buf, cap); if (!nb) die("NVN command list: out of memory for a linear copy");
     b->buf = nb; b->cap = cap;
 }
 // Room for m more bytes at the block's end: rec_room takes them, rec_free_room leaves them free
-static inline __attribute__((always_inline)) uint8_t *rec_free_room(rec_blk *b, size_t m) { if (b->n + m > b->cap) rec_grow(b, m); return b->buf + b->n; }
-static inline __attribute__((always_inline)) uint8_t *rec_room(rec_blk *b, size_t m) { uint8_t *p = rec_free_room(b, m); b->n += m; return p; }
+static inline __attribute__((always_inline)) uint8_t *rec_free_room(linear_rec_block *b, size_t m) { if (b->n + m > b->cap) rec_grow(b, m); return b->buf + b->n; }
+static inline __attribute__((always_inline)) uint8_t *rec_room(linear_rec_block *b, size_t m) { uint8_t *p = rec_free_room(b, m); b->n += m; return p; }
 #include "nvn_accel.h"
 // The Vulkan replay does not yet execute ray queries. Preserve the descriptor data in guest storage
 // and report its packed size in GPU order. Never enqueue the application's short-lived CPU pointers.
-static void as_write(rec_blk *b, uint64_t dst, const void *data, uint64_t bytes) {
+static void as_write(linear_rec_block *b, uint64_t dst, const void *data, uint64_t bytes) {
     const uint8_t *src = data;
     while (bytes) {
         uint64_t n = bytes > 16384 ? 16384 : bytes;
@@ -1713,7 +1713,7 @@ static void as_write(rec_blk *b, uint64_t dst, const void *data, uint64_t bytes)
         dst += n; src += n; bytes -= n;
     }
 }
-static void as_submit(rec_blk *b, const void *record) {
+static void as_submit(linear_rec_block *b, const void *record) {
     p_as_build op; memcpy(&op, record, sizeof op);
     for (uint64_t i = 0; i < op.count; i++) {
         const nvn_as_build *a = &op.builds[i];
@@ -1739,7 +1739,7 @@ static void as_submit(rec_blk *b, const void *record) {
 // The game's submitting thread runs this for every record it submits (Xenoblade Chronicles X: about 21,000 records, 12,700 of them compact, 500 KB of command memory, a frame),
 // so a record costs few steps: a run of records that stay as they are is copied with one memcpy, and a compact record expands straight into the block (0.52 ms of CPU a frame
 // there instead of 0.68 when each record went through a buffer; docs/reference/frame-rate.md, "Compact records expanded record by record on the game's thread at submit")
-static void rec_linear(rec_blk *b, uint64_t handle) {
+static void rec_linear(linear_rec_block *b, uint64_t handle) {
     ctl_iter it = { (const uint8_t *)(uintptr_t)handle, 0 }; uint64_t v; op_hdr h;
     while (ctl_next(&it, &v)) {
         const uint8_t *p = ctl_addr(v), *pe = p + ctl_chunk_bytes(v), *run = p;   // [run, p): records not copied yet
@@ -1757,7 +1757,7 @@ static void rec_linear(rec_blk *b, uint64_t handle) {
 }
 // Its records in order, ending in OP_END
 uint8_t *nvn_rec_linear(uint64_t handle, size_t *len) {
-    rec_blk b = {0}; rec_linear(&b, handle);
+    linear_rec_block b = {0}; rec_linear(&b, handle);
     if (len) *len = b.n;
     return b.buf;
 }
@@ -2359,7 +2359,7 @@ NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h)
     dm_host_work++; mtl_prepare(); dm_host_work--;
     gfx_enter();
     uint64_t t0 = now_ns(), c0 = plat_clock_ns(CLOCK_THREAD_CPUTIME_ID), i0, y0, s0 = thr_sys_ns(); thr_counts(&i0, &y0);
-    rec_blk blk = {0}; uint64_t lh_[16], *lh = n <= 16 ? lh_ : malloc(sizeof *lh * (size_t)n);
+    linear_rec_block blk = {0}; uint64_t lh_[16], *lh = n <= 16 ? lh_ : malloc(sizeof *lh * (size_t)n);
     if (!lh) die("NVN submit: out of memory for %d handles", n);
     if (g_rec_hint && (blk.buf = malloc(g_rec_hint))) blk.cap = g_rec_hint;
     for (int i = 0; i < n; i++) {   // offsets first: the block moves while it grows
