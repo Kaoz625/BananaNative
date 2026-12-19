@@ -10,6 +10,17 @@ from test_dmsh_maxwell_fmz import code, EXIT, PT, RZ, translate
 from test_dmsh_ampere_mem import inst, EXIT as AEXIT, SURED, SUATOM
 
 
+def physical_vertex_pair():
+    """AL2P produces 0x8c + c4[0]. ALD and AST transfer two words across a vec4 boundary at c4[0] = 0."""
+    sph = bytearray(0x80)
+    struct.pack_into('<I', sph, 0, 1 | 4 << 5 | 1 << 10)
+    sph[0x35] = 0xf0
+    body = [(0x000fe20000000f00, 0x0100000000077a02), (0x000e300000000000, 0x00008c0007107920),
+            (0x001fe20000002400, 0x000000ff10047321), (0x000fe200000024ff, 0x0000000410007322),
+            (0x000fe200000004ff, 0x00007004ff007322), AEXIT]
+    return bytes(sph) + b''.join(inst(*x) for x in body)
+
+
 def instructions(spv):
     words = struct.unpack(f'<{len(spv) // 4}I', spv)
     at = 5
@@ -55,6 +66,12 @@ class AndroidInputs(unittest.TestCase):
             ops = self.compute(mov, al2p, use)
             constants = {args[1] for op, args in ops if op == 43 and args[2:] == (188,)}
             self.assertTrue(any(op == (234 if reg == RZ else 128) and args[-1] in constants for op, args in ops))
+
+    def test_physical_pair_address(self):
+        ops = self.shader(physical_vertex_pair(), stage='vs', arch='sm86')
+        constants = {a[1]: a[2] for op, a in ops if op == 43}
+        # Both ALD and AST must address the second word four bytes past the first.
+        self.assertEqual([constants.get(a[-1]) for op, a in ops if op == 130], [128, 124, 128, 124])
 
     def test_physical_vertex_attribute(self):
         sph = bytearray(0x80)
