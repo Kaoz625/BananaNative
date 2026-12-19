@@ -33,6 +33,10 @@ sys_resource	0x0
 # the start on Android: the main thread waited for ever on SaveDataManager, which loops at main+0xda08 over cores 0-5 for a bit of a mask that never has one.
 core_mask	0x3f
 
+# ---- Graphics ----
+# Android: the game's DLSS (NVN2, both networks 2560x1440) runs on vka's stand-in, Snapdragon GSR2 3-pass (vka_dlss.c); the launcher's Upscaler row offers its modes
+dlss_standin	1
+
 # ---- Shader split ----
 shader_groups	/redemption/=redemption /cero/=cero /d11extra/=d11extra
 shader_note	Red Dead Redemption Switch 2 Edition shaders
