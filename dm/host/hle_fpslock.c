@@ -130,7 +130,13 @@ static const lock_t k_locks[] = {
 #define DM_FPS_NSTEPS_ROWS DM_GAME_NFPS_STEPS
 #endif
 typedef struct { const char *build; uint64_t ptr_off; uint32_t mode, count; uint8_t nderef; uint16_t deref[3]; } steps_row_t;
+#ifdef DM_GAME_CATALOG
+static const steps_row_t k_steps_all[][DM_WIDTH_FPS_STEPS] = DM_FPS_STEPS_ROWS;
+#define k_steps (k_steps_all[DM_INDEX_FPS_STEPS])
+#else
 static const steps_row_t k_steps[] = DM_FPS_STEPS_ROWS;
+#endif
+
 #define NSTEPS DM_FPS_NSTEPS_ROWS
 #define STEPS_MAX 3    // 20 fps: the most steps a frame offered (each 1/60 s)
 #define STEPS_HOLD 3   // a mode outside the game's 0..2: its pick then leaves the count the host wrote
@@ -145,7 +151,13 @@ static const steps_row_t k_steps[] = DM_FPS_STEPS_ROWS;
 #define DM_FPS_NHALF_ROWS DM_GAME_NFPS_HALF_DRAW
 #endif
 typedef struct { const char *module, *build; uint64_t off; uint8_t mask; } half_row_t;
+#ifdef DM_GAME_CATALOG
+static const half_row_t k_half_all[][DM_WIDTH_FPS_HALF_DRAW] = DM_FPS_HALF_ROWS;
+#define k_half (k_half_all[DM_INDEX_FPS_HALF_DRAW])
+#else
 static const half_row_t k_half[] = DM_FPS_HALF_ROWS;
+#endif
+
 #define NHALF DM_FPS_NHALF_ROWS
 // A frame interval with a mode, the profile's fps_vmode rows (dm/games/game.py; one per main build): the interval, an int32 at [main + its global] + its offset, and the mode byte
 // at [main + its global] + its offset, which the game sets only through two setters of its own, 1 and on in play and 2 and off where it runs at 30 (Xenoblade Chronicles X:
@@ -156,7 +168,13 @@ static const half_row_t k_half[] = DM_FPS_HALF_ROWS;
 #define DM_FPS_NVMODE_ROWS DM_GAME_NFPS_VMODE
 #endif
 typedef struct { const char *build; uint64_t iv_ptr; uint32_t iv_off; uint32_t mode_ptr; uint16_t mode_off; } vmode_row_t;
+#ifdef DM_GAME_CATALOG
+static const vmode_row_t k_vmode_all[][DM_WIDTH_FPS_VMODE] = DM_FPS_VMODE_ROWS;
+#define k_vmode (k_vmode_all[DM_INDEX_FPS_VMODE])
+#else
 static const vmode_row_t k_vmode[] = DM_FPS_VMODE_ROWS;
+#endif
+
 #define NVMODE DM_FPS_NVMODE_ROWS
 static struct { _Atomic(uint8_t *) p; uint8_t mask, ours; int nlog, refused; } g_half;
 static uint8_t *half_find(void) {
@@ -549,8 +567,11 @@ static void fs_flip_restore(const char *src) {
     fs_flip.nlog = 0;
 }
 // The running main's engine limiters, found once: by the first present (dm_fps_lock_tick) or by the graphics layer's present cap, which may ask first (dm_fps_lock_engine, from the acquire)
-#define NROWS (NLOCKS + 8 + NSTEPS + NVMODE)   // target, Monolith, four Unreal rows, Unity targetFrameRate, Frostbite frame regulator, the steps rows, the mode pair rows
-static lock_t ue[4], target_lock, monolith_lock, unity_tfr, fb_reg_lock, steps[NSTEPS > 0 ? NSTEPS : 1], vmodes[NVMODE > 0 ? NVMODE : 1]; static const lock_t *rows[NROWS]; static int nrow, nier, ue_missing; static uint8_t *base; static uint32_t display;
+// Storage covers the largest compiled table. NSTEPS and NVMODE select the active rows.
+#define STEP_CAP (sizeof k_steps / sizeof *k_steps)
+#define VMODE_CAP (sizeof k_vmode / sizeof *k_vmode)
+#define NROWS (NLOCKS + 8 + STEP_CAP + VMODE_CAP)   // target, Monolith, four Unreal rows, Unity targetFrameRate, Frostbite frame regulator, the steps rows, the mode pair rows
+static lock_t ue[4], target_lock, monolith_lock, unity_tfr, fb_reg_lock, steps[STEP_CAP ? STEP_CAP : 1], vmodes[VMODE_CAP ? VMODE_CAP : 1]; static const lock_t *rows[NROWS]; static int nrow, nier, ue_missing; static uint8_t *base; static uint32_t display;
 static pthread_once_t g_found = PTHREAD_ONCE_INIT;
 static void lock_find(void) {
     for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) {

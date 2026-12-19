@@ -7,9 +7,7 @@ plugins {
 def nxPython = providers.gradleProperty('nxPython').getOrElse(
     System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3')
 
-// The games this APK runs: -PnxGames=<title ID>,<title ID>,... (default: gradle.properties' nxGames, every game supported on Android). Each has its profile (dm/games/<title ID>) compiled into a host of its
-// own, libnxhost_<title ID>.so with its libnxlaunch_<title ID>.so (src/main/cpp/CMakeLists.txt): the host has its profile compiled in, as dm/host/Makefile's GAME, so a game
-// runs only in an APK built with its profile. The first is the default (the graphics self-test loads its host)
+// -PnxGames selects profiles in one native catalog. Its first entry is the graphics self-test profile.
 def gameIds = { String ids -> ids.split(',').collect { it.trim() }.findAll { it } }
 def nxExperimentalGames = gameIds(providers.gradleProperty('nxExperimentalGames').getOrElse(''))
 def nxGames = (gameIds(providers.gradleProperty('nxGames').getOrElse('') ?: providers.gradleProperty('nxGame').getOrElse('')) + nxExperimentalGames).unique()
@@ -346,7 +344,7 @@ android {
             cmake {
                 arguments "-DNX_GAMES=${nxGames.join(',')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DNX_LSFG=${nxLsfg ? 'ON' : 'OFF'}"
                 // a host and its shim per game, then the custom GPU drivers' loader and hooks (DM_VK_DRIVER)
-                targets(*(nxGames.collectMany { ["nxhost_$it".toString(), "nxlaunch_$it".toString()] } + ['nxadreno', 'hook_impl', 'main_hook', 'nxpack_decoder']))
+                targets 'nxhost', 'nxlaunch', 'nxadreno', 'hook_impl', 'main_hook', 'nxpack_decoder'
             }
         }
     }
@@ -376,7 +374,7 @@ android {
         cmake { path = file('src/main/cpp/CMakeLists.txt'); version = '4.4.5' }
     }
     packaging {
-        jniLibs { useLegacyPackaging = false }   // stored uncompressed and 16 KB-aligned in the APK, mapped in place
+        jniLibs { useLegacyPackaging = true }   // compress native libraries for distribution, extract at install
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -553,7 +551,8 @@ if (nxPackEngine == 'native') {
         dependsOn pyZip, toolsCheck
         def zips = nxPack.map { it.dir('zips') }
         def out = nxPack.map { it.dir('assets/pack') }
-        inputs.files(pyZip, toolsZip)
+        def compact = file('tools/compact_profiles.py')
+        inputs.files(pyZip, toolsZip, compact)
         outputs.dir out
         doLast {
             def o = out.get().asFile
@@ -562,8 +561,14 @@ if (nxPackEngine == 'native') {
             def md = java.security.MessageDigest.getInstance('SHA-256')
             ['python.zip', 'tools.zip'].each { n ->
                 def f = zips.get().file(n).asFile
-                md.update(n.bytes); md.update(f.bytes)
-                java.nio.file.Files.copy(f.toPath(), new File(o, n).toPath())
+                def dest = new File(o, n)
+                if (n == 'tools.zip') {
+                    def proc = new ProcessBuilder(nxPython, compact.path, f.path, dest.path).inheritIO().start()
+                    if (proc.waitFor() != 0) throw new GradleException("Profile compression failed")
+                } else {
+                    java.nio.file.Files.copy(f.toPath(), dest.toPath())
+                }
+                md.update(n.bytes); md.update(dest.bytes)
             }
             new File(o, 'version.txt').text = md.digest().encodeHex().toString().substring(0, 16) + '\n'
         }

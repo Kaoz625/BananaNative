@@ -218,6 +218,7 @@ main/java/dev/nxnative/android/TouchControls.java	 (the automatic one)
 # Host and launcher log lines, test-app notes, diagnostic labels before a path or a build ID ("Pack: ", "Save: ") shown under a dialog's Details, and the HUD's own short words
 main/java/dev/nxnative/android/Folders.java	 is gone; using 
 main/java/dev/nxnative/android/Folders.java	 has no shader library of this app; the player took 
+main/java/dev/nxnative/android/GameActivity.java	, host libnxhost.so;
 main/java/dev/nxnative/android/GameActivity.java	a save restore or swap that was stopped was finished first
 main/java/dev/nxnative/android/GameActivity.java	.txt (test app)
 main/java/dev/nxnative/android/GameActivity.java	), using the app's private folder
