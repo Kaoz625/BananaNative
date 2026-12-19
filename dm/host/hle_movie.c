@@ -327,9 +327,17 @@ __attribute__((weak)) int vka_swap_rb(void);
 #endif
 
 // I420 → RGBA (native texture mode): by the colour space and range the picture declares (VP9 colour config; when undeclared BT.709 from 720 lines up, else BT.601), 16-bit fixed point; a smaller picture is padded with black, a larger one cropped
-static int g_rgba_neon = -1;   // DM_MOVIE_RGBA_NEON=0: the scalar loop only (A/B)
+// The conversion's settings, read once from the environment on first use (pthread_once: the first calls may come from several threads at once):
+// DM_MOVIE_RGBA_NEON=0 the scalar loop only (A/B); DM_MOVIE_RGBA_THREADS=<1..8> the threads md_rgba converts on (default 4)
+enum { RG_MAXT = 8 };
+static pthread_once_t g_rgba_once = PTHREAD_ONCE_INIT;
+static int g_rgba_neon, g_rgba_threads;
+static void rgba_settings(void) {
+    const char *e = getenv("DM_MOVIE_RGBA_NEON"); g_rgba_neon = !(e && *e == '0');
+    e = getenv("DM_MOVIE_RGBA_THREADS"); g_rgba_threads = e && atoi(e) >= 1 && atoi(e) <= RG_MAXT ? atoi(e) : 4;
+}
 static void md_rgba_band(const vpx_image_t *im, uint8_t *dst, int w, int h, int ya, int yb) {
-    if (g_rgba_neon < 0) { const char *e = getenv("DM_MOVIE_RGBA_NEON"); g_rgba_neon = !(e && *e == '0'); }
+    pthread_once(&g_rgba_once, rgba_settings);
     int full = im->range == VPX_CR_FULL_RANGE, b709 = im->cs == VPX_CS_BT_709 || (im->cs == VPX_CS_UNKNOWN && h >= 720);
     double ky = full ? 1.0 : 255.0 / 219.0, kc = full ? 1.0 : 255.0 / 224.0;
     double rv = b709 ? 1.5748 : 1.402, gu = b709 ? 0.1873 : 0.3441, gv = b709 ? 0.4681 : 0.7141, bu = b709 ? 1.8556 : 1.772;
@@ -412,7 +420,7 @@ static void md_rgba_band(const vpx_image_t *im, uint8_t *dst, int w, int h, int 
 // md_rgba: a picture of 1280x720 or more is converted in bands on three worker threads and the caller's (DM_MOVIE_RGBA_THREADS=<1..8>, default 4; 1 = the caller alone).
 // One thread took about 17 ms for a 2560x1440 picture (11 ms at -O3) on the AYN Thor, on the game's own video thread: Mario Tennis Fever's intro, 60 pictures a
 // second, ran at 78 % (85 %) of its speed and its sound cut in and out. Callers are serialized; a band reads only its own rows of Y and their chroma rows
-enum { RG_BANDS = 16, RG_MAXT = 8 };
+enum { RG_BANDS = 16 };
 static struct { pthread_mutex_t call, mu; pthread_cond_t cv, done; const vpx_image_t *im; uint8_t *dst; int w, h, next, total, pending, started; } g_rg = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER};
 static void rg_band(int b) { int rows = (g_rg.h + RG_BANDS - 1) / RG_BANDS; md_rgba_band(g_rg.im, g_rg.dst, g_rg.w, g_rg.h, b * rows, (b + 1) * rows < g_rg.h ? (b + 1) * rows : g_rg.h); }
 static void *rg_worker(void *arg) {
@@ -427,8 +435,8 @@ static void *rg_worker(void *arg) {
     return NULL;
 }
 void md_rgba(const vpx_image_t *im, uint8_t *dst, int w, int h) {
-    static int nt = -1;
-    if (nt < 0) { const char *e = getenv("DM_MOVIE_RGBA_THREADS"); nt = e && atoi(e) >= 1 && atoi(e) <= RG_MAXT ? atoi(e) : 4; }
+    pthread_once(&g_rgba_once, rgba_settings);
+    int nt = g_rgba_threads;
     if (nt <= 1 || (long)w * h < 1280L * 720 || h < RG_BANDS * 2) { md_rgba_band(im, dst, w, h, 0, h); return; }
     pthread_mutex_lock(&g_rg.call);
     pthread_mutex_lock(&g_rg.mu);
