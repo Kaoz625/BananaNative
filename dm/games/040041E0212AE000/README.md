@@ -78,7 +78,11 @@ The broader native graphics suite completes its other targets but fails the cloc
 
 Regression level: moderate, because shared shader extraction and translation changed, with the new paths gated by resource signatures or NVN2 instruction/layout semantics. The Binding of Isaac Rebirth is the light original-NVN smoke test: its 19 translated shaders are unchanged, it reaches the same route with no new red log messages, and `regress.py check --quick` passes. The Mac was busy during that run, so its timing differences are not treated as performance evidence. Fast Fusion itself covers the new paths through the title, menus and first race described above.
 
+The v262144 targeted scan now reads 445 of 3,355 files. Its tables and shader package match the full scan, including the 31 mesh-to-pixel pairs in the shader facts.
+
 ## Found on this game
+
+- [Targeted scan fell back on legacy mesh pairs](../../../docs/reference/packing.md#legacy-mesh-pairs-trigger-a-full-shader-scan-android).
 
 - [NVN2 task and mesh shaders fail on primitive IDs and narrow payloads](../../../docs/reference/shaders.md#nvn2-task-and-mesh-shaders-fail-on-primitive-ids-and-narrow-payloads).
 - [A key's copy moved from the place the profile's map names](../../../docs/reference/packing.md#a-keys-copy-moved-from-the-place-the-profiles-map-names): `_clock.w3d` also holds two keys the map names under `blocker_full.w3d` (upstream nxnative #3130); the split keeps the map's place.

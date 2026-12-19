@@ -612,7 +612,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x9bf4d4`: dynamic resolution: optimal frame cost 32.01 -> 16.005 ms at 60 fps (second load)
   - cut `+0x9bf4f8`: dynamic resolution: good frame cost 30 -> 15 ms at 60 fps
   - launcher capabilities: DYNAMIC_RESOLUTION
-  - host [hle_fpslock.c:193](../../dm/host/hle_fpslock.c#L193): frame interval and dynamic-resolution floor
+  - host [hle_fpslock.c:211](../../dm/host/hle_fpslock.c#L211): frame interval and dynamic-resolution floor
 
 ### NieR:Automata The End of YoRHa Edition (0100B8E016F76000)
 
@@ -631,7 +631,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x9c08e8`: dynamic resolution lower bound follows the selected preset
   - cut `+0x9c08f4`: dynamic resolution lower bound follows the selected preset
   - launcher capabilities: DYNAMIC_RESOLUTION
-  - host [hle_fpslock.c:194](../../dm/host/hle_fpslock.c#L194): frame interval and dynamic-resolution floor
+  - host [hle_fpslock.c:212](../../dm/host/hle_fpslock.c#L212): frame interval and dynamic-resolution floor
 
 ### Ori and the Will of the Wisps
 
@@ -744,7 +744,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`build` → `game`**, runtime, gap, checked: original words and completion branch in Z-A 2.0.2; gameplay verification open: Z-A's local Mystery Gift login completion. The game's own request runs a publisher login before BCAT and the state and success branch are fixed for this build
 
 - **2.0.2 `main`** `b1f12fd9…`
-  - host [hle_fs.c:2403](../../dm/host/hle_fs.c#L2403): build check
+  - host [hle_fs.c:2410](../../dm/host/hle_fs.c#L2410): build check
 
 ### Pokémon Mystery Dungeon: Rescue Team DX
 
