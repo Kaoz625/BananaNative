@@ -7,7 +7,7 @@
 # dm/host/plat/movie_avc_android.c). The rest of their entry points come from dm/gfx/nvn/android_stub.c, which logs [RED] lines (what the Vulkan replay does not do yet,
 # Vulkan and OpenGL games on Metal).
 cmake_minimum_required(VERSION 3.22)
-project(nxhost C ASM)
+project(nxhost C CXX ASM)
 
 if(NOT ANDROID OR NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
   message(FATAL_ERROR "libnxhost is built for Android arm64-v8a only: use the NDK toolchain file with -DANDROID_ABI=arm64-v8a")
@@ -91,6 +91,12 @@ option(NX_LSFG "Lossless Scaling frame generation (GPL-3.0-or-later)" ON)
 if(NX_LSFG)
   file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/*.c)
   list(APPEND GFX_C ${LSFG_C})
+  # Lossless Scaling 4's DLL holds DXBC; DXVK's dxbc front end (zlib/libpng, dm/gfx/vk_android/lsfg/dxbc) translates it to SPIR-V on load.
+  file(GLOB DXBC_SRC CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/dxbc/src/dxbc/*.cpp ${GFX}/vk_android/lsfg/dxbc/src/spirv/*.cpp ${GFX}/vk_android/lsfg/dxbc/src/util/*.cpp)
+  add_library(nx_dxbc STATIC ${DXBC_SRC} ${GFX}/vk_android/lsfg/lsfg_dxbc.cpp)
+  set_target_properties(nx_dxbc PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  target_include_directories(nx_dxbc PRIVATE ${GFX}/vk_android/lsfg/dxbc/include/dxbc ${GFX}/vk_android/lsfg/dxbc/include/spirv ${GFX}/vk_android/lsfg/dxbc/include/util ${GFX}/vk_android/lsfg/dxbc/include/dxvk ${GFX}/vk_android/lsfg ${TP}/vulkan-headers/include)
+  target_compile_options(nx_dxbc PRIVATE -O2 -w -fPIC -fexceptions -frtti)
 endif()
 
 # libvpx (VP8 / VP9 movies), as the Makefile builds it: its arm64 configuration is plain NEON C
@@ -153,6 +159,9 @@ function(nxhost_add tgt game)
   target_link_options(${tgt} PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--error-limit=0 -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   set_target_properties(${tgt} PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   target_link_libraries(${tgt} PRIVATE vpx dav1d zstddec mbedtls nghttp2 aaudio mediandk android log m dl z)   # libvulkan.so is opened at run time (vka_dev.c)
+  if(NX_LSFG)
+    target_link_libraries(${tgt} PRIVATE nx_dxbc)
+  endif()
 endfunction()
 
 if(NX_GAMES)

@@ -2,7 +2,7 @@
 # The host's own sources are compiled with __ANDROID__ defined (they select their Linux-kernel paths with it) and NX_LINUX=1 (the few places where Bionic and glibc differ).
 #   cmake -S linux/host -B linux/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=linux/host/aarch64-clang.cmake -DGAME=<base game title ID>
 cmake_minimum_required(VERSION 3.22)
-project(nxhost_linux C ASM)
+project(nxhost_linux C CXX ASM)
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
   message(FATAL_ERROR "nxhost runs the game's own ARM64 code: build for aarch64")
 endif()
@@ -49,6 +49,12 @@ option(NX_LSFG "Lossless Scaling frame generation (GPL-3.0-or-later)" ON)
 if(NX_LSFG)
   file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/*.c)
   list(APPEND GFX_C ${LSFG_C})
+  # Lossless Scaling 4's DLL holds DXBC; DXVK's dxbc front end (zlib/libpng, dm/gfx/vk_android/lsfg/dxbc) translates it to SPIR-V on load.
+  file(GLOB DXBC_SRC CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/dxbc/src/dxbc/*.cpp ${GFX}/vk_android/lsfg/dxbc/src/spirv/*.cpp ${GFX}/vk_android/lsfg/dxbc/src/util/*.cpp)
+  add_library(nx_dxbc STATIC ${DXBC_SRC} ${GFX}/vk_android/lsfg/lsfg_dxbc.cpp)
+  set_target_properties(nx_dxbc PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  target_include_directories(nx_dxbc PRIVATE ${GFX}/vk_android/lsfg/dxbc/include/dxbc ${GFX}/vk_android/lsfg/dxbc/include/spirv ${GFX}/vk_android/lsfg/dxbc/include/util ${GFX}/vk_android/lsfg/dxbc/include/dxvk ${GFX}/vk_android/lsfg ${TP}/vulkan-headers/include)
+  target_compile_options(nx_dxbc PRIVATE -O2 -w -fPIC -fexceptions -frtti)
 endif()
 file(GLOB SHIM_C CONFIGURE_DEPENDS ${SHIM}/*.c)
 
@@ -93,3 +99,6 @@ set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
 # -rdynamic: the host looks some of its own symbols up by name (dlsym); the tables it collects are read through __start_ / __stop_
 target_link_options(nxhost PRIVATE -rdynamic -Wl,--allow-shlib-undefined)
 target_link_libraries(nxhost PRIVATE vpx dav1d zstddec SDL3 xcb m dl z pthread)   # libvulkan is opened at run time (vka_dev.c)
+if(NX_LSFG)
+  target_link_libraries(nxhost PRIVATE nx_dxbc)
+endif()
