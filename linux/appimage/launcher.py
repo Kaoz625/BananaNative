@@ -122,6 +122,21 @@ def layer_covers(i):
     game, every = env_read(os.path.join(CONF, i + '.env')), env_read(os.path.join(CONF, 'settings.env'))
     return all((os.environ[k] if k in os.environ else game.get(k, every.get(k, '1'))) != '0' for k in ('NX_LAYER', 'DM_VK_LAYER'))
 
+def builder_ready():
+    """Whether AppRun finds pack tools that build shaders for this AppImage's shader version: its LSRC rule (keep both the same). Those of this AppImage's commit,
+    or of another commit whose source names the same VK chain; a download that never finished (src-….part) does not count"""
+    c, chain = SRC.get('commit'), SRC.get('chain')
+    if not c or not chain or not all(os.access(os.path.join(PE, x), os.X_OK) for x in ('venv/bin/python', 'dotnet/dotnet')): return False
+    tool = lambda d: os.path.isfile(os.path.join(d, 'dm/gfx/tools/shader_layer.py'))
+    if tool(os.path.join(PE, 'src-' + c[:12])): return True
+    for d in glob.glob(os.path.join(glob.escape(PE), 'src-*')):
+        if d.endswith('.part') or not tool(d): continue
+        try:
+            with open(os.path.join(d, 'dm/gfx/nvn/dmsh_chain_vk.h'), encoding='utf-8', errors='replace') as f: h = f.read()
+        except OSError: continue
+        if f'DMSH_VK_CHAIN "{chain}"' in h: return True
+    return False
+
 def layer_counts(i):
     """(built, waiting) of the game's shaders built while playing (AppRun's layer_watch.py: ~/.local/share/banananative/<ID>/temp/shader_layer)"""
     root = os.path.join(os.path.dirname(PE), i, 'temp', 'shader_layer')
@@ -363,6 +378,11 @@ class Window(QWidget):
             det.setText(det.text() + '<br>This pack was prepared without shaders, and nothing builds them while it plays.')
             b = button('Build all shaders', lambda: self.prepare(nup, full=True), 'primary')
             b.setToolTip('Prepare again with every shader (10-40 minutes)')
+        elif not e.get('library', True) and not builder_ready():
+            # (after an update to another shader version: the pack names none, what was built while playing is another version's, and AppRun finds no builder)
+            st.setText('Needs preparing again: the tools that build its shaders are missing'); st.setObjectName('todo')
+            det.setText(det.text() + '<br>This pack was prepared without shaders, and nothing builds them while it plays. Preparing downloads the tools for this BananaNative version.')
+            button('Prepare again', lambda: self.prepare(nup), 'primary')
         elif not e.get('library', True):
             built, waiting = layer_counts(i)
             st.setText('Ready to play · shaders are built while you play'); st.setObjectName('ok')

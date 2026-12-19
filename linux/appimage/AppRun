@@ -367,7 +367,8 @@ if [ "$LCOV" = 1 ] && [ "${NX_LAYER:-1}" != 0 ] && [ "${DM_VK_LAYER:-1}" != 0 ];
   PE="${XDG_DATA_HOME:-$HOME/.local/share}/banananative/packer"; LSRC="$PE/src-$(echo "$sc" | cut -c1-12)"
   # (not downloaded for this AppImage yet, after an update: the tools of another commit with the same shader chain build the same shaders)
   if [ ! -f "$LSRC/dm/gfx/tools/shader_layer.py" ]; then
-    for d in $(ls -dt "$PE"/src-* 2>/dev/null); do
+    for d in $(ls -dt "$PE"/src-* 2>/dev/null); do   # (launcher.py builder_ready has the same rule)
+      case "$d" in *.part) continue ;; esac   # a download that never finished
       grep -q "DMSH_VK_CHAIN \"$ch\"" "$d/dm/gfx/nvn/dmsh_chain_vk.h" 2>/dev/null && [ -f "$d/dm/gfx/tools/shader_layer.py" ] && { LSRC=$d; break; }
     done
   fi
