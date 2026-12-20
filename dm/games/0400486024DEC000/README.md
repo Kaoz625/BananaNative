@@ -257,6 +257,10 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- Open (2026-12-20), Kokiri Forest load on a 12 GB AYN Thor, Android 13, Adreno 740, December 17 test build. With one async pipeline worker, prewarm off, shader and texture file backing and the driver tick held fixed, the system driver reached the test guard (1.6 GiB available) before five consecutive frames of 600 draws with both normal and Strong RAM saver. The guard stopped the app. The allocation responsible remains unknown. Turnip v27.0.0-R3 reached that mark in 35.9 s with Strong and 35.6 s on the subsequent normal run. During short camera sweeps, peak logged image memory was 1,866 versus 2,131 MiB and the lowest pace windows were 10.8 versus 11.5 fps. An earlier normal run with a colder pipeline cache fell to 0.9 fps. The runs shared the pipeline cache, so the improvement cannot be attributed to Strong alone.
+
+- [GPU timing exceeds the host time available](../../../docs/reference/frame-rate.md#gpu-timing-exceeds-the-host-time-available-android) (2026-12-20, fix pending device validation). On the Thor system driver a measured 21,681 ns tick replaced 52.08 ns and produced 420 ms GPU busy at 60 fps. The cause of the counter discrepancy remains open.
+
 - [Duplicate prewarm symbols in the Android catalog](../../../docs/reference/rendering.md#duplicate-prewarm-symbols-in-the-android-catalog) (resolved).
 
 - [Vulkan lowering of HMMA with translator hints](../../../docs/reference/shaders.md#vulkan-lowering-of-hmma-with-translator-hints): resolved in the translator port on Android. Four NDSR compute shaders in the update 1.1.1 sample exposed an invalid late MOVM shuffle context. The fixed build translated all 24 sampled shaders and lowered 1,002 HMMA calls in those four compute shaders. GPU timing was outside the sample check.

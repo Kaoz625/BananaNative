@@ -542,12 +542,19 @@ static void cal_log(unsigned slot, uint64_t f, uint32_t np, const uint64_t *t, u
 // through vka_ts_tick_ns). DM_VK_TS_TICK=0 keeps the driver's period
 static vktk g_tk; static int g_tk_done;
 double vka_ts_tick_ns(void) { return g_ts_ok > 0 ? g_ts_ns : 0; }
-static void tick_sample(unsigned slot, uint64_t last_tick) {
+static uint64_t g_tk_start[VKA_NSLOT];
+static void tick_sample(unsigned slot, uint64_t first_tick, uint64_t last_tick) {
     uint64_t post = atomic_load(&g_cal_post[slot]);
     if (g_tk_done || !post) return;
+    static double bound;
+    bound = vktk_bound(bound, g_tk_start[slot], post, last_tick - first_tick);
     double m = vktk_add(&g_tk, last_tick, post);
     if (!(m > 0)) return;
     g_tk_done = 1;
+    if (!vktk_possible(bound, m)) {
+        VLOG("GPU time: measured tick %.2f ns exceeds the submission time bound %.2f ns, keeping the driver period", m, bound);
+        return;
+    }
     double drv = V.props.limits.timestampPeriod, pick = vktk_pick(drv, m); int on = VKA_ENV("DM_VK_TS_TICK", 1) != 0;
     if (pick == drv) { VLOG("GPU time: the timestamp tick measured against the host clock is %.2f ns, as the driver's %.2f ns", m, drv); return; }
     VLOG("GPU time: the driver reports %.2f ns a timestamp tick, but against the host clock its counter advances one tick in %.2f ns (%d windows of %.0f s): its GPU times read %.0f %% %s; %s",
@@ -583,7 +590,7 @@ static void gpu_slot_done(unsigned slot) {   // the slot's fence is done: its tw
         atomic_fetch_add(&g_gpu[k].ns, (uint64_t)(busy * g_ts_ns)); atomic_fetch_add(&g_gpu[k].span, s1 - s0);
         if (s0 < atomic_load(&g_gpu[k].t0)) atomic_store(&g_gpu[k].t0, s0);
         if (s1 > atomic_load(&g_gpu[k].t1)) atomic_store(&g_gpu[k].t1, s1);
-        tick_sample(slot, t[2 * np - 1]);
+        tick_sample(slot, t[0], t[2 * np - 1]);
         if (g_cal_on[slot] && atomic_load_explicit(&g_tscal, memory_order_relaxed) > 0) cal_log(slot, f, np, t, busy);
     }
     atomic_store(&g_cal_arm[slot], 0);
@@ -815,6 +822,7 @@ void vka_rp_sub_begin(void) {
     if (ts_init()) {
         qf.reset(g_cb, g_qp, k * QPS, QPS); qf.write(g_cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, g_qp, k * QPS);
         g_slot_frame[k] = g_frame; g_slot_ts[k] = 1; g_slot_parts[k] = 1; g_part_seen = 0; gpu_tag_begin(g_frame);
+        if (!g_tk_done) g_tk_start[k] = now_ns();
         g_cal_on[k] = 0; atomic_store(&g_cal_post[k], 0);
         if (atomic_load_explicit(&g_tscal, memory_order_relaxed) > 0) { for (unsigned q = 0; q < 2 * (NCHUNK + 1); q++) atomic_store(&g_cal_seenq[k][q], 0); atomic_store(&g_cal_arm[k], 1); }
         g_sq_n = 0; g_sq_base = (int)k * SEGQ; g_slot_nq[k] = 0; if (!++g_sh_seq) g_sh_seq = 1; atomic_store(&g_slot_use[k], g_sh_seq);
@@ -871,7 +879,9 @@ static void parts_peek(unsigned k) {
         uint64_t t[2];
         if (qf.get(V.dev, g_qp, k * QPS + 2 * g_part_seen, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT)) break;   // (VK_NOT_READY: not run yet)
         double ms = t[1] > t[0] ? (t[1] - t[0]) * g_ts_ns / 1e6 : 0;
-        static uint64_t t00; if (!g_part_seen) t00 = t[0];
+        static uint64_t t00;
+        if (!vktk_fresh(t, &g_cal_prev[k][2 * g_part_seen], g_part_seen ? t00 : 0)) break;
+        if (!g_part_seen) t00 = t[0];
         if (ms >= 200 || VKA_ENV("DM_VK_PARTLOG", 0)) VLOG("GPU time: part %u of the submission of frame %llu being recorded ran %.1f ms (top to bottom; its top %.3f s after the first part's; read at %.3f s)",
                                                          g_part_seen + 1, (unsigned long long)g_slot_frame[k], ms, (t[0] - t00) * g_ts_ns / 1e9, now_ns() / 1e9);
         g_part_seen++;
