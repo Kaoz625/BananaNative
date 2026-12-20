@@ -559,6 +559,7 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Symptom:** (Android) none seen on its own: found by reading. With frame generation on, a GPU hang leaves the present thread in `vka_fg_frame` for good; a frame generation submission that fails leaves the same wait three game frames later.
 - **Cause:** the wait for a slot's last submission was `vkWaitForFences` without a time limit, and the submission did not ask `vka_hung()`, where `present_one` bounds both. A fence that was reset and then not submitted is never signalled.
 - **Fix:** `vka_fg_frame` returns at once after a hang, waits for the slot's fence in 100 ms steps until the hang is known (as `present_one`), submits nothing after it, and gives a slot whose submission failed a signalled fence again.
+- **Android replay:** A wait can also return an error before a hang is declared. Native FG and LSFG now keep the previous slot and its pins until a successful wait. They drop the incoming image on failure and report device loss immediately.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) on the AYN Thor, 2026-11-20, with `DM_VK_TEST_HANG=2,900`: the hang is found after 6.1 s and the host exits with and without the change; the exit ran into its 1.5 s limit (`graceful exit not done in 1.5 seconds`) in one run of two before the change and in one run after it, so that overrun has another cause (open).
 ### A present copy that waited for its frame's timeline value came after the next frame's work (Android)
 
