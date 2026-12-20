@@ -717,6 +717,7 @@ def _literal_word(op, k):
     if op == 246: return k >= 3                     # OpLoopMerge
     if op == 250: return k >= 4                     # OpBranchConditional
     if op == 251: return k >= 3 and not (k - 3) & 1   # OpSwitch: its literals
+    if op == 68: return k == 4                      # OpArrayLength: member literal
     if op in (87, 88, 91, 92, 95, 98): return k == 5   # image operands' mask (the operands after it are ids)
     if op in (89, 90, 93, 94, 96, 97): return k == 6
     return False
@@ -1801,10 +1802,10 @@ def id_operands(x):
     """The words of instruction x that are ids it reads (not its result type and result, not its literals), as far as these rewrites need: m.uses() also counts
     literals, which in a module whose ids are small numbers matched loads and variables (a BuiltIn 26 decoration, a Lod mask of 2)"""
     op = x[0] & 0xffff
-    if op <= 17 or 19 <= op <= 52 or 71 <= op <= 77 or op in (330, 331, 332): return ()   # debug, mode setting, types, constants, annotations
-    if op in (OP_COMPOSITE_EXTRACT,): return x[3:4]
-    if op in (OP_COMPOSITE_INSERT, 79): return x[3:5]   # OpVectorShuffle: then its component literals
     if op == OP_EXT_INST: return (x[3], *x[5:])
+    if op <= 17 or 19 <= op <= 52 or 71 <= op <= 75 or op in (330, 331, 332): return ()   # debug, mode setting, types, constants, annotations
+    if op in (OP_COMPOSITE_EXTRACT, 68): return x[3:4]   # OpArrayLength: struct id, then member literal
+    if op in (OP_COMPOSITE_INSERT, 79): return x[3:5]   # OpVectorShuffle: then its component literals
     if op == OP_LOAD: return x[3:4]
     if op == OP_STORE: return x[1:3]
     if op == OP_VARIABLE: return x[4:5]
