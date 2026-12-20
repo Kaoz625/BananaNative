@@ -967,6 +967,8 @@
     <string name="ready_this_phone">이 휴대폰</string>
     <string name="ready_gpu_driver_picked">선택한 GPU 드라이버</string>
     <string name="ready_gpu_and_driver">GPU 및 드라이버</string>
+    <string name="prepare_foreign_pack">이 팩은 다른 앱의 팩입니다.</string>
+    <string name="prepare_invalid_pack_path">팩 경로가 올바르지 않습니다.</string>
     <string name="prepare_step_checking_the_dump">덤프 확인 중</string>
     <string name="prepare_step_rewriting_the_game_s_code">게임 코드 다시 작성 중</string>
     <string name="prepare_step_finding_the_shaders">셰이더 찾는 중</string>

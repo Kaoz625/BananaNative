@@ -772,3 +772,10 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** A NUP can store the updated executable in the update and keep the only NPDM in the base. Selecting the whole ExeFS by the presence of the executable misses that metadata.
 - **Fix:** For an update with its own `main` and no NPDM entry, read the base NPDM only when both package IDs and its ACI0 program ID agree in the same NUP. Keep the update's modules, build checks and RomFS selection. An existing invalid NPDM remains an error.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#found-on-this-game) [#1050](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1050). Reproduced with a synthetic NUP. The reported file layout remains unconfirmed.
+
+### Prepare resumes a job owned by another Android app
+
+- **Symptom:** After switching APKs, resuming a shared preparation job fails when writing the pack under another package's Android/data directory.
+- **Cause:** Both apps find the same job beside the dump. A matching version does not establish access to the recorded pack.
+- **Fix:** Compare the normalized pack path and running application ID case-insensitively on Android shared storage before accepting a saved job or its Try anyway flag. A queued path whose job changed owners can start fresh. Shared pack paths outside Android/data remain eligible.
+- **Found on:** Ori and the Blind Forest in the [Peanuts Native report](https://github.com/igawa6/peanuts-native/commit/dfa15b40).
