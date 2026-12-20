@@ -4,6 +4,10 @@ Update 1.0.1 (v65536) over the base game, SDK 3.5.1 (OCTOPATH TRAVELER's `sdk` a
 
 Status: plays on the Mac (2026-10-31): the first-run questions, the title over its movie, the mode menu, Legend Mode's opening movie, the loading screen and the first battle, The Armies of Ruin, with its in-engine cutscenes, at 60 fps (the game's own choice, see [Frame rate](#frame-rate)) with no red line; 200 KOs and more fought through. Not yet seen: the sound (runs were headless, `DM_AUDIO` off; the renderer produces non-silent PCM), a whole battle to its end, the other modes, the iPhone.
 
+## Fast Prepare
+
+Current for 1.0.1. [KylerN45’s full scan](https://github.com/igawa6/peanuts-native/commit/57c5abcbd5a1d04f1c2056c89e0d5272db5d139a) identified [28 RomFS files](shader_files.tsv) among 8,698. The upstream targeted scan took 2.63 s against 140.93 s for the full scan and reproduced all four tables byte for byte. Banana checks the generated tables against this profile and falls back to a full scan on a mismatch. A local timing comparison remains open.
+
 ## What it needs
 
 | Setting | Where | Why |
