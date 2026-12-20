@@ -473,6 +473,13 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## Input
 
+### Player 1 settings wait for device enumeration
+
+- **Symptom:** Opening the picker can stall the launcher and its controller list can disagree with startup order.
+- **Cause:** Settings queried Android devices on the UI thread in device ID order. The game ranks them by capability and preference.
+- **Fix:** Query connected devices on a worker and share the startup comparator. Discard pending picker results on pause and ignore superseded label requests.
+- **Found on:** Android settings review following the [Peanuts controller change](https://github.com/igawa6/peanuts-native/commit/1c2588bd1725233dec21ab756310d24711451d5b).
+
 ### Controller disconnect between style and player lookup
 
 - **Symptom:** clang reports a negative shift in `fill` or `vib_targets` (`hle_hid.c`).
