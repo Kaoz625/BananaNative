@@ -1684,7 +1684,7 @@ static void maps_start(void) { static pthread_once_t o = PTHREAD_ONCE_INIT; pthr
 
 // The `[mem] rss:` line (vka_rsslog.h; docs/reference/memory.md "A per-category RSS line"): where the process's RAM is, by category, every DM_MEM_RSSLOG seconds (60; 0 off)
 // and at the first frame the game presents. Its own thread, never the render thread: /proc/self/smaps costs tens of ms with tens of thousands of maps and holds the
-// address space's lock for each read, so it is read once a minute, in one pass of 128 KiB reads with no allocation
+// address space's lock for each read, so it is read on the timer or after rapid RSS growth, in one pass of 128 KiB reads with no allocation
 static void rss_slurp(const char *path, char *b, size_t n) {
     b[0] = 0; int fd = open(path, O_RDONLY | O_CLOEXEC); if (fd < 0) return;
     size_t have = 0; ssize_t k; while (have + 1 < n && (k = read(fd, b + have, n - 1 - have)) > 0) have += (size_t)k;
@@ -1713,12 +1713,20 @@ static void *rss_main(void *arg) {
     (void)arg; pthread_setname_np(pthread_self(), "vk-rss");
     const char *e = getenv("DM_MEM_RSSLOG"); int period = e && *e ? atoi(e) : 60;
     if (period <= 0) return NULL;
-    uint64_t vka_frame(void); int first = 0; uint64_t last = mono_ns();
+    uint64_t vka_frame(void); int first = 0; uint64_t last = mono_ns(), baseline = 0;
     for (;;) {
         sleep(1);
         uint64_t now = mono_ns();
-        if (!first && vka_frame() > 0) { first = 1; last = now; rss_log("first frame"); }
-        else if (now - last >= (uint64_t)period * 1000000000ull) { last = now; rss_log("periodic"); }
+        char status[2048];
+        rss_slurp("/proc/self/status", status, sizeof status);
+        uint64_t rss = vkrs_kb(status, "VmRSS");
+        const char *why;
+        if (!first && vka_frame() > 0) { first = 1; why = "first frame"; }
+        else if (now - last >= (uint64_t)period * 1000000000ull) why = "periodic";
+        else if (first && vkrs_growth(baseline, rss, now - last)) why = "RSS growth";
+        else continue;
+        last = now; baseline = rss;
+        rss_log(why);
     }
     return NULL;
 }
