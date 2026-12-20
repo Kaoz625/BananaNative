@@ -52,7 +52,8 @@ int64_t plat_process_age_ns(void) {   // starttime (field 22 of /proc/self/stat,
     ssize_t n = read(fd, b, sizeof b - 1); close(fd); if (n <= 0) return -1; b[n] = 0;
     char *p = strrchr(b, ')'); if (!p) return -1;   // the command name may hold spaces: fields count from after it (field 3 first)
     unsigned long long start = 0; int f = 2;
-    for (char *t = strtok(p + 1, " "); t; t = strtok(NULL, " ")) if (++f == 22) { start = strtoull(t, NULL, 10); break; }
+    char *cursor = NULL;
+    for (char *t = strtok_r(p + 1, " ", &cursor); t; t = strtok_r(NULL, " ", &cursor)) if (++f == 22) { start = strtoull(t, NULL, 10); break; }
     long hz = sysconf(_SC_CLK_TCK); if (f != 22 || hz <= 0) return -1;
     return (int64_t)plat_clock_ns(CLOCK_BOOTTIME) - (int64_t)(start * (1000000000ull / (unsigned long long)hz));
 }

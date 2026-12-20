@@ -94,7 +94,8 @@ static void probe_str(uint64_t p) {
 static void probe_dump_once(void) {
     static int done; const char *e = getenv("DM_PROBE_DUMP"); if (done || !e) return; done = 1;
     char spec[512]; strlcpy(spec, e, sizeof spec);
-    char *mod = strtok(spec, ":"), *o = strtok(NULL, ":"), *n = strtok(NULL, ":"), *f = strtok(NULL, ":");
+    char *cursor = NULL;
+    char *mod = strtok_r(spec, ":", &cursor), *o = strtok_r(NULL, ":", &cursor), *n = strtok_r(NULL, ":", &cursor), *f = strtok_r(NULL, ":", &cursor);
     module_t *m = NULL; for (int i = 0; i < g_nmod; i++) if (mod && !strcmp(g_mod[i].name, mod)) m = &g_mod[i];
     if (!m || !o || !n) { LOG("DM_PROBE_DUMP format: module:offset:length[:file]"); return; }
     char def[512]; snprintf(def, sizeof def, "%s%s/run/platform/probe_dump.bin", getenv("DM_ROOT") ?: getenv("HOME"), getenv("DM_ROOT") ? "" : "/dm-work");
@@ -420,7 +421,8 @@ static const devrow_t *devrow(const char *what) {
     static devrow_t r; static int parsed;
     if (!parsed) {
         parsed = 1; char s[512]; strlcpy(s, DM_GAME_DEVTOOLS, sizeof s);
-        for (char *t = strtok(s, " "); t; t = strtok(NULL, " ")) {
+        char *cursor = NULL;
+        for (char *t = strtok_r(s, " ", &cursor); t; t = strtok_r(NULL, " ", &cursor)) {
             char *v = strchr(t, '='); if (!v) continue; *v++ = 0;
             if (!strcmp(t, "main")) strlcpy(r.build, v, sizeof r.build);
             else if (!strcmp(t, "actor")) r.actor = strtoull(v, 0, 16); else if (!strcmp(t, "pose")) r.pose = strtoull(v, 0, 16);
@@ -556,7 +558,8 @@ static void probe_live(void) {
     module_t *m = main_mod(); const char *e = getenv("DM_PROBE_LIVE"); if (!e || !m) return;
     if (!g_probe_limit) g_probe_limit = 6;
     char spec[512]; strlcpy(spec, e, sizeof spec);
-    for (char *t = strtok(spec, ","); t; t = strtok(NULL, ",")) {
+    char *cursor = NULL;
+    for (char *t = strtok_r(spec, ",", &cursor); t; t = strtok_r(NULL, ",", &cursor)) {
         char *end; uint64_t off = strtoull(t, &end, 16), at = (uint64_t)m->base + off; int have = 0;
         for (int i = 0; i < g_nprobe; i++) if (g_probe[i].at == at) have = 1;
         if (!have && off && g_nprobe < MAX_PROBE) {
@@ -792,7 +795,8 @@ void probe_install(void) {
     const char *e = getenv("DM_PROBE");
     if (e) {
         char spec[512]; strlcpy(spec, e, sizeof spec);
-        for (char *t = strtok(spec, ","); t; t = strtok(NULL, ",")) {
+        char *cursor = NULL;
+        for (char *t = strtok_r(spec, ",", &cursor); t; t = strtok_r(NULL, ",", &cursor)) {
             char *c = strchr(t, ':'); if (!c) die("DM_PROBE format: module:offset");
             *c = 0; module_t *m = NULL;
             for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, t)) m = &g_mod[i];
