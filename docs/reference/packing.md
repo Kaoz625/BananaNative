@@ -490,6 +490,13 @@
 - **Check:** `dm/tools/tests/test_split_targeted.py` (a build without optional keys is taken, renumbered, and equals the full scan; a missing key that is not optional is not taken; the zip probe opens only wanted files). Mario Kart World 1.8.0 (main `d00e4f39…`, a dump without `797e77c2ec4341c5`) on the Mac at J=8: 4 min 8 s before the fix, 3 s after, and the package and the four tables are byte for byte the full scan's. Not yet run on Windows or on the phone.
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#builds).
 
+### A directory or path prefix is reached repeatedly during preparation
+
+- **Symptom:** Reading a damaged archive can stall preparation or exhaust memory.
+- **Cause:** A repeated directory or path prefix can make a traversal repeat work indefinitely. NUP and CRA could inflate an entire member before checking its length.
+- **Fix:** Reject repeated links within each package or IoStore directory index and require CRA prefix references to go backwards. Limit decompression to one byte beyond the recorded length. Report invalid RomFS names as reader errors.
+- **Found on:** [Peanuts Native preparation audit](https://github.com/igawa6/peanuts-native/commit/b1f0591dad1518e26f946ff7c80965b1d5048a0a), checked with synthetic inputs.
+
 ### A NUP file uses LZ4B codec 2
 
 - **Symptom:** The readers report an unknown codec when a NUP extent uses LZ4B.
