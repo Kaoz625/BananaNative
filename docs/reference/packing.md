@@ -311,6 +311,13 @@
 - **Fix:** Return the requested size to the embedded caller. The caller runs the same staged module or variant again with that size, appends to the first pass's log, and publishes output after the existing completeness checks. Desktop rewrite failures also stop and reap the remaining child processes.
 - **Check:** `test_pack_android.py` exercises a staged second pass, its combined log, and restoration of the caller's environment.
 
+### Prepare reports a Vulkan library version mismatch
+
+- **Symptom:** The APK builds but shader preparation stops before translation for every game.
+- **Cause:** Gradle and the native host use the chain and ABI in the generated header. The phone recomputes them from the packaged tools. A translator source check alone misses a change to the Vulkan builder.
+- **Fix:** Run `python3 dm/gfx/tools/vk_android_build.py --header` before building the APK after a Vulkan tool change. The packaging check compares both values before shipping tools. Follow [shader versioning](../../android/SHADERS.md#versions) for library updates.
+- **Found on:** Android after #1039, reproduced before reading any game input.
+
 ### A failed shader reflection stops a resumed Vulkan build
 
 - **Symptom:** One module without a valid entry point can stop every attempt to resume a build. A cached fragment shader can also retain obsolete mesh inputs.

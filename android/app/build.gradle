@@ -536,9 +536,20 @@ if (nxPackEngine == 'native') {
         reproducibleFileOrder = true
     }
     // Prepare recomputes the translator digests from tools.zip, after unpacking it on the phone.
+    // Capture the same values as BuildConfig at configuration time. A header edited during assembly needs a fresh build.
+    def vkVersions = ['--version': defineOf('dm/gfx/nvn/dmsh_chain_vk.h', 'DMSH_VK_CHAIN'),
+                      '--abi': defineOf('dm/gfx/nvn/dmsh_chain_vk.h', 'DMSH_VK_ABI')]
     def toolsCheck = tasks.register('nxPackToolsCheck') {
         dependsOn toolsZip, xlateCheck
         doLast {
+            def builder = new File(repo, 'dm/gfx/tools/vk_android_build.py')
+            vkVersions.each { flag, expected ->
+                def check = new ProcessBuilder(nxPython, builder.path, flag).redirectErrorStream(true).start()
+                def actual = check.inputStream.text.trim()
+                if (check.waitFor() != 0) throw new GradleException("Cannot check Vulkan shader tools $flag: $actual")
+                if (actual != expected) throw new GradleException("Vulkan shader tools $flag returned $actual, APK expects $expected. " +
+                        "Run $nxPython dm/gfx/tools/vk_android_build.py --header from the repository root and rebuild the APK.")
+            }
             def archive = toolsZip.get().archiveFile.get().asFile
             def tool = new File(repo, 'dm/gfx/tools/xlate_tree.py')
             def p = new ProcessBuilder(nxPython, tool.path, '--check-archive', archive.path).redirectErrorStream(true).start()
