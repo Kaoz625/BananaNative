@@ -1821,3 +1821,10 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** Shifting descriptor zero left still gives zero.
 - **Fix:** Encode host descriptors plus one and check the range when decoding. Image handles retain their existing encoding.
 - **Found on:** [Upstream regression](https://github.com/seedds/nxnative/commit/4e6ff0d2c).
+
+### Long save commits on Android shared storage
+
+- **Symptom:** A save with hundreds of files stalls gameplay when only a few files change.
+- **Cause:** A full working copy and per-file replacement on FUSE touch every file, including unchanged album pictures.
+- **Fix:** On Android FUSE, compare exact directory entries and file contents, then stage additions and replacements. After syncing the staged tree, publish a stage-two marker. Both recovery paths already roll that marker forward without deleting absent files. A deletion, type change or case-only rename takes the full snapshot path. Other filesystems keep the normal exchange. Mount and restore still use complete trees.
+- **Found on:** [Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md#found-on-this-game) in [Peanuts Native](https://github.com/igawa6/peanuts-native/commit/9f7f29cd). The Android FUSE timing on Banana remains open.

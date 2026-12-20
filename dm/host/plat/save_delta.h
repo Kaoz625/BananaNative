@@ -2,7 +2,10 @@
 #pragma once
 
 static int xattrs_same(const char *x, const char *y) {
-    char nx[1024], ny[1024]; ssize_t a = llistxattr(x, nx, sizeof nx), b = llistxattr(y, ny, sizeof ny);
+    char nx[1024], ny[1024]; ssize_t a = llistxattr(x, nx, sizeof nx);
+    int ex = errno;
+    ssize_t b = llistxattr(y, ny, sizeof ny);
+    if (a < 0 && b < 0 && ex == ENOTSUP && errno == ENOTSUP) return 1;
     if (a < 0 || b < 0) return 0;
     if (a != b || memcmp(nx, ny, (size_t)a)) return 0;
     for (ssize_t o = 0; o < a; o += (ssize_t)strlen(nx + o) + 1) {
@@ -29,4 +32,65 @@ static int content_same(const char *x, const char *y) {
 static int save_same(const char *x, const struct stat *sx, const char *y, const struct stat *sy) {
     return sx->st_size == sy->st_size && (sx->st_mode & 07777) == (sy->st_mode & 07777)
         && xattrs_same(x, y) && content_same(x, y);
+}
+
+// Compare directory entries by exact spelling even if the filesystem folds case.
+typedef struct { char **v; size_t n; } name_list;
+static int name_cmp(const void *x, const void *y) { return strcmp(*(char *const *)x, *(char *const *)y); }
+static void names_free(name_list *s) { for (size_t i = 0; i < s->n; i++) free(s->v[i]); free(s->v); s->v = NULL; s->n = 0; }
+static int names_load(const char *dir, name_list *s) {
+    s->v = NULL; s->n = 0;
+    DIR *d = opendir(dir); if (!d) return -1;
+    size_t cap = 0; int r = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(d);
+        if (!e) { if (errno) r = -1; break; }
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (s->n == cap) { size_t c = cap ? cap * 2 : 64; char **q = realloc(s->v, c * sizeof *q); if (!q) { r = -1; break; } s->v = q; cap = c; }
+        if (!(s->v[s->n] = strdup(e->d_name))) { r = -1; break; }
+        s->n++;
+    }
+    int e = errno; closedir(d);
+    if (r) { names_free(s); errno = e; return -1; }
+    if (s->n) qsort(s->v, s->n, sizeof *s->v, name_cmp);
+    return 0;
+}
+static int names_has(const name_list *s, const char *n) { return s->n && bsearch(&n, s->v, s->n, sizeof *s->v, name_cmp) != NULL; }
+
+// Stage only additions and replacements. A deletion, case-only rename or type change needs
+// the full two-stage journal. Never run its deletion phase against a partial snapshot.
+static int stage_changed(const char *work, const char *base, const char *out) {
+    name_list prev, next;
+    if (names_load(base, &prev)) return -1;
+    if (names_load(work, &next)) { names_free(&prev); return -1; }
+    int r = 0;
+    for (size_t i = 0; i < prev.n; i++) {
+        if (!names_has(&next, prev.v[i])) { r = 1; break; }
+    }
+    for (size_t i = 0; !r && i < next.n; i++) {
+        char x[4096], y[4096], z[4096];
+        const char *name = next.v[i];
+        if (snprintf(x, sizeof x, "%s/%s", work, name) >= (int)sizeof x ||
+            snprintf(y, sizeof y, "%s/%s", base, name) >= (int)sizeof y ||
+            snprintf(z, sizeof z, "%s/%s", out, name) >= (int)sizeof z) {
+            errno = ENAMETOOLONG; r = -1; break;
+        }
+        struct stat sx, sy;
+        if (lstat(x, &sx)) { r = -1; break; }
+        if (!names_has(&prev, name)) {
+            if (!lstat(y, &sy) || errno != ENOENT) { r = 1; break; }
+            r = plat_clone_tree(x, z);
+        } else if (lstat(y, &sy)) r = -1;
+        else if (S_ISDIR(sx.st_mode) && S_ISDIR(sy.st_mode)) {
+            if (mkdir(z, sx.st_mode & 07777)) r = -1;
+            else r = stage_changed(x, y, z);
+        } else if (S_ISREG(sx.st_mode) && S_ISREG(sy.st_mode)) {
+            if (!save_same(x, &sx, y, &sy)) r = plat_clone_tree(x, z);
+        } else r = 1;
+    }
+    int saved = errno;
+    names_free(&prev); names_free(&next);
+    errno = saved;
+    return r;
 }

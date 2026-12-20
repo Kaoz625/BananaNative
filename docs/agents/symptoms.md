@@ -576,6 +576,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A guest faults in CharModel::Initialize after a refused system-data mount for 0400000000000802. → [NX-format Mii system data on Switch 2](../reference/services.md#nx-format-mii-system-data-on-switch-2)
 - Downwell crashes when reporting an offline leaderboard error. → [Global symbol lookup honors forced replacements](../reference/services.md#global-symbol-lookup-honors-forced-replacements)
 - A file opened with standard input closed looks like a null handle. → [Host file descriptor zero](../reference/services.md#host-file-descriptor-zero)
+- A save with hundreds of files stalls gameplay when only a few files change. → [Long save commits on Android shared storage](../reference/services.md#long-save-commits-on-android-shared-storage)
 
 ## Movies
 

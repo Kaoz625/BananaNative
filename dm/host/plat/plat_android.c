@@ -17,6 +17,7 @@
 #include "plat_thread_name.h"
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/uio.h>
@@ -529,11 +530,14 @@ static int swap_stage1(const char *a, const char *b) {   // remove from b what a
 static int swap_stage2(const char *a, const char *b) {   // move a's files over b's
     DIR *d = opendir(a); if (!d) return errno == ENOENT ? 0 : -1;
     int r = 0;
-    for (struct dirent *e; !r && (e = readdir(d));) {
+    while (!r) {
+        errno = 0;
+        struct dirent *e = readdir(d);
+        if (!e) { if (errno) r = -1; break; }
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         char pa[4096], pb[4096];
         if (snprintf(pa, sizeof pa, "%s/%s", a, e->d_name) >= (int)sizeof pa || snprintf(pb, sizeof pb, "%s/%s", b, e->d_name) >= (int)sizeof pb) { r = -1; errno = ENAMETOOLONG; break; }
-        struct stat sa; if (lstat(pa, &sa)) continue;
+        struct stat sa; if (lstat(pa, &sa)) { r = -1; break; }
         if (S_ISDIR(sa.st_mode)) { if (mkdir(pb, sa.st_mode & 07777) && errno != EEXIST) r = -1; else if (!(r = swap_stage2(pa, pb))) rmdir(pa); }
         else r = rename(pa, pb);
     }
@@ -623,6 +627,46 @@ void plat_swap_recover(const char *b) {
         return;
     }
 }
+#include "save_delta.h"
+
+int plat_stage_save(const char *work, const char *base, const char *out, int *partial) {
+    *partial = 0;
+    struct statfs fs;
+    struct stat st;
+    // Keep RENAME_EXCHANGE on private storage. Android shared storage uses the FUSE journal.
+    if (statfs(base, &fs) || fs.f_type != 0x65735546 /* FUSE_SUPER_MAGIC */ ||
+        lstat(base, &st) || !S_ISDIR(st.st_mode)) return plat_clone_tree(work, out);
+    if (mkdir(out, 0700)) return -1;
+    int r = stage_changed(work, base, out);
+    if (r < 0) return -1;
+    if (r > 0) {
+        if (swap_rm_tree(out)) return -1;
+        return plat_clone_tree(work, out);
+    }
+    *partial = 1;
+    return 0;
+}
+
+int plat_publish_save(const char *out, const char *base, int partial) {
+    if (!partial) return plat_rename_swap(out, base);
+    // The host synced the staged tree. Publish only a stage-two marker, which both
+    // SaveStore and the host already recover by moving the remaining files into place.
+    char marker[4200];
+    if (snprintf(marker, sizeof marker, "%s.pend2", base) >= (int)sizeof marker) { errno = ENAMETOOLONG; return -1; }
+    swap_dir_sync(out);
+    // A short write must never leave a truncated journal name visible to recovery.
+    char tmp[4220];
+    snprintf(tmp, sizeof tmp, "%s.XXXXXX", marker);
+    int fd = mkstemp(tmp);
+    if (fd < 0) return -1;
+    size_t n = strlen(out);
+    int r = write(fd, out, n) == (ssize_t)n ? fsync(fd) : -1;
+    if (close(fd) || r || rename(tmp, marker)) {
+        int e = errno; unlink(tmp); errno = e; return -1;
+    }
+    return swap_apply(out, base, 0);
+}
+
 // Linux keeps an application's attributes in the user. namespace
 static const char *xname(const char *name, char *b, size_t n) { snprintf(b, n, "user.%s", name); return b; }
 // Shared storage (/sdcard, FUSE) keeps no user. attributes and answers EOPNOTSUPP: there no attribute can be present, so reading or removing one reports it absent (PLAT_ENOATTR), as plat.h promises.
