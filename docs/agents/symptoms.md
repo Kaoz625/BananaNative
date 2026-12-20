@@ -104,6 +104,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Android desktop packing reports a program ID mismatch when a dump contains a Switch base and a complete Switch 2 update. → [A complete Switch 2 update is rejected against its Switch base](../reference/packing.md#a-complete-switch-2-update-is-rejected-against-its-switch-base)
 - A shader split on Windows misses indexed sources or writes labels that differ from the same split on Android or macOS. → [Windows path separators in IoStore and Frostbite](../reference/packing.md#windows-path-separators-in-iostore-and-frostbite)
 - `nro_collect.py` stops in `smash_arc.files` with `ZstdError: Unable to decompress Zstandard data: Unknown frame descriptor` on `data.arc`. → [Launch-format Smash ARC file system tables](../reference/packing.md#launch-format-smash-arc-file-system-tables)
+- Add game reports that a recognized update has no `exefs/main.npdm` and offers a pack folder. The Python packer also fails to read the update's program ID. → [NUP update omits main.npdm](../reference/packing.md#nup-update-omits-mainnpdm)
 
 ## Rewriter
 

@@ -143,6 +143,54 @@ class Lz4bFixture(unittest.TestCase):
                 n.read(n.node(f'update/{VER}/romfs/payload'))
 
 
+def update_npdm_fixture(folder, mismatch=False, malformed=False):
+    source = folder / 'source'
+    dump(source)
+    meta = source / f'updates/{VER}/exefs/main.npdm'
+    if malformed: meta.write_bytes(b'bad metadata')
+    else: meta.unlink()
+    path = write_nup(source, folder / 'game.nup', '--raw')
+    if mismatch:
+        n = nup.open_nup(path)
+        toc = bytearray(n.toc)
+        struct.pack_into('<Q', toc, n.o_pkg + nup.PKG.size * n.select(f'update/{VER}').index, TID + 0x2000)
+        raw = bytearray(path.read_bytes())
+        raw[nup.SB.size:nup.SB.size + len(toc)] = toc
+        raw[0x18:0x38] = hashlib.sha256(toc).digest()
+        path = folder / 'other.nup'
+        path.write_bytes(raw)
+    return path, source
+
+
+class UpdateNpdm(unittest.TestCase):
+    def test_metadata_only_from_base(self):
+        with tempfile.TemporaryDirectory() as root:
+            path, _ = update_npdm_fixture(Path(root))
+            app, vers, _ = pack_dump.scan(path)
+            pid, exe, rom = pack_dump.selected_program(path, app, vers, VER)
+            self.assertEqual(pid, TID)
+            self.assertEqual((exe / 'main').read_bytes(), module(b'main%d' % VER))
+            self.assertTrue((rom / 'only_in_update').is_file())
+            out = Path(root) / 'out'
+            pack_dump.pack_version(vers[VER], app, out, lambda s: None)
+            self.assertEqual((out / 'ExeFS/main.npdm').read_bytes(), npdm(TID))
+            self.assertEqual((out / 'ExeFS/main').read_bytes(), (exe / 'main').read_bytes())
+
+    def test_invalid_update_metadata_is_not_replaced(self):
+        with tempfile.TemporaryDirectory() as root:
+            path, _ = update_npdm_fixture(Path(root), malformed=True)
+            app, vers, _ = pack_dump.scan(path)
+            with self.assertRaisesRegex(pack_dump.Error, 'not an NPDM'):
+                pack_dump.selected_program(path, app, vers, VER)
+
+    def test_foreign_update(self):
+        with tempfile.TemporaryDirectory() as root:
+            path, _ = update_npdm_fixture(Path(root), True)
+            app, vers, _ = pack_dump.scan(path)
+            with self.assertRaisesRegex(pack_dump.Error, 'no exefs/main.npdm for this program'):
+                pack_dump.selected_program(path, app, vers, VER)
+
+
 def program_romfs_fixture(folder):
     source = folder / 'source'
     dump(source)
@@ -494,7 +542,9 @@ class Tools(Fixture):
             for m, src in srcs.items():
                 (out / f'{m}.patched.bin').write_bytes(bytes(nso.read(str(pack_android.rewriter_src(src, out, m))).image)); (out / f'{m}.android.key').write_text(pack_android.rewrite_key(src, g) + '\n')
         packs = {}
-        for tag, src in (('folder', self.dump), ('nup', self.nup)):
+        partial, _ = update_npdm_fixture(self.root / 'partial')
+        self.addCleanup(shutil.rmtree, partial.parent, True)
+        for tag, src in (('folder', self.dump), ('nup', self.nup), ('partial', partial)):
             out = self.root / f'pack-{tag}'; self.addCleanup(shutil.rmtree, out, True)
             argv = ['pack_android.py', str(src), '--out', str(out), '--no-shaders', '--in-process']
             with mock.patch.object(sys, 'argv', argv), mock.patch.object(pack_android, 'rewrite', fake_rewrite), mock.patch('sys.stdout', stdout()):
@@ -505,7 +555,9 @@ class Tools(Fixture):
         self.assertIn(f'romfs\tGame.nup:update/{VER}/romfs', rows['nup']); self.assertIn(f'aoc\t1\tGame.nup:addon/{DLC:016x}/romfs', rows['nup'])
         strip = lambda rs: [r for r in rs if not r.startswith(('romfs\t', 'aoc\t'))]
         self.assertEqual(strip(rows['nup']), strip(rows['folder']))
+        self.assertEqual(strip(rows['partial']), strip(rows['nup']))
         for m in ('main', 'sdk'):
+            self.assertEqual((packs['partial'] / f'{m}.patched.bin').read_bytes(), (packs['nup'] / f'{m}.patched.bin').read_bytes())
             self.assertEqual((packs['nup'] / f'{m}.patched.bin').read_bytes(), (packs['folder'] / f'{m}.patched.bin').read_bytes())
             self.assertEqual((packs['nup'] / f'{m}.android.key').read_text(), (packs['folder'] / f'{m}.android.key').read_text())   # the same input bytes
 
@@ -603,7 +655,9 @@ public final class BuildConfig {
         src = REPO / 'android/app/src/main/java/dev/nxnative/android'
         t = Path(tempfile.mkdtemp(prefix='nupjvm_'))
         try:
-            (t / 'BuildConfig.java').write_text(self.STUB)
+            # Register the synthetic update so the normal Prepare path checks its NPDM.
+            build = module(b'main%d' % VER)[0x40:0x50].hex()
+            (t / 'BuildConfig.java').write_text(self.STUB.replace('main=aa', 'main=' + build))
             subprocess.run(['javac', '-d', str(t / 'classes')] + [str(src / f'{c}.java') for c in ('Nup', 'Nsp', 'Nx', 'Zstd', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Profile', 'ShaderLibs', 'PickedPath', 'CopyPlan', 'Words')]
                            + [str(REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java'), str(t / 'BuildConfig.java')], check=True, capture_output=True, text=True)
             (t / 'run').mkdir()
@@ -612,7 +666,9 @@ public final class BuildConfig {
                                + ([sys.executable] if have_zstd() else []), capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
             self.assertRegex(r.stdout, r'^ok \d+')
-            fixtures = (('lz4b', lz4b_fixture), ('program-romfs', program_romfs_fixture))
+            fixtures = (('update-npdm', update_npdm_fixture), ('foreign-npdm', lambda d: update_npdm_fixture(d, True)),
+                        ('bad-npdm', lambda d: update_npdm_fixture(d, malformed=True)),
+                        ('lz4b', lz4b_fixture), ('program-romfs', program_romfs_fixture))
             for mode, fixture in fixtures:
                 path, _ = fixture(t / mode)
                 r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', mode, str(path)],

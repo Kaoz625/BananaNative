@@ -136,6 +136,8 @@ The first boot shows the language list: `A`, `LUp`, `A` picks English. The chara
 
 ## Found on this game
 
+- [NUP update omits main.npdm](../../../docs/reference/packing.md#nup-update-omits-mainnpdm) (3.0.0 preparation report, open pending confirmation).
+
 - [Final assembly restarts during Android memory pressure](../../../docs/reference/packing.md#final-assembly-restarts-during-android-memory-pressure) (3.0.0).
 
 - [Prewarm records of an earlier shader library](../../../docs/reference/rendering.md#prewarm-records-of-an-earlier-shader-library-read-as-skipped-draws).
