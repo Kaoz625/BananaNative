@@ -598,8 +598,9 @@ $(B)/t_android_imgmem: t_android_imgmem.c $(VKA)/vka_extents.h | $(B)
 $(B)/t_android_zshare: t_android_zshare.c $(VKA)/vka_zshare.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_zshare.c
 # The texture cache's limit and eviction order (vka_texlimit.h; vka_tex.c vka_tex_prune_locked)
-$(B)/t_android_texlimit: t_android_texlimit.c $(VKA)/vka_texlimit.h | $(B)
-	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_texlimit.c
+$(B)/t_android_texlimit: t_android_texlimit.c $(VKA)/vka_texlimit.h ../../gfx/nvn/nvn_tex.h ../../gfx/tex/nvn_deswizzle.h \
+                        ../../gfx/nvn/nvn_tex.c ../../gfx/tex/nvn_deswizzle.c | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ $(filter %.c,$^)
 # The texture cache prune's texture IDs in one registry pass (vka_prunebatch.h; vka_tex.c vka_tex_prune_locked, DM_VK_PRUNE_BATCH)
 $(B)/t_android_prunebatch: t_android_prunebatch.c $(VKA)/vka_prunebatch.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_prunebatch.c
