@@ -1,7 +1,8 @@
 """The start of a Prepare when Android asks for the notification permission (Ondevice.startService): the start is sent before the question, which is asked later,
-and sent again once the answer comes or the launcher is back if the service never took the job (Ondevice.startAgain); a question the launcher's pause dropped
-before it was asked is asked on resume. Every job whose start was sent stays outstanding until its job file is saved again (the service takes it), in a file that a launcher made again
-reads (Ondevice.StartAwaited): two starts across a denied question and a recreated launcher are run on the JVM with a fake job state. Reads the sources."""
+and sent again once the answer comes or the launcher is back if the service has not taken the job (Ondevice.startAgain); a question the launcher's pause dropped
+before it was asked is asked on resume. Every job whose start was sent stays outstanding until the service shows that it has it (its job file saved after the start),
+in a file that a launcher made again reads (Ondevice.StartAwaited), or until it was sent again StartAwaited.MAX_SENT times. Two starts across the answer (yes or no: the
+same code), a recreated launcher, a lost last start and that limit are run on the JVM with a fake job state. Reads the sources."""
 import re
 import shutil
 import subprocess
@@ -34,15 +35,25 @@ class PrepareStart(unittest.TestCase):
 
     def test_the_start_is_sent_again_if_the_job_did_not_start(self):
         od = (OD / 'Ondevice.java').read_text(encoding='utf-8')
-        again = od[od.index('void startAgain(String why, boolean answered) {'):]
+        again = od[od.index('void startAgain(String why) {'):]
         again = again[:again.index('\n        }\n')]
         self.assertIn('awaited.again(', again, 'every outstanding job, not only the last one')
-        self.assertIn('a.startForegroundService(startIntent(w.getKey())); if (answered) awaited.drop(w.getKey());', again, 'sent again after the answer: done with')
-        self.assertIn('"running"', start_awaited(od), 'a job the service took is not started again')
-        self.assertRegex(od, r'void resume\(\) \{[^}]*startAgain\("[^"]+", false\);', 'the launcher back (also a launcher made again): sent again, kept until taken')
-        self.assertRegex(od, r'static void permissionResult\([^)]*\) \{[^\n]*panel\.startAgain\("[^"]+", true\);', 'the answer, yes or no: sent again, then done with')
+        self.assertIn('!k.equals(e.getValue())', start_awaited(od), 'a job whose file the service saved since the start is not started again')
+        self.assertNotIn('"queued"', start_awaited(od), 'a state saved before the start is no sign that the service has the job')
+        self.assertRegex(od, r'void resume\(\) \{[^}]*startAgain\("[^"]+"\);', 'the launcher back (also a launcher made again): sent again, kept until taken')
         self.assertIn('awaited = new StartAwaited(new File(a.getFilesDir(), ', od, 'kept on disk, not in the activity')
         self.assertIn('Ondevice.permissionResult(this, request);', (MAIN / 'MainActivity.java').read_text(encoding='utf-8'))
+
+    def test_the_answer_sends_again_and_keeps_the_job_until_the_service_has_it(self):
+        od = (OD / 'Ondevice.java').read_text(encoding='utf-8')
+        self.assertRegex(od, r'static void permissionResult\(MainActivity a, int request\) \{[^\n]*panel\.startAgain\("[^"]+"\); \}', 'the answer, yes or no, sends again like a resume')
+        again = od[od.index('void startAgain(String why) {'):]
+        again = again[:again.index('\n        }\n')]
+        self.assertNotIn('drop(', again, 'a start sent at the answer is not dropped before the service has it')
+        self.assertNotIn('void drop(', start_awaited(od))
+        ps = (OD / 'PackService.java').read_text(encoding='utf-8')
+        self.assertIn('!pending.contains(requested.file.getAbsolutePath())', ps, 'the service takes a start it has queued already only once')
+        self.assertRegex(ps, r'requested\.state\("queued", null, null\);\s*try \{\s*requested\.save\(\);', 'the sign: the service saves the job file when it takes a start')
 
 
 def start_awaited(od):
@@ -67,50 +78,93 @@ public final class Driver {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); n++; }
     static Map<String, String> job = new HashMap<>();   // the fake job files: path -> key(state, updated); absent = gone
     static long clock = 1000;
+    static File dir, store;
     static void save(String path, String state) { job.put(path, Holder.StartAwaited.key(state, ++clock)); }   // Job.save: a new save time each time
     static void sent(Holder.StartAwaited w, String path) { String k = job.get(path); w.add(path, k.substring(0, k.indexOf('\\t')), Long.parseLong(k.substring(k.indexOf('\\t') + 1))); }
-    public static void main(String[] args) throws Exception {
-        File store = new File(args[0], "prepare_start_awaited.tsv");
-        String a = new File(args[0], "a/job.json").getPath(), b = new File(args[0], "b/job.json").getPath();
-        // Prepare A, then Prepare B before the notification question's answer; A's start was lost, B's too
+    static Map<String, String> again(Holder.StartAwaited w) { return w.again(job::get); }   // Panel.startAgain: a resume or the answer
+    static String path(String name) { return new File(dir, name + "/job.json").getPath(); }
+    static Holder.StartAwaited two(String a, String b) {   // Prepare A, then Prepare B before the notification question's answer; both starts lost
         Holder.StartAwaited w = new Holder.StartAwaited(store);
         save(a, "pending"); sent(w, a);
         save(b, "pending"); sent(w, b);
-        // the answer: no (denied). Both are sent again: B did not replace A
-        check(w.again(job::get).keySet().equals(new LinkedHashSet<>(List.of(a, b))), "denied: A and B both sent again");
-        check(w.again(job::get).size() == 2, "and again on the next resume, until the service takes them");
-        // the launcher made again (a rotation): the new one reads the file and sends both again
-        w = new Holder.StartAwaited(store);
-        check(w.paths().equals(new LinkedHashSet<>(List.of(a, b))), "a launcher made again still has A and B");
-        check(w.again(job::get).size() == 2, "and sends both again");
-        // the service takes B (queued): B is done with, A still goes out
-        save(b, "queued");
-        check(w.again(job::get).keySet().equals(Set.of(a)), "B taken: only A sent again");
-        w = new Holder.StartAwaited(store);
-        check(w.paths().equals(Set.of(a)), "B dropped on disk too");
-        // the service takes A (running): nothing left, the file goes
-        save(a, "running");
-        check(w.again(job::get).isEmpty() && !store.exists(), "A taken: nothing outstanding, no file");
-        // a job saved again in the same state (Retry of a failed job that fails again, a pause): taken, never started again
-        String c = new File(args[0], "c/job.json").getPath(), d = new File(args[0], "d/job.json").getPath(), e = new File(args[0], "e/job.json").getPath(),
-               f = new File(args[0], "f/job.json").getPath();
-        save(c, "failed"); save(d, "paused"); save(e, "pending"); save(f, "pending");
-        sent(w, c); sent(w, d); sent(w, e); sent(w, f); sent(w, e);
-        check(w.paths().size() == 4, "one entry a job");
-        check(w.again(job::get).size() == 4, "all four still as they were");
-        save(c, "failed"); save(d, "paused"); save(e, "done"); job.remove(f);
-        check(w.again(job::get).isEmpty() && new Holder.StartAwaited(store).paths().isEmpty(), "saved again (failed, paused), done, gone: dropped");
-        // the answer came and both starts went out again (Panel.startAgain drops each one sent): a resume sends nothing more, also when the service saved no job
-        // file (it had the job queued already, or its save failed), and a launcher made again has nothing either
-        String g = new File(args[0], "g/job.json").getPath(), k = new File(args[0], "k/job.json").getPath();
-        save(g, "pending"); save(k, "pending"); sent(w, g); sent(w, k);
-        Map<String, String> answer = w.again(job::get);
-        check(answer.keySet().equals(new LinkedHashSet<>(List.of(g, k))), "the answer: both sent again");
-        for (String p : answer.keySet()) w.drop(p);
-        check(w.again(job::get).isEmpty() && !store.exists(), "after the answer's starts, job files unchanged: nothing sent again on a resume, no file");
-        check(new Holder.StartAwaited(store).paths().isEmpty(), "a launcher made again: nothing outstanding");
-        w.drop(g);
-        check(!store.exists(), "a drop of a job not outstanding changes nothing");
+        return w;
+    }
+    public static void main(String[] args) throws Exception {
+        dir = new File(args[0]);
+        store = new File(dir, "prepare_start_awaited.tsv");
+        String a = path("a"), b = path("b");
+        switch (args[1]) {
+        case "recreated": {   // the answer (yes or no: the same code), a launcher made again, the service takes B, then A
+            Holder.StartAwaited w = two(a, b);
+            check(again(w).keySet().equals(new LinkedHashSet<>(List.of(a, b))), "the answer: A and B both sent again, B did not replace A");
+            check(again(w).size() == 2, "and again on the next resume, until the service takes them");
+            w = new Holder.StartAwaited(store);
+            check(w.paths().equals(new LinkedHashSet<>(List.of(a, b))), "a launcher made again still has A and B");
+            check(again(w).size() == 2, "and sends both again");
+            save(b, "queued");
+            check(again(w).keySet().equals(Set.of(a)), "B taken: only A sent again");
+            check(new Holder.StartAwaited(store).paths().equals(Set.of(a)), "B dropped on disk too");
+            save(a, "running");
+            check(again(w).isEmpty() && !store.exists(), "A taken: nothing outstanding, no file");
+            break;
+        }
+        case "moved_on": {   // a job saved again in the same state (Retry of a failed job that fails again, a pause), done, gone: dropped
+            Holder.StartAwaited w = new Holder.StartAwaited(store);
+            String c = path("c"), d = path("d"), e = path("e"), f = path("f");
+            save(c, "failed"); save(d, "paused"); save(e, "pending"); save(f, "pending");
+            sent(w, c); sent(w, d); sent(w, e); sent(w, f); sent(w, e);
+            check(w.paths().size() == 4, "one entry a job");
+            check(again(w).size() == 4, "all four still as they were");
+            save(c, "failed"); save(d, "paused"); save(e, "done"); job.remove(f);
+            check(again(w).isEmpty() && new Holder.StartAwaited(store).paths().isEmpty(), "saved again (failed, paused), done, gone: dropped");
+            break;
+        }
+        case "lost_after_answer": {   // the answer's starts are lost (the service never got them): sent again on the next resume, dropped only when the service has them
+            Holder.StartAwaited w = two(a, b);
+            check(again(w).keySet().equals(new LinkedHashSet<>(List.of(a, b))), "the answer: both sent again");
+            check(w.paths().equals(new LinkedHashSet<>(List.of(a, b))) && store.exists(), "after the answer both are still outstanding");
+            w = new Holder.StartAwaited(store);   // the launcher made again between the answer and the resume
+            check(again(w).keySet().equals(new LinkedHashSet<>(List.of(a, b))), "the next resume sends both again");
+            save(a, "queued");   // the service took A: its job file says queued
+            check(again(w).keySet().equals(Set.of(b)), "A taken: done with, B still sent");
+            save(b, "running");   // the service took B
+            check(again(w).isEmpty() && !store.exists(), "B taken too: nothing outstanding, no file");
+            check(new Holder.StartAwaited(store).paths().isEmpty(), "a launcher made again: nothing outstanding");
+            break;
+        }
+        case "queued_before": {   // the job file says queued or running from an earlier start (the service may have stopped since): no sign, sent again until a new save
+            Holder.StartAwaited w = new Holder.StartAwaited(store);
+            save(a, "queued"); save(b, "running"); sent(w, a); sent(w, b);
+            check(again(w).keySet().equals(new LinkedHashSet<>(List.of(a, b))), "an old queued or running state: both sent again");
+            save(a, "queued"); save(b, "running");   // the service saved them after the start
+            check(again(w).isEmpty() && !store.exists(), "saved after the start: nothing outstanding, no file");
+            break;
+        }
+        case "limit": {   // a service that never takes the start: sent again at most MAX_SENT times, the count kept across a launcher made again
+            Holder.StartAwaited w = two(a, b);
+            int max = Holder.StartAwaited.MAX_SENT, sends = 0;
+            check(max >= 2 && max <= 10, "a small limit");
+            for (int i = 0; i < max + 3; i++) {
+                if (again(w).containsKey(a)) sends++;
+                w = new Holder.StartAwaited(store);   // also each time a launcher made again
+            }
+            check(sends == max, "A sent again exactly MAX_SENT times: " + sends);
+            check(w.paths().isEmpty() && !store.exists(), "then dropped, B too, no file");
+            save(a, "pending"); sent(w, a);
+            check(w.sent(a) == 0 && again(w).containsKey(a) && w.sent(a) == 1, "a new start of the job counts from 0");
+            break;
+        }
+        case "older_file": {   // the file of the app before the count: state, save time, path; read with no sends counted
+            save(a, "pending");
+            String k = job.get(a);
+            java.nio.file.Files.write(store.toPath(), (k + "\\t" + a + "\\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Holder.StartAwaited w = new Holder.StartAwaited(store);
+            check(w.paths().equals(Set.of(a)) && w.sent(a) == 0, "an older file: the job, 0 sends");
+            check(again(w).containsKey(a) && new Holder.StartAwaited(store).sent(a) == 1, "sent again and counted");
+            break;
+        }
+        default: throw new IllegalArgumentException(args[1]);
+        }
         System.out.println("ok " + n);
     }
 }
@@ -119,21 +173,48 @@ public final class Driver {
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
 class StartAwaitedJvm(unittest.TestCase):
-    def test_two_starts_across_a_denied_question_and_a_launcher_made_again(self):
+    @classmethod
+    def setUpClass(cls):
         od = (OD / 'Ondevice.java').read_text(encoding='utf-8')
         imports = ''.join(l + '\n' for l in re.findall(r'^import java\.[\w.]+;$', od, re.M))
-        with tempfile.TemporaryDirectory() as d:
-            d = Path(d)
-            (d / 'src/android/util').mkdir(parents=True)
-            (d / 'src/android/util/Log.java').write_text(LOG, encoding='utf-8')
-            (d / 'src/Holder.java').write_text('package dev.nxnative.android;\n' + imports + 'final class Holder {\n' + start_awaited(od) + '\n}\n', encoding='utf-8')
-            (d / 'src/Driver.java').write_text(DRIVER, encoding='utf-8')
-            (d / 'run').mkdir()
-            subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', str(d / 'classes'), str(d / 'src/android/util/Log.java'), str(d / 'src/Holder.java'), str(d / 'src/Driver.java')],
-                           check=True, capture_output=True, text=True)
-            r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.nxnative.android.Driver', str(d / 'run')], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertTrue(r.stdout.startswith('ok '), r.stdout)
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = cls.d = Path(cls.tmp.name)
+        (d / 'src/android/util').mkdir(parents=True)
+        (d / 'src/android/util/Log.java').write_text(LOG, encoding='utf-8')
+        (d / 'src/Holder.java').write_text('package dev.nxnative.android;\n' + imports + 'final class Holder {\n' + start_awaited(od) + '\n}\n', encoding='utf-8')
+        (d / 'src/Driver.java').write_text(DRIVER, encoding='utf-8')
+        cls.javac = subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', str(d / 'classes'), str(d / 'src/android/util/Log.java'), str(d / 'src/Holder.java'), str(d / 'src/Driver.java')],
+                                   capture_output=True, text=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_case(self, case):
+        self.assertEqual(self.javac.returncode, 0, self.javac.stdout + self.javac.stderr)
+        run = self.d / ('run_' + case)
+        run.mkdir()
+        r = subprocess.run(['java', '-cp', str(self.d / 'classes'), 'dev.nxnative.android.Driver', str(run), case], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith('ok '), r.stdout)
+
+    def test_two_starts_across_the_answer_and_a_launcher_made_again(self):
+        self.run_case('recreated')
+
+    def test_a_job_that_moved_on_is_dropped(self):
+        self.run_case('moved_on')
+
+    def test_a_start_lost_after_the_answer_is_sent_again_until_the_service_has_it(self):
+        self.run_case('lost_after_answer')
+
+    def test_a_state_saved_before_the_start_is_no_sign(self):
+        self.run_case('queued_before')
+
+    def test_a_start_the_service_never_takes_is_sent_again_a_limited_number_of_times(self):
+        self.run_case('limit')
+
+    def test_the_file_of_an_older_app_is_read(self):
+        self.run_case('older_file')
 
 
 if __name__ == '__main__':
