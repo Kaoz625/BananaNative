@@ -1033,7 +1033,7 @@ public final class MainActivity extends Activity {
         lookRow.value(GameSettings.touchLookValue(this, null));
         motionRow.value(Prefs.MOTION_NAMES[Prefs.motionSens(this)]);
         panelRow.value(Tx.arr(R.array.arr_panel_look)[Prefs.panelSize(this)] + " · " + Tx.arr(R.array.arr_panel_look)[Prefs.panelText(this)]);
-        oneRow.value(playerOneLabel());
+        refreshPlayerLabel();
         GpuDriver.Info d = GpuDriver.selected(this);
         gpuRow.value(d == null ? Tx.s(R.string.common_system) : d.label());
         timeRow.value(TimeOfDay.label(this));
@@ -1123,6 +1123,7 @@ public final class MainActivity extends Activity {
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
     @Override protected void onPause() {
         resumed = false;
+        ++pickerRequest; ++labelRequest;
         UsersUi.commitName(this);
         bananas.setRunning(false);
         Ondevice.pause(this);
@@ -2761,31 +2762,48 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
-    /** The gamepads connected now (GameActivity.gamepadLike): descriptor and name */
-    private static java.util.List<String[]> gamepadsNow() {
-        java.util.List<String[]> out = new java.util.ArrayList<>();
-        for (int id : android.view.InputDevice.getDeviceIds()) {
-            android.view.InputDevice d = android.view.InputDevice.getDevice(id);
-            if (GameActivity.gamepadLike(d)) out.add(new String[] {d.getDescriptor(), d.getName()});
-        }
-        return out;
-    }
-    private String playerOneLabel() {
+    private int pickerRequest, labelRequest;
+
+    private void refreshPlayerLabel() {
+        int request = ++labelRequest;
         String chosen = Prefs.padFirst(this);
-        if (chosen.isEmpty()) return Tx.s(R.string.game_automatic);
-        for (String[] p : gamepadsNow()) if (p[0].equals(chosen)) return p[1];
-        return Tx.s(R.string.settings_player_one_away);
+        if (chosen.isEmpty()) { oneRow.value(Tx.s(R.string.game_automatic)); return; }
+        Background.LOOK.execute(() -> {
+            String name = null;
+            for (int id : android.view.InputDevice.getDeviceIds()) {
+                android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+                if (GameActivity.gamepadLike(d) && chosen.equals(d.getDescriptor())) { name = d.getName(); break; }
+            }
+            String label = name;
+            runOnUiThread(() -> {
+                if (request == labelRequest && !isFinishing() && !isDestroyed())
+                    oneRow.value(label == null ? Tx.s(R.string.settings_player_one_away) : label);
+            });
+        });
     }
     /**
      * Settings › Player 1 (PadOrder): Automatic or one of the gamepads connected now, kept by the device's descriptor; the same setting as the in-game panel's Player 1.
      * It names a physical device, so every game shares it (no per-game value)
      */
     private void playerOne() {
-        java.util.List<String[]> pads = gamepadsNow();
+        int request = ++pickerRequest;
+        Background.LOOK.execute(() -> {
+            java.util.List<PadOrder.Pad> pads = new java.util.ArrayList<>();
+            for (int id : android.view.InputDevice.getDeviceIds()) {
+                android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+                if (GameActivity.gamepadLike(d)) pads.add(GameActivity.pad(d));
+            }
+            runOnUiThread(() -> {
+                if (request == pickerRequest && resumed && hasWindowFocus() && !isFinishing() && !isDestroyed())
+                    showPlayerOne(pads);
+            });
+        });
+    }
+    private void showPlayerOne(java.util.List<PadOrder.Pad> pads) {
         String chosen = Prefs.padFirst(this);
         java.util.List<String> names = new java.util.ArrayList<>(), keys = new java.util.ArrayList<>();
         names.add(Tx.s(R.string.game_automatic)); keys.add("");
-        for (String[] p : pads) { names.add(p[1]); keys.add(p[0]); }
+        for (PadOrder.Pad p : PadOrder.ranked(pads, chosen)) { names.add(p.name); keys.add(p.key); }
         if (!chosen.isEmpty() && !keys.contains(chosen)) { names.add(Tx.s(R.string.settings_player_one_away)); keys.add(chosen); }   // the one chosen, while it is not connected
         pick(Tx.s(R.string.game_player_1), names.toArray(new String[0]), Math.max(0, keys.indexOf(chosen)), w -> Prefs.padFirst(this, keys.get(w)));
     }
