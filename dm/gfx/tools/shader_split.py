@@ -4277,25 +4277,51 @@ def zs_dicts(romfs):
     except ValueError as e:
         red(str(e))
 
-def unzs_dict(d, did, where):
+def unzs_dict(d, did, where, limit):
     """zstd frames that name dictionary did, decompressed with it from ZDICTS"""
     zstd = zstd_mod()
     if did not in ZDICTS: red(f'{where}: a frame needs zstd dictionary {did}, which Pack/ZsDic.pack.zs does not have')
     if did not in _ZD: _ZD[did] = zstd.ZstdDict(ZDICTS[did])
-    return zstd.decompress(d, zstd_dict=_ZD[did])
+    return zstd_bounded(d, limit, where, _ZD[did])
 
 import shutil
 _ZSTD_CMD = None if sys.platform == 'android' else shutil.which('zstd')
 
+def zstd_bounded(d, limit, where, zdict=None):
+    """every zstd frame of d decoded (skippable frames too), as zstd.decompress does, but never more than limit bytes held: a stream that holds more is a
+    red line naming where, or, with where None, the first limit + 1 bytes returned for the caller to refuse. A frame that ends early raises ZstdError. A 32 KB file of
+    zeros may say 1 GiB; decoded whole it took that much memory first, on the phone too, where the app shares its memory with the game"""
+    zstd = zstd_mod(); out, size, view, pos = [], 0, memoryview(d), 0
+    while True:
+        dec = zstd.ZstdDecompressor(zstd_dict=zdict)
+        while not dec.eof:   # the input in ZSTD_STEP slices: a frame's unused_data is then at most one slice, not the rest of the file (64 frames copied it 64 times)
+            if dec.needs_input:
+                if pos >= len(view): raise zstd.ZstdError('Compressed data ended before the end-of-stream marker was reached')
+                data = view[pos:pos + ZSTD_STEP]; pos += len(data)
+            else: data = b''
+            chunk = dec.decompress(data, max_length=limit + 1 - size)
+            if chunk: out.append(chunk); size += len(chunk)
+            if size > limit:
+                if where is None: return b''.join(out)
+                red(f'{where}: zstd stream expands beyond its {limit:#x} byte budget')
+        pos -= len(dec.unused_data)   # the next frame starts where this one ended
+        if pos >= len(view): return b''.join(out)
+
+ZSTD_STEP = 4 << 20   # bytes of input zstd_bounded gives the decoder at a time
+
 def unzs(path):
-    """A zstd file decompressed: frames without a dictionary through the zstd command as before (fed the bytes: inside a RomFS image the path is not a file the command can open),
-    frames that name one with that dictionary from ZDICTS"""
-    d = open(path, 'rb').read()
-    did = zs_dict_id(d)
-    if not did:
-        if _ZSTD_CMD: return subprocess.run([_ZSTD_CMD, '-d', '-c', '-q'], input=d, capture_output=True, check=True).stdout
-        return zstd_mod().decompress(d)   # no zstd command (the phone, android/ONDEVICE.md): the module, the same bytes
-    return unzs_dict(d, did, path)
+    """Read loose or virtual zstd files with the same expansion budget as the split."""
+    with open(path, 'rb') as f: d = f.read()
+    did, limit = zs_dict_id(d), max(GZIP_FLOOR, NEST * len(d))
+    if did: return unzs_dict(d, did, path, limit)
+    try: zstd_mod()
+    except SystemExit:
+        if not _ZSTD_CMD: raise
+        import io
+        out = io.BytesIO()
+        cli_zstd(io.BytesIO(d), out, path, limit)
+        return out.getvalue()
+    return zstd_bounded(d, limit, path)
 
 def nested_zstd(d, label, limit):
     """Decode one or more concatenated zstd frames within a byte budget."""
@@ -4329,7 +4355,7 @@ def frame_size(f):
     o = 6 - single + (0, 1, 2, 4)[fhd & 3]   # after the window descriptor and the dictionary ID
     return int.from_bytes(f[o:o + n], 'little') + (256 if n == 2 else 0)
 
-def lz4_frame(f):
+def lz4_frame(f, limit=None):
     """An LZ4 frame (lz4's Frame format) decompressed block by block with lz4.block, which every packing Python has: the phone's carries python-lz4's block module
     only (android/ondevice/build.sh), and the frame module's absence left the .cmp containers closed, among them the 9,092 of Kirby and the Forgotten Land's
     add-on that hold its Switch 2 Edition's shaders (BananaNative #356). A linked block decodes with the frame's last 64 KiB as its dictionary. The checksums are
@@ -4347,9 +4373,13 @@ def lz4_frame(f):
         stored, n = n >> 31, n & 0x7FFFFFFF
         if n > bmax or o + n > len(f): raise ValueError(f'an LZ4 block of {n} bytes (at most {bmax}, {len(f) - o} left)')
         b = f[o:o + n]; o += n + (4 if flg & 0x10 else 0)   # and its checksum when the frame has them
-        if stored: out += b
-        elif linked and out: out += lz4.block.decompress(b, uncompressed_size=bmax, dict=bytes(out[-0x10000:]))
-        else: out += lz4.block.decompress(b, uncompressed_size=bmax)
+        # Android ships lz4.block only. At most one extra block is decoded before checking the prefix.
+        if stored: block = b
+        elif linked and out: block = lz4.block.decompress(b, uncompressed_size=bmax, dict=bytes(out[-0x10000:]))
+        else: block = lz4.block.decompress(b, uncompressed_size=bmax)
+        if limit is not None and len(block) > limit - len(out):
+            raise ValueError(f'the size prefix says {limit} bytes, the frame holds more')
+        out += block
 
 def unsized(d, where):
     """A size-prefixed frame (HAL's .cmp containers, Kirby and the Forgotten Land): a 4-byte little-endian uncompressed size, then a zstd frame (with a dictionary as for a zstd file)
@@ -4360,15 +4390,15 @@ def unsized(d, where):
     if frame_size(f) not in (None, n): return d
     did = zs_dict_id(f)
     try:
-        if f[:4] == LZ4_FRAME_MAGIC: dec = lz4_frame(f)
+        if f[:4] == LZ4_FRAME_MAGIC: dec = lz4_frame(f, n)
         elif did and did not in ZDICTS: dec = None
-        else: dec = unzs_dict(f, did, where) if did else zstd_mod().decompress(f)
+        else: dec = unzs_dict(f, did, None, n) if did else zstd_bounded(f, n, None)
     except (MemoryError, ImportError): raise
     except Exception as e: why = str(e) or type(e).__name__
     else:
         if dec is None: why = f'the frame needs zstd dictionary {did}, which Pack/ZsDic.pack.zs does not have'
         elif len(dec) == n: return dec
-        else: why = f'the size prefix says {n} bytes, the frame holds {len(dec)}'
+        else: why = f'the size prefix says {n} bytes, the frame holds {len(dec) if len(dec) < n else "more"}'
     print(f'[RED] {where}: a size-prefixed frame that did not open ({why}): the file is read as it is', flush=True)   # a container that stays closed holds its shaders unread
     return d
 
@@ -5555,29 +5585,44 @@ def scan_file_in(args):
     finally:
         if large: LARGE_LOCK.release()
 
+def copy_zstd(stream, spool, path, limit):
+    while block := stream.read(1 << 20):
+        if spool.tell() + len(block) > limit:
+            red(f'{path}: zstd stream expands beyond its {limit:#x} byte budget')
+        spool.write(block)
+
+
+def cli_zstd(source, spool, path, limit):
+    # A virtual RomFS member has no independent file descriptor. Stage the compressed input
+    # so the parent can drain and limit stdout without blocking on the decoder's stdin.
+    assert _ZSTD_CMD is not None
+    with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as errors:
+        shutil.copyfileobj(source, src, 1 << 20)
+        src.seek(0)
+        with subprocess.Popen([_ZSTD_CMD, '-d', '-c', '-q'], stdin=src, stdout=subprocess.PIPE, stderr=errors) as decoder:
+            assert decoder.stdout is not None
+            try: copy_zstd(decoder.stdout, spool, path, limit)
+            finally: decoder.stdout.close()
+            if decoder.wait():
+                errors.seek(0)
+                red(f'{path}: {errors.read(4096).decode(errors="replace").strip()}')
+
+
 def stream_zstd(source, spool, head, path):
+    limit = max(GZIP_FLOOR, NEST * os.path.getsize(path))
     did = zs_dict_id(head)
     try:
         zstd = zstd_mod()
     except SystemExit:
         if did or not _ZSTD_CMD: raise
-        # Older desktop environments may have the CLI without the Python module.
-        with subprocess.Popen([_ZSTD_CMD, '-d', '-c', '-q'], stdin=subprocess.PIPE, stdout=spool, stderr=subprocess.PIPE) as decoder:
-            try: shutil.copyfileobj(source, decoder.stdin, 1 << 20)
-            except BrokenPipeError: pass
-            finally:
-                decoder.stdin.close()
-                decoder.stdin = None
-            _, errors = decoder.communicate()
-            if decoder.returncode: red(f'{path}: {errors.decode(errors="replace").strip()}')
-        return
+        return cli_zstd(source, spool, path, limit)
     options = {}
     if did:
         if did not in ZDICTS: red(f'{path}: a frame needs zstd dictionary {did}, which Pack/ZsDic.pack.zs does not have')
         if did not in _ZD: _ZD[did] = zstd.ZstdDict(ZDICTS[did])
         options['zstd_dict'] = _ZD[did]
     with zstd.ZstdFile(source, 'rb', **options) as stream:
-        shutil.copyfileobj(stream, spool, 1 << 20)
+        copy_zstd(stream, spool, path, limit)
 
 
 @contextmanager
