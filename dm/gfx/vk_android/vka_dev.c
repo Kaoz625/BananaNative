@@ -940,6 +940,10 @@ static void fault_report(void) {
     for (uint32_t i = 0; i < n.vendorInfoCount; i++)
         VRED("GPU hang: vendor fault \"%s\": code %#llx, data %#llx", vi[i].description, (unsigned long long)vi[i].vendorFaultCode, (unsigned long long)vi[i].vendorFaultData);
 }
+void vka_signal_failed(uint64_t signal) {
+    // No safe timeline signal remains. Stop submissions before scratch can be reused.
+    hang_declare(signal, vka_done(), 0, "could not complete the submission timeline in queue order");
+}
 void vka_device_lost(const char *what) {
     if (vka_hung()) return;
     char w[96]; snprintf(w, sizeof w, "%s returned -4 (the device is lost)", what);
