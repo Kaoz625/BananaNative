@@ -152,6 +152,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_acqwait
 	$(B)/t_lse_unaligned
 	$(B)/t_android_skipwarn
+	$(B)/t_android_array
 	$(B)/t_android_placefail
 	$(B)/t_android_rplist
 	$(B)/t_android_gmem
@@ -780,6 +781,10 @@ $(B)/t_android_skipwarn: t_android_skipwarn.c $(VKA)/vka_skipwarn.h | $(B)
 # The classic render passes' list: separate pass and pipeline objects, a refused pipeline's object retired (vka_rplist.h)
 $(B)/t_android_rplist: t_android_rplist.c $(VKA)/vka_rplist.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rplist.c
+run: $(B)/t_android_array
+$(B)/t_android_array: t_android_array.c $(VKA)/vka_array.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ $<
+
 # Whether placed maps work at all (vka_placefail.h)
 $(B)/t_android_placefail: t_android_placefail.c $(VKA)/vka_placefail.h $(VKA)/vka_skipwarn.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_placefail.c
