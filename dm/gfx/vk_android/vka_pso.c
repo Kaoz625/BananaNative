@@ -1411,7 +1411,8 @@ static void pw_load(int matching_cache) {
     pthread_mutex_unlock(&g_pw_mu);
     // A driver swap can borrow another driver's history. Only this driver's own
     // records and an accepted cache for this library qualify as a repeat start.
-    if (V.qcom_old && !getenv("DM_VK_PREWARM") && own_file && own > 0) {
+    char workers[64];
+    if (V.qcom_old && own_file && own > 0 && !vka_env_str("DM_VK_PREWARM", workers, sizeof workers)) {
         g_repeat_keys = vkpg_repeat_keys(matching_cache, own, mem_avail_mb());
         unsigned max = (unsigned)VKA_ENV("DM_VK_PREWARM_MAX", 8192);
         if (max < g_repeat_keys) g_repeat_keys = max;

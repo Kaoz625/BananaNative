@@ -836,7 +836,7 @@ DM_VK_PRESENT_OWNFMT	developer	Diagnostics			text			both
 DM_VK_PRESENT_PREWAIT	developer	Diagnostics			text			both							
 DM_VK_PRESENT_SCALE	developer	Performance			text			both							
 DM_VK_PRETRANSFORM	developer	Graphics			text			both							
-DM_VK_PREWARM	developer	Graphics			text		4 threads; 0 (off) with Qualcomm's driver before 512.800	both							
+DM_VK_PREWARM	developer	Graphics			text		4 threads; Qualcomm before 512.800 uses 0 on cold starts, up to 1 with matching cache and memory headroom	both							
 DM_VK_PREWARM_COMPUTE_SEED	developer	Graphics			text			both							
 DM_VK_PREWARM_FILE	developer	Diagnostics			text			both							
 DM_VK_PREWARM_HEAVY_LANES	developer	Graphics			text			both							
