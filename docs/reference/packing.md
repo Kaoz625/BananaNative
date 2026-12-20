@@ -112,11 +112,18 @@
 - **Fix:** the NSP pipeline packs each version's RomFS folder of the dump straight into one `DMROMFS1` image (`scripts/pack_dump.py`, `dm/tools/romfs_image.py`): the writer streams file bytes into a temporary image, appends the sorted directory index and publishes by rename. ExeFS remains expanded; RomFS and each DLC remain one physical file. `dm/tools/romfs.py` gives the scanners read-only virtual paths, bounded seeks and archive mappings (Python 3.12+), without changing the process's standard filesystem APIs. The IPA packer maps the physical image to `Payload/DmIOS.app/romfs.img`; iOS and the Mac launcher validate and mount it in place. Neither installation nor startup expands the resource files. Documents overrides and legacy folder inputs remain supported. A source image is uncompressed; the IPA can deflate it, so file-count reduction does not imply a smaller installed byte count. Full images for separate game versions cannot share unchanged individual files through APFS clones as legacy folder extraction did.
 - **Found on:** [ANIMAL WELL](../../dm/games/010020D01AD24000/README.md#files), whose direct image is an empty root (56 bytes); the local Baba Is You provisional build exercises 6,374 files in a 103,473,292-byte image, 131 shaders and an unsigned IPA containing only the single image entry. [Raging Loop](../../dm/games/010020400E1C2000/README.md#files-and-shaders) supplies Unity resources: all 1,473 source manifest entries match the image, and every registered shader remains in the scan. Synthetic integration tests read unaligned archive ranges, and exercise IPA mapping, Xcode staging and bundled-image startup.
 
+### Shader split expands compressed frames beyond their budget
+
+- **Symptom:** A small compressed input can exhaust RAM or temporary disk space during preparation.
+- **Cause:** The scanner spooled zstd output without an expansion limit. Size-prefixed containers checked the length only after decoding the full frame.
+- **Fix:** Apply the gzip expansion budget to loose zstd files and the size prefix to zstd and LZ4 containers. Android uses its existing block decoder and a single split worker.
+- **Found on:** [Peanuts Native split audit](https://github.com/igawa6/peanuts-native/commit/60484245142455d2f823735f1e46ad58201ebd37), reproduced with synthetic streams.
+
 ### The zstd command given a path inside the image
 
 - **Symptom:** the NSP script stops at the shader split of a registered profile with `[RED] 13744 file(s) could not be read, their shaders are left out (first: AI/FileEntry/FileEntry.Product.100.byml.zs: CalledProcessError: Command ['zstd', '-d', '-c', '-q', '…/extract/v0/RomFS.img/AI/…'] returned non-zero exit status 1.)`.
 - **Cause:** `shader_split.py`'s `unzs` read a `.zs` file through `romfs.open`, which reads inside the image, but then handed its path to the `zstd` command, which can only open real files (`Not a directory`).
-- **Fix:** `unzs` feeds the command the bytes it read (`input=`). No other tool hands an external command a path inside the image. Test: `test_romfs_read.py` `test_zstd_file_inside_an_image`.
+- **Fix:** The split reads through the RomFS layer and feeds bytes to the Python decoder or the desktop zstd fallback. No other tool hands an external command a path inside the image. Test: `test_romfs_read.py` `test_zstd_file_inside_an_image`.
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md#shaders): every file of its RomFS is zstd-compressed, 13,744 left out in both versions; the first image-backed build after the folder extraction.
 
 ### Texture files read as zeros, or a `.zs` that "cannot decompress", from a `.nup` (Forgejo #291, #342)
