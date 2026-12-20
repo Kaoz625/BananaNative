@@ -252,6 +252,8 @@
     <string name="game_background_pipelines">Pipelines en segundo plano</string>
     <string name="game_busy_threads_off_the_small">Hilos ocupados fuera de los núcleos pequeños</string>
     <string name="game_centre">Centro</string>
+    <string name="game_gpu_report">Diagnóstico de GPU</string>
+    <string name="game_gpu_report_on">El registro adicional puede ralentizar el juego</string>
     <string name="game_classic_render_passes">Pasadas de render clásicas</string>
     <string name="game_clear">Borrar</string>
     <string name="game_controller_panel">Panel del mando</string>

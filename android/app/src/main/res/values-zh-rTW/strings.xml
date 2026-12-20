@@ -250,6 +250,8 @@
     <string name="game_background_pipelines">背景管線</string>
     <string name="game_busy_threads_off_the_small">繁忙執行緒避開小核心</string>
     <string name="game_centre">居中</string>
+    <string name="game_gpu_report">GPU 診斷</string>
+    <string name="game_gpu_report_on">額外的記錄可能會降低遊戲速度</string>
     <string name="game_classic_render_passes">經典算繪通道</string>
     <string name="game_clear">清除</string>
     <string name="game_controller_panel">控制器面板</string>

@@ -735,6 +735,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (xb > 0) env.add("DM_XBOX_LABELS=1");
         if (xb == 2) env.add("DM_PAD_LABELLED=2");
         if (Prefs.instancedDraws(this, id)) env.add("DM_VK_INSTANCE=1");   // Game settings › Instanced draws
+        if (Prefs.gpuReport(this, id)) {
+            // Keep a longer wait history for hangs. Sample GPU time and cap
+            // binding logs so the run log still has room for the fault.
+            env.add("DM_VK_QS_TRACE=2048");
+            env.add("DM_VK_GPUPROF=300");
+            env.add("DM_VK_MEMLOG=128");
+            env.add("DM_VK_TEX_PEEK=all");
+            env.add("DM_VK_TEX_PEEK_LINES=128");
+        }
         if (Prefs.classicPasses(this, id)) env.add("DM_VK_CLASSIC_RP=1");   // Game settings › Classic render passes
         if (Prefs.keepGpuUp(this, id)) env.add("DM_VK_ADPF_SPAN_ANY=1");   // Game settings › Keep GPU clock up (off: the ADPF reports keep the span only for the ADPF floor; on a host-DCVS Adreno with the KGSL floor it is that floor alone)
         if (!Prefs.layerBuild(this, id)) env.add("DM_VK_LAYER=0");   // Game settings › Shaders while playing off: no run-time shader layer (the game then needs a library, as before)

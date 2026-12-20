@@ -251,6 +251,8 @@
     <string name="game_background_pipelines">Arka plan işlem hatları</string>
     <string name="game_busy_threads_off_the_small">Yoğun iş parçacıkları küçük çekirdeklerden uzak</string>
     <string name="game_centre">Orta</string>
+    <string name="game_gpu_report">GPU tanılama</string>
+    <string name="game_gpu_report_on">Ek günlükler oyunu yavaşlatabilir</string>
     <string name="game_classic_render_passes">Klasik çizim geçişleri</string>
     <string name="game_clear">Temizle</string>
     <string name="game_controller_panel">Kumanda paneli</string>
