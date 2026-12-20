@@ -64,6 +64,17 @@ def bnsh(v, p):
     return bytes(d)
 
 
+class HyruleWarriorsSources(unittest.TestCase):
+    def test_definitive_edition_includes_terrain_without_new_keys(self):
+        with mock.patch.object(ss, 'GAME', ss._game.load('0100AE00096EA000')):
+            sources = {s.split('#', 1)[0] for s in ss.map_sources()}
+            terrain = {f'data/stage/terrain/S{i:03}-Terrain.bin.gz' for i in [*range(16), 22, 30, 81]}
+            files = [(None, name) for name in sources | terrain | {'movie/intro.mp4'}]
+            selected, reason = ss.profile_files(files, [])
+            self.assertIsNone(reason)
+            self.assertEqual(selected, sources | terrain)
+
+
 class Targeted(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()); self.addCleanup(lambda: shutil.rmtree(self.tmp))
