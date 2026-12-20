@@ -779,6 +779,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Open:** GPU times in logs from before the fix on such a driver are low by the factor (T30 on an Adreno 740: multiply by 1.57), and so are the notes written from them. Why T30 reports 33.11 ns was not looked at (the driver's).
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) on an AYN Thor (Adreno 740, Android 13).
 
+### GPU timing exceeds the host time available (Android)
+
+- **Symptom:** after calibration the reported GPU busy time exceeds the frame interval for sustained periods. A live part can also appear to start trillions of seconds after the first.
+- **Cause:** the host accepted a median tick without checking whether the corresponding GPU work could fit in the elapsed host time. Separately, a queued query reset can leave the preceding submission's results readable. Unsigned subtraction of a preceding timestamp wraps.
+- **Fix:** during calibration, divide each submission's time from recording to completion by its GPU tick span. Keep the driver's period if the measured tick exceeds the tightest bound beyond the calibration tolerance. For live logging, wait for a fresh ordered pair before computing offsets. Fence completion still provides the final timings.
+- **Check:** `t_android_tstick` covers the upper bound, stale pairs and reversed timestamps.
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game).
+
 ### A desired present time chosen before the present's waits (Android)
 
 - **Symptom:** with display timing (`VK_GOOGLE_display_timing`) a frame meant to be held for its period went out late or untimed after a slow present: the desired time handed to `vkQueuePresentKHR` was already past.
