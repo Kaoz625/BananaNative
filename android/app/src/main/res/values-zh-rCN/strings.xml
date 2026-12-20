@@ -250,6 +250,8 @@
     <string name="game_background_pipelines">后台管线</string>
     <string name="game_busy_threads_off_the_small">繁忙线程避开小核心</string>
     <string name="game_centre">居中</string>
+    <string name="game_gpu_report">GPU 诊断</string>
+    <string name="game_gpu_report_on">额外的日志记录可能会降低游戏速度</string>
     <string name="game_classic_render_passes">经典渲染通道</string>
     <string name="game_clear">清除</string>
     <string name="game_controller_panel">手柄面板</string>

@@ -251,6 +251,17 @@ For a wrong compute result, `--env DM_VK_DISPATCH_LOG=1` logs each dispatch of t
 
 For the NaN hunt (`DM_VK_NANSCAN`): `--env DM_VK_NANSCAN=1` (or 2) on the replay logs the first pass writing NaN / Inf texels as in the game, in seconds per try instead of a level load.
 
+## Per-game GPU diagnostics
+
+For a hang or a rendering issue, turn on **GPU diagnostics** under the game’s **Advanced** settings before launching.
+Reproduce the problem, export the run log and include the game version, driver and approximate time of the issue.
+Turn the switch off for subsequent performance measurements. Profiling adds work and may affect timing.
+
+The switch keeps 2,048 queue events for the hang report, logs the first 128 texture and target binding lines,
+reports memory growth every 128 MiB of allocations and requests a timing sample every 300 frames.
+The log digest shows the latest GPU timing line if the driver supplied one. These settings use the existing
+diagnostic switches. Explicit environment overrides still apply.
+
 ## Fast test runs
 
 For an agent's test run that only has to reach the first level, one line in `env.txt` does it as fast as the game allows:
