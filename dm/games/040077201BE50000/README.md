@@ -43,6 +43,8 @@ Moving objects get their ambient light from eight values per object in a storage
 
 ## Found on this game
 
+- [Duplicate prewarm symbols in the Android catalog](../../../docs/reference/rendering.md#duplicate-prewarm-symbols-in-the-android-catalog) (resolved).
+
 - Compute dispatches that wait for each other: its particle systems.
 - PMAP records in phx's PDAT archives: its shaders, and a loose NDSR file.
 - A guard band cull in every vertex shader (0x80d).

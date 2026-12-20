@@ -28,6 +28,8 @@ class Catalog(unittest.TestCase):
             root = Path(d)
             subprocess.run([sys.executable, HOST / 'catalog.py', ','.join(GAMES), d], check=True)
             test = root / 'check.c'
+            recipes = [g for g in GAMES if (ROOT / 'dm/games' / g / 'vk_prewarm.tsv').is_file()]
+            expected = ' || '.join(f'!strcmp(DM_GAME_ID, "{g}")' for g in recipes) or '0'
             test.write_text(r'''
 #include <assert.h>
 #include "catalog.c"
@@ -50,9 +52,16 @@ int main(void) {
         if (!strcmp(DM_GAME_ID, "0400C3F00006E000")) assert(!strcmp(versions[1].version, "1.9.0"));
         if (!row->multi) assert(!dm_catalog_program(1));
         assert(dm_vk_prewarm_seed && dm_vk_prewarm_compute);
+        assert(dm_vk_compute_first <= dm_vk_prewarm_compute_count);
+        assert(dm_vk_compute_builds);
+#ifdef DM_VK_BUILD_RECIPES
+        int recipes = EXPECT_RECIPES;
+        assert(!!dm_vk_recipes_len == recipes && !!dm_vk_recipes == recipes);
+        assert(!!dm_vk_recipe_module_count == recipes && !!dm_vk_recipe_modules == recipes);
+#endif
     }
 }
-''')
+'''.replace('EXPECT_RECIPES', expected))
             subprocess.run(['cc', '-std=c11', '-Werror', '-I', HOST, '-I', d, test, '-o', root / 'check'], check=True)
             subprocess.run([root / 'check'], check=True)
 

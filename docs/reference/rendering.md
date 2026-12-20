@@ -2316,3 +2316,10 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** A row walk visits each 512-byte group of blocks eight times, with other columns in between.
 - **Fix:** At 512 KiB per level and above, process groups of eight block rows, finishing each column before the next. Preserve the descriptor's GOB order, partial row bounds, pitch and partial columns. Small levels keep the row walk.
 - **Found on:** [Peanuts Native AYN Thor measurements](https://github.com/igawa6/peanuts-native/commit/ce96f2ed). A local Apple M4 RGBA8 copy benchmark measured 30.20 to 36.08 GB/s at 512 × 512 and 17.87 to 17.91 GB/s at 2048 × 2048 (median of five warm runs). Android throughput on Banana remains unmeasured.
+
+### Duplicate prewarm symbols in the Android catalog
+
+- **Symptom:** Compiling the multi-game host reports a redefinition of `dm_vk_compute_first` or `dm_vk_compute_builds`.
+- **Cause:** The catalog renamed only the original prewarm arrays. Compute build gates and build-specific recipe arrays retained global names across profiles.
+- **Fix:** Give each seed its own symbols and select its counts, build gates, module list and recipe bytes together. Record array sizes before converting to pointers. Profiles without recipes select zero lengths.
+- **Found on:** The Android catalog containing [Ocarina of Time](../../dm/games/0400486024DEC000/README.md) and [Kirby Air Riders](../../dm/games/040077201BE50000/README.md).

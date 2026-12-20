@@ -1314,7 +1314,8 @@ static void pw_compute_imports(void) {
 
 #ifdef DM_VK_BUILD_RECIPES
 static void pw_build_recipes(void) {
-    for (size_t i = 0; i < sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0]; i++) {
+    if (!dm_vk_recipes_len) return;
+    for (size_t i = 0; i < dm_vk_recipe_module_count; i++) {
         int j = 0;
         while (j < g_nmod && strcmp(g_mod[j].name, dm_vk_recipe_modules[i].name)) j++;
         if (j == g_nmod || strcmp(g_mod[j].build_id, dm_vk_recipe_modules[i].id)) {
@@ -1324,11 +1325,11 @@ static void pw_build_recipes(void) {
     }
     size_t off;
     uint32_t count;
-    if (vka_pw_header(dm_vk_recipes, sizeof dm_vk_recipes, &off, &count)) {
+    if (vka_pw_header(dm_vk_recipes, dm_vk_recipes_len, &off, &count)) {
         VRED("prewarm recipes: incompatible Vulkan pipeline layout");
         return;
     }
-    uint8_t *queue = realloc(g_pw_load, g_pw_load_len + sizeof dm_vk_recipes);
+    uint8_t *queue = realloc(g_pw_load, g_pw_load_len + dm_vk_recipes_len);
     if (!queue) return;
     g_pw_load = queue;
     uint32_t added = 0;
@@ -1337,7 +1338,7 @@ static void pw_build_recipes(void) {
         const uint8_t *kb;
         int ok;
         size_t start = off;
-        if (!vka_pw_next(dm_vk_recipes, sizeof dm_vk_recipes, &off, &r, &kb, &ok)) break;
+        if (!vka_pw_next(dm_vk_recipes, dm_vk_recipes_len, &off, &r, &kb, &ok)) break;
         if (!ok) continue;
         if (r.kind == VKA_PW_GFX) {
             if (kb[offsetof(vka_gkey, vin_static)] != !V.vin_dyn) continue;
