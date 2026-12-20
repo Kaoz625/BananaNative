@@ -82,3 +82,51 @@ class Vc2kArchives(unittest.TestCase):
         import zlib
         with self.assertRaises(SystemExit):
             vc2k.record(ss, zlib.compress(bytes(512))[2:-4], 8, 8, 'test', [])
+
+    def test_game_decoder_transport(self):
+        # Supply a synthetic response through the host protocol. No proprietary stream or decoder is needed.
+        from unittest.mock import patch
+        raw = record(self.ctl, self.code)
+        for method, codec in ((27, 5), (32, 11)):
+            comp = bytes((0x8c, codec, 0x11, 0x22))
+            request = io.BytesIO()
+            response = io.BytesIO(struct.pack('<Q', len(raw)) + raw)
+            found = []
+            with patch.object(ss, '_OODLE', (request, response, None, None)):
+                vc2k.record(ss, comp, method, len(raw), 'test', found)
+            self.assertEqual(request.getvalue(), struct.pack('<QQ', len(comp), len(raw)) + comp)
+            self.assertEqual(found, [('test', 'vs', self.ctl, self.code)])
+
+    def test_update_uses_its_own_index(self):
+        # The second build moves the ZIP containing a shared shader behind a different ZIP.
+        d = Path(self.dir.name)
+        first = (d / '0C').read_bytes()
+        prefix = stored_zip([('readme', bytes(32))])
+        second = prefix + first
+        (d / '0C').write_bytes(second)
+        start = 0x30 + 2 * 48 + 2 * 16
+        (d / '0A').write_bytes(index([('0A', 0), ('0C', len(second))],
+                                      [(start, len(prefix)), (start + len(prefix), len(first))]))
+        jobs, rest = ss.scan_jobs(self.files, want={'0C'})
+        self.assertEqual(rest, [])
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0][2][1][-1], (len(prefix), len(first)))
+        self.assertEqual(len(ss.scan_file_in(jobs[0])[1]), 1)
+
+    def test_union_tables(self):
+        profile = REPO / 'dm/games/0100CBF022E18000'
+        mapping = (profile / 'shader_map.tsv').read_text().splitlines()
+        keys = {row.split('\t')[3] for row in mapping if '.bin\t' in row}
+        rows = (profile / 'shader_optional.tsv').read_text().splitlines()
+        only = {v: {line.split('\t')[0] for line in rows if line.endswith(f'({v}) only')} for v in ('v196608', 'v655360')}
+        self.assertTrue(all(only.values()))
+        self.assertFalse(only['v196608'] & only['v655360'])
+        self.assertLess(only['v196608'] | only['v655360'], keys)
+        for version in only:
+            available = keys - only[version]
+            filtered = ss.absent_tables('shader_map.tsv', '\n'.join(mapping), only[version])
+            self.assertEqual({row.split('\t')[3] for row in filtered.splitlines() if '.bin\t' in row}, available)
+            pairs = ss.absent_tables('shader_pairs.tsv', (profile / 'shader_pairs.tsv').read_text(), only[version])
+            for row in pairs.splitlines():
+                if row and not row.startswith('#'):
+                    self.assertLessEqual(set(row.split('\t')), available)
