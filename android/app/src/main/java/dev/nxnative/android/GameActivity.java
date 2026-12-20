@@ -1048,6 +1048,52 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
             if (readinessHold(id)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written
             if (program == 0 && prepareModShaders(id, packDir)) return;
+            boolean enabled = ShaderLibs.layerCovers(id, Prefs.layerEnv(this, id));
+            LayerPending.selfPackage = getPackageName();
+            // Serialize cleanup across activity recreation. No save locks or
+            // provider descriptors are held while the work is queued.
+            layerWork.execute(() -> {
+                try {
+                    LaunchLayer prepared = new LaunchLayer(packDir, mkdirs(new File(files, "temp/" + progId)), progId, enabled);
+                    ui.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        launchPrepared(id, name, program, game, basePack, packDir, files, pack, progId, romfs, prepared);
+                    });
+                } catch (IOException | RuntimeException e) {
+                    ui.post(() -> {
+                        if (!isFinishing() && !isDestroyed()) fail(String.valueOf(e.getMessage()));
+                    });
+                }
+            });
+        } catch (IOException | RuntimeException e) {
+            fail(String.valueOf(e.getMessage()));
+        }
+    }
+
+    private static final java.util.concurrent.Executor layerWork = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private static final class LaunchLayer {
+        final File directory, library, kept;
+        final boolean enabled;
+        final java.util.List<String> notes = new java.util.ArrayList<>();
+
+        LaunchLayer(File packDir, File temp, String progId, boolean enabled) {
+            this.enabled = enabled;
+            directory = LayerDir.resolve(packDir, temp);
+            if (LayerPending.clearStale(directory, System.currentTimeMillis())) notes.add("[nxlaunch] shader layer: the marker of a stopped build is removed");
+            String layerTidy = LayerDir.tidy(directory, BuildConfig.NX_DMSH_VK_CHAIN);
+            if (!layerTidy.isEmpty()) notes.add("[nxlaunch] shader layer: " + layerTidy);
+            // Requests the library the host plays already has (one built on a computer moved into the pack, or Prepare finished since) are not built for nothing
+            library = ShaderLibs.hostLibrary(packDir, progId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
+            kept = library != null && ShaderLibs.kept(library) ? library : null;
+            int dropped = enabled ? LayerGuard.dropCovered(directory, library, progId) : 0;
+            if (dropped > 0) notes.add("[nxlaunch] shader layer: " + dropped + " requests the shader library already has are dropped");
+        }
+    }
+
+    private void launchPrepared(String id, String name, int program, File game, File basePack, File packDir, File files,
+                                Pack pack, String progId, String romfs, LaunchLayer prepared) {
+        try {
             // A .nup used where it is (PickedNup): the host gets a descriptor of it, fd:<n>/<name>, wherever it would get the file's path (DM_ROMFS, the add-on links);
             // it stays open for this process's life, and the host duplicates it for each image it opens (nup_image.h)
             // A games folder's file read through the provider: its update or DLC may be a file beside it (Nup.companions), which gets a descriptor of its own
@@ -1089,21 +1135,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     "DM_CTL=" + new File(files, "ctl.txt"), "NX_EXIT_RECORD=" + ExitWatch.record(this)));   // live control lines (android/TESTING.md "Live control", android/tools/nxctl.sh); DM_CTL= in env.txt turns it off
             if (control != null) env.add("DM_CONTROL_NACP=" + control);
             programEnv(id, program, env);   // DM_EXEC_OUT for every game (oe::ExecuteProgram, RequestToRelaunchApplication: ProgramSwitch), and the program this start is
-            // The shader layer lives in the pack (shaders/layer, kept between runs: LayerDir); a pack folder that cannot take it leaves the host's own place, DM_TEMP/shader_layer
-            layerRoot = LayerDir.resolve(packDir, temp);
-            runLayer = ShaderLibs.layerCovers(id, Prefs.layerEnv(this, id));   // the switch as the host gets it (DM_VK_LAYER=0 while Shaders while playing is off or in the player's lines; a Switch 2 title only)
+            layerRoot = prepared.directory;
+            runLayer = prepared.enabled;
+            runLibrary = prepared.library != null;
+            runKept = prepared.kept;
+            unknownNotes.addAll(prepared.notes);
             if (LayerDir.inPack(layerRoot, temp)) env.add("DM_VK_LAYER_DIR=" + layerRoot);
-            LayerPending.selfPackage = getPackageName();   // a build marker of this app whose process is gone (force-stop) is no build: removed, so the first run starts at once and the tidy below sees a stopped build
-            if (LayerPending.clearStale(layerRoot, System.currentTimeMillis())) unknownNotes.add("[nxlaunch] shader layer: the marker of a stopped build is removed");
-            String layerTidy = LayerDir.tidy(layerRoot, BuildConfig.NX_DMSH_VK_CHAIN);
-            if (!layerTidy.isEmpty()) unknownNotes.add("[nxlaunch] shader layer: " + layerTidy);
-            // Requests the library the host plays already has (one built on a computer moved into the pack, or Prepare finished since) are not built for nothing
-            File hostLib = ShaderLibs.hostLibrary(packDir, progId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
-            runLibrary = hostLib != null;
-            runKept = hostLib != null && ShaderLibs.kept(hostLib) ? hostLib : null;
             seedDump = runLayer && !runLibrary ? game.getPath() : null; seedVersion = pack.version; seedPack = packDir.getPath();
-            int dropped = runLayer ? LayerGuard.dropCovered(layerRoot, hostLib, progId) : 0;   // (layer off: no watcher and no build, the old requests are left as they are and no line claims them dropped)
-            if (dropped > 0) unknownNotes.add("[nxlaunch] shader layer: " + dropped + " requests the shader library already has are dropped");
             env.add(0, "NX_BUILD_TAG=" + Prefs.buildTag(this) + " \u00b7 signer " + Prefs.signerId(this));   // nxlaunch.c writes it as the log's first line; the signer says which key signed the APK (Signer)
             File bcat = AppStorage.bcat(this, id);
             if (bcatLock == null) bcatLock = SaveStore.tryLock(bcat);

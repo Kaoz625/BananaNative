@@ -53,7 +53,13 @@ class Wiring(unittest.TestCase):
         ga, svc = (main / 'GameActivity.java').read_text(encoding='utf-8'), (J / 'ondevice/java/dev/nxnative/android/LayerService.java').read_text(encoding='utf-8')
         self.assertIn('"DM_VK_LAYER=0"', ga)   # Shaders while playing off
         self.assertIn('if (!runLayer) return;', ga)   # no watcher then: the switch as the host got it at the start (the in-game panel's switch is for the next start)
-        self.assertIn('runLayer ? LayerGuard.dropCovered(layerRoot, hostLib, progId) : 0', ga); self.assertIn('ShaderLibs.hostLibrary(', ga)
+        worker = ga[ga.index('layerWork.execute('):ga.index('private static final class LaunchLayer')]
+        self.assertLess(worker.index('new LaunchLayer('), worker.index('ui.post('))
+        self.assertLess(worker.index('isDestroyed()'), worker.index('launchPrepared('))
+        prep = ga[ga.index('private static final class LaunchLayer'):ga.index('private void launchPrepared')]
+        self.assertIn('enabled ? LayerGuard.dropCovered(directory, library, progId) : 0', prep)
+        self.assertIn('ShaderLibs.hostLibrary(', prep)
+        self.assertIn('LayerDir.tidy(', prep)
         sp = (main / 'SidePanel.java').read_text(encoding='utf-8')
         self.assertIn('Advanced › Shaders while playing', sp); self.assertNotIn('CheckBox', sp[sp.index('private void shaderRows'):sp.index('private void general')]); self.assertIn('layerShown()', sp)
         self.assertIn('new LayerWatch(this, titleId(), root,', ga)   # the layer folder itself (LayerWatch no longer adds shader_layer to it)
