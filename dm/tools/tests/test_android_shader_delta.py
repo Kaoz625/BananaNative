@@ -715,6 +715,16 @@ class Launcher(unittest.TestCase):
         split.write_text(rows('00000000000000aa', '00000000000000bb', '00000000000000cc'))
         self.assertEqual(self.java('absent', d, split), 'none', 'nothing lacking: the row comparison decides')
 
+    def test_generated_map_needs_a_shader_entry(self):
+        have = self.tmp / 'generated_map.tsv'
+        self.assertEqual(self.java('hasEntry', have), 'false', 'missing map')
+        header = '# split\npackage\tindex\tstage\tdm_ctl_sha16\tsource\n'
+        for rows in ('', header, header + 'cs_0.bin\t0\tcompute\t\tsrc\n', header + 'cs_0.bin\tbad\tcompute\t00000000000000aa\tsrc\n'):
+            have.write_text(rows)
+            self.assertEqual(self.java('hasEntry', have), 'false', rows)
+        have.write_text(header + 'cs_0.bin\t0\tcompute\t00000000000000aa\tsrc\n')
+        self.assertEqual(self.java('hasEntry', have), 'true')
+
     def test_same_map(self):
         """PackService splitMatchesProfile compares the split's shader_map.tsv with the profile's row by row without the comment lines: the split tool's header
         prose changed ("no PC shader pairing supplied"), and profiles split before carry the older line, so a correct dump must still match them"""
