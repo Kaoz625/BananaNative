@@ -1185,6 +1185,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Android Vulkan replay loses the GPU during an indirect compute dispatch. → [Indirect dispatch with an empty compute shader](../reference/rendering.md#indirect-dispatch-with-an-empty-compute-shader)
 - A game can stop with `SIGSEGV` in `vulkan.adreno.so` on the `vk-enc` thread as a command record reaches the ring's end. → [Qualcomm's driver reads past the Vulkan command ring](../reference/rendering.md#qualcomms-driver-reads-past-the-vulkan-command-ring)
 - CPU-heavy command recording on draws with many uniform-word binding lookups (`sets: walk` taking over half of the draw path, replay recording 35-36 ms a frame at 2,235 draws on Adreno 840). → [Pending-write lookups on every uniform-word read in Vulkan replay (Android)](../reference/rendering.md#pending-write-lookups-on-every-uniform-word-read-in-vulkan-replay-android)
+- CPU texture uploads lose throughput on large block-linear levels. → [Large texture copies revisit scattered GOB columns](../reference/rendering.md#large-texture-copies-revisit-scattered-gob-columns)
 
 ## Shaders
 
