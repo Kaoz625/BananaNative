@@ -50,7 +50,7 @@ static float ovr(float v, float o) { return isnan(o) ? v : o; }
 static struct {
     int state; VkDescriptorSetLayout dsl; VkPipelineLayout lay; VkPipeline p[NPIPE]; VkSampler ns, ls; int blit_ok; VkFormat blit_fmt;
     wimg t, e, r, ycc, mda[2], mdc, luma[2], h[2];   // FSR 1: t (render size); both: e (scene colour), r (RCAS); GSR2: ycc, mda, mdc, luma (render size), h (history)
-    int m, hc, lmode, lww, lwh; uint64_t n; float lsig[20]; VkImageView ldirect;
+    int m, hc, lmode, lww, lwh, ldirect; uint64_t n; float lsig[20];
 } D;
 
 static int dl_ready(void) {
@@ -183,26 +183,27 @@ int vka_dlss_run(VkCommandBuffer cb, const p_dlss *o, int mode, vka_img *s, uint
     float jsx = VKA_ENVF("DM_VK_DLSS_JX", 1), jsy = VKA_ENVF("DM_VK_DLSS_JY", 1);
     float jx = o->jitter[0] * jsx, jy = o->jitter[1] * jsy;
     const char *how = "";
-    // The work size: the output's, or with DM_VK_DLSS_FIT=1 no larger than the display the user sees (the output's shape kept, never below the input): a game that
+    // The work size: the output's, or with DM_VK_DLSS_FIT=1 no larger than the display the user sees (one scale factor for both sides, so the output's shape is kept;
+    // never below the input on either side, never above the output): a game that
     // names an output larger than the screen (Red Dead Redemption: 2560x1440 for a 1080p panel) then pays the output-size passes (GSR2's upscale, EASU, RCAS) at the
     // screen's size, and a linear blit stretches the result to the output, which the game's own chain scales back down
     int ww = ow, wh = oh;
     if (VKA_ENV("DM_VK_DLSS_FIT", 0) == 1) {
         int sw = 0, sh = 0; vka_present_display_size(&sw, &sh);
         if (sw > 0 && sh > 0 && (ow > sw || oh > sh)) {
-            double f = (double)sw / ow < (double)sh / oh ? (double)sw / ow : (double)sh / oh;
+            double fs = (double)sw / ow < (double)sh / oh ? (double)sw / ow : (double)sh / oh;              // fits the display
+            double fi = (double)iw / ow > (double)ih / oh ? (double)iw / ow : (double)ih / oh;              // keeps both sides at least the input's
+            double f = fs > fi ? fs : fi; if (f > 1) f = 1;
             ww = (int)(ow * f + 0.5); wh = (int)(oh * f + 0.5);
-            if (ww < iw) ww = iw;
-            if (wh < ih) wh = ih;
-            if (ww > ow) ww = ow;
-            if (wh > oh) wh = oh;
+            if (ww < 1) ww = 1;
+            if (wh < 1) wh = 1;
         }
     }
     // RCAS straight into the output texture (no RGBA16F work image and 1:1 blit after it): the output is an RGBA16F storage image, single-sampled, other than the input,
-    // and the work fills it from its origin. DM_VK_DLSS_DIRECT=0 keeps the blit (A/B)
+    // and the work fills it from its origin. Off by default until it is checked against the blit on a game that takes it: DM_VK_DLSS_DIRECT=1 turns it on
     VkImageView dv_out = VK_NULL_HANDLE;
     if (ww == ow && wh == oh && dx == 0 && dy == 0 && d != s && d->samples == 1 && (d->usage & VK_IMAGE_USAGE_STORAGE_BIT)
-        && d->f.vk == VK_FORMAT_R16G16B16A16_SFLOAT && VKA_ENV("DM_VK_DLSS_DIRECT", 1) != 0)
+        && d->f.vk == VK_FORMAT_R16G16B16A16_SFLOAT && VKA_ENV("DM_VK_DLSS_DIRECT", 0) == 1)
         dv_out = vka_view(d, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, dl, 1, 0, 1, NULL);
     if (mode == 3) {
         const tex_t *dt = o->tex[DLSS_DEPTH], *mt = o->tex[DLSS_MOTION];
@@ -299,7 +300,7 @@ int vka_dlss_run(VkCommandBuffer cb, const p_dlss *o, int mode, vka_img *s, uint
         vk.vkCmdBlitImage(cb, D.r.img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, ww == ow && wh == oh ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
         vka_barrier(cb);
     }
-    if (dv_out != D.ldirect || ww != D.lww || wh != D.lwh) { D.ldirect = dv_out; D.lww = ww; D.lwh = wh;
+    if ((dv_out != VK_NULL_HANDLE) != D.ldirect || ww != D.lww || wh != D.lwh) { D.ldirect = dv_out != VK_NULL_HANDLE; D.lww = ww; D.lwh = wh;   // logged on a change of kind, not of texture
         VLOG("DLSS stand-in: work %dx%d for the %dx%d output (%s)", ww, wh, ow, oh,
              dv_out ? "RCAS writes the output texture" : ww == ow && wh == oh ? "a 1:1 blit into the output" : "DM_VK_DLSS_FIT: a linear blit stretches it to the output"); }
     D.lmode = mode; D.n++;
