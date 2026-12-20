@@ -286,6 +286,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - on an AYN Thor (two screens, 12 GB) with a launcher on the bottom screen, Android's low-memory killer ends the game on the top screen while it is played. Before the kill, `lowmemorykiller` ends the bottom screen's launcher, Android starts it again, and the game's `oom_score_adj` goes from 0 to about 100. A touch on the bottom screen moves the game down the same way. #81: 29 kills in about 6 s, and the bottom screen's shell started again 43 times. → [A launcher on a two-screen phone's other display takes the game's place (Android)](../reference/memory.md#a-launcher-on-a-two-screen-phones-other-display-takes-the-games-place-android)
 - a texture with a kept dirty-tracking range can miss a write to its first or last page after another pool shares that host page. → [Overlapping pool ranges miss writes to a shared host page](../reference/memory.md#overlapping-pool-ranges-miss-writes-to-a-shared-host-page)
 - A 192 MiB address reservation fails with several GiB free. → [Highest-fit placement fragments a small alias region](../reference/memory.md#highest-fit-placement-fragments-a-small-alias-region)
+- A memory allocation failure can replace a live tracking array with a null pointer or leave a segment reference without an owner. → [A failed placement table allocation loses live entries](../reference/memory.md#a-failed-placement-table-allocation-loses-live-entries)
+- A frame stalls while placing a pool even when the copy time is short. → [Repeated placements and give-back waits](../reference/memory.md#repeated-placements-and-give-back-waits)
 
 ## Threads
 

@@ -18,6 +18,8 @@
 // mtl_pool_need returns. DM_VK_MEM_LOCK_WHOLE=1 holds the write lock across a placement as before (diagnostic A/B)
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_array.h"
+#include "vka_placediag.h"
 #include "../nvn/nvn_mtl.h"
 #include "../nvn/nvn_dirty.h"
 #include "vka_place.h"
@@ -92,10 +94,17 @@ static int sg_find(uintptr_t a) {   // the last segment with lo <= a, or -1; cal
     while (lo <= hi) { int m = (lo + hi) / 2; if (g_sg[m].lo <= a) { hit = m; lo = m + 1; } else hi = m - 1; }
     return hit;
 }
-static void sg_insert(const seg_t *s) {   // caller holds g_rw for writing
+static int sg_room(void) {   // room for one more segment; 0 = no memory (the table is as it was). Caller holds g_rw for writing
+    if (g_nsg < g_sgcap) return 1;
+    seg_t *t = vka_array_grow(g_sg, &g_sgcap, 64, sizeof *t);
+    if (!t) return 0;
+    g_sg = t; return 1;
+}
+static int sg_insert(const seg_t *s) {   // caller holds g_rw for writing; 0 = no memory, not inserted
+    if (!sg_room()) return 0;
     atomic_fetch_add(&g_sg_gen, 1);
-    if (g_nsg == g_sgcap) { g_sgcap = g_sgcap ? g_sgcap * 2 : 64; g_sg = realloc(g_sg, (size_t)g_sgcap * sizeof *g_sg); }
     int i = sg_find(s->lo) + 1; memmove(&g_sg[i + 1], &g_sg[i], (size_t)(g_nsg - i) * sizeof *g_sg); g_sg[i] = *s; g_nsg++;
+    return 1;
 }
 
 // ---------- Swaps and the threads that meet them ----------
@@ -520,11 +529,18 @@ static void fd_alias_gpu_probe(void) {
 }
 // Place [lo, hi) (no segment overlaps it; caller holds g_pl, and g_rw for writing only under DM_VK_MEM_LOCK_WHOLE). 1 = placed, 0 = failed with the range as it was; *grow = the size the driver wants when it is larger than the range
 // Where a placement's time goes (logged every 256 placements): buffer and allocation, the protections read, the copy, the maps, the prefault, the protections put back
+static vkpg_tab g_pg;   // placement history under g_pl, wait counters atomic
 static uint64_t g_ph[6], g_ph_n;
 static __thread uint64_t t_place_bytes, t_pend_ns;   // this thread's bytes placed and time in pend_wait (mtl_pool_add's attribution: other threads place while it waits)
 static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     VkDeviceSize n = hi - lo; seg_t s = {lo, hi, .refs = 1}; VkResult r; uint64_t p0 = mono_ns(), p1, p2, p3, p4, p5;
     vka_fd_memory exported = {.fd = -1};
+    if (g_nsg == g_sgcap) {   // the table's room first: the insert below comes after the range is replaced. Segments are added only under g_pl, which the caller holds, so the room stays
+        if (!lock_whole()) pthread_rwlock_wrlock(&g_rw);
+        int room = sg_room();
+        if (!lock_whole()) pthread_rwlock_unlock(&g_rw);
+        if (!room) { VRED("pool memory %#lx+%#llx: no memory for the segment table: not placed", (unsigned long)lo, (unsigned long long)n); return 0; }
+    }
     if (V.fd_alias) {
         fd_alias_gpu_probe();
         r = vka_fd_create(&vk, V.pd, V.dev, &V.memp, n, V.bda, &exported);
@@ -590,8 +606,13 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     if (replaced) fb_placed(lo, hi);   // (a file-backed piece under it: its pages were replaced with its bytes; its file range is punched)
     p5 = mono_ns();
     g_ph[3] += p3 - p2; g_ph[4] += p4 - p3; g_ph[5] += p5 - p4;
-    if (!(++g_ph_n & 255)) VLOG("placed memory: %llu placements: allocation %.0f ms, protections read %.0f ms (%.0f lines of /proc/self/maps a read), copy %.0f ms, maps %.0f ms, prefault %.0f ms, protections back %.0f ms; %d memory maps of %d at the last count",
-                               (unsigned long long)g_ph_n, g_ph[0] / 1e6, g_ph[1] / 1e6, (double)g_maps_lines / g_ph_n, g_ph[2] / 1e6, g_ph[3] / 1e6, g_ph[4] / 1e6, g_ph[5] / 1e6, atomic_load(&g_maps_n), atomic_load(&g_maps_max));
+    if (!(++g_ph_n & 255)) {
+        char detail[512];
+        vkpg_line(&g_pg, detail, sizeof detail);
+        VLOG("placed memory: %llu placements: allocation %.0f ms, protections read %.0f ms (%.0f lines of /proc/self/maps a read), copy %.0f ms, maps %.0f ms, prefault %.0f ms, protections back %.0f ms; %d memory maps of %d at the last count%s; GPU wait %.0f ms, give-back lock wait %.0f ms",
+                               (unsigned long long)g_ph_n, g_ph[0] / 1e6, g_ph[1] / 1e6, (double)g_maps_lines / g_ph_n, g_ph[2] / 1e6, g_ph[3] / 1e6, g_ph[4] / 1e6, g_ph[5] / 1e6, atomic_load(&g_maps_n), atomic_load(&g_maps_max), detail,
+             atomic_load(&g_pg.gb_fence_ns) / 1e6, atomic_load(&g_pg.gb_pl_ns) / 1e6);
+    }
     if (vkplace_note(&g_pfail, ok, ok ? 0 : r))
         VRED("placed maps do not work on this driver: %u placements failed in a row (the last: %d%s), none has worked, so the GPU sees none of the game's memory and nothing is drawn; the extension is advertised, a map is refused. Another GPU driver (Settings > GPU driver) may map it (docs/reference/memory.md \"A driver that advertises placed maps and refuses them\")",
              g_pfail.row, g_pfail.result, g_pfail.result == VK_ERROR_MEMORY_MAP_FAILED ? ", VK_ERROR_MEMORY_MAP_FAILED" : "");
@@ -599,6 +620,7 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     if (V.bda) { VkBufferDeviceAddressInfo bai = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = s.buf}; s.bda = vk.vkGetBufferDeviceAddress(V.dev, &bai); }
     if (!lock_whole()) pthread_rwlock_wrlock(&g_rw);
     sg_insert(&s);
+    vkpg_place(&g_pg, lo, hi, p5);
     g_placed_bytes += n; if (g_placed_bytes > g_placed_peak) g_placed_peak = g_placed_bytes; t_place_bytes += n;
     if (!lock_whole()) pthread_rwlock_unlock(&g_rw);
     vka_mem_grew(n);   // (its log line outside the table's lock: no log line under a lock another logging thread may wait for)
@@ -624,7 +646,7 @@ static int pend_wait(uintptr_t lo, uintptr_t hi) {
     pthread_mutex_lock(&g_pendmu); while (pend_overlaps(lo, hi)) pthread_cond_wait(&g_pendcv, &g_pendmu); pthread_mutex_unlock(&g_pendmu);
     pthread_mutex_lock(&g_pl);
     if (lock_whole()) pthread_rwlock_wrlock(&g_rw);
-    uint64_t dt = mono_ns() - t0; t_pend_ns += dt;
+    uint64_t dt = mono_ns() - t0; t_pend_ns += dt; vkpg_pend(&g_pg, dt);
     static int nl; if (nl++ < 8) VLOG("pool memory %#lx+%#lx: waited %.1f ms for the give-back of an overlapping segment before placing", (unsigned long)lo, (unsigned long)(hi - lo), dt / 1e6);
     return 1;
 }
@@ -633,18 +655,29 @@ static void pend_done(uintptr_t lo, uintptr_t hi) {
     for (int i = 0; i < g_npend; i++) if (g_pend[i].lo == lo && g_pend[i].hi == hi) { g_pend[i] = g_pend[--g_npend]; break; }
     pthread_cond_broadcast(&g_pendcv); pthread_mutex_unlock(&g_pendmu);
 }
-static void pend_add(uintptr_t lo, uintptr_t hi) {   // caller holds g_pl: a range becomes pending only under it
+static int pend_add(uintptr_t lo, uintptr_t hi) {   // caller holds g_pl: a range becomes pending only under it
     pthread_mutex_lock(&g_pendmu);
-    if (g_npend == g_pendcap) { g_pendcap = g_pendcap ? 2 * g_pendcap : 16; g_pend = realloc(g_pend, (size_t)g_pendcap * sizeof *g_pend); }
+    if (g_npend == g_pendcap) {
+        typeof(g_pend) t = vka_array_grow(g_pend, &g_pendcap, 16, sizeof *t);
+        if (!t) { pthread_mutex_unlock(&g_pendmu); VRED_ONCE("no memory to track a pending give-back"); return 0; }
+        g_pend = t;
+    }
     g_pend[g_npend].lo = lo; g_pend[g_npend++].hi = hi;
     pthread_mutex_unlock(&g_pendmu);
+    return 1;
 }
-static void detach(int i, segvec *v) {   // caller holds g_pl, and g_rw for writing
-    pend_add(g_sg[i].lo, g_sg[i].hi);
-    if (v->n == v->cap) { v->cap = v->cap ? v->cap * 2 : 8; v->s = realloc(v->s, (size_t)v->cap * sizeof *v->s); }
+static int detach(int i, segvec *v) {   // caller holds g_pl and g_rw for writing
+    if (v->n == v->cap) {
+        seg_t *t = vka_array_grow(v->s, &v->cap, 8, sizeof *t);
+        if (!t) { VRED_ONCE("no memory to list a segment for give-back: it stays placed"); return 0; }
+        v->s = t;
+    }
+    if (!pend_add(g_sg[i].lo, g_sg[i].hi)) return 0;
+    vkpg_gone(&g_pg, g_sg[i].lo, g_sg[i].hi, mono_ns());
     v->s[v->n++] = g_sg[i]; g_placed_bytes -= g_sg[i].hi - g_sg[i].lo;
     atomic_fetch_add(&g_sg_gen, 1);
     memmove(&g_sg[i], &g_sg[i + 1], (size_t)(g_nsg - i - 1) * sizeof *g_sg); g_nsg--;
+    return 1;
 }
 // Give a detached segment back: anonymous memory with its bytes and protection over its range. Called without g_rw (a submission being recorded may hold it while its fence
 // is reserved). The Vulkan memory is freed before the anonymous pages move in: the Adreno driver's vkFreeMemory takes the placed range down even after an unmap with
@@ -663,7 +696,9 @@ static void seg_free(const seg_t *s, int waited, uint64_t fence) {
 static void unplace(const seg_t *sp) {
     seg_t s = *sp; size_t n = s.hi - s.lo;
     uint64_t fence = vka_fence_last();
+    uint64_t wait_start = mono_ns();
     int waited = vka_wait_done(fence, vka_hang_ns()) && !vka_hung();
+    atomic_fetch_add_explicit(&g_pg.gb_fence_ns, mono_ns() - wait_start, memory_order_relaxed);
     nvn_dirty_hold((const void *)s.lo, n);   // (after the wait: see the note above prot_known; released after swap_end)
     prun pr[MAXRUN]; int npr = prot_runs(s.lo, s.hi, pr, MAXRUN), exact = prot_known(pr, &npr, s.lo, s.hi);
     swap_begin(s.lo, s.hi);
@@ -721,9 +756,15 @@ static void unplace_all(segvec *v) { for (int i = 0; i < v->n; i++) { unplace(&v
 
 // The segments one pool holds references on (by start)
 typedef struct { uintptr_t *lo; int n, cap; } seglist;
-static void sl_add(seglist *l, uintptr_t lo) { if (l->n == l->cap) { l->cap = l->cap ? l->cap * 2 : 2; l->lo = realloc(l->lo, (size_t)l->cap * sizeof *l->lo); } l->lo[l->n++] = lo; }
+static int sl_room(seglist *l) {   // room for one more; 0 = no memory (red line, the list as it was)
+    if (l->n < l->cap) return 1;
+    uintptr_t *t = vka_array_grow(l->lo, &l->cap, 2, sizeof *t);
+    if (!t) { VRED_ONCE("pool memory: no memory to list the segments a pool holds (%d listed)", l->n); return 0; }
+    l->lo = t; return 1;
+}
+static int sl_add(seglist *l, uintptr_t lo) { if (!sl_room(l)) return 0; l->lo[l->n++] = lo; return 1; }
 static int sl_has(const seglist *l, uintptr_t lo) { for (int i = 0; i < l->n; i++) if (l->lo[i] == lo) return 1; return 0; }
-static int place_ref(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow, seglist *l) { if (!place(lo, hi, grow)) return 0; sl_add(l, lo); return 1; }
+static int place_ref(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow, seglist *l) { if (!sl_room(l) || !place(lo, hi, grow)) return 0; sl_add(l, lo); return 1; }   // (room first: a placed segment is always listed)
 // Make [lo, hi) GPU-visible: segments over what no segment covers yet, references on the ones that do, all listed in l. 0 = some part is not placed. Caller holds g_pl
 // (so the table changes under no one else here: it is read without g_rw, and written under it), except while pend_wait waits: then the step starts again at a.
 // A segment l lists already (a pool placed by parts holds its earlier parts there) takes no second reference
@@ -732,7 +773,14 @@ static int cover(uintptr_t lo, uintptr_t hi, seglist *l) {
     for (uintptr_t a = lo; a < hi;) {
         int k = sg_find(a);
         if (k >= 0 && a < g_sg[k].hi) {
-            if (!sl_has(l, g_sg[k].lo)) { if (!lock_whole()) pthread_rwlock_wrlock(&g_rw); g_sg[k].refs++; if (!lock_whole()) pthread_rwlock_unlock(&g_rw); sl_add(l, g_sg[k].lo); }
+            if (!sl_has(l, g_sg[k].lo)) {
+                if (!sl_add(l, g_sg[k].lo)) ok = 0;
+                else {
+                    if (!lock_whole()) pthread_rwlock_wrlock(&g_rw);
+                    g_sg[k].refs++;
+                    if (!lock_whole()) pthread_rwlock_unlock(&g_rw);
+                }
+            }
             a = g_sg[k].hi; continue;
         }
         uintptr_t e = k + 1 < g_nsg && g_sg[k + 1].lo < hi ? g_sg[k + 1].lo : hi;   // the gap up to the next segment
@@ -775,7 +823,8 @@ void *vka_mem_mapped(size_t n) {
     memset(p, 0, n);
     s.lo = (uintptr_t)p; s.hi = s.lo + n;
     if (V.bda) { VkBufferDeviceAddressInfo bdi = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = s.buf}; s.bda = vk.vkGetBufferDeviceAddress(V.dev, &bdi); }
-    pthread_mutex_lock(&g_pl); pthread_rwlock_wrlock(&g_rw); sg_insert(&s); pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
+    pthread_mutex_lock(&g_pl); pthread_rwlock_wrlock(&g_rw); int in = sg_insert(&s); pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
+    if (!in) { VRED("mapped memory %p+%#zx: no memory for the segment table", p, n); vk.vkUnmapMemory(V.dev, s.mem); vk.vkDestroyBuffer(V.dev, s.buf, NULL); vk.vkFreeMemory(V.dev, s.mem, NULL); return NULL; }
     return p;
 }
 
@@ -786,13 +835,14 @@ int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     if (!vka_ok() || hi <= lo) return 0;
     segvec v = {0};
     pthread_mutex_lock(&g_pl); pthread_rwlock_wrlock(&g_rw);
-    int k = sg_find(lo); if (k < 0 || g_sg[k].hi <= lo) k++;
+    int failed = 0, k = sg_find(lo); if (k < 0 || g_sg[k].hi <= lo) k++;
     while (k < g_nsg && g_sg[k].lo < hi) {
         static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("guest memory %#lx+%#lx is given back under live pool memory %#lx+%#lx: that memory leaves the GPU", (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)g_sg[k].lo, (unsigned long)(g_sg[k].hi - g_sg[k].lo));
-        detach(k, &v);
+        if (!detach(k, &v)) { failed = 1; break; }
     }
     pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
     unplace_all(&v);
+    if (failed) return 1;   // the host must not remap a range still in use
     // A give-back still queued or running on the worker over the range ends before the host maps fresh pages there. Waited for here, after this call's own pass over
     // the table under g_pl: ranges become pending only under g_pl (pend_add), so a pool finalized just before that pass is pending by now, and after it no segment is
     // left in the range for a later finalize to detach. (Waiting before taking g_pl left a gap: a finalize in between detached a segment, this call then found none
@@ -968,6 +1018,7 @@ static int place_pool(uintptr_t mem, uint64_t size, seglist *l, int *lg, uint64_
     if (mine) { atomic_fetch_add(&g_place_bytes, mine); atomic_fetch_add(&g_place_n, 1); }
     atomic_fetch_add(&g_place_ns, mono_ns() - tw - waitns);
     if (mine_out) *mine_out = mine;
+    else vkpg_ask(&g_pg, "pool registration", mine);
     return placed;
 }
 static void placed_line(uint64_t tot) {
@@ -978,14 +1029,24 @@ static void placed_line(uint64_t tot) {
 }
 static void maps_start(void);
 static void rss_start(void);
+// Reserve before changing any mappings. Other callers can add pools while this thread places its own.
+static int pool_inflight;   // under g_pmu
 void mtl_pool_add(const void *mem, uint64_t size) {
     vka_init(); swap_hooks(); maps_start(); rss_start();
+    pthread_mutex_lock(&g_pmu);
+    if (g_npool + pool_inflight == g_poolcap) {
+        pool_ent *t = vka_array_grow(g_pool, &g_poolcap, 64, sizeof *t);
+        if (!t) { pthread_mutex_unlock(&g_pmu); VRED("memory pool %p: no memory to track it", mem); return; }
+        g_pool = t;
+    }
+    pool_inflight++;
+    pthread_mutex_unlock(&g_pmu);
     int placed = 0, lg = 0, lazy = 0, part = 0; uint64_t t0 = mono_ns(), tot = 0; seglist l = {0};
     if (can_place(size) && lazy_on()) { lazy = 1; part = vkp_by_parts(size, part_min(), part_gran()); }
     else if (can_place(size)) { pthread_mutex_lock(&g_pl); placed = place_pool((uintptr_t)mem, size, &l, &lg, &tot, NULL); pthread_mutex_unlock(&g_pl); }
     else placed = vka_addr((uintptr_t)mem, size, NULL, NULL, NULL);   // the selftest's mapped allocation
     pthread_mutex_lock(&g_pmu);
-    if (g_npool == g_poolcap) { g_poolcap = g_poolcap ? g_poolcap * 2 : 64; g_pool = realloc(g_pool, (size_t)g_poolcap * sizeof *g_pool); }
+    pool_inflight--;
     g_pool[g_npool++] = (pool_ent){(uintptr_t)mem, size, l, lazy, part, ++g_pool_id, 0, 0, 0, part ? calloc((size_t)(size / part_gran() / 64 + 1), 8) : NULL};
     if (lazy) { atomic_fetch_add(&g_nlazy, 1); g_lazy_bytes += size; atomic_fetch_add(&g_lzgen, 1); }
     static int nlog; int first = nlog++ < 8;
@@ -1130,6 +1191,7 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
                                    (pe.size - pe.pbytes) / 1048576.0, (unsigned long)a, (unsigned long)(e - a), why);   // (before: it takes seconds for a pool of GiB)
         pthread_mutex_lock(&g_pl);
         int placed = place_pool(plo, phi - plo, &l, &lg, &tot, &mine);
+        vkpg_ask(&g_pg, why, mine);
         if (placed && !whole && join) span = !vka_addr(sa, se - sa, NULL, NULL, NULL);   // (an ask that only places has nothing to report)
         pthread_mutex_unlock(&g_pl);
         pthread_mutex_lock(&g_pmu);   // (mtl_pool_del waits while the pool is being placed: it is still in the table)
@@ -1234,8 +1296,10 @@ void mtl_pool_del(const void *mem) {
     segvec v = {0}; uint64_t t0 = mono_ns();
     // Asynchronous: the pool's whole range becomes pending too, in the same step as its segments (under g_pl), and stays so until the worker is done with the job,
     // its file-backed pieces included (fb_gone runs after the segments' own entries end)
-    pthread_mutex_lock(&g_pl); pthread_rwlock_wrlock(&g_rw); uncover(&e.segs, &v);
-    int job = v.n && giveback_async(); if (job) pend_add((uintptr_t)mem, (uintptr_t)mem + e.size);
+    pthread_mutex_lock(&g_pl);
+    atomic_fetch_add_explicit(&g_pg.gb_pl_ns, mono_ns() - t0, memory_order_relaxed);
+    pthread_rwlock_wrlock(&g_rw); uncover(&e.segs, &v);
+    int job = v.n && giveback_async() && pend_add((uintptr_t)mem, (uintptr_t)mem + e.size);
     pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
     if (job && giveback_queue(&v, (uintptr_t)mem, (uintptr_t)mem + e.size)) { atomic_fetch_add(&g_give_ns, mono_ns() - t0); return; }   // (fb_gone and the entry's end on the worker)
     unplace_all(&v);
@@ -1323,7 +1387,8 @@ static void join_finish(seg_t *sp, seg_t *old, int cnt, seglist *l) {
     pthread_rwlock_wrlock(&g_rw); sg_insert(&s); pthread_rwlock_unlock(&g_rw);   // (the placed bytes are the same)
     if (l) {
         int w = 0; for (int j = 0; j < l->n; j++) { int gone = 0; for (int i = 0; i < cnt; i++) if (l->lo[j] == old[i].lo) gone = 1; if (!gone) l->lo[w++] = l->lo[j]; }
-        l->n = w; sl_add(l, lo);
+        l->n = w;
+        if (!sl_add(l, lo)) VRED_ONCE("joined pool memory %#lx+%#lx: not listed for the pool being placed: it stays placed after that pool is finalized", (unsigned long)lo, (unsigned long)(s.hi - lo));
     }
     free(old);
 }
@@ -1620,7 +1685,16 @@ static void maps_tick(int *line_due) {
     uint8_t *gb; size_t gs; void svc_guest_range(uint8_t **base, size_t *size); svc_guest_range(&gb, &gs);
     pthread_rwlock_rdlock(&g_rw);
     int nseg = g_nsg;
-    if (nseg > g_ms_cap) { int c = nseg + nseg / 2 + 64; g_ms_lo = realloc(g_ms_lo, (size_t)c * 8); g_ms_hi = realloc(g_ms_hi, (size_t)c * 8); g_ms_pc = realloc(g_ms_pc, (size_t)c * sizeof *g_ms_pc); g_ms_fa = realloc(g_ms_fa, (size_t)c * sizeof *g_ms_fa); g_ms_cap = c; }
+    if (nseg > g_ms_cap) {   // (an array that grew keeps its new size; the capacity moves only when all four did)
+        if (nseg > INT_MAX / 2) { pthread_rwlock_unlock(&g_rw); VRED_ONCE("memory maps: too many segments"); return; }
+        int c = nseg + nseg / 2 + 64;
+        uint64_t *lo2 = realloc(g_ms_lo, (size_t)c * 8); if (lo2) g_ms_lo = lo2;
+        uint64_t *hi2 = realloc(g_ms_hi, (size_t)c * 8); if (hi2) g_ms_hi = hi2;
+        int *pc2 = realloc(g_ms_pc, (size_t)c * sizeof *g_ms_pc); if (pc2) g_ms_pc = pc2;
+        int *fa2 = realloc(g_ms_fa, (size_t)c * sizeof *g_ms_fa); if (fa2) g_ms_fa = fa2;
+        if (!lo2 || !hi2 || !pc2 || !fa2) { pthread_rwlock_unlock(&g_rw); VRED_ONCE("memory maps: no memory for the list of %d segments: the maps budget skips this check", nseg); return; }
+        g_ms_cap = c;
+    }
     for (int i = 0; i < nseg; i++) { g_ms_lo[i] = g_sg[i].lo; g_ms_hi[i] = g_sg[i].hi; g_ms_fa[i] = g_sg[i].fd_alias; }
     pthread_rwlock_unlock(&g_rw);
     int hist_pct = VKA_ENV("DM_VK_MAPS_HIST", 40);

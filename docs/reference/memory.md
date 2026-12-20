@@ -997,3 +997,17 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** SDK 7–11 searches from the top and retains guards around aligned reservations. Free space ends up scattered below the live regions.
 - **Fix:** Match the allocator loop and its exit contract uniquely. On Android, record the ten placement changes in the fixups table. Apple packs keep the original loop because the iOS embedder needs two-field headers and maps signed text read-only. The loader checks all original instructions before applying lowest-fit placement below 64 GiB. This trades the 4 KiB guard gaps for contiguous space. At 64 GiB or above the original loop remains intact. The SDK node and alignment rules also check constructor data flow, reject ambiguous matches and keep older VammManager changes paired.
 - **Found on:** [New Pokémon Snap, SDK 10.8.2](https://github.com/seedds/nxnative/commit/175e9c44f).
+
+### A failed placement table allocation loses live entries
+
+- **Symptom:** A memory allocation failure can replace a live tracking array with a null pointer or leave a segment reference without an owner.
+- **Cause:** Several tables published their new capacity before allocation succeeded. Placement could also replace the mapping before reserving space to record it.
+- **Fix:** Reserve the pool slot and segment storage before changing mappings. Check growth before taking references and before detaching segments. Refuse guest remapping when a live segment cannot be detached. A failed asynchronous reservation uses synchronous give-back.
+- **Found on:** Android Vulkan review following [Peanuts Native #3573](https://github.com/igawa6/peanuts-native/commit/06df3c3d). Allocation failures reproduced in the table test.
+
+### Repeated placements and give-back waits
+
+- **Symptom:** A frame stalls while placing a pool even when the copy time is short.
+- **Cause:** Placement may wait for a pending give-back. A recently released range can be placed again, and the give-back itself can block on GPU completion or the placement lock.
+- **Fix:** The existing 256-placement log includes cumulative waits and the three placement reasons responsible for the most bytes. A ring of 64 released ranges counts exact matches placed again within two seconds. Each release counts once.
+- **Found on:** [Peanuts Native placement diagnostics](https://github.com/igawa6/peanuts-native/commit/92b169ba), exercised with synthetic placement events.
