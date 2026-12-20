@@ -1463,6 +1463,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Prepare runs out of memory while resuming a shader split with many large archive jobs already scanned. → [Resuming shader discovery can exhaust memory](../reference/shaders.md#resuming-shader-discovery-can-exhaust-memory)
 - An NVN2 menu movie preview is black because the movie enhancement dispatch lacks its shader. → [An NDVE movie pack with two NDSR sections](../reference/shaders.md#an-ndve-movie-pack-with-two-ndsr-sections)
 - the split reports `[RED] N file(s) could not be read` with `BadZipFile: File name in directory 'config/CVarGroups/sys_spec_Full.cfg' and header b'config\\CVarGroups\\sys_spec_Full.cfg' differ`, for nearly every `.pak` in RomFS, and finds a few dozen shaders (`main`'s): Crysis 2 Remastered, 22. → [CryEngine's CPCK shader caches in backslash-named `.pak` archives](../reference/shaders.md#cryengines-cpck-shader-caches-in-backslash-named-pak-archives)
+- A generic ZIP scan misses shader records and can read multi-gigabyte media files during preparation. → [Visual Concepts archives and embedded shader ZIPs](../reference/shaders.md#visual-concepts-archives-and-embedded-shader-zips)
 
 ## Cheats on a Switch
 
