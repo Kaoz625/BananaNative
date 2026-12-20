@@ -64,6 +64,7 @@
     <string name="common_open_settings">Ayarları aç</string>
     <string name="common_open_the_in_game_panel">Oyun içi paneli kumandayla aç</string>
     <string name="common_play">Oyna</string>
+    <string name="game_build_while_playing">Oynarken derle</string>
     <string name="common_prepare">Hazırla</string>
     <string name="common_prepare_again">Yeniden hazırla</string>
     <string name="common_prepare_shaders">Gölgelendiricileri hazırla</string>

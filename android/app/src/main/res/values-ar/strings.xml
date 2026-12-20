@@ -64,6 +64,7 @@
     <string name="common_open_settings">فتح الإعدادات</string>
     <string name="common_open_the_in_game_panel">افتح لوحة اللعبة باستخدام ذراع التحكم</string>
     <string name="common_play">تشغيل</string>
+    <string name="game_build_while_playing">البناء أثناء اللعب</string>
     <string name="common_prepare">تجهيز</string>
     <string name="common_prepare_again">إعادة التجهيز</string>
     <string name="common_prepare_shaders">تجهيز المُظلِّلات</string>

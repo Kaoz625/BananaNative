@@ -272,6 +272,8 @@ In the order they block. Line numbers are those of `dm/gfx/vk_android/vka_tex.c`
 
 ## Found on this game
 
+- [No compilation screen after switching GPU drivers](../../../docs/reference/rendering.md#no-compilation-screen-after-switching-gpu-drivers-android) (current, phone verification pending).
+
 - [RSS sampling during rapid growth](../../../docs/reference/memory.md#a-per-category-rss-line-android) (#1010, open). On Mali-G1-Ultra with PanVK the process reached 10 GB RSS during race loading. The six GPU-written terrain images took 2,134 MiB of dense allocations. Only the first frame has an RSS breakdown, so the remaining growth is unaccounted for.
 
 - [Runtime layer updates repeatedly wrote the same shader payload](../../../docs/reference/shaders.md#runtime-layer-updates-repeatedly-wrote-the-same-shader-payload) and [Shader seeding failed when Android requested process workers](../../../docs/reference/shaders.md#shader-seeding-failed-when-android-requested-process-workers) (resolved).

@@ -1933,11 +1933,18 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Fix, the base pipeline (2026-11-19):** a dispatch asks for one pipeline, after the walk (`vka_draw.c` `cs_pipe`): the retyped one when some image is retyped, else the base one (also when the retyped module cannot be made). Before, the base pipeline was asked for first, so it was made once the first time such a shader was dispatched (a compile no dispatch used) and written to the prewarm list beside the retyped record, and with `DM_VK_CS_ASYNC` the retyped pipeline was queued only once the base one was made: two compiles in a row before the effect showed (Pokopia on Turnip v32, before the change above: `4fb03a033366f0b2` 1196 ms, then 1183 ms). A prewarm list written before this change still has the base records, and its prewarm still makes them.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#found-on-this-game) (AYN Thor, Adreno 740, Turnip v26.3.0-R6, 2026-11-18: `6bef3d23a8ddeafd`, `4fb03a033366f0b2`, `af8f64d9f5542ef2`, `28de7319d1c4417b`, `00d2cc376b83dedc`, 1-2.5 s each on the frame path after their background compile; with the fix, about 9 minutes with no compute freeze).
 
+### No compilation screen after switching GPU drivers (Android)
+
+- **Symptom:** A driver switch skips Compiling shaders and the first race stutters.
+- **Cause:** A driver with no recorded pipelines had only the legacy shared list or a profile seed to draw on. When both were absent, the boot hold had no work even after hours of play on another driver.
+- **Fix:** On the first start without a driver list, `pw_load` takes the most recently modified nonempty driver list in the game's cache directory before trying the legacy list. The host checks records against the active shader library and driver features and compiles with the new driver. Binary caches stay separate. Explicit file overrides bypass discovery. A fresh pack with no history or seed can still start without a hold.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) (player report, phone verification pending).
+
 ### Every GPU driver shared one prewarm list (Android)
 
 - **Symptom:** (Android) after runs of one game on several drivers (the system driver, Turnip, a custom Qualcomm driver), each start's `prewarm: <n> pipeline keys of earlier runs` counts the keys of all of them, the prewarm threads make pipelines this driver's runs never asked for, and the device's list cannot give a profile's seed for one driver (`dm/tools/vk_prewarm.py` wants one run per driver: their vertex input paths may differ).
 - **Cause:** the pipeline cache is a file per driver (`vk_pipelines-<driver>-fp0.bin`), but the prewarm list was one file for every driver, `$DM_TEMP/vk_pipelines.keys`.
-- **Fix:** general (`vka_fpenv.h` `vka_pwlist_name`, `vka_pso.c`): one list per driver beside its cache, `vk_pipelines-<driver>.keys` (`system` for the phone's own driver). A driver with no list of its own yet starts once from the shared `vk_pipelines.keys` (logged: `the list every driver shared before … taken as its start`), so an update does not start cold; the shared file is left for the other drivers. `DM_VK_PREWARM_FILE` and `DM_VK_PCACHE=<file>` (`<file>.keys`) name the list as before. Test: `t_android_fpenv`.
+- **Fix:** general (`vka_fpenv.h` `vka_pwlist_name`, `vka_pso.c`): one list per driver beside its cache, `vk_pipelines-<driver>.keys` (`system` for the phone's own driver). The legacy shared list remains a fallback on upgrades. `DM_VK_PREWARM_FILE` and `DM_VK_PCACHE=<file>` (`<file>.keys`) name the list as before. Test: `t_android_fpenv`.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#found-on-this-game) (AYN Thor: runs on the system driver, Turnip v26.3.0-R6 and Qualcomm v863.1 wrote one list of 471 keys, 2026-11-18).
 
 ### A driver's shader compiler overflowed a compile thread's stack (Android)

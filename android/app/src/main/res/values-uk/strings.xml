@@ -64,6 +64,7 @@
     <string name="common_open_settings">Відкрити налаштування</string>
     <string name="common_open_the_in_game_panel">Відкриття внутрішньоігрової панелі геймпадом</string>
     <string name="common_play">Грати</string>
+    <string name="game_build_while_playing">Компілювати під час гри</string>
     <string name="common_prepare">Підготувати</string>
     <string name="common_prepare_again">Підготувати знову</string>
     <string name="common_prepare_shaders">Підготувати шейдери</string>

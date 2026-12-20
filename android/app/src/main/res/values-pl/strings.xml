@@ -64,6 +64,7 @@
     <string name="common_open_settings">Otwórz ustawienia</string>
     <string name="common_open_the_in_game_panel">Otwórz panel w grze kontrolerem</string>
     <string name="common_play">Graj</string>
+    <string name="game_build_while_playing">Kompiluj podczas gry</string>
     <string name="common_prepare">Przygotuj</string>
     <string name="common_prepare_again">Przygotuj ponownie</string>
     <string name="common_prepare_shaders">Przygotuj shadery</string>

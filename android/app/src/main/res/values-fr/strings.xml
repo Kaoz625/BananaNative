@@ -64,6 +64,7 @@
     <string name="common_open_settings">Ouvrir les paramètres</string>
     <string name="common_open_the_in_game_panel">Ouvrir le panneau du jeu avec une manette</string>
     <string name="common_play">Jouer</string>
+    <string name="game_build_while_playing">Compiler en jouant</string>
     <string name="common_prepare">Préparer</string>
     <string name="common_prepare_again">Préparer à nouveau</string>
     <string name="common_prepare_shaders">Préparer les shaders</string>

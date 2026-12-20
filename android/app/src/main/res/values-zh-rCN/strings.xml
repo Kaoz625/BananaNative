@@ -64,6 +64,7 @@
     <string name="common_open_settings">打开设置</string>
     <string name="common_open_the_in_game_panel">使用手柄打开游戏内面板</string>
     <string name="common_play">开始游戏</string>
+    <string name="game_build_while_playing">边玩边编译</string>
     <string name="common_prepare">准备</string>
     <string name="common_prepare_again">重新准备</string>
     <string name="common_prepare_shaders">准备着色器</string>
