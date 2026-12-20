@@ -582,6 +582,7 @@ unsigned vka_prog_stage_mask(const prog_t *p);               // bit = an NVN sta
 unsigned vka_layer_gen(void);   // raised when the run-time shader layer changes or its failed requests must be retried
 void vka_layer_poll(void);    // once a second from the present path: maps a layer the packer made (cheap: one stat a second)
 void vka_prog_put(uint64_t serial, const vka_progsh *ps);   // a program made by the host itself (the selftest), by serial
+int vka_depth_copy_module(const vka_shlib *lib, const dmsh_vk_entry *e);
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key);
 const char *vka_shader_lib_path(void);   // the library file loaded ("" before or without one): this version's, or an older one of the same ABI or of a compatible older one (vka_abi_compat.h)
 int vka_shader_direct_images(void);     // a fixed shader library without reads through the bindless image table

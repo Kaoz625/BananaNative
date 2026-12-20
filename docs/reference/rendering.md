@@ -480,6 +480,20 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** such a pass draws into a colour shadow of the same pixel size, copied in before and back after the pass through a buffer, as a compressed render target is ([Compressed textures as render targets through an uncompressed shadow](#compressed-textures-as-render-targets-through-an-uncompressed-shadow); `shrt_block`; D16 and D32F, whose Metal pixel is the NVN pixel; not D24S8).
 - **Found on:** [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md).
 
+### Masked depth prepasses on older Qualcomm drivers (Android)
+
+- **Symptom:** character fur flickers between smooth and textured patches. Window grilles break into a moving checkerboard during a scene transition.
+- **Cause:** on Qualcomm 512.676, a depth prepass with all colour writes masked intermittently produces wrong coverage on alpha-tested geometry. A later colour pass tests for exact depth equality. Changing only the colour output state reproduced and cleared the fault in the same scene. The internal driver cause remains open.
+- **Fix:** driver workaround in `vka_draw.c`. For depth writes with no colour writes, a float fragment output with alpha at location zero and an R11G11B10 float target there, select just alpha in the pipeline write mask. That format has no alpha storage, so RGB stays untouched. The depth test, shader discards and pipeline wait policy stay unchanged.
+- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on Adreno 740.
+
+### Depth copy interpolation on older Qualcomm drivers (Android)
+
+- **Symptom:** a full-screen depth copy writes a grid of near and far values over smooth sky. Lights tested against it disappear in square patches.
+- **Cause:** on Qualcomm 512.676 the texture coordinates reaching the fragment shader of a depth-only pass can vary discontinuously between tiles. Even a diagnostic shader writing a linear function of the interpolated coordinates directly to depth produced the pattern. The source depth was smooth. Copying the vertices to dedicated scratch space, moving clears outside the pass, direct texel fetches and alternative interpolation qualifiers retained the grid. The underlying driver defect is open.
+- **Fix:** a driver workaround for a verified screen triangle. The `vk_depth_copy` profile row identifies a vertex shader mapping the viewport to the unit square and a fragment shader copying one depth sample. On older Qualcomm drivers `vka_shader.c` checks the descriptor layout and loads `depth_copy.frag`. For the matching depth-only pair `vka_draw.c` supplies the viewport origin and signed extent. The shader computes the same coordinates from the pixel center, keeping the sampler, depth test and original viewport. Other pairings use their interpolated coordinates.
+- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on Adreno 740.
+
 ### The same texture attached at two colour slots
 
 - **Symptom:** a G-buffer target holds only scattered squares (a different order for each 32×32 tile).
@@ -1049,6 +1063,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** `vka_spv_gs_fill` (`vka_spvpatch.c`): in a geometry shader whose runs may end without emitting anything, a run that would emit nothing emits one degenerate primitive instead, every vertex at (0, 0, 0, -1), outside the clip volume, so it covers nothing. A Private flag is cleared at the start of the entry function and set after each `OpEmitVertex`; before each `OpReturn` the filler is emitted when the flag is still clear. It takes shaders with one Geometry entry point, a strip or point output, all emits in the entry function and no streams; anything else is left as it was. `DM_VK_GS_FILL` (restart) turns it on or off, on by default on Qualcomm's driver only. `t_android_spvpatch` covers a culling shader and one with streams that is left alone.
 - **Not fixed:** at the same spot Qualcomm's driver still draws flickering dark triangles and block-shaped holes in the breakable ground, from its see-through dither pass (pixel shader `7f7781d3621f0ce6`); with its discards taken out the ground draws cleanly. Turnip draws all of it correctly, with the fix and without.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#found-on-this-game) at Fractone Village, on an AYN Odin 2 Portal (Adreno 740); Forgejo #24.
+
+### Partial descriptor pushes across graphics pipeline changes on older Qualcomm drivers (Android)
+
+- **Symptom:** Terrain disappears while signs, characters and lighting remain visible.
+- **Cause:** `push_same` tracks descriptors by pipeline layout. Vulkan allows unchanged bindings to survive a switch between compatible graphics pipelines. On Qualcomm 512.676 the result suggests that some vertex uniform bindings are lost. Repeating vertex uniform writes alone restored geometry. Repeating only fragment uniforms or only textures did not. The internal driver cause is unknown.
+- **Fix:** In `vka_draw.c` invalidate the cached graphics push for set 0 on a pipeline change or unknown state on `V.qcom_old`. The next push supplies the full set. Repeated draws with the same pipeline still use partial updates. Compute bindings are independent.
+- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on the AYN Thor.
 
 ### Dynamic depth state lost at a pipeline bind on Qualcomm's driver
 

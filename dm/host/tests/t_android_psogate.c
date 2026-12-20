@@ -373,6 +373,20 @@ int main(void) {
         unlink(lp);
     }
 
+    CHECK(!vkpg_repeat_keys(0, 100, 8192) && !vkpg_repeat_keys(1, 0, 8192), "need matching cache and local history");
+    CHECK(!vkpg_repeat_keys(1, 100, 0) && !vkpg_repeat_keys(1, 100, 4127), "keep the reserve and one allocation");
+    CHECK(vkpg_repeat_keys(1, 100, 4128) == 1 && vkpg_repeat_keys(1, 100, 8192) == 64, "scale and cap speculative work");
+    CHECK(vkpg_repeat_keys(1, 3, 8192) == 3, "stay within the local list");
+    CHECK(vkpg_retire_rank(1, 2, 1, 0, 0) == 1, "cost cannot override the minimum age");
+    CHECK(vkpg_retire_rank(2, 2, 1, 0, 0) > vkpg_retire_rank(2, 2, 0, 0, 0), "retire large idle allocations first");
+    CHECK(vkpg_retire_rank(2, 2, 1, 1, 1) < vkpg_retire_rank(2, 2, 1, 0, 0), "prefer to retain reused and slow pipelines");
+    CHECK(vkpg_gfx_keep_frames(0) == 2 && vkpg_gfx_keep_frames(63) == 2, "steady scenes keep the preceding frame");
+    CHECK(vkpg_gfx_keep_frames(64) == 1, "a burst can retire the preceding frame");
+    CHECK(vkpg_pipeline_age(9, 10, 1) == 0 && vkpg_pipeline_age(10, 10, 1) == 0, "recent use cannot wrap to an old age");
+    CHECK(vkpg_pipeline_age(70, 11, 30) == 1 && vkpg_pipeline_age(70, 10, 30) == 2, "ordinary graphics trim keeps two intervals");
+    CHECK(!vkpg_gfx_pressure(0), "unknown available memory keeps normal trim cadence");
+    CHECK(vkpg_gfx_pressure(2048) && vkpg_gfx_pressure(3071), "trim before the compile reserve is exhausted");
+    CHECK(!vkpg_gfx_pressure(3072), "normal cadence above the pressure threshold");
     unlink(path); rmdir(dir);
 
     if (fails) { printf("t_android_psogate: %d failed\n", fails); return 1; }

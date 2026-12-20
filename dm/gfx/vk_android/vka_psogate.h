@@ -248,4 +248,34 @@ static inline int vkpg_write_atomic(const char *path, const char *tmp, const voi
     if (tmp) unlink(tmp);
     return 0;
 }
+// A burst counts new keys only. Rebuilding an evicted handle must not
+// cause another one-frame trim of the same scene.
+// A repeat start can speculate only with room for the first scene as well as
+// the compiler. Unknown headroom, borrowed lists and cold caches stay demand-only.
+enum { VKPG_REPEAT_RESERVE_MB = 4096, VKPG_REPEAT_KEY_MB = 32 };
+static inline unsigned vkpg_repeat_keys(int matched, int own, uint64_t available_mb) {
+    if (!matched || own <= 0 || available_mb <= VKPG_REPEAT_RESERVE_MB) return 0;
+    uint64_t room = (available_mb - VKPG_REPEAT_RESERVE_MB) / VKPG_REPEAT_KEY_MB;
+    unsigned n = own < 64 ? (unsigned)own : 64;
+    return room < n ? (unsigned)room : n;
+}
+
+// Rank only handles already eligible for pressure retirement. An expensive
+// allocation gets a head start, but repeated use or a slow rebuild reduces it.
+// A little more age outweighs any preference, so nothing is pinned.
+static inline uint64_t vkpg_retire_rank(uint64_t age, unsigned keep, int large, int slow, int reused) {
+    if (age < keep) return age;
+    return age + (large ? 3 : 0) + !slow + !reused;
+}
+
+enum { VKPG_GFX_PRESSURE_TARGET = 64 };
+static inline unsigned vkpg_gfx_keep_frames(uint64_t new_keys) {
+    return new_keys >= VKPG_GFX_PRESSURE_TARGET ? 1 : 2;
+}
+static inline uint64_t vkpg_pipeline_age(uint64_t now, uint64_t used, unsigned interval) {
+    return now > used ? (now - used) / interval : 0;
+}
+static inline int vkpg_gfx_pressure(uint64_t available_mb) {
+    return available_mb && available_mb < VKPG_MEM_FREE_MB + 2 * VKPG_MEM_PER_MB;
+}
 #endif
