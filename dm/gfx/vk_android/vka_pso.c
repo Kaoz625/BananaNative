@@ -182,7 +182,7 @@ static int pc_skip_on(void) { return VKA_ENV("DM_VK_PCACHE_SKIP_UNCHANGED", 1) !
 static uint64_t g_ngfx, g_ncs, g_nfail, g_ncs_over, g_create_ns, g_frame_made;   // all pipelines made (frame path, background and prewarm); g_frame_made / g_create_ns: on the frame path only
 static uint64_t g_probe_hit, g_probe_miss, g_probe_miss_ns;          // GPL: the cache-only try before a link (VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT)
 static _Atomic uint64_t g_save_ns_total, g_hy_draws, g_pw_wait_ns;
-static void pw_load(void); static void pw_start(void); static int pw_save(void); static void unf_load(void);
+static void pw_load(int matching_cache); static void pw_start(void); static int pw_save(void); static void unf_load(void);
 static void *saver_main(void *a);
 static pthread_mutex_t g_save_mu = PTHREAD_MUTEX_INITIALIZER;   // one save at a time (the saver thread, a forced save)
 static pthread_mutex_t g_sv_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_sv_cv = PTHREAD_COND_INITIALIZER; static int g_sv_want, g_sv_slow, g_sv_up;
@@ -221,6 +221,7 @@ static void pc_open_once(void) {
                  if (hl < 32 || ver != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || vendor != V.props.vendorID || devid != V.props.deviceID || memcmp(uuid, V.props.pipelineCacheUUID, VK_UUID_SIZE)) { VLOG("pipeline cache %s is another driver's: started empty", g_pc_path); n = 0; } }
     }
     g_pc_lib = g_pc_path[0] ? vka_shader_lib_id() : 0;
+    int same_library = 0;
     memset(&g_pck, 0, sizeof g_pck);
     if (n && g_pc_lib) {   // the stamp: the library the file was saved with and the shaders it holds
         char sp[1100]; snprintf(sp, sizeof sp, "%s.lib", g_pc_path);
@@ -251,6 +252,7 @@ static void pc_open_once(void) {
                  "save replaces it)", g_pc_path, n); n = 0; break;
         default: break;
         }
+        same_library = d == VKA_PCK_SAME;
         if (!vka_pck_reads(d)) vka_pck_free(&g_pck);
         vka_pck_free(&old);
     }
@@ -267,7 +269,7 @@ static void pc_open_once(void) {
     }
     free(data);
     unf_load();
-    pw_load();
+    pw_load(!r && n && same_library);
     pthread_t th;
     if (!pthread_create(&th, NULL, saver_main, NULL)) { pthread_detach(th); g_sv_up = 1; }
     pw_start();
@@ -1273,6 +1275,7 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
 }
 // Keep speculative records out of the persistent history until the game requests them.
 static size_t g_pw_history_len;
+static int g_prepare_seconds = 300;   // set once before pw_start publishes the hold
 static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
     if (!g_pw_setcap) return 0;
     uint64_t h = vka_pw_hash(r, kb);
@@ -1361,10 +1364,11 @@ static void pw_build_recipes(void) {
 // The run's list: this device's own (<cache>.keys, the keys of its earlier runs, in the order they were first made), then the profile's seed list for those it lacks
 // (vka_pwlist.h; DM_VK_PREWARM_SEED=0 leaves it out). On a first start the seed is the whole list: the prewarm threads make the pipelines the game's first scenes need
 // while the game plays its logos and menus, where before every one was made on the frame path at the first 3D frame (Ocarina of Time: 128 pipelines, 79 s)
-static void pw_load(void) {
+static void pw_load(int matching_cache) {
     if (!g_pw_path[0]) return;
     uint32_t skipped = 0; const char *why = NULL; int own = -1, seed = -1;
     FILE *f = fopen(g_pw_path, "rb");
+    int own_file = f != NULL;
     // A driver swap used to leave the boot hold empty on games without a bundled seed.
     // pw_run_record checks shader availability, mesh mode and vertex input against the current device.
     if (!f && errno == ENOENT && g_pw_dir[0]) {
@@ -1402,6 +1406,10 @@ static void pw_load(void) {
         }
     }
     pthread_mutex_unlock(&g_pw_mu);
+    // A driver swap can borrow another driver's history. Only this driver's own
+    // records and an accepted cache for this library qualify as a repeat start.
+    g_prepare_seconds = vkpg_prepare_seconds(g_pw_load_len > g_pw_history_len, V.driver_id == VK_DRIVER_ID_MESA_TURNIP,
+                                             matching_cache, own_file ? own : 0);
     VLOG("prewarm list %s: %u pipeline keys (%d of earlier runs on this device, %u more from the profile's seed lists%s)", g_pw_path, g_pw_load_n, own > 0 ? own : 0, g_pw_seed_n,
          !(g_pw_seed_n || dm_vk_prewarm_seed_len || dm_vk_prewarm_compute_count) ? ": the profile has none" : !g_pw_seed_n && seed < 0 ? ": none added" : "");
 }
@@ -1573,7 +1581,7 @@ static void pw_run_record(size_t off, int order, int me) {
 // DM_VK_PREPARE (restart; default 1; 0 off): the prewarm list (the device's keys and the profile's seed) is made before the game goes on. pw_start turns the hold on
 // when it starts the prewarm threads, at the first pipeline the game needs (its first logo, before any 3D frame); the frame path's next pipeline call waits in
 // prep_wait (the replay thread holds no pipeline lock there, and the game waits for its frame) until the last prewarm thread is done, the player skips
-// (nxhost_pso_prepare_skip), or DM_VK_PREPARE_MAX_S (0 for imports, otherwise 300) passes. Meanwhile the gate admits DM_VK_PREPARE_SLOTS compiles at once, Turnip its own cap (gate_cap). With the
+// (nxhost_pso_prepare_skip), or DM_VK_PREPARE_MAX_S (vkpg_prepare_seconds) passes. Meanwhile the gate admits DM_VK_PREPARE_SLOTS compiles at once, Turnip its own cap (gate_cap). With the
 // pipeline cache warm a key costs milliseconds and the hold is over in a second or two; the launcher shows its screen only from DM_VK_PREPARE_SHOW_MS (1000) into the
 // hold (nxhost_pso_prepare_status). Without the hold the keys were made beside the game: on Turnip, one compile at a time, a cold Donkey Kong Bananza reached its
 // level about 50 s in with most of its 1,875 keys still to make, and the level's first frame made 85 pipelines on the frame path (3.3-5.0 s)
@@ -1602,9 +1610,7 @@ static void prep_end(const char *why) {
 // never through these, so they are not held
 static void prep_wait(void) {
     if (!atomic_load_explicit(&g_prep, memory_order_acquire)) return;
-    // A long cold import must not silently switch to background compilation mid-race.
-    // Keep the existing timeout for history-only starts and honor explicit limits.
-    uint64_t lim = (uint64_t)VKA_ENV("DM_VK_PREPARE_MAX_S", g_pw_load_len > g_pw_history_len ? 0 : 300) * 1000000000ull;
+    uint64_t lim = (uint64_t)VKA_ENV("DM_VK_PREPARE_MAX_S", g_prepare_seconds) * 1000000000ull;
     pthread_mutex_lock(&g_prep_mu);
     while (atomic_load(&g_prep)) {
         if (lim && now_ns() - g_prep_t0 >= lim) { pthread_mutex_unlock(&g_prep_mu); prep_end("DM_VK_PREPARE_MAX_S passed"); return; }

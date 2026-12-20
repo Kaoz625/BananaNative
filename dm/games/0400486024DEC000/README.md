@@ -2,7 +2,7 @@
 
 The Switch 2 base dump reaches its title screen on the Mac. VideoToolbox decodes the 1920×1080 AV1 track. The movie library runs its NDVE compute shaders to produce the background behind the logo and menu. Gameplay validation is open.
 
-**Android pipeline preparation (current, 2026-12-20).** The v131072 table adds 279 compute and 1,781 graphics recipes after the original 3,456 records. Three image-compute records use an unsupported type and 260 further records reference shaders outside the profile map. The [Asterwake recipes](vk_prewarm.tsv) passed offline checks. Startup time, memory use and stutter on the system driver and Turnip remain unmeasured.
+**Android pipeline preparation (current, 2026-12-20).** The v131072 table adds 279 compute and 1,781 graphics recipes after the original 3,456 records. Three image-compute records use an unsupported type and 260 further records reference shaders outside the profile map. The [Asterwake recipes](vk_prewarm.tsv) passed offline checks. The [startup check](#found-on-this-game) measures the startup wait. It does not isolate the effect of the additional recipes.
 
 ## Profile
 
@@ -256,6 +256,8 @@ Start a new game to reproduce the opening scene transition. With the test save a
 For a run past the opening, copy the committed save folder to the new run's `DM_SAVE` and load slot 00 from the menu. The checkpoint contains both `slot_00/progress.sav` and `slot_00/caption.sav`. The load screen identifies it as **Kokiri Forest Autosave**. A windowed reload reached the playable scene with the HUD and controls, so rendering can be tested without replaying the movie.
 
 ## Found on this game
+
+- [Android startup wait](../../../docs/reference/rendering.md#prewarm-keys-made-beside-the-game-reached-its-first-3d-frame-unfinished-android) (current, 2026-12-20). On an AYN Thor (Adreno 740, Android 13), v131072 with an older shader library and Turnip 27.0.0-devel c5ef4bdfab queued 3,462 historical and 2,060 profile keys. With identical copies of the 79,236,444-byte cache and lists, the previous build gave no pacing report within 52.5 seconds of prewarm. The five-second limit released the game after 5.2 seconds with 1,328 keys ready. The first pacing report came at 6.27 seconds. Both runs logged four queue wait warnings. A separate run from a save reached Kokiri Forest and logged no draws skipped waiting for pipelines over the next 20 seconds. Longer sessions remain untested.
 
 - Open (2026-12-20), Kokiri Forest load on a 12 GB AYN Thor, Android 13, Adreno 740, December 17 test build. With one async pipeline worker, prewarm off, shader and texture file backing and the driver tick held fixed, the system driver reached the test guard (1.6 GiB available) before five consecutive frames of 600 draws with both normal and Strong RAM saver. The guard stopped the app. The allocation responsible remains unknown. Turnip v27.0.0-R3 reached that mark in 35.9 s with Strong and 35.6 s on the subsequent normal run. During short camera sweeps, peak logged image memory was 1,866 versus 2,131 MiB and the lowest pace windows were 10.8 versus 11.5 fps. An earlier normal run with a colder pipeline cache fell to 0.9 fps. The runs shared the pipeline cache, so the improvement cannot be attributed to Strong alone.
 
