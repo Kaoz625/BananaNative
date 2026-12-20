@@ -1662,6 +1662,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Resolved:** the opening's picture was then smeared in blocks of about 8 pixels, and the level's 3D picture pixelated: with the remake the upscaler network's output reached its image, and the network computed wrong tiles in 64-lane subgroups ([Warp gathers of the Ampere tensor instructions in a 64-lane subgroup](shaders.md#warp-gathers-of-the-ampere-tensor-instructions-in-a-64-lane-subgroup)).
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on the Honor PNM-N49 (the play app on a new game).
 
+### A failed Vulkan present submission stalls the next use of its frame slot
+
+- **Symptom:** after a present submission error the present thread can wait until the GPU hang detector fires.
+- **Cause:** the slot’s fence was reset before submission. A rejected submit leaves no work to signal it or consume the acquisition semaphore, and the acquired image never reaches presentation.
+- **Fix:** track accepted submissions per slot. After a recoverable failure retire the swapchain and discard the unused acquisition semaphore. Create its replacement before the slot acquires again. Device loss still stops presentation.
+- **Found on:** [igawa6’s Vulkan present audit](https://github.com/igawa6/peanuts-native/commit/89fa83cfa9524a48d81008dc0f373b8d5e9e08f0). The mock queue in `test_vk_present_submit.py` rejects a submission and reuses the same slot.
+
 ### Present waiting for a fence still being recorded on the Vulkan replay
 
 - **Symptom:** (Android) the GPU stops while a level loads: `[RED] vk: GPU: fence N+2 not reached after 2.0 s (at N)` over and over, `giving back pool memory …: the GPU was not done with it after 2 s: freed anyway`, then the phone's system server restarts (a soft reboot). Now: `[RED] vk: GPU hang: …` and the host exits; `[vk] present ticket … came while fence … was still being recorded` shows each time the race came up.
