@@ -63,7 +63,7 @@ void nxhost_set_window(ANativeWindow *w) {
 enum { NFRAME = 3, MAXIMG = 8, PQ = 8, PRING = 512 };
 static ANativeWindow *g_win; static VkSurfaceKHR g_surf; static VkSwapchainKHR g_swap; static VkFormat g_swap_fmt; static VkExtent2D g_ext;
 static VkImage g_simg[MAXIMG]; static VkSemaphore g_sdone[MAXIMG]; static uint32_t g_nimg;
-static struct { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; vka_img *held; int used; } g_fr[NFRAME];
+static struct { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; vka_img *held; int submitted; } g_fr[NFRAME];
 static VkCommandPool g_ppool; static unsigned g_fi;
 static uint64_t g_refresh_ns, g_last_desired, g_drawable_ns, g_vsync_ns;   // g_vsync_ns: the latest actual present time (display timing)
 static int64_t g_last_frac;   // the part of a refresh carried from g_last_desired to the next desired time (vka_fgtime.h; reset with the chain)
@@ -931,13 +931,35 @@ static int present_one(const pq_item *it) {
     if (!g_fr[k].cb) {
         if (!g_ppool) { VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qf}; vk.vkCreateCommandPool(V.dev, &pi, NULL, &g_ppool); }
         VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = g_ppool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1};
-        VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT}; VkSemaphoreCreateInfo sci = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-        vk.vkAllocateCommandBuffers(V.dev, &ai, &g_fr[k].cb); vk.vkCreateFence(V.dev, &fi, NULL, &g_fr[k].fence); vk.vkCreateSemaphore(V.dev, &sci, NULL, &g_fr[k].acq);
+        VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+        vk.vkAllocateCommandBuffers(V.dev, &ai, &g_fr[k].cb); vk.vkCreateFence(V.dev, &fi, NULL, &g_fr[k].fence);
+    }
+    if (!g_fr[k].acq) {
+        VkSemaphoreCreateInfo sci = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        VkSemaphore acq;
+        VkResult created = vk.vkCreateSemaphore(V.dev, &sci, NULL, &acq);
+        if (created) {
+            if (created == VK_ERROR_DEVICE_LOST) vka_device_lost("creating the acquire semaphore");
+            VRED_ONCE("present acquire semaphore creation %d", created);
+            vka_tex_drop(im);
+            return 0;
+        }
+        g_fr[k].acq = acq;
     }
     // The frame's last copy done, bounded: after a GPU hang (vka_dev.c) nothing more is presented
-    for (VkResult w; !vka_hung() && (w = vk.vkWaitForFences(V.dev, 1, &g_fr[k].fence, VK_TRUE, 100000000ull)) == VK_TIMEOUT;) {}
+    while (g_fr[k].submitted && !vka_hung()) {
+        VkResult w = vk.vkWaitForFences(V.dev, 1, &g_fr[k].fence, VK_TRUE, 100000000ull);
+        if (w == VK_TIMEOUT) continue;
+        if (w == VK_SUCCESS) break;
+        // A wait error does not establish completion. Keep the slot and its references pending.
+        if (w == VK_ERROR_DEVICE_LOST) vka_device_lost("waiting for the present fence");
+        VRED_ONCE("present fence wait %d", w);
+        vka_tex_drop(im);
+        return 0;
+    }
     if (vka_hung()) { VRED_ONCE("GPU hang: nothing more is presented"); vka_tex_drop(im); return 0; }
-    vka_fgt_pr_done(k);   // the slot's last timestamps
+    if (g_fr[k].submitted) vka_fgt_pr_done(k);
+    g_fr[k].submitted = 0;
     if (g_fr[k].held) { vka_tex_drop(g_fr[k].held); g_fr[k].held = NULL; }
     if (g_fsr.mid[k] && !fsr_wanted()) fsr_free(k);   // FSR switched off live: frame k's fence is signalled, so its intermediate image is no longer read
     uint32_t idx; uint64_t t0 = now_ns();
@@ -1110,9 +1132,20 @@ static int present_one(const pq_item *it) {
     vka_qhold_add(0, th1 - th0); vka_qhold_add(1, now_ns() - th1);
     pthread_mutex_unlock(&V.qmu);
     g_fr[k].held = im;
+    g_fr[k].submitted = r == VK_SUCCESS;   // Only an accepted submit can signal the reset fence.
     if (!r) vka_ctl_shot_done(g_fr[k].fence);
     if (r == VK_ERROR_DEVICE_LOST || pr == VK_ERROR_DEVICE_LOST) vka_device_lost(r ? "the present's submission" : "vkQueuePresentKHR");
-    if (r) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("present submission %d", r); return 0; }
+    if (r) {
+        static _Atomic int n;
+        if (atomic_fetch_add(&n, 1) < 8) VRED("present submission %d", r);
+        if (r == VK_ERROR_DEVICE_LOST) return 0;
+        // The acquired image never reached present and the queue never consumed its acquire signal.
+        // Retire the swapchain and replace the semaphore before this slot acquires again.
+        swap_destroy(0);
+        vk.vkDestroySemaphore(V.dev, g_fr[k].acq, NULL);
+        g_fr[k].acq = VK_NULL_HANDLE;
+        return 0;
+    }
     if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_recreate = 1;
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (pr) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vkQueuePresentKHR %d", pr); }
