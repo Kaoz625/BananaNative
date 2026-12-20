@@ -2157,6 +2157,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Fix:** the launcher's Full vegetation setting; Ocarina of Time's profile recommends it off (`recommend any … vegetation=off`), so it is off unless the player turns it on. Off omits seven reviewed depth and colour pairs. A draw with transform feedback, writable bindings or an unresolved binding still runs. The compute producers and their synchronization still run. The setting takes effect at the next game start.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#vegetation-detail-on-android).
 
+### Vulkan descriptor snapshots at full capacity
+
+- **Symptom:** A failed resize of the descriptor snapshot can lose the last allocation and leave a stale key after an uncached push.
+- **Cause:** The replay grew a temporary buffer and two snapshots independently even though the source array limits the number of writes.
+- **Fix:** Size each snapshot from the source array, with two header words and four words per write. Keep separate graphics and compute snapshots. Compare active render target bindings without the padding around pointers, and preserve the exact bits of floating-point state.
+- **Found on:** NDK r30 analysis of the Android Vulkan replay. [The sanitizer test](../../dm/tools/tests/test_vulkan_cache_keys.py) exercises a full push, a change to its last descriptor and an independent compute push.
+
 ### Null descriptors written into descriptor sets crash Qualcomm's driver (Android)
 
 - **Symptom:** (Android, Qualcomm's driver) `SIGSEGV` at `0x48` in `qglinternal::vkUpdateDescriptorSets+376`, called from the host, in Ocarina of Time when Link falls into water or at an area transition; the GPU is left faulted and the system's compositor aborts (`no suitable EGLConfig found, giving up`): the device needs a forced restart.
