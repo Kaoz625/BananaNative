@@ -1310,6 +1310,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
   - Drawn unconditionally with no `render_cond`, nothing looked wrong in [Big Brain Academy: Brain vs. Brain](../../dm/games/0100620012D6E000/README.md) (no screen played looked wrong) or [DARK SOULS: REMASTERED](../../dm/games/01004AB00A260000/README.md) (nothing seen).
   - [Portal 2](../../dm/games/0100ABD01785C000/README.md) needs no `render_cond` and must not get it: NVIDIA's occlusion culling in its D3D9 layer (`IDirect3DDevice9::SetOcclusionShape`, `materialsystem.nro+0xc1130`) puts a mesh under `SetRenderEnableConditional(RENDER_IF_NOT_EQUAL, pair)` when its shape has a query, else `SetRenderEnable(true)`, so drawing everything only costs GPU time. With the key on, those conditions read 0 / 0 at replay (no report in the submission writes the pairs; memory later held `0xffff` / 0) and visible furniture vanished. **Open:** who writes those pairs and when.
 
+### Failed Vulkan submissions can release earlier GPU work too soon
+
+- **Symptom:** A wait can return before earlier staging reads finish. Completion writes can also fault on tracked pages and some workers miss the performance hint session.
+- **Cause:** The failed commit signalled its timeline immediately on the CPU. Completion stores bypassed write tracking, and the hint lookup could publish partial state.
+- **Fix:** Queue an empty signal batch, require confirmed idle before host signalling, and stop submission if neither path works. Announce guest stores and initialize hint functions with pthread_once.
+- **Found on:** [igawa6’s Peanuts Native audit](https://github.com/igawa6/peanuts-native/commit/ebbdace4385363eb657583f427f2884cb91b2e93).
+
 ### Render conditions across a submission cut at a GPU wait (Vulkan replay)
 
 - **Symptom:** none seen on the Vulkan replay. Upstream, on the Mac: a draw disabled by `SetRenderEnable(false)` ran after an event or fence wait, or a conditional clear erased a target whose timestamp report should have made it skip.
