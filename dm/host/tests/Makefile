@@ -109,6 +109,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_input
 	$(B)/t_android_dsu
 	$(B)/t_android_shlib
+	$(B)/t_android_spvpatch
 	$(B)/t_android_spv_kill_demote
 	$(B)/t_android_imgmem
 	$(B)/t_android_zshare
