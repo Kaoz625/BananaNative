@@ -1677,6 +1677,7 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
   - Checked by `dm/gfx/tests/test_vk_gmem_helpers.py`: raw helpers shaped as the translator's lose their branches but keep 12 search steps and take the sink, a plain helper keeps its branch, and `spirv-val` passes.
 - **Open:** the write log's 8 probes stay collapsed to one: a page whose slot another page holds is not logged, and the log's overflow word is not set. Not seen to matter yet.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on the Honor PNM-N49 (Adreno 840; Qualcomm's driver and Turnip v32): the tunnel at the level's start. The Legend of Zelda: Ocarina of Time's movie shader, which the 6-step cut was made for, was not tested again.
+- **Android replay:** Repeated requests for the same Vulkan chunk list used to walk every placed segment under the table lock. The recording thread keeps a private copy keyed by the segment generation and requested limit. The list includes only direct segments. Other threads still read the table under the lock.
 
 ### The pool table search cut back to 6 steps by a merge
 
