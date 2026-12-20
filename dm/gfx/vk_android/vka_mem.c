@@ -1110,10 +1110,10 @@ static void parts_mark(pool_ent *p, uintptr_t lo, uintptr_t hi) {   // caller ho
 // scratch for each draw would need render passes broken for the copy and still leave storage buffers written across the parts.
 // Cost: a wait for the queue once per submission that has joins to make (they are rare: the parts are 16 MiB granules and most buffers are small), and for a moment the
 // joined bytes twice (the new allocation before the old ones are freed): at most DM_VK_PLACE_JOIN_MB (256) a join; a larger run stays in parts ([RED], as before;
-// 0 = no joins). Only segments the pool alone holds are joined (a segment shared with another pool keeps its own memory). Pools placed whole after parts are not
+// 0 = no joins). Shared segments update all their owners. Pools placed whole after parts are not
 // joined either (a whole-pool ask: every range across the parts' ends; their bytes would be the whole pool twice)
 enum { NJOIN = 32 };
-static struct { uint64_t id; uintptr_t a, e; const char *why; } g_join[NJOIN];   // the asks across parts, by pool (under g_pmu)
+static vkp_request g_join[NJOIN];   // the asks across parts, by pool (under g_pmu)
 static int g_njoin; static _Atomic int g_join_n;   // (g_join_n: the count, read without the lock by vka_mem_join_due)
 static uint64_t join_cap(void) { static int64_t v = -1; if (v < 0) { v = (int64_t)VKA_ENV("DM_VK_PLACE_JOIN_MB", 256) << 20; if (v < 0) v = 0; if (!v) VLOG("DM_VK_PLACE_JOIN_MB=0: parts of a pool that a range given to the GPU lies across are not joined"); } return (uint64_t)v; }
 static int join_queue(uint64_t id, uintptr_t a, uintptr_t e, const char *why) {   // caller holds g_pmu; 0 = not queued
@@ -1321,10 +1321,10 @@ void mtl_pool_del(const void *mem) {
     fb_gone((uintptr_t)mem, (uintptr_t)mem + e.size, 1);
     if (job) pend_done((uintptr_t)mem, (uintptr_t)mem + e.size);   // (no worker: given back here)
 }
-// Joining parts (see above). Segments k0..k1 (end to end, held by this pool alone: l) into one: a new allocation of the guest type mapped placed over their range with
+// Joining parts (see above). Segments k0..k1 (end to end) into one: a new allocation of the guest type mapped placed over their range with
 // their bytes. Caller holds g_pl, on the replay thread at a submission's start with the queue idle (vka_mem_join_due). 1 = joined, 0 = not (the parts as they were)
-static void join_finish(seg_t *sp, seg_t *old, int cnt, seglist *l);
-static int join(int k0, int k1, seglist *l) {
+static void join_finish(seg_t *sp, seg_t *old);
+static int join(int k0, int k1) {
     uintptr_t lo = g_sg[k0].lo, hi = g_sg[k1].hi; size_t n = hi - lo; int cnt = k1 - k0 + 1;
     seg_t s = {lo, hi, .refs = 1}; VkMemoryRequirements mr; VkResult r; void *p = NULL;
     if (!(s.buf = seg_buffer(n))) return 0;
@@ -1376,34 +1376,22 @@ static int join(int k0, int k1, seglist *l) {
     swap_end();
     nvn_dirty_unhold();
     prefault_line();
-    join_finish(&s, old, cnt, l);
+    join_finish(&s, old);
     return 1;
 }
 // The table and the pools' lists after a join: the new segment in, every pool that referenced a part referencing it instead (caller holds g_pl; frees old)
-static void join_finish(seg_t *sp, seg_t *old, int cnt, seglist *l) {
+static void join_finish(seg_t *sp, seg_t *old) {
     seg_t s = *sp; uintptr_t lo = s.lo;
     if (V.bda) { VkBufferDeviceAddressInfo bai = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = s.buf}; s.bda = vk.vkGetBufferDeviceAddress(V.dev, &bai); }
     pthread_mutex_lock(&g_pmu);
     int nrefs = 0;
     for (int p = 0; p < g_npool; p++) {
         seglist *sl = &g_pool[p].segs;
-        int hit = 0, w = 0;
-        for (int j = 0; j < sl->n; j++) {
-            int gone = 0;
-            for (int i = 0; i < cnt; i++) if (sl->lo[j] == old[i].lo) { gone = 1; hit = 1; break; }
-            if (!gone) sl->lo[w++] = sl->lo[j];
-        }
-        sl->n = w;
-        if (hit) { sl_add(sl, lo); nrefs++; }
+        nrefs += vkp_replace(sl->lo, &sl->n, lo, s.hi);
     }
     pthread_mutex_unlock(&g_pmu);
     s.refs = nrefs > 0 ? nrefs : 1;
-    pthread_rwlock_wrlock(&g_rw); sg_insert(&s); pthread_rwlock_unlock(&g_rw);   // (the placed bytes are the same)
-    if (l) {
-        int w = 0; for (int j = 0; j < l->n; j++) { int gone = 0; for (int i = 0; i < cnt; i++) if (l->lo[j] == old[i].lo) gone = 1; if (!gone) l->lo[w++] = l->lo[j]; }
-        l->n = w;
-        if (!sl_add(l, lo)) VRED_ONCE("joined pool memory %#lx+%#lx: not listed for the pool being placed: it stays placed after that pool is finalized", (unsigned long)lo, (unsigned long)(s.hi - lo));
-    }
+    pthread_rwlock_wrlock(&g_rw); sg_insert(&s); pthread_rwlock_unlock(&g_rw);
     free(old);
 }
 // Joining parts on a driver without placed maps (the exported alias, vka_fd_alias.h: the host maps the memory's fd at the guest address itself): one new exported
@@ -1411,7 +1399,7 @@ static void join_finish(seg_t *sp, seg_t *old, int cnt, seglist *l) {
 // driver maps live elsewhere, so freeing them takes nothing in the guest range down). The swap as in join. Before this, a range the GPU is given across two parts of a
 // pool placed by parts stayed apart on such a driver: Kirby and the Forgotten Land on the Adreno 740's system driver skipped the draws of textures in its 1.4 GiB pool
 // that lie across a 16 MiB part's end (missing background textures; `which are not joined (a part is an exported alias)`, 2026-11-13)
-static int join_alias(int k0, int k1, seglist *l) {
+static int join_alias(int k0, int k1) {
     uintptr_t lo = g_sg[k0].lo, hi = g_sg[k1].hi; size_t n = hi - lo; int cnt = k1 - k0 + 1;
     vka_fd_memory ex; VkResult r = vka_fd_create(&vk, V.pd, V.dev, &V.memp, n, V.bda, &ex);
     if (r) { VRED("joining pool memory %#lx+%#zx (exported alias): no allocation for it (%d; %.2f GiB placed): its %d parts stay apart", (unsigned long)lo, n, r, g_placed_bytes / 1073741824.0, cnt); return 0; }
@@ -1443,7 +1431,7 @@ static int join_alias(int k0, int k1, seglist *l) {
     swap_end();
     nvn_dirty_unhold();
     prefault_line();
-    join_finish(&s, old, cnt, l);
+    join_finish(&s, old);
     return 1;
 }
 // Contiguous segments are joined only under memory-map pressure: the process's maps at the last count (maps_tick) at DM_VK_COALESCE_PCT (default 40, the share where
@@ -1507,26 +1495,52 @@ void vka_mem_join_due(void) {
         }
         if (r < 0) { atomic_store(&g_join_n, g_njoin); pthread_mutex_unlock(&g_pmu); break; }
         typeof(g_join[0]) q = g_join[r]; g_join[r] = g_join[--g_njoin]; atomic_store(&g_join_n, g_njoin);
-        pool_ent pe = g_pool[pi]; g_pool[pi].lazy = 2;   // (as a placement: mtl_pool_need and mtl_pool_del wait for it)
+        pool_ent pe = g_pool[pi]; g_pool[pi].lazy = 2;   // mtl_pool_need and mtl_pool_del wait for it
+        uint64_t limit = join_cap();
+        if (V.max_alloc && V.max_alloc < limit) limit = V.max_alloc;
+        vkp_request batch = vkp_batch(q, g_join, g_njoin, limit);
         pthread_mutex_unlock(&g_pmu);
-        seglist l = pe.segs; uintptr_t jlo = 0, jhi = 0; int k0 = 0, k1 = 0, c, done = 0, shared = 0, across = 0, alias = 0; uint64_t tj = mono_ns();
+        uintptr_t jlo = 0, jhi = 0; int k0 = 0, k1 = 0, done = 0, shared = 0, across = 0, alias = 0; uint64_t tj = mono_ns();
         pthread_mutex_lock(&g_pl);
         _Static_assert(sizeof(uintptr_t) == 8 && offsetof(seg_t, lo) == 0 && offsetof(seg_t, hi) == 8, "vkp_join reads a segment's bounds as two uint64_t");
-        c = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.a, q.e, &k0, &k1);
-        if (c > 1) {
+        int c = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.a, q.e, &k0, &k1);
+        // Check the actual allocation, including both rounded ends. Never
+        // widen across a hole, a different mapping kind or another owner.
+        if (c > 1 && (batch.a != q.a || batch.e != q.e)) {
+            int first, last;
+            int count = vkp_join(g_sg, sizeof *g_sg, g_nsg, batch.a, batch.e, &first, &last);
+            if (count > c && g_sg[last].hi - g_sg[first].lo <= limit) {
+                int compatible = 1;
+                for (int i = first; i <= last; i++)
+                    if (g_sg[i].fd_alias != g_sg[first].fd_alias || g_sg[i].refs != 1 ||
+                        !sl_has(&pe.segs, g_sg[i].lo)) { compatible = 0; break; }
+                if (compatible) {
+                    jlo = g_sg[first].lo; jhi = g_sg[last].hi;
+                    done = g_sg[first].fd_alias ? join_alias(first, last) : join(first, last);
+                    if (done) { q = batch; c = count; }
+                }
+            }
+        }
+        if (!done && c > 1) {
             jlo = g_sg[k0].lo; jhi = g_sg[k1].hi;
-            int nalias = 0; for (int k = k0; k <= k1; k++) { nalias += g_sg[k].fd_alias; if (g_sg[k].refs != 1 || !sl_has(&l, g_sg[k].lo)) shared = 1; }
+            int nalias = 0; for (int k = k0; k <= k1; k++) { nalias += g_sg[k].fd_alias; if (g_sg[k].refs != 1 || !sl_has(&pe.segs, g_sg[k].lo)) shared = 1; }
             alias = nalias && nalias != c;   // (placed and exported-alias parts mixed: not joined)
             int fits = jhi - jlo <= join_cap() && (!V.max_alloc || jhi - jlo <= V.max_alloc);
             // A part shared with another pool is joined as the contiguous joins do (join with no list: every pool that references the parts takes the new segment),
             // since the range is one the GPU is given now. These were left to the contiguous joins at each submission's start, which ran whatever the memory-map count
             // and are now kept for map pressure (DM_VK_COALESCE_PCT): without this, Kirby and the Forgotten Land's textures in a shader-code pool that lie across a
             // part shared with another pool were skipped (missing textures, `which are not joined (a part is shared with another pool)`, 2026-11-13)
-            if (!alias && fits) { seglist *lp = shared ? NULL : &l; done = nalias ? join_alias(k0, k1, lp) : join(k0, k1, lp); across = done && shared; }
+            if (!alias && fits) { done = nalias ? join_alias(k0, k1) : join(k0, k1); across = done && shared; }
         }
         pthread_mutex_unlock(&g_pl);
         pthread_mutex_lock(&g_pmu);
-        for (int i = 0; i < g_npool; i++) if (g_pool[i].id == pe.id) { if (!across) g_pool[i].segs = l; g_pool[i].lazy = 1; break; }   // (a join across pools updated every pool's list itself)
+        if (done) {
+            g_njoin = vkp_retire(g_join, g_njoin, pe.id, jlo, jhi);
+            atomic_store(&g_join_n, g_njoin);
+        }
+        // join_finish already rewrote the registered list. pe.segs points
+        // into that same array but still carries its pre-join length.
+        for (int i = 0; i < g_npool; i++) if (g_pool[i].id == pe.id) { g_pool[i].lazy = 1; break; }
         pthread_cond_broadcast(&g_lzcv);
         pthread_mutex_unlock(&g_pmu);
         static uint64_t nj; static _Atomic int nred;
@@ -1555,7 +1569,7 @@ void vka_mem_join_due(void) {
             }
             if (k0 < 0) break;
             uintptr_t clo = g_sg[k0].lo, chi = g_sg[k1].hi; int ccnt = k1 - k0 + 1;
-            if (!join(k0, k1, NULL)) break;
+            if (!join(k0, k1)) break;
             static uint64_t n_cjoin;
             if (++n_cjoin <= 16 || !(n_cjoin & 63))
                 VLOG("placed memory coalesced: %d contiguous segments joined into one %#lx+%#lx (total: %llu)", ccnt, (unsigned long)clo, (unsigned long)(chi - clo), (unsigned long long)n_cjoin);
