@@ -854,7 +854,10 @@ SEED = 'vk_prewarm.bin'   # the profile's prewarm seed list (dm/gfx/vk_android/v
 COMPUTE_SEED = 'vk_prewarm_compute.tsv'
 
 
-def seed_header(g):   # vk_prewarm_seed.h: the seed's bytes and compute keys for vka_pso.c
+RECIPE_MODULE = 'typedef struct { const char *name, *id; } dm_recipe_module_t;'
+
+
+def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes and compute keys for vka_pso.c
     p = g.dir / SEED
     b = p.read_bytes() if p.is_file() else b''
     p = g.dir / COMPUTE_SEED
@@ -895,9 +898,12 @@ def seed_header(g):   # vk_prewarm_seed.h: the seed's bytes and compute keys for
         sys.path.insert(0, str(HERE.parent / 'tools'))
         import vk_prewarm
         modules, data = vk_prewarm.recipe_list(g, recipes)
+        if not catalog:
+            L += [RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
+                  '#define dm_vk_recipe_module_count (sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0])',
+                  '#define dm_vk_recipes_len (sizeof dm_vk_recipes)']
         L += ['// Build-specific recipes derived from Asterwake. See android/NOTICE.md (GPL-3.0-or-later).',
-              '#define DM_VK_BUILD_RECIPES 1',
-              'static const struct { const char *name, *id; } dm_vk_recipe_modules[] = {',
+              'static const dm_recipe_module_t dm_vk_recipe_modules[] = {',
               *(f'    {{"{name}", "{build}"}},' for name, build in modules.items()),
               '};', 'static const unsigned char dm_vk_recipes[] __attribute__((aligned(8))) = {']
         for i in range(0, len(data), 32):

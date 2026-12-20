@@ -44,21 +44,37 @@ def generate(ids, out):
                 d['N' + k] = str(count(d[k]) if k in d else 0)
                 d.setdefault(k, '{{0}}')
             rows.append((title, program, d))
-            seeds.append(game.seed_header(g))
+            seeds.append(game.seed_header(g, catalog=True))
     keys = sorted(set().union(*(d.keys() for _, _, d in rows)))
     header = ['#pragma once', '#include <stdint.h>', '#include <stddef.h>', '#define DM_GAME_CATALOG 1']
     fields = ['const char *title;', 'int program;', 'unsigned multi;', 'unsigned seed;']
     data = [[f'"{title}"', str(program), str(int(bool(game.load(title).get("programs", ""))))] for title, program, _ in rows]
     seed_data = ['#pragma once', '#include "game_profile.h"']
     unique = list(dict.fromkeys(seeds))
+    # Keep build gates and recipe sizes with their seed. A selected pointer loses the array's sizeof.
+    recipes = ['dm_vk_recipes[]' in seed for seed in unique]
+    if any(recipes):
+        seed_data += [game.RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1']
     for i, seed in enumerate(unique):
-        seed_data.append(seed.replace('dm_vk_prewarm_', f'dm_seed_{i}_'))
+        seed_data.append(seed.replace('dm_vk_', f'dm_seed_{i}_'))
     for i, seed in enumerate(seeds):
         data[i].append(str(unique.index(seed)))
-    for k, typ in [('seed', 'unsigned char *'), ('compute', 'uint64_t *'), ('seed_len', 'size_t'), ('compute_count', 'size_t')]:
-        vals = ', '.join(f'dm_seed_{i}_{k}' for i in range(len(unique)))
-        seed_data += [f'static const {typ} dm_all_{k}[] = {{{vals}}};',
-                      f'#define dm_vk_prewarm_{k} (dm_all_{k}[dm_selected->seed])']
+
+    def select(name, typ, expr, absent=None):
+        vals = ', '.join(expr.format(p=f'dm_seed_{i}_') if present or absent is None else absent
+                         for i, present in enumerate(recipes))
+        seed_data.extend([f'static const {typ} dm_all_{name}[] = {{{vals}}};',
+                          f'#define dm_vk_{name} (dm_all_{name}[dm_selected->seed])'])
+
+    for name, typ in [('prewarm_seed', 'unsigned char *const'), ('prewarm_compute', 'uint64_t *const'),
+                      ('prewarm_seed_len', 'size_t'), ('prewarm_compute_count', 'size_t'),
+                      ('compute_first', 'size_t'), ('compute_builds', 'char *const *const')]:
+        select(name, typ, '{p}' + name)
+    if any(recipes):
+        select('recipe_modules', 'dm_recipe_module_t *const', '{p}recipe_modules', 'NULL')
+        select('recipe_module_count', 'size_t', 'sizeof {p}recipe_modules / sizeof {p}recipe_modules[0]', '0')
+        select('recipes', 'unsigned char *const', '{p}recipes', 'NULL')
+        select('recipes_len', 'size_t', 'sizeof {p}recipes', '0')
     for k in keys:
         values = [d[k] for _, _, d in rows]
         field = 'p_' + k.lower()

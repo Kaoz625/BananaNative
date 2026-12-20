@@ -1192,6 +1192,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - With `DM_VK_WORKER=0`, replacing a texel buffer view or an upscaler image can destroy it while recorded commands still reference it. → [Vulkan objects retired before their last recorded use](../reference/rendering.md#vulkan-objects-retired-before-their-last-recorded-use)
 - CPU-heavy command recording on draws with many uniform-word binding lookups (`sets: walk` taking over half of the draw path, replay recording 35-36 ms a frame at 2,235 draws on Adreno 840). → [Pending-write lookups on every uniform-word read in Vulkan replay (Android)](../reference/rendering.md#pending-write-lookups-on-every-uniform-word-read-in-vulkan-replay-android)
 - CPU texture uploads lose throughput on large block-linear levels. → [Large texture copies revisit scattered GOB columns](../reference/rendering.md#large-texture-copies-revisit-scattered-gob-columns)
+- Compiling the multi-game host reports a redefinition of `dm_vk_compute_first` or `dm_vk_compute_builds`. → [Duplicate prewarm symbols in the Android catalog](../reference/rendering.md#duplicate-prewarm-symbols-in-the-android-catalog)
 
 ## Shaders
 
