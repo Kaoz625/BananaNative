@@ -163,7 +163,7 @@ static int dm_fs_test_fail(const char *pt) {
 }
 static int in_txn_dir(const char *hp) { return save_txn_from_path(hp); }
 static int rm_tree(const char *p);
-// Commit durability. A commit's new version is a fresh copy (.new); the swap that makes it the save is a rename (or, on shared storage, a journal of renames whose marker
+// Commit durability. A commit stages a fresh copy (.new, only changed files for an additive FUSE commit); the swap that makes it the save is a rename (or, on shared storage, a journal of renames whose marker
 // is fsynced). Without the copy's data on the storage first, a power loss or a forced restart (the phone held off, a kernel reset) after the swap could leave the save as
 // files of the right names and sizes with their data never written: zeros, or nothing. So every file and folder of .new is fsynced before the swap, and the folder holding
 // the save after it. A filesystem that cannot sync (EINVAL, ENOTSUP, EROFS) is taken as it is; a file whose fsync fails otherwise (EIO, ENOSPC) refuses the commit
@@ -1164,13 +1164,13 @@ static Result commit_mount_locked(int i, int *notify_error) {
         return RES_FAIL;
     }
     char neu[1100]; snprintf(neu, sizeof neu, "%s.new", g_mnt[i].commit);
-    Result r = RES_OK;
+    Result r = RES_OK; int partial = 0;
     if (swap_journal_left(g_mnt[i].commit)) plat_swap_recover(g_mnt[i].commit);   // a swap an earlier commit of this run left part way: finished first, never its .new cleared
     if (swap_journal_left(g_mnt[i].commit)) { LOG("[RED] save commit: an unfinished save swap journal is left beside %s: refused, the save and its .new are kept for the next start's recovery", g_mnt[i].commit); r = RES_FAIL; }
     else if (!access(neu, F_OK) && rm_tree(neu)) { commit_err_log(neu, COMMIT_ERR_CLEAR, errno); r = RES_FAIL; }
-    else if (plat_clone_tree(g_mnt[i].dir, neu)) { commit_err_log(neu, COMMIT_ERR_CLONE, errno); r = RES_FAIL; }
+    else if (plat_stage_save(g_mnt[i].dir, g_mnt[i].commit, neu, &partial)) { commit_err_log(neu, COMMIT_ERR_CLONE, errno); r = RES_FAIL; }
     else if (dm_fs_test_fail("commitsync") || sync_tree(neu)) { LOG("[RED] save commit: the new version %s could not be written to the storage (fsync errno=%d; committed version unchanged)", neu, errno); rm_tree(neu); r = RES_FAIL; }
-    else if (plat_rename_swap(neu, g_mnt[i].commit)) {
+    else if (plat_publish_save(neu, g_mnt[i].commit, partial)) {
         int e = errno;
         if (swap_journal_left(g_mnt[i].commit)) LOG("[RED] save commit: the file-level swap stopped part way errno=%d: %s and its journal are kept, the next start (or commit) finishes it", e, neu);
         else { commit_err_log(neu, COMMIT_ERR_SWAP, e); rm_tree(neu); }
