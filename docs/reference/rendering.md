@@ -624,6 +624,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Found on:** [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md); the six games before it all switch to upper-left.
 - **Note:** the window's Y-direction system register under this origin is open ([Open: the window Y-direction register `SR_Y_DIRECTION`](shaders.md#open-the-window-y-direction-register-sr_y_direction)); the OpenGL layer renders through this origin ([GL orientation through the lower-left origin](#gl-orientation-through-the-lower-left-origin)), and Absolum combines it with a viewport swizzle ([Viewport swizzles applied as a flipped viewport](#viewport-swizzles-applied-as-a-flipped-viewport)).
 
+### Vulkan enumerations and completion records under memory pressure
+
+- **Symptom:** A failed allocation can turn a Vulkan enumeration or a completion record copy into a null pointer access.
+- **Cause:** A null output pointer asks Vulkan for a count. The old code could then walk that many records without storage. The replay could also retain a positive count after failing to copy its completion buffer.
+- **Fix:** Check allocations and enumeration results against the requested capacity. If copying the completion buffer fails, hand the recorded buffer to the completion thread. Failure to allocate essential recording or merge storage is fatal because discarding pending guest events can leave a waiter blocked.
+- **Found on:** Android NDK r30 static analysis of device setup and replay. No game-specific reproduction.
+
 ### Queue initialization captures the raster origin
 
 - **Symptom:** geometry appears inside out and almost black; a fullscreen indirect-lighting triangle is entirely culled even though its vertex data and polygon state match the game.

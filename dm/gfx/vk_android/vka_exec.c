@@ -189,7 +189,9 @@ void vka_rp_prog_forget(const prog_t *p) {
 }
 
 static void post(pop o) {
-    if (g_npost == g_postcap) { g_postcap = g_postcap ? g_postcap * 2 : 64; g_post = realloc(g_post, (size_t)g_postcap * sizeof *g_post); }
+    if (g_npost == g_postcap) { g_postcap = g_postcap ? g_postcap * 2 : 64; g_post = realloc(g_post, (size_t)g_postcap * sizeof *g_post);
+        if (!g_post) die("cannot allocate Vulkan completion records");
+    }
     g_post[g_npost++] = o;
 }
 
@@ -421,7 +423,7 @@ static void post_run(void *ops_, int n) {   // the completion thread, in submiss
             if (atomic_load(&g_fstart_f[k]) == f) { uint64_t t0 = atomic_load(&g_fstart[k]), t1 = now_ns(); if (t1 > t0) vka_floor_span(f, t1 - t0); }
             continue;
         }
-        if (ops[i].kind == 2 && ops[i].v) {   // a segment timestamp: the completion time less the GPU time from this report to the last
+        if (ops[i].kind == 2 && ops[i].v && q < nq) {   // a segment timestamp: the completion time less the GPU time from this report to the last
             uint64_t back = (uint64_t)((double)(tmax - gq[q++]) * g_sq_ns); uint64_t tk = nvn_timestamp_from_ns(g > back ? g - back : 0), tt = ops[i].type;
             uint64_t rec[2] = {DM_GAME_RENDER_COND ? 0 : tk, tk}; (void)tt;
             memcpy((void *)(uintptr_t)ops[i].addr, rec, sizeof rec); continue;
@@ -1030,6 +1032,7 @@ static pop *carry_take(uint64_t fence, uint64_t signal, pop *ops, int *n) {
     for (int i = 0; i < g_ncarry; i++) if (g_carry[i].fence <= signal) tot += g_carry[i].n;
     if (tot == *n) return ops;
     pop *all = malloc((size_t)tot * sizeof *all); int m = 0;
+    if (!all) die("cannot combine pending Vulkan completion records");
     for (int i = 0; i < g_ncarry; i++) {
         if (g_carry[i].fence <= signal) { if (g_carry[i].n) memcpy(all + m, g_carry[i].ops, (size_t)g_carry[i].n * sizeof *all); m += g_carry[i].n; free(g_carry[i].ops); }
         else g_carry[k++] = g_carry[i];
@@ -1060,7 +1063,12 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
         unsigned kc = g_slot_k; post((pop){7, 0, 0, 0, 0, kc + 1});
         if (tscal()) { g_cal_on[kc] = 1; g_cal_draws[kc] = (uint32_t)(g_stat_draws - g_sub_draws0); g_cal_sig[kc] = signal; }
     }
-    pop *ops = g_npost ? malloc((size_t)g_npost * sizeof *ops) : NULL; if (ops) memcpy(ops, g_post, (size_t)g_npost * sizeof *ops);
+    pop *ops = g_npost ? malloc((size_t)g_npost * sizeof *ops) : NULL;
+    if (ops) memcpy(ops, g_post, (size_t)g_npost * sizeof *ops);
+    else if (g_npost) {
+        // Transfer the recording buffer itself if a second copy cannot be allocated.
+        ops = g_post; g_post = NULL; g_postcap = 0;
+    }
     int n = g_npost; g_npost = 0;
     ops = carry_take(fence, signal, ops, &n);
     if (!g_cb) {
@@ -1746,7 +1754,7 @@ static int rc_known(uint64_t a, uint64_t *v) {   // a counter at a: 1 = known (*
         if (e->kind == RCK_CONST) return 0;
         if (!rc_sub_done(e->sub)) { if (e->kind != RCK_TS) return 0; *v = 0; return 1; }
     }
-    if (!vka_addr(a, 8, NULL, NULL, NULL)) return 0;
+    if (!a || !vka_addr(a, 8, NULL, NULL, NULL)) return 0;
     memcpy(v, (const void *)(uintptr_t)a, 8); return 1;
 }
 // DM_VK_RC_LOG=<lines>: render-conditional diagnostics, `rc` lines from the replay thread: each counter reset and report (type, address, submission), each condition (mode, the
