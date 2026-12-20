@@ -15,13 +15,14 @@ modules	main subsdk0 sdk
 romfs_marker	Data/resources.resource
 zip_store	.assets:.bank:.dat:.png:.resource:.ress
 
-mem_reserve	0x140000000
-mem_alias	0x118000000
+# The upstream 39-bit layout expands the alias to 64 GiB. Keep the 256 MiB front,
+# 256 MiB stack and 128 MiB heap when spelling out the full reservation.
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
 # Explicit upstream defaults required by Banana Native.
 mem_stack	0x10000000
 app_pool	0xCD500000
 sys_resource	0x1000000
-address_space	39
 
 present_interval	display
 fps_limit	60

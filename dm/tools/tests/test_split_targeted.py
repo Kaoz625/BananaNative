@@ -262,4 +262,15 @@ class Targeted(unittest.TestCase):
     def key(s): return ss.skey(*s)
 
 
+class ContraSources(unittest.TestCase):
+    def test_operation_galuga_keeps_duplicate_only_asset(self):
+        with mock.patch.object(ss, 'GAME', ss._game.load('0100CF401A98E000')):
+            sources = {s.split('#', 1)[0] for s in ss.map_sources()}
+            expected = sources | {'Data/sharedassets14.assets'}
+            files = [(None, name) for name in expected | {'Data/resources.resource'}]
+            selected, reason = ss.profile_files(files, [])
+            self.assertIsNone(reason)
+            self.assertEqual(selected, expected)
+
+
 if __name__ == '__main__': unittest.main()
