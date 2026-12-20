@@ -34,6 +34,8 @@ The translator decodes Ampere code natively (job `arch: sm86`; [Ampere shader co
 
 **Opening island close-up (resolved on the Thor, 2026-12-20).** Check the approach to the INGOT ISLE sign through the mine entrance. The wide shot alone misses the failure. On v458752 with Adreno 740 and Qualcomm 512.676, enabling `DM_VK_PUSH_DELTA` live at frame 2209 made the rock and ground disappear. Disabling it at frame 2461 brought them back. Refreshing descriptors on pipeline changes kept the terrain visible with partial updates enabled.
 
+**Baboomtown fur and window grilles (resolved on the Thor, 2026-12-20).** On v458752, inspect the yellow windows under the karaoke sign during the Ingot Isle Cave-In title, then move toward the miners and watch the fur over consecutive frames. On Qualcomm 512.676 the 41,028-index draw used `5e6ed38287cbae9d` / `ade358c9e65adf31` for depth and `35e713b866559718` / `36a5d83b9604ed63` for colour. Disabling pressure retirement, pushing full descriptors, adding barriers and preserving vertex arithmetic precision left the flicker. The [masked prepass workaround](../../../docs/reference/rendering.md#masked-depth-prepasses-on-older-qualcomm-drivers-android) restored the grilles and fur in both recorded sequences. Turnip 27.0.0 R3 drew them consistently.
+
 **Opening checkerboard (resolved on the Thor, 2026-12-20).** On v458752 with Qualcomm 512.676, the island sky showed a grid on both the preview and candidate. The 1397×786 depth image was smooth. Fragment shader `27e0acde07ad5dd7` copied it into a 698×393 depth attachment with intermittent 16×16 blocks. Lighting shader `12f8bbcc993cd380` then failed the depth test in those blocks. Composite `3f715b6b3de56daf` doubled their width to 32 pixels, or 44 at 1920×1080. Vertex shader `1ee7ea5a03bdd780` maps the screen triangle to UVs (0,0), (2,0), (0,2) with constant clip W. With the [viewport workaround](../../../docs/reference/rendering.md#depth-copy-interpolation-on-older-qualcomm-drivers-android), the grid signature fell from 72/641 to 0/596 recorded frames at fixed 73% resolution (`43356091a6bc`) and from 75/582 to 0/557 on automatic resolution (`b4d1c9097728`). These are short opening sequences.
 
 The scene renders into 1676×943 targets (R11G11B10F colour), agl's upscaler takes it to 2304×1296, and that is copied to the 2880×1620 window ([Window size](#window-size) has where those come from and the phone's 1920×1080 setting). On the way to the first picture:
@@ -142,6 +144,7 @@ Current (2026-11-13, branch `dkb-wide`): the 3D camera and the 2D layer follow t
 
 ## Found on this game
 
+- [Masked depth prepasses on older Qualcomm drivers](../../../docs/reference/rendering.md#masked-depth-prepasses-on-older-qualcomm-drivers-android)
 - [Partial descriptor pushes across graphics pipeline changes](../../../docs/reference/rendering.md#partial-descriptor-pushes-across-graphics-pipeline-changes-on-older-qualcomm-drivers-android).
 - [Depth copy interpolation on older Qualcomm drivers](../../../docs/reference/rendering.md#depth-copy-interpolation-on-older-qualcomm-drivers-android).
 - [Graphics pipeline memory during scene changes on older Qualcomm drivers](../../../docs/reference/memory.md#graphics-pipeline-memory-during-scene-changes-on-older-qualcomm-drivers-android).

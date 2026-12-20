@@ -1230,11 +1230,13 @@ static int pw_set_add(uint64_t h) {   // 1 = new
 }
 // Every record is kept in memory for the run (the loaded ones first, then the new ones); DM_VK_PREWARM_KEEP applies when the list is written (pw_save keeps the newest).
 // The cap was checked here against the count including the loaded records, so a list that had reached it took no new key ever again: it froze
-static void pw_append(const pwrec *r, const void *kb) {   // caller holds g_pw_mu
+static int pw_append(const pwrec *r, const void *kb, uint64_t hash) {   // caller holds g_pw_mu
     size_t sz = pw_size(r);
-    if (g_pw_len + sz > g_pw_cap) { size_t nc = g_pw_cap ? 2 * g_pw_cap : 65536; while (nc < g_pw_len + sz) nc *= 2; uint8_t *n = realloc(g_pw_buf, nc); if (!n) return; g_pw_buf = n; g_pw_cap = nc; }
+    if (g_pw_len + sz > g_pw_cap) { size_t nc = g_pw_cap ? 2 * g_pw_cap : 65536; while (nc < g_pw_len + sz) nc *= 2; uint8_t *n = realloc(g_pw_buf, nc); if (!n) return 0; g_pw_buf = n; g_pw_cap = nc; }
+    // Publish the hash and count only once the record has storage.
+    if (!pw_set_add(hash)) return 0;
     memcpy(g_pw_buf + g_pw_len, r, sizeof *r); memset(g_pw_buf + g_pw_len + sizeof *r, 0, sz - sizeof *r); memcpy(g_pw_buf + g_pw_len + sizeof *r, kb, r->klen);
-    g_pw_len += sz; g_pw_n++;
+    g_pw_len += sz; g_pw_n++; return 1;
 }
 // A graphics pipeline's stages as a record's five slots (vka_pwlist.h): a vertex pipeline's are its first five, a mesh pipeline's mesh, fragment and task
 static void pw_slots(vka_shader *const sh[VKA_NSTAGE], vka_shader *s5[5], int *kind) {
@@ -1253,7 +1255,7 @@ static void pw_note(int kind, vka_shader *const sh[5], const void *kb, uint32_t 
     }
     uint64_t h = vka_pw_hash(&r, kb);
     pthread_mutex_lock(&g_pw_mu);
-    if (pw_set_add(h)) { pw_append(&r, kb); g_pw_dirty = 1; }
+    if (pw_append(&r, kb, h)) g_pw_dirty = 1;
     pthread_mutex_unlock(&g_pw_mu);
 }
 // A compute pipeline the frame path made: its record, with the retype masks as key bytes when its images are retyped (vka_pwlist.h VKA_PW_CS_MASKS), so the next run's
@@ -1271,7 +1273,7 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
         n++;
         if (!ok) { (*skipped)++; continue; }
         r.bad = 0;
-        if (pw_set_add(vka_pw_hash(&r, kb))) { pw_append(&r, kb); took++; }
+        took += pw_append(&r, kb, vka_pw_hash(&r, kb));
     }
     return (int)took;
 }

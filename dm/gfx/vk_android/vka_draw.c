@@ -1886,8 +1886,9 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
         int n = g_wk.n[st];
         if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 16) VRED("shader %016llx: %s; skipped", (unsigned long long)s->key, g_wk.why[st]); return 0; }
         any_pool |= g_wk.pool[st];
-        int depth_copy = st == 1 && V.qcom_old && DM_GAME_DEPTH_COPY_FS && s->key == DM_GAME_DEPTH_COPY_FS &&
-                         sh[0] && sh[0]->key == DM_GAME_DEPTH_COPY_VS && !sh[2] && !sh[3] && !sh[4] && !R.ncolor && R.df;
+        int depth_copy = st == 1 && V.qcom_old && s->key == DM_GAME_DEPTH_COPY_FS &&
+                         sh[0] && sh[0]->key == DM_GAME_DEPTH_COPY_VS && !sh[2] && !sh[3] && !sh[4] && !R.ncolor && R.df &&
+                         vka_depth_copy_module(s->lib, s->e);
         if (!stage_writes(d, st, s, g_wk.r[st], n, g_wk.pool[st], st == 5 ? c0 : NULL, depth_copy)) return 0;
     }
     if (g_prof) g_ps[1] += cntvct() - t1_;
@@ -3055,6 +3056,13 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     for (uint32_t i = 0; i < R.ncolor; i++) if (k.cfmt[i] && k.att[i].mask) { nc_w++; if (!k.att[i].en) opq_w = 1; }
     int ds_w = !d->rast_discard && (((R.df != VK_FORMAT_UNDEFINED) && d->ds.dt && d->ds.dw) || ((R.sf != VK_FORMAT_UNDEFINED) && d->ds.st && (d->st_wmask[0] || d->st_wmask[1])));
     int wait_why = vkpg_draw_waits(draw_writes(sh, d), d->rast_discard != 0 || d->tf_on != 0, ds_w, opq_w, nc_w, R.full_w, R.full_h);
+    // Older Qualcomm drivers intermittently lose alpha-tested coverage when all
+    // colour writes are masked in a depth prepass. Select the absent alpha
+    // channel on RGB11F so the pipeline keeps the fragment path without writing RGB.
+    if (V.qcom_old && !nc_w && ds_w && d->ds.dt && d->ds.dw && k.ncolor &&
+        k.cfmt[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32 && fs && (fs->fcomp[0] & VK_COLOR_COMPONENT_A_BIT) &&
+        (fs->e->fout_mask & 1) && (fs->e->fout_types & 3) == DMSH_VK_TYPE_FLOAT)
+        k.att[0].mask = VK_COLOR_COMPONENT_A_BIT;
     VkPipeline p = vka_gfx_pipeline_wait(sh, &lay, &k, wait_why);
     if (!p) { g_skipped++; if (vks_pipeline_counts(vka_pso_wait)) g_skip_dev[VKS_PIPELINE]++; return; }   // the driver refused it (logged when it was made); one still being made in the background is not the driver's (vka_skipwarn.h)
     // DM_VK_INSTANCE: a direct indexed draw of one instance with only vertex and pixel shaders, their base modules and no retyped inputs may join the open run (its

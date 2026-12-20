@@ -538,7 +538,7 @@ static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_
 // pixel shader's early discards made demotions (kill_demote)
 // The profile identifies a depth-only fragment shader whose entire operation
 // is a 2D sample at location 0. Check the descriptor ABI on older libraries too.
-static int depth_copy_module(const vka_shlib *lib, const dmsh_vk_entry *e) {
+int vka_depth_copy_module(const vka_shlib *lib, const dmsh_vk_entry *e) {
     if (!V.qcom_old || !DM_GAME_DEPTH_COPY_FS || !e || e->key != DM_GAME_DEPTH_COPY_FS ||
         e->stage != DMSH_VK_STAGE_FS || e->bind_count != 2) return 0;
     const dmsh_vk_bind *b = vka_shlib_binds(lib, e);
@@ -548,7 +548,7 @@ static int depth_copy_module(const vka_shlib *lib, const dmsh_vk_entry *e) {
 }
 
 static uint32_t *lib_words(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, size_t *nb, char *err, size_t errn) {
-    if (depth_copy_module(L, e)) {
+    if (vka_depth_copy_module(L, e)) {
         static const uint32_t code[] =
 #include "depth_copy_words.h"
         ;

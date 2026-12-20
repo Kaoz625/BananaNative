@@ -480,6 +480,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** such a pass draws into a colour shadow of the same pixel size, copied in before and back after the pass through a buffer, as a compressed render target is ([Compressed textures as render targets through an uncompressed shadow](#compressed-textures-as-render-targets-through-an-uncompressed-shadow); `shrt_block`; D16 and D32F, whose Metal pixel is the NVN pixel; not D24S8).
 - **Found on:** [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md).
 
+### Masked depth prepasses on older Qualcomm drivers (Android)
+
+- **Symptom:** character fur flickers between smooth and textured patches. Window grilles break into a moving checkerboard during a scene transition.
+- **Cause:** on Qualcomm 512.676, a depth prepass with all colour writes masked intermittently produces wrong coverage on alpha-tested geometry. A later colour pass tests for exact depth equality. Changing only the colour output state reproduced and cleared the fault in the same scene. The internal driver cause remains open.
+- **Fix:** driver workaround in `vka_draw.c`. For depth writes with no colour writes, a float fragment output with alpha at location zero and an R11G11B10 float target there, select just alpha in the pipeline write mask. That format has no alpha storage, so RGB stays untouched. The depth test, shader discards and pipeline wait policy stay unchanged.
+- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on Adreno 740.
+
 ### Depth copy interpolation on older Qualcomm drivers (Android)
 
 - **Symptom:** a full-screen depth copy writes a grid of near and far values over smooth sky. Lights tested against it disappear in square patches.
