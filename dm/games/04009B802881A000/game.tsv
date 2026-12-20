@@ -28,7 +28,7 @@ shader_versions	v0
 # as 1/60 s of game time, so patches.py's clock gate gives each frame its real length at every limit, 60 included, see the note's Game speed)
 guest_vk	mailbox resolve_again align_uploads pcache pdedup high_rate
 # the host's frame limit by default: 60, the rate it ran at before; with it the launcher's Frame rate cap row offers a frame limit, and with guest_vk high_rate also
-# 120 and 90 where the display has a mode that fast
+# 120 and 90 where the display has a mode that fast and Android's refresh setting allows it
 fps_limit	60
 
 # ---- Input ----
