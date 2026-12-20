@@ -311,6 +311,13 @@
 - **Fix:** Return the requested size to the embedded caller. The caller runs the same staged module or variant again with that size, appends to the first pass's log, and publishes output after the existing completeness checks. Desktop rewrite failures also stop and reap the remaining child processes.
 - **Check:** `test_pack_android.py` exercises a staged second pass, its combined log, and restoration of the caller's environment.
 
+### A failed shader reflection stops a resumed Vulkan build
+
+- **Symptom:** One module without a valid entry point can stop every attempt to resume a build. A cached fragment shader can also retain obsolete mesh inputs.
+- **Cause:** Reflection assumed every module had an entry point. The result stamp tracked vertex padding partners but omitted fragment primitive inputs and compression level.
+- **Fix:** Report module errors per shader. Propagate cancellation, memory and I/O errors. Validate the fragment input set and compression setting before reusing a result.
+- **Found on:** [Peanuts Native preparation audit](https://github.com/igawa6/peanuts-native/commit/b13a100ac68a7393071db996e9989e37d0f9bd3a), checked with synthetic inputs.
+
 ### The cached shader library belongs to another split package (Android)
 
 - **Symptom:** Preparing a changed shader package copies a cached library built from the previous package.
