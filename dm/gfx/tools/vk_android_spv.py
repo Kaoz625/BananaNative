@@ -87,6 +87,7 @@ class Module:
     def model(self): return EXEC_MODELS.get(self.entry[1]) if self.entry else None
 
     def interface(self):
+        if self.entry is None: raise ValueError('no OpEntryPoint')
         _, k = string_at(self.entry, 3)
         return self.entry[k:]
 
