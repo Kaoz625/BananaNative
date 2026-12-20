@@ -1011,3 +1011,10 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** Placement may wait for a pending give-back. A recently released range can be placed again, and the give-back itself can block on GPU completion or the placement lock.
 - **Fix:** The existing 256-placement log includes cumulative waits and the three placement reasons responsible for the most bytes. A ring of 64 released ranges counts exact matches placed again within two seconds. Each release counts once.
 - **Found on:** [Peanuts Native placement diagnostics](https://github.com/igawa6/peanuts-native/commit/92b169ba), exercised with synthetic placement events.
+
+### Repeated misses on unmapped Vulkan addresses
+
+- **Symptom:** Repeated lookups outside placed segments take the segment lock and aligned pool requests repeatedly scan every pool.
+- **Cause:** The segment cache only remembered hits. A low-bit mask mapped aligned addresses to the same pool cache slot.
+- **Fix:** Hash the address granule in each cache. Keep one half-open unmapped interval per segment slot and invalidate both answers together on a segment generation change.
+- **Found on:** DOOM Eternal in the [Peanuts Native segment lookup measurements](https://github.com/igawa6/peanuts-native/commit/a66cece1) and [pool profiling](https://github.com/igawa6/peanuts-native/commit/f16dbcb0). Banana device performance remains unmeasured.
