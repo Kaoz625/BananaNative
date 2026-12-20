@@ -6260,7 +6260,8 @@ def split_main():
     targeted = os.environ.get('DM_SPLIT_TARGETED') == '1'
     out, target_cache, target_jobs = None, None, ()
     if targeted:
-        want, why = profile_files(files, main_v)
+        version = single_shader_version(main_v)
+        want, why = profile_files(files, main_v, version)
         if rd:   # the targeted and the full scan keep their results apart, so a full scan the targeted one fell back to resumes as the full scan
             os.makedirs(rd, exist_ok=True)
             for f in os.listdir(rd):
@@ -6278,12 +6279,13 @@ def split_main():
                 try:
                     out = split_tables(list(results), big, todo, dumps, J, common, zdicts, target_cache, targeted=True)
                     stage('comparing the shaders found with the app\'s list')
-                    why = profile_differs(out, pairsout, psopairsout)
+                    why = profile_differs(out, pairsout, psopairsout, version)
                 except Fallback as e: why = str(e)
                 if why:
                     out = None; why = 'the targeted scan ' + why
                     if failed:
                         with open(failed, 'w') as f: f.write(dg + '\n')
+                elif version: print(f'targeted split: its tables match the profile for {version}', flush=True)
                 else: print('targeted split: its tables are the profile\'s, byte for byte', flush=True)
         if out is None: print(f'targeted split: not taken, {why}: every file is scanned', flush=True)
     if out is None:
@@ -6323,7 +6325,37 @@ def build_id(path):
 
 NOT_ROMFS = ('/glslc_capture/', '/ue_shaders/', '/nvn_shdump')   # map sources that are no RomFS file (main's have no leading '/'): main() reads them on every run
 
-def profile_files(files, main_v):
+def single_shader_version(mains):
+    versions = GAME.words('shader_versions', '')
+    if len(mains) != 1 or len(versions) < 2: return None
+    build = build_id(mains[0])
+    matches = [v for v, mods in GAME.builds().items() if build and mods.get('main') == build and v in versions]
+    return matches[0] if len(matches) == 1 else None
+
+
+def version_sources(version):
+    """Only explicit optional rows for other builds may excuse a missing source. Shared keys can first occur in any version."""
+    optional = optional_keys(version)
+    sources = {}
+    with open(GAME.table('shader_map.tsv'), encoding='utf-8') as f:
+        for line in f:
+            c = line.rstrip('\n').split('\t')
+            if len(c) > 4 and c[0].endswith('.bin') and c[4].startswith('/') and not c[4].startswith(NOT_ROMFS):
+                name = c[4][1:].removeprefix(version + '/')
+                sources[name] = sources.get(name, False) or c[3] not in optional
+    return sources
+
+
+def version_map_rows(rows):
+    # The union may locate the same record elsewhere. Retain the package, stage, key and any additional fields.
+    result = []
+    for line in rows:
+        c = line.split('\t')
+        result.append('\t'.join(c[:1] + c[2:4] + c[5:]) if len(c) > 4 and c[0].endswith('.bin') else line)
+    return sorted(result)
+
+
+def profile_files(files, main_v, version=None):
     """DM_SPLIT_TARGETED=1 (the phone's split, pack_android.py's): the RomFS files that hold the shaders of the profile's shader_map.tsv, when each main's build is one
     of the profile's build rows. A map row's source names where its key first appears: a RomFS file, or a member inside one ('/Lib/agl/agl_resource.sarc.zs/agl_technique_pfx.sharcb#BAHS@...'
     is in the RomFS file Lib/agl/agl_resource.sarc.zs), with the scan's version tags (v327680/..., aoc/...). Its file is the prefix of the source, ending at a '/', '#' or ':'
@@ -6336,8 +6368,10 @@ def profile_files(files, main_v):
         b = build_id(p)
         if b not in builds: return None, f'main\'s build {b} is not one the profile was made from ({", ".join(sorted(builds)) or "it has no build rows"})'
     rels, want = {r for _, r in files}, set()
-    for s in map_sources():
+    sources = version_sources(version) if version else dict.fromkeys(map_sources(), True)
+    for s, required in sources.items():
         r = source_file(s, rels)
+        if r is None and not required: continue
         if r is None: return None, f'the profile\'s shader_map.tsv names /{s}, and the dump has no such file'
         want.add(r)
     # the files that hold only copies of shaders found earlier name no row's source, but their variations can pair them anew (Donkey Kong Bananza: 42 of its 15,576
@@ -6345,7 +6379,12 @@ def profile_files(files, main_v):
     # the comparison with the profile's tables decides
     fl = GAME.table('shader_files.tsv')
     if os.path.isfile(fl):
-        with open(fl, encoding='utf-8') as f: want |= {r for ln in f if not ln.startswith('#') and (r := ln.rstrip('\n')) in rels}
+        with open(fl, encoding='utf-8') as f:
+            for ln in f:
+                if ln.startswith('#'): continue
+                r = ln.rstrip('\n')
+                if version: r = r.removeprefix(version + '/')
+                if r in rels: want.add(r)
     return want, None
 
 def map_sources():
@@ -6361,7 +6400,8 @@ def source_file(s, rels):
     """The RomFS file of a map source (without its leading '/'): the shortest prefix ending at a '/', '#' or ':' or the end that is a file of the dump (rels), or None.
     ':' ends a Unity bundle's file before its member ('/Data/data.unity3d:Resources/...'): without it Fire Emblem Engage, Castlevania: Belmont's Curse and Pokémon
     Brilliant Diamond found no file for such a source, and the targeted scan was not taken"""
-    return next((s[:i] for i in [i for i, ch in enumerate(s) if ch in '/#:'] + [len(s)] if s[:i] in rels), None)
+    if s in rels: return s
+    return next((s[:m.start()] for m in re.finditer(r'[/#:]|@0x[0-9a-fA-F]+', s) if s[:m.start()] in rels), None)
 
 def cpk_map_entries(files):
     """The targeted scan's CPK entries (cpk_jobs' names): {rel of a .cpk of files: {entry names}} from the map's sources '/<cpk>/<entry>#…' (cpk_shaders labels each
@@ -6379,14 +6419,14 @@ def matches_legacy_pairs(expected, current, mesh_pairs):
     extra = [f'{a}\t{b}' for a, b, kind in mesh_pairs if kind == 'mesh']
     return bool(extra) and expected == sorted(current + extra)
 
-def profile_differs(t, pairsout, psopairsout):
+def profile_differs(t, pairsout, psopairsout, version=None):
     """None when each table the targeted scan made is the profile's byte for byte (the profile's tables are a full scan's of the same build), else which is not.
     A file that holds only shaders found earlier is named in no row's source, but its variations can still pair them (var_pairs, mesh_facts): unless the profile's
     shader_files.tsv lists it, the targeted scan leaves it out, and this comparison sends such a dump to the full scan. A table the profile does not have is not compared.
     A registered build may lack keys of the map (shader_optional.tsv: Mario Kart World 1.8.0 as update 917504 lacks one agl compute program). The targeted scan reads the
     file each such key's row names, so a key it did not find is not in the dump: the profile's tables less those keys (absent_tables) are what a full scan of it makes"""
     have = {r[3] for r in t['rows']}
-    absent = optional_keys() & (map_keys(GAME.table('shader_map.tsv')) - have)
+    absent = optional_keys(version) & (map_keys(GAME.table('shader_map.tsv')) - have)
     for name, text in (('shader_map.tsv', t['map']), ('shader_facts.tsv', t['facts']), ('shader_pairs.tsv', t['pairs'] if pairsout else None), ('pso_pairs.tsv', t['pso'] if psopairsout else None)):
         p = GAME.table(name)
         if text is None or not os.path.isfile(p): continue
@@ -6395,6 +6435,7 @@ def profile_differs(t, pairsout, psopairsout):
         # (Orbitals Deluxe Edition: its map's first line named the title ID, the split now writes the game's name, and every file was scanned in full)
         expected, current = tables_data(want), tables_data(text)
         if expected == current: continue
+        if version and name == 'shader_map.tsv' and version_map_rows(expected) == version_map_rows(current): continue
         if name == 'shader_pairs.tsv' and matches_legacy_pairs(expected, current, t['mesh_pairs']):
             print('targeted split: compared the legacy pair table including the scanned mesh-to-pixel pairs', flush=True)
             continue
@@ -6405,11 +6446,19 @@ def profile_differs(t, pairsout, psopairsout):
 def tables_data(text):   # a table's lines less its comment lines ('#')
     return [ln for ln in text.splitlines() if not ln.startswith('#')]
 
-def optional_keys():
+def optional_keys(version=None):
     """The keys of the profile's shader_map.tsv that only some of its registered builds have (shader_optional.tsv; scripts/pack_android.py optional_keys)"""
     p = GAME.table('shader_optional.tsv')
     if not os.path.isfile(p): return set()
-    with open(p, encoding='utf-8') as f: return {ln.split('\t')[0] for ln in f.read().splitlines() if ln and not ln.startswith('#')}
+    keys = set()
+    with open(p, encoding='utf-8') as f:
+        for line in f:
+            if not line.strip() or line.startswith('#'): continue
+            key, _, note = line.strip().partition('\t')
+            m = re.search(r'\((v[0-9]+)\) only$', note)
+            if version and (not m or m[1] == version or m[1] not in GAME.words('shader_versions')): continue
+            keys.add(key)
+    return keys
 
 def map_keys(path):
     """The keys of a shader_map.tsv's package rows (column 4)"""
