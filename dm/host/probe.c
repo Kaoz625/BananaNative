@@ -474,7 +474,7 @@ static void teleport_live(void) {
     if (!c || c - e >= (long)sizeof stage || strlen(c + 1) >= sizeof guid) { LOG("[RED] teleport: DM_TELEPORT=<stage>,<arrival GUID> (or ? for the last door's)"); return; }
     memcpy(stage, e, (size_t)(c - e)); stage[c - e] = 0; strlcpy(guid, c + 1, sizeof guid);
     char *sp = (char *)(uintptr_t)sb, *gp = (char *)(uintptr_t)gb;
-    memset(sp, 0, 128); memcpy(sp, stage, strlen(stage)); memset(gp, 0, 64); memcpy(gp, guid, strlen(guid));
+    memset(sp, 0, 128); memcpy(sp, stage, strlen(stage) + 1); memset(gp, 0, 64); memcpy(gp, guid, strlen(guid) + 1);
     *(int32_t *)(uintptr_t)(req + 0x20) = 1; *(int32_t *)(uintptr_t)(req + 0x30) = 1; *(int32_t *)(uintptr_t)(req + 0x34) = 2;
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
     *(volatile uint8_t *)(uintptr_t)req = 1;
