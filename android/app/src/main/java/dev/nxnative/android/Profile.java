@@ -976,7 +976,7 @@ final class Profile {
     /** The rates above 60 a high_rate game's frame limit list adds (Prefs.paceCaps), fastest first */
     static final int[] HIGH_CAPS = {120, 90};
     /** A limited game's frame limit choices: caps (Prefs.PACE_CAPS: 0 = 60, then the lower ones), and for a high_rate game first the HIGH_CAPS that the display's fastest
-     *  mode (maxHz, from its supported modes; 0 = not known) reaches, so a 60 Hz display shows the same list as before and a 120 Hz one 120 and 90 too */
+     *  mode reaches (maxHz: held to Android's peak refresh setting, Prefs.maxHz; 0 = not known), so a 60 Hz display shows the same list as before and a 120 Hz one 120 and 90 too */
     static int[] paceCaps(int[] caps, boolean high, float maxHz) {
         int n = 0; int[] hi = new int[HIGH_CAPS.length];
         if (high) for (int v : HIGH_CAPS) if (maxHz >= v - 1) hi[n++] = v;
@@ -984,8 +984,6 @@ final class Profile {
         System.arraycopy(hi, 0, out, 0, n); System.arraycopy(caps, 0, out, n, caps.length);
         return out;
     }
-    /** The fastest of a display's mode refresh rates (Hz), 0 for none (Prefs.maxHz reads the main display's supported modes) */
-    static float maxHz(float[] modes) { float hz = 0; for (float m : modes) hz = Math.max(hz, m); return hz; }
     /** The frame limit that applies: the saved one (Prefs.paceCap) where the list (paceCaps) offers it, else 0 (60). A saved 120 or 90 on a display with no mode for it
      *  is 60 at launch, in Game settings and in the in-game panel alike; the saved value stays, so it applies again on a display that has the mode */
     static int effectiveCap(int saved, int[] offered) { for (int v : offered) if (v == saved) return saved; return 0; }

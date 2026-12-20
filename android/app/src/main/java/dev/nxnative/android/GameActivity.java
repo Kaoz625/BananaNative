@@ -1320,6 +1320,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (Prefs.ramSaverLevel(this, id) == 2) Native.note("RAM saver: Strong (DM_VK_RAM_SAVER=2); frame generation " + (Lsfg.on(this, titleId()) ? "on" : "off"));
             Native.note(gpuNote + " (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host's [vk] driver line says which ran)");
             Native.note(Recommend.logLine(Prefs.recStates(this, id)));   // each recommended setting with its value and source (yours / recommended / default); env.txt lines come later and win
+            if (Prefs.highRate(id) && Prefs.limited(id)) {   // what the frame limit list came from: the main display's modes and Android's peak refresh setting (Prefs.maxHz)
+                float[] modes = Lsfg.panelModes(this); float peak = Lsfg.peakHz(this); int eff = Prefs.effectivePaceCap(this, id), saved = Prefs.paceCap(this, id);
+                Native.note(String.format(Locale.ROOT, "[nxlaunch] frame limit %d fps (saved %d): the main display's fastest mode %d Hz, Android's peak refresh setting %.2f Hz (0: unset or not readable), so limits up to %d Hz",
+                        eff <= 0 ? 60 : eff, saved <= 0 ? 60 : saved, PanelRates.maxHz(modes, 0f), peak, PanelRates.maxHz(modes, peak)));
+            }
             if (resNote != null) Native.note(resNote);
             if (shapeNote != null) Native.note(shapeNote);
             for (String n : advNotes) Native.note(n);

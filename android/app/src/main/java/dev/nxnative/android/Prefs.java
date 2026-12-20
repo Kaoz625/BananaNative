@@ -310,16 +310,10 @@ final class Prefs {
     static int paceOf(String titleId, int v) { for (int h : Profile.HIGH_CAPS) if (v == h && highRate(titleId)) return v; return paceOf(v); }
     /** A limited game's frame limit choices (PACE_CAPS; a high_rate game's also 120 and 90 where this display's fastest mode reaches them: Profile.paceCaps) */
     static int[] paceCaps(Context c, String titleId) { return Profile.paceCaps(PACE_CAPS, highRate(titleId), highRate(titleId) ? maxHz(c) : 0); }
-    /** The fastest refresh rate among the main display's modes (Hz), 0 when it can't be read */
-    static float maxHz(Context c) {
-        android.hardware.display.DisplayManager dm = c.getSystemService(android.hardware.display.DisplayManager.class);
-        android.view.Display d = dm == null ? null : dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
-        if (d == null) return 0;
-        android.view.Display.Mode[] modes = d.getSupportedModes();
-        float[] hz = new float[modes.length];
-        for (int i = 0; i < modes.length; i++) hz[i] = modes[i].getRefreshRate();
-        return Profile.maxHz(hz);
-    }
+    /** The fastest refresh the main display runs a game at (Hz), 0 when it can't be read: its fastest mode held to Android's own peak refresh setting (Lsfg.maxHz,
+     *  PanelRates.maxHz, the rule frame generation's choices use). A display set to 60 Hz in Android's settings keeps its 120 Hz mode in its list, and a window
+     *  that asks for 120 then stays at 60; the current mode is not read, so a display resting at 60 Hz that would switch still offers 120 */
+    static float maxHz(Context c) { return Lsfg.maxHz(c); }
     /** The frame limit that applies to a limited game now (Profile.effectiveCap): paceCap where this display's list offers it, else 0 (60). Launch, Game settings and the
      *  in-game panel all use it; the saved value (paceCap) is not changed */
     static int effectivePaceCap(Context c, String titleId) { return Profile.effectiveCap(paceCap(c, titleId), paceCaps(c, titleId)); }
