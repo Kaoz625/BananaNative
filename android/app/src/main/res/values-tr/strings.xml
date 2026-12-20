@@ -972,6 +972,8 @@
     <string name="ready_this_phone">Bu telefon</string>
     <string name="ready_gpu_driver_picked">Seçilen GPU sürücüsü</string>
     <string name="ready_gpu_and_driver">GPU ve sürücü</string>
+    <string name="prepare_foreign_pack">Bu paket başka bir uygulamaya ait.</string>
+    <string name="prepare_invalid_pack_path">Paket yolu geçersiz.</string>
     <string name="prepare_step_checking_the_dump">Döküm denetleniyor</string>
     <string name="prepare_step_rewriting_the_game_s_code">Oyunun kodu yeniden yazılıyor</string>
     <string name="prepare_step_finding_the_shaders">Gölgelendiriciler bulunuyor</string>

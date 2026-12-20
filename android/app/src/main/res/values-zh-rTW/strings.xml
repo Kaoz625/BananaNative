@@ -966,6 +966,8 @@
     <string name="ready_this_phone">這部手機</string>
     <string name="ready_gpu_driver_picked">已選的 GPU 驅動</string>
     <string name="ready_gpu_and_driver">GPU 和驅動</string>
+    <string name="prepare_foreign_pack">此遊戲包屬於其他應用程式。</string>
+    <string name="prepare_invalid_pack_path">遊戲包路徑無效。</string>
     <string name="prepare_step_checking_the_dump">檢查傾印</string>
     <string name="prepare_step_rewriting_the_game_s_code">重寫遊戲程式碼</string>
     <string name="prepare_step_finding_the_shaders">查找著色器</string>

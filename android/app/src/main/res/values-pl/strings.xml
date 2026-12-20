@@ -982,6 +982,8 @@
     <string name="ready_this_phone">Ten telefon</string>
     <string name="ready_gpu_driver_picked">Wybrany sterownik GPU</string>
     <string name="ready_gpu_and_driver">GPU i sterownik</string>
+    <string name="prepare_foreign_pack">Ten pakiet należy do innej aplikacji.</string>
+    <string name="prepare_invalid_pack_path">Ścieżka pakietu jest nieprawidłowa.</string>
     <string name="prepare_step_checking_the_dump">Sprawdzanie zrzutu</string>
     <string name="prepare_step_rewriting_the_game_s_code">Przepisywanie kodu gry</string>
     <string name="prepare_step_finding_the_shaders">Wyszukiwanie shaderów</string>

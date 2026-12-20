@@ -992,6 +992,8 @@
     <string name="ready_this_phone">هذا الهاتف</string>
     <string name="ready_gpu_driver_picked">تعريف GPU المختار</string>
     <string name="ready_gpu_and_driver">GPU والتعريف</string>
+    <string name="prepare_foreign_pack">هذه الحزمة تخص تطبيقًا آخر.</string>
+    <string name="prepare_invalid_pack_path">مسار الحزمة غير صالح.</string>
     <string name="prepare_step_checking_the_dump">فحص التفريغ</string>
     <string name="prepare_step_rewriting_the_game_s_code">إعادة كتابة رمز اللعبة</string>
     <string name="prepare_step_finding_the_shaders">العثور على المُظلِّلات</string>
