@@ -2,7 +2,8 @@
 and sent again once the answer comes or the launcher is back if the service has not taken the job (Ondevice.startAgain); a question the launcher's pause dropped
 before it was asked is asked on resume. Every job whose start was sent stays outstanding until the service shows that it has it (its job file saved after the start),
 in a file that a launcher made again reads (Ondevice.StartAwaited), or until it was sent again StartAwaited.MAX_SENT times. Two starts across the answer (yes or no: the
-same code), a recreated launcher, a lost last start and that limit are run on the JVM with a fake job state. Reads the sources."""
+same code), a recreated launcher, a lost last start, a launcher's copy of the job older than its file and that limit are run on the JVM with a fake job state. Reads
+the sources."""
 import re
 import shutil
 import subprocess
@@ -21,7 +22,10 @@ class PrepareStart(unittest.TestCase):
         start = od[od.index('void startService(Job j) {'):od.index('private final Runnable ask = ')]
         self.assertLess(start.index('a.startForegroundService(startIntent(j.file.getPath()));'), start.index('askNotify();'), 'the start is sent first')
         self.assertNotIn('requestPermissions(', start)
-        self.assertIn('awaited.add(j.file.getPath(), j.state(), j.updated());', start)
+        self.assertIn('awaited.add(j.file.getPath(), sentKey);', start)
+        self.assertLess(start.index('StartAwaited.keyNow(j.file.getPath(), Panel::fileKey, j.state(), j.updated())'), start.index('a.startForegroundService('),
+                        'the key is read from the job file just before the start: not from the launcher\'s copy of the job, and not after the service may have saved it')
+        self.assertIn('Job n = Job.read(new File(path)); return StartAwaited.key(n.state(), n.updated());', od[od.index('private static String fileKey(String path) {'):])
         ask = od[od.index('private void askNotify() {'):od.index('private Intent startIntent(String path)')]
         self.assertIn('h.postDelayed(ask, ', ask, 'the question is asked later, not in the same tick')
         self.assertIn('h.removeCallbacks(ask);', ask, 'never two questions')
@@ -80,7 +84,10 @@ public final class Driver {
     static long clock = 1000;
     static File dir, store;
     static void save(String path, String state) { job.put(path, Holder.StartAwaited.key(state, ++clock)); }   // Job.save: a new save time each time
-    static void sent(Holder.StartAwaited w, String path) { String k = job.get(path); w.add(path, k.substring(0, k.indexOf('\\t')), Long.parseLong(k.substring(k.indexOf('\\t') + 1))); }
+    static void sent(Holder.StartAwaited w, String path) { sent(w, path, job.get(path)); }
+    static void sent(Holder.StartAwaited w, String path, String copy) {   // Panel.startService: copy = the launcher's copy of the job (its key), the job file read just before the start
+        w.add(path, Holder.StartAwaited.keyNow(path, job::get, copy.substring(0, copy.indexOf('\\t')), Long.parseLong(copy.substring(copy.indexOf('\\t') + 1))));
+    }
     static Map<String, String> again(Holder.StartAwaited w) { return w.again(job::get); }   // Panel.startAgain: a resume or the answer
     static String path(String name) { return new File(dir, name + "/job.json").getPath(); }
     static Holder.StartAwaited two(String a, String b) {   // Prepare A, then Prepare B before the notification question's answer; both starts lost
@@ -138,6 +145,20 @@ public final class Driver {
             check(again(w).keySet().equals(new LinkedHashSet<>(List.of(a, b))), "an old queued or running state: both sent again");
             save(a, "queued"); save(b, "running");   // the service saved them after the start
             check(again(w).isEmpty() && !store.exists(), "saved after the start: nothing outstanding, no file");
+            break;
+        }
+        case "stale_copy": {   // the launcher's copy of the job is older than its file (a progress save the launcher was not told of), and the start is lost
+            Holder.StartAwaited w = new Holder.StartAwaited(store);
+            save(a, "running");
+            String copy = job.get(a);   // the copy the launcher has
+            save(a, "running");   // the service saved progress again, then stopped
+            sent(w, a, copy);   // Resume: the start is lost while the question is up
+            check(again(w).keySet().equals(Set.of(a)), "the answer sends A again: its file has not changed since the start");
+            check(new Holder.StartAwaited(store).paths().equals(Set.of(a)), "A is still outstanding on disk");
+            save(a, "queued");   // the service took A
+            check(again(w).isEmpty() && !store.exists(), "A taken: nothing outstanding, no file");
+            String gone = path("gone");
+            check(Holder.StartAwaited.keyNow(gone, job::get, "pending", 7).equals(Holder.StartAwaited.key("pending", 7)), "a job file that cannot be read: the copy's key");
             break;
         }
         case "limit": {   // a service that never takes the start: sent again at most MAX_SENT times, the count kept across a launcher made again
@@ -209,6 +230,9 @@ class StartAwaitedJvm(unittest.TestCase):
 
     def test_a_state_saved_before_the_start_is_no_sign(self):
         self.run_case('queued_before')
+
+    def test_a_launchers_copy_older_than_the_job_file_does_not_end_a_lost_start(self):
+        self.run_case('stale_copy')
 
     def test_a_start_the_service_never_takes_is_sent_again_a_limited_number_of_times(self):
         self.run_case('limit')

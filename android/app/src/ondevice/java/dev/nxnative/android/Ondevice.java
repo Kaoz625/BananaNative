@@ -589,8 +589,15 @@ final class Ondevice {
 
         private static String key(String state, String updated) { return state + "\t" + updated; }
 
-        /** A start sent for the job at path, with its state and save time then */
-        void add(String path, String state, long updated) { jobs.put(path, key(state, updated)); sent.put(path, 0); save(); }
+        /** The key to keep for a start about to be sent for the job at path: its job file's own (now, as in again), read just before the start. The launcher's copy of the job
+         *  (state, updated) is used only when the file cannot be read: the copy can be older than the file (a progress save the service did not tell the launcher of) */
+        static String keyNow(String path, java.util.function.Function<String, String> now, String state, long updated) {
+            String k = now.apply(path);
+            return k != null ? k : key(state, updated);
+        }
+
+        /** A start sent for the job at path, with key(state, updated) of its job file then (keyNow) */
+        void add(String path, String key) { jobs.put(path, key); sent.put(path, 0); save(); }
 
         java.util.Set<String> paths() { return java.util.Collections.unmodifiableSet(jobs.keySet()); }
 
@@ -1295,16 +1302,23 @@ final class Ondevice {
                 userAsked = false;
             }
             if (userAsked) { userAsked = false; if (!sheetShowing()) h.post(() -> sheet(a)); }
+            boolean ask = android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+            String sentKey = ask ? StartAwaited.keyNow(j.file.getPath(), Panel::fileKey, j.state(), j.updated()) : null;   // from the job file just before the start, not from j
             a.startForegroundService(startIntent(j.file.getPath()));
             if (!bound) bound = a.bindService(new Intent(a, PackService.class), this, 0);
             resumedAt = SystemClock.elapsedRealtime();
             // Android 13+: the progress notification needs the user's yes; the job runs either way (without it the notification shows only in the task manager). Asked after
             // the start, not in the same tick: a start sent while the question came up was lost (the service never created, the job left "pending" until Start was tapped).
             // The start is also sent again when the launcher is back from the question, whatever the answer, if the job has not started by then (startAgain)
-            if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                awaited.add(j.file.getPath(), j.state(), j.updated());
+            if (ask) {
+                awaited.add(j.file.getPath(), sentKey);
                 askNotify();
             }
+        }
+
+        /** The job file's StartAwaited.key now, null when it cannot be read */
+        private static String fileKey(String path) {
+            try { Job n = Job.read(new File(path)); return StartAwaited.key(n.state(), n.updated()); } catch (IOException x) { return null; }
         }
 
         private final Runnable ask = this::askNow;
@@ -1327,7 +1341,7 @@ final class Ondevice {
          */
         void startAgain(String why) {
             if (awaited.paths().isEmpty()) return;
-            for (java.util.Map.Entry<String, String> w : awaited.again(f -> { try { Job n = Job.read(new File(f)); return StartAwaited.key(n.state(), n.updated()); } catch (IOException x) { return null; } }).entrySet()) {
+            for (java.util.Map.Entry<String, String> w : awaited.again(Panel::fileKey).entrySet()) {
                 android.util.Log.i("nxpack", "Prepare: the start is sent again (" + why + "): the job is still " + w.getValue() + " (" + w.getKey() + ")");
                 try { a.startForegroundService(startIntent(w.getKey())); } catch (RuntimeException e) { android.util.Log.w("nxpack", "Prepare: sending the start again", e); }
             }
