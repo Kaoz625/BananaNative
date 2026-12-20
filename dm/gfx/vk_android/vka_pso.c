@@ -1276,6 +1276,7 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
 }
 // Keep speculative records out of the persistent history until the game requests them.
 static size_t g_pw_history_len;
+static unsigned g_repeat_keys;   // published before the single repeat-start worker
 static int g_prepare_seconds = 300;   // set once before pw_start publishes the hold
 static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
     if (!g_pw_setcap) return 0;
@@ -1409,6 +1410,11 @@ static void pw_load(int matching_cache) {
     pthread_mutex_unlock(&g_pw_mu);
     // A driver swap can borrow another driver's history. Only this driver's own
     // records and an accepted cache for this library qualify as a repeat start.
+    if (V.qcom_old && !getenv("DM_VK_PREWARM") && own_file && own > 0) {
+        g_repeat_keys = vkpg_repeat_keys(matching_cache, own, mem_avail_mb());
+        unsigned max = (unsigned)VKA_ENV("DM_VK_PREWARM_MAX", 8192);
+        if (max < g_repeat_keys) g_repeat_keys = max;
+    }
     g_prepare_seconds = vkpg_prepare_seconds(g_pw_load_len > g_pw_history_len, V.driver_id == VK_DRIVER_ID_MESA_TURNIP,
                                              matching_cache, own_file ? own : 0);
     VLOG("prewarm list %s: %u pipeline keys (%d of earlier runs on this device, %u more from the profile's seed lists%s)", g_pw_path, g_pw_load_n, own > 0 ? own : 0, g_pw_seed_n,
@@ -1643,7 +1649,22 @@ static void *pw_main(void *a) {
     uint32_t max = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", 8192);
     uint32_t n = g_pw_load_n, nm = 0, me = atomic_fetch_add(&g_pw_tix, 1);
     size_t *offs = NULL;
-    if (!g_pw_order) {
+    if (g_repeat_keys) {
+        // Only the first records written on this device. No compute, mesh,
+        // imported recipes or speculative wait on the first frame.
+        n = g_repeat_keys;
+        offs = malloc(n * sizeof *offs);
+        if (offs) {
+            uint32_t count = 0;
+            size_t off = 0;
+            for (uint32_t j = 0; j < n; j++) {
+                pwrec r; memcpy(&r, g_pw_load + off, sizeof r);
+                if (r.kind == VKA_PW_GFX) offs[count++] = off;
+                off += pw_size(&r);
+            }
+            n = count;
+        }
+    } else if (!g_pw_order) {
         offs = malloc((n ? n : 1) * sizeof *offs);
         if (offs) { static const uint8_t rank[3] = {VKA_PW_MESH, VKA_PW_CS, VKA_PW_GFX}; uint32_t i = 0;
             for (int k = 0; k < 3; k++) for (size_t o = 0, j = 0; j < n; j++) { pwrec r; memcpy(&r, g_pw_load + o, sizeof r); if (r.kind == rank[k] || (k == 2 && r.kind > VKA_PW_MESH)) offs[i++] = o; o += pw_size(&r); }
@@ -1657,6 +1678,10 @@ static void *pw_main(void *a) {
     // of the same shader runs (gate_hold); with DM_VK_PREWARM_OVERLAP=1 each thread builds on its own and holds while any long compile runs (DM_VK_PREWARM_HEAVY_MS)
     for (;;) {
         pause_point();
+        if (g_repeat_keys) {
+            uint64_t avail = mem_avail_mb();
+            if (avail < mem_mb || avail < VKPG_REPEAT_RESERVE_MB + VKPG_REPEAT_KEY_MB) break;
+        }
         if (me > 0 && mem_mb) {
             uint64_t t0 = 0, av;
             for (;;) {
@@ -1722,14 +1747,17 @@ static void *pw_main(void *a) {
 // DM_VK_PREWARM threads (default 4, at most 4; 2 before 2026-11-08). With the pipeline cache warm a key costs a few milliseconds (297 in 0.1 s on 2 threads); with it
 // cold each is a compile of 60-100 ms, some vertex and mesh ones 2-9 s on Qualcomm's compiler, and Ocarina of Time's title scene alone needs about 130, so the list is
 // done before the game's first 3D frame only on more threads. They run at nice 10, under the game's threads, during logos and menus that leave most cores idle.
-// Default off on Qualcomm's driver before 512.800 (V.qcom_old): 512.676 appears to keep about 6 MB of memory outside the process per pipeline (MemAvailable against the pipeline count), and the list's ~650 pipelines
-// took MemAvailable from 3.3 GB to 1.1-1.6 GB in Fire Emblem Fortune's Weave's opening (321 made without it); the low-memory killer then ended the game in the class showcase. DM_VK_PREWARM=<n> wins
+// Older Qualcomm drivers retain large allocations per pipeline. A matching
+// cache can prepare a bounded prefix. Explicit worker counts keep their meaning.
 static void pw_start(void) {
-    int nt = VKA_ENV("DM_VK_PREWARM", V.qcom_old ? 0 : 4);
-    if (nt <= 0 || !g_pw_load_n) { if (g_pw_load_n) VLOG("prewarm: off (%s): %u keys not made ahead", getenv("DM_VK_PREWARM") ? "DM_VK_PREWARM=0" : "default on Qualcomm's driver before 512.800; DM_VK_PREWARM=4 on", g_pw_load_n); return; }
+    int nt = VKA_ENV("DM_VK_PREWARM", V.qcom_old ? (g_repeat_keys ? 1 : 0) : 4);
+    if (nt <= 0 || !g_pw_load_n) {
+        if (g_pw_load_n) VLOG("prewarm: off (%s): %u keys not made ahead", getenv("DM_VK_PREWARM") ? "DM_VK_PREWARM=0" : "no eligible repeat budget", g_pw_load_n);
+        return;
+    }
     if (nt > 4) nt = 4;
     heavy_load();   // the shaders earlier runs found long on this driver (build_end)
-    g_pw_order = VKA_ENV("DM_VK_PREWARM_ORDER", 1) != 0;
+    g_pw_order = !g_repeat_keys && VKA_ENV("DM_VK_PREWARM_ORDER", 1) != 0;
     g_pw_heavy_lanes = VKA_ENV("DM_VK_PREWARM_HEAVY_LANES", 1);
     if (g_pw_heavy_lanes < 1) g_pw_heavy_lanes = 1;
     if (g_pw_order) {
@@ -1740,12 +1768,13 @@ static void pw_start(void) {
     }
     pthread_mutex_lock(&g_pw_qmu);
     g_pw_t0 = now_ns(); g_pw_threads = 0;
-    if (VKA_ENV("DM_VK_PREPARE", 1)) { g_prep_t0 = now_ns(); prep_clock(1); atomic_store(&g_gate_t, 0); atomic_store(&g_prep, 1); }
+    if (!g_repeat_keys && VKA_ENV("DM_VK_PREPARE", 1)) { g_prep_t0 = now_ns(); prep_clock(1); atomic_store(&g_gate_t, 0); atomic_store(&g_prep, 1); }
     for (int i = 0; i < nt; i++) { pthread_t th; if (!vka_compiler_thread(&th, pw_main, NULL)) { pthread_detach(th); g_pw_threads++; } }
     if (!g_pw_threads && g_pw_order) vkpo_free(&g_pw_q);
     pthread_mutex_unlock(&g_pw_qmu);
     if (!g_pw_threads) prep_end("no prewarm thread left to wait for");
-    if (g_pw_order) VLOG("prewarm: %u pipeline keys of earlier runs made ahead on %d background threads (graphics first, %d heavy compute lane%s; DM_VK_PREWARM=0 off, DM_VK_PREWARM_ORDER=0 off)",
+    if (g_repeat_keys) VLOG("prewarm: repeat cache, graphics in the first %u records, one worker, %u MiB reserve", g_repeat_keys, VKPG_REPEAT_RESERVE_MB);
+    else if (g_pw_order) VLOG("prewarm: %u pipeline keys of earlier runs made ahead on %d background threads (graphics first, %d heavy compute lane%s; DM_VK_PREWARM=0 off, DM_VK_PREWARM_ORDER=0 off)",
                          g_pw_load_n, g_pw_threads, g_pw_heavy_lanes, g_pw_heavy_lanes == 1 ? "" : "s");
     else VLOG("prewarm: %u pipeline keys of earlier runs made ahead on %d background threads (DM_VK_PREWARM=0 off)", g_pw_load_n, g_pw_threads);
 }
