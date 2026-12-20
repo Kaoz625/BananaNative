@@ -80,6 +80,11 @@ static VkImageView g_sview[MAXIMG];   // the swapchain images as colour attachme
 // window's own size as the user sees it (the place and the scale of the picture are worked out for it, then carried into the buffer). The present's overlay is not drawn
 // then (the launcher's views draw it at the screen's resolution: nxhost_overlay_state -1)
 static uint32_t g_dev_want_w, g_dev_want_h; static _Atomic int g_dev_on; static int g_win_ew, g_win_eh, g_dev_refused;   // g_dev_refused: the surface took no such extent (not asked again)
+// The display as the user sees it (the last swapchain's window, display-oriented), for a pass that sizes its work to the screen (vka_dlss.c DM_VK_DLSS_FIT); 0 before the first.
+// Published as one 64-bit value (width high, height low) so the replay thread reads both sides of one swapchain while the present thread replaces it
+static _Atomic uint64_t g_disp_wh;
+static void disp_publish(int w, int h) { atomic_store(&g_disp_wh, w > 0 && h > 0 ? (uint64_t)(uint32_t)w << 32 | (uint32_t)h : 0); }
+void vka_present_display_size(int *w, int *h) { uint64_t v = atomic_load(&g_disp_wh); *w = (int)(uint32_t)(v >> 32); *h = (int)(uint32_t)v; }
 static int g_sview_fsr;   // this swapchain made its views for FSR or a one-pass scaler: a missing view then failed, and a new swapchain would not have it either
 static int g_fps_set; static unsigned g_refresh_n;
 static int g_fg_on;   // frame generation on (present thread): its generated frames follow the panel's refresh (vka_framegen.c), so the refresh is read on while it runs
@@ -709,6 +714,7 @@ static int swap_create(void) {
     else if (rot && !rot_quarter(pre)) ext = (VkExtent2D){ext.height, ext.width};
     if (!ext.width || !ext.height) return 0;
     g_win_ew = (int)(rot_quarter(pre) ? ext.height : ext.width); g_win_eh = (int)(rot_quarter(pre) ? ext.width : ext.height);
+    disp_publish(g_win_ew, g_win_eh);
     int dev = 0;
     if (g_dev_want_w && g_dev_want_h && present_scale() == PS_DEVICE) {   // device scaling: the smaller buffer, within the surface's limits
         uint32_t bw = g_dev_want_w, bh = g_dev_want_h; if (rot_quarter(pre)) { uint32_t t = bw; bw = bh; bh = t; }
@@ -766,7 +772,7 @@ static void window_take(void) {   // g_pmu held
     }
     g_detached = 0;
     if (g_win) ANativeWindow_release(g_win);
-    g_win = w; g_fps_set = 0; g_dev_want_w = g_dev_want_h = 0; g_win_ew = g_win_eh = 0; atomic_store(&g_dev_on, 0);
+    g_win = w; g_fps_set = 0; g_dev_want_w = g_dev_want_h = 0; g_win_ew = g_win_eh = 0; disp_publish(0, 0); atomic_store(&g_dev_on, 0);
     if (w && V.has_android_surface) {
         VkAndroidSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = w};
 #ifdef NX_LINUX
