@@ -1828,3 +1828,17 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** A full working copy and per-file replacement on FUSE touch every file, including unchanged album pictures.
 - **Fix:** On Android FUSE, compare exact directory entries and file contents, then stage additions and replacements. After syncing the staged tree, publish a stage-two marker. Both recovery paths already roll that marker forward without deleting absent files. A deletion, type change or case-only rename takes the full snapshot path. Both journal readers compare directory listings by exact spelling before moving files. On case-folding storage, a successful lookup of the old name can otherwise leave a renamed directory under its previous spelling. Other filesystems keep the normal exchange. Mount and restore still use complete trees.
 - **Found on:** [Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md#found-on-this-game) in [Peanuts Native](https://github.com/igawa6/peanuts-native/commit/9f7f29cd). The Android FUSE timing on Banana remains open.
+
+### Software keyboard output in a short UTF-16 buffer
+
+- **Symptom:** A one-byte output buffer can crash the host on confirmation. A short buffer can end in half a surrogate pair.
+- **Cause:** Reserving a terminator after converting the text can underflow the unsigned copy length or split a two-unit character.
+- **Fix:** Limit conversion to the whole UTF-16 units that fit, including the terminator. Keep the original byte capacity and leave the UTF-8 path unchanged.
+- **Found on:** [Peanuts Native #3491](https://github.com/igawa6/peanuts-native/commit/6b83e89cf3f111863beb305901a2eff76c42dd85) and the synthetic keyboard fixture in `t_swkbd.c`.
+
+### Invalid mount names reach save handling
+
+- **Symptom:** A missing mount name can crash a mount or commit. An empty name can register an inaccessible mount and a long name can alias a shorter one.
+- **Cause:** The host used a name in a string lookup or copied it into a fixed-size slot before checking that it was present and fit.
+- **Fix:** Validate names before registering a mount, acquiring a save or committing. Refuse an invalid list before publishing any entry.
+- **Found on:** [Peanuts Native #3491](https://github.com/igawa6/peanuts-native/commit/6b83e89cf3f111863beb305901a2eff76c42dd85) and the synthetic save fixture in `t_fs_commit_list.c`.

@@ -579,6 +579,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Downwell crashes when reporting an offline leaderboard error. → [Global symbol lookup honors forced replacements](../reference/services.md#global-symbol-lookup-honors-forced-replacements)
 - A file opened with standard input closed looks like a null handle. → [Host file descriptor zero](../reference/services.md#host-file-descriptor-zero)
 - A save with hundreds of files stalls gameplay when only a few files change. → [Long save commits on Android shared storage](../reference/services.md#long-save-commits-on-android-shared-storage)
+- A one-byte output buffer can crash the host on confirmation. A short buffer can end in half a surrogate pair. → [Software keyboard output in a short UTF-16 buffer](../reference/services.md#software-keyboard-output-in-a-short-utf-16-buffer)
+- A missing mount name can crash a mount or commit. An empty name can register an inaccessible mount and a long name can alias a shorter one. → [Invalid mount names reach save handling](../reference/services.md#invalid-mount-names-reach-save-handling)
 
 ## Movies
 
