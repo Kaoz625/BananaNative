@@ -1004,3 +1004,10 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** Several tables published their new capacity before allocation succeeded. Placement could also replace the mapping before reserving space to record it.
 - **Fix:** Reserve the pool slot and segment storage before changing mappings. Check growth before taking references and before detaching segments. Refuse guest remapping when a live segment cannot be detached. A failed asynchronous reservation uses synchronous give-back.
 - **Found on:** Android Vulkan review following [Peanuts Native #3573](https://github.com/igawa6/peanuts-native/commit/06df3c3d). Allocation failures reproduced in the table test.
+
+### Repeated placements and give-back waits
+
+- **Symptom:** A frame stalls while placing a pool even when the copy time is short.
+- **Cause:** Placement may wait for a pending give-back. A recently released range can be placed again, and the give-back itself can block on GPU completion or the placement lock.
+- **Fix:** The existing 256-placement log includes cumulative waits and the three placement reasons responsible for the most bytes. A ring of 64 released ranges counts exact matches placed again within two seconds. Each release counts once.
+- **Found on:** [Peanuts Native placement diagnostics](https://github.com/igawa6/peanuts-native/commit/92b169ba), exercised with synthetic placement events.

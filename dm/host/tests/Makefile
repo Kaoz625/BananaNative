@@ -153,6 +153,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_lse_unaligned
 	$(B)/t_android_skipwarn
 	$(B)/t_android_array
+	$(B)/t_android_placediag
 	$(B)/t_android_placefail
 	$(B)/t_android_rplist
 	$(B)/t_android_gmem
@@ -783,6 +784,10 @@ $(B)/t_android_rplist: t_android_rplist.c $(VKA)/vka_rplist.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rplist.c
 run: $(B)/t_android_array
 $(B)/t_android_array: t_android_array.c $(VKA)/vka_array.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ $<
+
+run: $(B)/t_android_placediag
+$(B)/t_android_placediag: t_android_placediag.c $(VKA)/vka_placediag.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ $<
 
 # Whether placed maps work at all (vka_placefail.h)
