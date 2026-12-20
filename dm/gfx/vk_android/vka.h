@@ -76,6 +76,19 @@ static inline double vka_env_c(vka_envc *c, const char *key, double def) {
 // area change (Android)", whose owner is not proven
 static inline VkCommandBufferResetFlags vka_cb_reset_flags(void) { return VKA_ENV("DM_VK_CB_RELEASE", 0) ? VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT : 0; }
 int vka_env_str(const char *key, char *out, size_t n);   // a string switch as live control sees it (1 = set); not cached: for switches read rarely
+// Each call site uses a fixed key. Keep the copy on the reader's thread until its next refresh.
+// Allow room for the launch-time list of 64 shader keys, including separators.
+typedef struct { uint32_t gen; int set; char text[1200]; } vka_str_cache;
+static inline const char *vka_string(vka_str_cache *cache, const char *key) {
+    uint32_t gen = atomic_load(&vka_env_gen);
+    if (gen != cache->gen) {
+        cache->set = vka_env_str(key, cache->text, sizeof cache->text);
+        cache->gen = gen;
+    }
+    return cache->set ? cache->text : NULL;
+}
+#define VKA_ENV_STR(key) ({ static _Thread_local vka_str_cache cache_; vka_string(&cache_, key); })
+
 // A thread that calls the driver's shader compiler (vkCreate*Pipelines: prewarm, the asynchronous and optimizer threads, the replay worker) is started with the stack of a
 // process's main thread, VKA_COMPILER_STACK: Android's default for a pthread is about 1 MiB, and a compiler that recurses over a long chain of dependent instructions can
 // need more. Qualcomm's compiler (driver v863.1, Adreno 740) overflowed a prewarm thread's 1 MiB stack in notllvm-qgl.so while making Pokémon Pokopia's compute pipelines

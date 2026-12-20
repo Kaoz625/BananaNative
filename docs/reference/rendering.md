@@ -1475,6 +1475,13 @@ Games that render with Vulkan themselves (Super Mario 3D All-Stars' Super Mario 
 - **Fix:** Keep the origin from window initialization with each queued present and use it for the copy, screenshots and capture digest. Replay uses that origin when the capture records it.
 - **Found on:** Brotato 1.1.14.5a on Turnip and Qualcomm's system driver in [Peanuts Native](https://github.com/igawa6/peanuts-native/commit/5a57f7ba30579066a69c03a71c7e5b3191931fd8).
 
+### Live settings racing process environment readers
+
+- **Symptom:** Changing a live setting can invalidate a concurrent environment lookup.
+- **Cause:** The control thread rewrote the process environment while other threads read it.
+- **Fix:** Apply changes to the locked override table. Each string reader caches its own copy per thread and refreshes it when the generation advances.
+- **Found on:** [igawa6’s Peanuts Native audit](https://github.com/igawa6/peanuts-native/commit/b1a3559c024f4c80180b01f50b92fae80481160b).
+
 ### A guest frame presented flipped (Android)
 
 - **Symptom:** the picture of a Vulkan game mirrored on the phone (on a pre-rotated panel a vertical flip shows as a left-right mirror).
