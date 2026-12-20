@@ -366,7 +366,14 @@ static void step_check(void) {
     dm_fps_target_set(0, "test"); assert(step_page(page) == 0);   // the game's own logic
     nxhost_fps_limit_set(30); assert(step_page(page) == 30 && dm_fps_limit_step() == 30);   // the limit alone drives the step
     nxhost_fps_limit_set(60); assert(step_page(page) == 60 && dm_fps_limit_step() == 60);
-    dm_fps_state = NULL; nxhost_fps_limit_set(30); assert(dm_fps_limit_step() == 0 && nxhost_fps_limit_get() == 30);   // no frame step: the limiter alone
+    dm_fps_state = NULL;
+    uint32_t selected = 0;
+    dm_fps_limit_state = &selected;
+    for (int cap = 60; cap >= 0; cap -= 5) {
+        nxhost_fps_limit_set(cap);
+        assert(selected == (uint32_t)cap && !dm_fps_limit_step() && nxhost_fps_limit_get() == cap);
+    }
+    dm_fps_limit_state = NULL; nxhost_fps_limit_set(30); assert(dm_fps_limit_step() == 0 && nxhost_fps_limit_get() == 30);   // no frame step: the limiter alone
 }
 
 // A framework's fixed steps per frame (steps_tick): the cap is the steps a frame through its mode, the game's own mode comes back, the frame limit folds in, presentation follows the game

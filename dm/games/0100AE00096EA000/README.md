@@ -55,8 +55,16 @@ General host changes first needed here; each applies to every game:
 - **Power:** [Short timed waits are polls](../../../docs/reference/threads.md#short-timed-waits-are-polls).
 - **amiibo:** [NFC initialization beside the amiibo library](../../../docs/reference/services.md#nfc-initialization-beside-the-amiibo-library): entering amiibo from the title screen aborted in `nn::nfc::Initialize` (GitHub issue #708); the game now shows its "NFC is disabled" message.
 
+- [Read the live frame limit without enabling engine frame steps](../../../docs/reference/frame-rate.md#read-the-live-frame-limit-without-enabling-engine-frame-steps)
+
 ## Open
 
 - The iPhone: not built or tested yet (no iOS shader libraries).
 - The sound was not listened to.
 - The memory layout is the provisional profile's guess (it boots and plays; about 3.4 GB resident and 1.9 GB of Metal allocations on the Mac in the first battle).
+
+## Android menu timing
+
+At a 30 fps cap, pause opening and Adventure cursor movement counted half as many updates as at 60. The [1.0.1 timing patch](patches.py) reads the selected limit without changing battle pacing. It uses sixths of a 60 Hz tick at 20, 30, 40 and 45 fps. At 60 or uncapped it uses the original step. Other rates have no correction.
+
+[Upstream timing checks](https://github.com/igawa6/peanuts-native/commit/95720a52) cover the reviewed main build only. Open on Banana Native pending live cap switches, pause transitions and Adventure cursor checks on both drivers.
