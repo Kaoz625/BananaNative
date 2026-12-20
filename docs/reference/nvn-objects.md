@@ -959,3 +959,10 @@ Games read this count as a position in their own command memory and size their h
 - **Cause:** Initialization used to succeed after range allocation failed. Registration added the guest ID without checking the pool size.
 - **Fix:** Give refused pools zero slots, validate all four registration entry points, and bound the allocator by the host table sizes. A base-zero texture pool can use all 2^20 slots.
 - **Found on:** Upstream nxnative's [Pokémon FireRed report](https://github.com/seedds/nxnative/commit/3af95f598), where a game ignored the unsuccessful pool initialization.
+
+### Viewport commands outside the sixteen slots
+
+- **Symptom:** A malformed viewport or swizzle command can overwrite another slot or change the replay state despite an empty range.
+- **Cause:** Adding signed indices can overflow. Guest command memory can also change after recording, before compact expansion or replay.
+- **Fix:** Check the first slot and remaining capacity without signed addition. Skip empty ranges, check compact payload length before expansion, and validate ranges again in the shared Vulkan and Metal replay helpers.
+- **Found on:** [Peanuts Native #3485](https://github.com/igawa6/peanuts-native/commit/fae237efa3cb97aee4daa86ea53d29e32aad9878) and the synthetic command tests in `t_nvn.c`.
