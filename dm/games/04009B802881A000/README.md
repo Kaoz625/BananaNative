@@ -13,7 +13,7 @@ Tags: **[V]** checked against the game files or the host source, **[I]** inferre
 | `sys_resource 0x4000000`, `core_mask 0x3f` | `game.tsv` | from the NPDM: 64 MB of system resource, cores 0-5 [V] |
 | `shader_note` "no NVN shaders", empty shader tables | `game.tsv`, `shader_map.tsv` | the game's shaders are SPIR-V files that go to the phone's driver through the Vulkan layer; there is no NVN shader to split or translate |
 | `guest_vk mailbox resolve_again align_uploads pcache pdedup` | `game.tsv` | the guest Vulkan layer's fixes this game needs, on for this profile only; see [Found on this game](#found-on-this-game) |
-| `guest_vk high_rate`, `fps_limit 60` | `game.tsv` | 60 fps by default, as the game ran before; the launcher's Frame rate cap then also offers 120 and 90 where the display has a mode that fast, and the game clock gate keeps the game at real speed at every limit, 60 included (a phone that reaches only 54 fps at the 60 cap); see [Android](#android) and [Game speed](#game-speed) |
+| `guest_vk high_rate`, `fps_limit 60` | `game.tsv` | 60 fps by default, as the game ran before; the launcher's Frame rate cap then also offers 120 and 90 where the display has a mode that fast and Android's refresh setting allows it, and the game clock gate keeps the game at real speed at every limit, 60 included (a phone that reaches only 54 fps at the 60 cap); see [Android](#android) and [Game speed](#game-speed) |
 | `touch_mouse nmouse` | `game.tsv` | the launcher's Touch input row (Virtual gamepad / Mouse / Off): the game reads the Switch 2 mouse and draws its own pointer; see [Input](#input) |
 | `touch_panel 1920x1080` | `game.tsv` | its SDL divides touch positions by 1920 / 1080 (`main+0xc43f0c` / `+0xc43f10`) |
 
