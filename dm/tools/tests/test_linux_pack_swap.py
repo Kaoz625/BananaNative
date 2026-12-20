@@ -3,9 +3,12 @@
 Prepare, the real script with stand-in tools (launcher.py's is in test_linux_launcher.py)."""
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -171,14 +174,19 @@ class AppRun(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory(prefix='nx test '); self.addCleanup(t.cleanup); h = self.home = Path(t.name); self.packs = h / 'Games/BananaNative/packs'; self.out = self.packs / GAME
         share = h / 'app/usr/share/banananative'; share.mkdir(parents=True); self.packs.mkdir(parents=True); src = 'src-' + 'a' * 12
-        for f in ('layer_watch.py', 'pack_swap.py'): (share / f).write_bytes((REPO / 'linux/appimage' / f).read_bytes())
+        for f in ('layer_watch.py', 'pack_swap.py', 'pack_run.py'): (share / f).write_bytes((REPO / 'linux/appimage' / f).read_bytes())
         (share / 'source').write_text(f'commit {"a" * 40}\nurl https://example.invalid\nchain x\n'); put(h / 'data/banananative/packer', {k.replace('SRC', src): v for k, v in TOOLS.items()})
         put(h, {f'Games/Game [{GAME}].nup': '', f'app/usr/bin/nxhost_{GAME}': '#!/bin/sh\n', 'bin/spirv-val': '', 'bin/pgrep': '#!/bin/sh\nexit 1\n', 'bin/update-desktop-database': '', 'bin/zenity': '''#!/bin/sh
 case "$*" in *--file-selection*) ls "$HOME"/Games/*.nup ;; *--list*) [ -e "$HOME/once" ] && exit 1; touch "$HOME/once"; echo +prepare ;;
-*--progress*) [ "$CASE" = cancel ] && exit 1; cat > /dev/null ;; *) echo "$*" >> "$HOME/said" ;; esac
+*--progress*) [ "$CASE" = cancel ] && { while [ ! -e "$HOME/pids" ]; do sleep 0.1; done; exit 1; }; cat > "$HOME/told"; [ "$CASE" = late ] && exit 1; exit 0 ;; *) echo "$*" >> "$HOME/said" ;; esac
 ''', **{f'bin/{x}': '#!/bin/sh\nwhile case "$1" in --*) ;; *) false ;; esac; do shift; done; exec "$@"\n' for x in ('kde-inhibit', 'systemd-inhibit')}})
         put(h / 'data/banananative/packer' / src, {'linux/tools/linux-pack.sh': f'''#!/bin/sh
-while [ "$1" != --out ]; do shift; done; mkdir -p "$2"; [ "$CASE" = cancel ] && for k in $(seq 99); do echo "stage: $k"; sleep 0.2; done; [ "$CASE" = fails ] && exit 3; printf '{(TSV % "New").encode("unicode_escape").decode()}' > "$2/pack.tsv"
+while [ "$1" != --out ]; do shift; done; mkdir -p "$2"; echo "progress 1 2 translate"; echo "stage: a step"
+if [ "$CASE" = cancel ]; then   # (silent, deaf to TERM, and with a process in a session of its own that outlives its parent)
+  trap "" TERM; (setsid sh -c 'trap "" TERM; echo $$ >> "$HOME/pids.part"; while :; do mkdir -p "$0/late"; sleep 0.1; done' "$2" &); while [ ! -s "$HOME/pids.part" ]; do sleep 0.1; done
+  echo $$ >> "$HOME/pids.part"; mv "$HOME/pids.part" "$HOME/pids"; while :; do sleep 1; done
+fi
+ [ "$CASE" = fails ] && exit 3; printf '{(TSV % "New").encode("unicode_escape").decode()}' > "$2/pack.tsv"
 '''})
         for f in [*(h / 'bin').iterdir(), h / f'app/usr/bin/nxhost_{GAME}', *(h / 'data/banananative/packer' / x for x in ('venv/bin/python', 'dotnet/dotnet', f'{src}/linux/tools/linux-pack.sh'))]: f.chmod(0o755)
 
@@ -186,7 +194,7 @@ while [ "$1" != --out ]; do shift; done; mkdir -p "$2"; [ "$CASE" = cancel ] && 
         (self.home / 'once').unlink(missing_ok=True); (self.home / 'said').unlink(missing_ok=True)
         env = {'HOME': str(self.home), 'XDG_DATA_HOME': str(self.home / 'data'), 'XDG_CONFIG_HOME': str(self.home / 'cfg'), 'PATH': f'{self.home}/bin:/usr/bin:/bin', 'DISPLAY': ':99', 'NX_ZENITY': '1',
                'APPDIR': str(self.home / 'app'), 'CASE': case, 'DM_VK_LAYER_DIR': 'layer'}
-        r = subprocess.run(['sh', REPO / 'linux/appimage/AppRun'], env=env, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        r = subprocess.run([shutil.which('dash') or 'sh', REPO / 'linux/appimage/AppRun'], env=env, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
         return (self.home / 'said').read_text() if (self.home / 'said').exists() else r.stdout + r.stderr
 
     def test_the_old_pack_is_replaced_and_nothing_else(self):
@@ -196,10 +204,25 @@ while [ "$1" != --out ]; do shift; done; mkdir -p "$2"; [ "$CASE" = cancel ] && 
             with self.subTest(linked=linked):
                 if linked: P.shutil.rmtree(self.out); self.out.symlink_to(sd / 'pk')
                 else: put(self.out, {'pack.tsv': TSV % 'Old', 'holiday.jpg': '', 'layer/built': ''})
-                for case, says, name in (('fails', 'Preparing failed', 'Old'), ('cancel', 'Preparing stopped', 'Old'), ('', 'New is ready', 'New')):
-                    self.assertIn(says, self.prepare(case)); self.assertEqual((self.out / 'pack.tsv').read_text(), TSV % name); self.assertTrue((self.out / 'layer/built').exists())
+                for case, says, name in (('fails', 'Preparing failed', 'Old'), ('cancel', 'Preparing stopped', 'Old'), ('late', 'Preparing stopped', 'Old'), ('', 'New is ready', 'New')):
+                    self.assertIn(says, self.prepare(case))
+                    if case == 'cancel':
+                        pids = (self.home / 'pids').read_text().split(); (self.home / 'pids').unlink(); self.assertEqual(len(pids), 2); self.assertFalse([n for n in pids if Path('/proc', n).exists()])
+                    else: self.assertIn('# Shaders: 1 of 2\n# a step\n', (self.home / 'told').read_text())
+                    self.assertEqual((self.out / 'pack.tsv').read_text(), TSV % name); self.assertTrue((self.out / 'layer/built').exists())
                     self.assertEqual({k: v for k, v in tree(self.packs).items() if not k.startswith(GAME + '/') and k != GAME}, beside)
                 self.assertEqual((self.out / 'holiday.jpg').exists(), not linked); self.assertEqual(tree(sd), was)
 
+
+class Run(unittest.TestCase):
+    def test_signals_end_the_command_and_all_it_started(self):
+        for signals in ((signal.SIGTERM,), (signal.SIGHUP, signal.SIGTERM), (signal.SIGTERM, signal.SIGHUP), (signal.SIGTERM, signal.SIGTERM, signal.SIGINT)):
+            for gap in (0, 0.0001, 0.02):
+                with self.subTest(signals=signals, gap=gap), tempfile.TemporaryDirectory(prefix='nx test ') as t:
+                    h = Path(t); put(h, {'bin/zenity': '#!/bin/sh\nexec cat > /dev/null\n', 'job': 'setsid sleep 60 & echo $! > "$0.pids"; echo $$ >> "$0.pids"; echo > "$0.ready"; wait\n'}); (h / 'bin/zenity').chmod(0o755)
+                    p = subprocess.Popen([sys.executable, REPO / 'linux/appimage/pack_run.py', h / 'log', 'text', 'sh', h / 'job'], env={'PATH': f'{h}/bin:/usr/bin:/bin'}, stderr=subprocess.PIPE, text=True)
+                    while not (h / 'job.ready').exists(): time.sleep(0.02)
+                    for s in signals: p.send_signal(s); time.sleep(gap)
+                    self.assertEqual((p.communicate(timeout=20)[1], p.returncode), ('', 75)); self.assertFalse([n for n in (h / 'job.pids').read_text().split() if Path('/proc', n).exists()])
 
 if __name__ == '__main__': unittest.main()
