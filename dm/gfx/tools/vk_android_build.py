@@ -735,7 +735,10 @@ def finish(key, w, job, c1):
     binds, tex_pool = pool_textures(stage, binds, res, m)   # past the stage's binding range: single uniform-buffer textures read through the pools
     try: place(stage, binds, m)
     except ValueError as e: return 'reflection failed', str(e)[:160], None
-    if not hmma: spv.cache_raw_loads(m, {e['id'] for e in binds if e['kind'] == abi.KIND_GMEM_MAP})   # the raw load helpers' runs read at once from the pool entry kept last (vk_android_spv.py cache_raw_loads)
+    gmem_tables = {e['id'] for e in binds if e['kind'] == abi.KIND_GMEM_MAP}
+    gmem_info = {}
+    if not hmma: spv.cache_raw_loads(m, gmem_tables, gmem_info)   # the raw load helpers' runs read at once from the pool entry kept last (vk_android_spv.py cache_raw_loads)
+    if stage == 'vs': spv.preamble_raw_loads(m, gmem_tables, gmem_info)   # uniform preamble pool lookups and branchless fast path for straight-line vertex shaders
     pad = []
     if stage == 'vs':
         want_in = {location for p in padding_partners(key) for location in PS_INPUTS.get(p, ())}
