@@ -3527,7 +3527,7 @@ def smash_arc_shaders(path, rel, ents, out):
 _OODLE = None
 def oodle_ask(comp, n):
     """The game's own decoder: OodleLZ_Decompress (Trinity's packs are Oodle Mermaid, Pokémon Legends: Arceus's GFPAK entries Oodle Kraken, and Oodle is linked into main), or LZ5_decompress_safe (DRAGON QUEST XI S's legacy Unreal paks):
-    The desktop starts a host in tool mode (DM_OODLE_HOST and DM_OODLE_MODULES). Android Prepare passes an open socket to its bound decoder service.
+    The desktop uses a configured host (DM_OODLE_HOST and DM_OODLE_MODULES) or pyooz for modern Oodle streams. Android Prepare passes an open socket to its bound decoder service.
     Both transports use the streaming protocol in dm/host/hle_oodle.c. Returns (decoded bytes or None, host is gone)."""
     global _OODLE
     if _OODLE is None:
@@ -3540,6 +3540,15 @@ def oodle_ask(comp, n):
                 red(f'Android game decoder unavailable: {why}')
             import tempfile
             host, mods = os.environ.get('DM_OODLE_HOST'), os.environ.get('DM_OODLE_MODULES')
+            # Desktop packs without an ARM64 host. Only pass modern Oodle blocks to
+            # ooz. LZ5 shares this transport but has a different stream format.
+            if not host and sys.platform != 'android' and len(comp) >= 2 and comp[0] in (0x8c, 0xcc) and (comp[1] & 127) in (6, 10, 11, 12):
+                if not 0 < n <= 1 << 28: return None, False
+                try: import ooz
+                except ImportError: red('Oodle-compressed game files need pyooz (python -m pip install pyooz==0.0.8) or DM_OODLE_HOST')
+                try: decoded = ooz.decompress(bytes(comp), n)
+                except (ValueError, RuntimeError, OverflowError): return None, False
+                return (decoded if decoded is not None and len(decoded) == n else None), False
             if not host or not mods: red('Oodle- or LZ5-compressed game files: set DM_OODLE_HOST (the Mac host, make -C dm/host GAME=<id> dmhost) and DM_OODLE_MODULES (the rewritten modules) to decode them with the game\'s own decoder')
             err = tempfile.TemporaryFile()
             p = subprocess.Popen([host, mods], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=dict(os.environ, DM_OODLE_SERVE='1'))
@@ -3579,6 +3588,7 @@ def oodle_said():   # what the host wrote so far
     return err.read().decode(errors='replace')
 
 def oodle_red(comp, n) -> NoReturn:
+    if _OODLE is None: red(f'pyooz failed to decode a {len(comp)} → {n} byte stream')
     red(f'the game\'s decoder failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + oodle_said()[-3000:])
 
 def oodle(comp, n):

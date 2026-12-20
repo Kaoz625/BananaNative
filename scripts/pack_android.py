@@ -777,8 +777,15 @@ def no_nvn_shaders(g):
     return 'no nvn shaders' in note.lower() or any((g.dir / f).is_file() for f in ('vk_capture.tsv', 'gl_capture.tsv'))
 
 
-def empty_split(g, rd, tmp):
+def empty_split(g, rd, tmp, log=None):
     """The message for a split that read no shader, of a game whose profile does not say it has none"""
+    if log is not None:
+        try:
+            with log.open(encoding='utf-8', errors='replace') as lines:
+                for line in lines:
+                    if line.startswith('unreadable: '):
+                        return f'the shader split read no shader from {rd} or main. First read failure: {line[12:812].strip()} (see {log})'
+        except OSError: pass
     return (f'the shader split read no shader from {rd} or main: the pack would have an empty shader library, and the game could not draw. Either the game keeps '
             f'its shaders in a form shader_split.py does not read yet (the profile\'s README.md says where they are, when that is known), or the dump is incomplete. '
             f'--no-shaders packs the code alone; a game that draws through the Vulkan or OpenGL layer says "no NVN shaders" in its profile\'s shader_note '
@@ -851,7 +858,7 @@ def split_shaders(a, g, vdir, pkg, parts=None, aoc=(), nros=None):   # parts: th
     else:
         rc = subprocess.run([py, str(SPLIT), *args], env=env).returncode
     if rc: raise Error(f'shader_split.py exit code {rc}')
-    if not map_keys(tmp / 'shader_map.tsv') and not no_nvn_shaders(g): raise Error(empty_split(g, rd, tmp))   # no shader read is a failure, not an empty library
+    if not map_keys(tmp / 'shader_map.tsv') and not no_nvn_shaders(g): raise Error(empty_split(g, rd, tmp, pkg.with_name('split.log') if embedded else None))   # no shader read is a failure, not an empty library
     if (g.dir / 'shader_map.tsv').is_file():
         want, have = map_keys(g.dir / 'shader_map.tsv'), map_keys(tmp / 'shader_map.tsv')
         missing = sorted(want - have)

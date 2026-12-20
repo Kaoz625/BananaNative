@@ -92,6 +92,26 @@ class IoStore(unittest.TestCase):
             self.assertTrue(uepak.inline_in_containers(str(path)))
         read.assert_called_once_with(str(adjacent))
 
+    def test_desktop_inline_oodle_without_host(self):
+        import shader_split as split
+        try: import ooz  # noqa: F401
+        except ImportError: self.skipTest('desktop pack dependency pyooz')
+        # Kraken memset quantum, then a stored quantum wrapping a shader table.
+        block = bytes.fromhex('8c0607ffff41')
+        table = struct.pack('<I20sII', 1, bytes(20), 1, len(block)) + block + struct.pack('<IB', 64, 3)
+        with patch.dict(split.os.environ, {}, clear=True), patch.object(split, '_OODLE', None):
+            self.assertIsNone(split.oodle_supposed(block[:2], 64))
+            with patch.object(zlib, 'compress', return_value=b'\xcc\x06' + table):
+                path = container(self.romfs, 'Game.utoc', [(chunk_id(1, uepak.IO_EXPORT_BUNDLE), table)], compressed=True)
+            data = uepak.Toc(str(path)).read(0, decode=split.oodle)
+            self.assertEqual(data, table)
+            out = []
+            with patch.object(uepak, 'sage_record', return_value=(None, b'ctl', b'code')) as record, \
+                    patch.object(split, 'nvn2_stage', return_value='pixel'), patch.object(split, 'check', return_value=None):
+                split.ue_inline_shaders(data, 'package', out)
+            record.assert_called_once_with(b'A' * 64)
+            self.assertEqual(out, [('package#UE20', 'pixel', b'ctl', b'code')])
+
     def test_oodle_dead_worker_is_reaped_without_losing_log(self):
         import shader_split as split
         from io import BytesIO
