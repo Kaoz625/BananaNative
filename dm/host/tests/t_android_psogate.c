@@ -4,7 +4,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <unistd.h>
+static int fail_sync;
+static int test_sync(int fd) { return fail_sync ? -1 : fsync(fd); }
+#define fsync test_sync
 #include "../../gfx/vk_android/vka_psogate.h"
+#undef fsync
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -298,6 +303,14 @@ int main(void) {
     FILE *rf = fopen(path, "rb");
     char rbuf[32] = {0};
     CHECK(rf && fread(rbuf, 1, sizeof rbuf, rf) == strlen(v1) && strcmp(rbuf, v1) == 0, "v1 contents match");
+    if (rf) fclose(rf);
+    fail_sync = 1;
+    CHECK(!vkpg_write_atomic(path, tmp, "v2", 2), "sync failure rejects replacement");
+    fail_sync = 0;
+    CHECK(access(tmp, F_OK) != 0, "sync failure removes temporary file");
+    rf = fopen(path, "rb");
+    memset(rbuf, 0, sizeof rbuf);
+    CHECK(rf && fread(rbuf, 1, sizeof rbuf, rf) == strlen(v1) && strcmp(rbuf, v1) == 0, "sync failure preserves v1");
     if (rf) fclose(rf);
     // Failed write (NULL data with len > 0) must preserve v1 and leave no tmp
     CHECK(!vkpg_write_atomic(path, tmp, NULL, 10), "atomic write with NULL data fails");

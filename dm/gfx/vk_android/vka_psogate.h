@@ -228,12 +228,13 @@ static inline int vkpg_lib_sync(vkpg_lib_stamp *s, const char *path, const char 
     return -1;
 }
 
-// Replace path with len bytes through tmp and rename (1 on success; tmp removed on failure, the file path held before kept). An atomic replacement, not a durable one
-// (no fsync); data NULL is refused, as the writer before did
+// Replace path with len bytes through tmp and rename (1 on success; tmp removed on failure, the file path held before kept). Sync the file before
+// replacing the old cache. The directory entry itself is not synced.
 static inline int vkpg_write_atomic(const char *path, const char *tmp, const void *data, size_t len) {
     FILE *f = (path && tmp && data) ? fopen(tmp, "wb") : NULL;
     if (f) {
         int ok = len == 0 || fwrite(data, 1, len, f) == len;
+        if (ok && (fflush(f) || fsync(fileno(f)))) ok = 0;
         if (fclose(f)) ok = 0;
         if (ok && !rename(tmp, path)) return 1;
     }
