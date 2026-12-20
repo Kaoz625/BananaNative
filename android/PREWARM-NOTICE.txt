@@ -1,3 +1,9 @@
+Compute shader identifiers from nxnative
+
+The vk_prewarm_compute.tsv tables adapt MIT-licensed nxnative manifests.
+Copyright (c) 2026 seedds. See the accompanying LICENSE for the MIT terms.
+Each table records the source revision, original checksum and main builds.
+
 Vulkan pipeline recipes from Asterwake
 
 The vk_prewarm.tsv tables in dm/games/040077201BE50000 and

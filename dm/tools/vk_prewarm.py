@@ -10,12 +10,13 @@ Usage:
   vk_prewarm.py show <list>...                      counts by kind, the header's key layout
   vk_prewarm.py merge -o <out> <list>...            the records of every list, each once, in the order of the first list, then the keys the next ones add
   vk_prewarm.py seed <id> <list>...                 merge into the profile's dm/games/<id>/vk_prewarm.bin (replaced), then show it
-  vk_prewarm.py import-compute <id> <manifest> -o <out>   extract Vulkan compute seed candidates from a Metal pso_manifest.tsv[.gz]
+  vk_prewarm.py import-compute <id> <manifest> -o <out> [--nxnative-revision <commit> --main <build ID> ...]   extract Vulkan compute seed candidates from a Metal pso_manifest.tsv[.gz]
 A list of another key layout than the first is refused (exit 1): every list must come from the same host build. After a change to vka_gkey (vka_gkey.h) the profiles'
 seeds no longer load (the host logs a [RED] line; dm/host/tests t_android_pwlist fails): make them again from runs of the new host.
 """
 import argparse
 import gzip
+import hashlib
 import re
 import struct
 import sys
@@ -194,13 +195,29 @@ def main(argv):
             parser = argparse.ArgumentParser(prog='vk_prewarm.py import-compute')
             parser.add_argument('id')
             parser.add_argument('manifest', type=Path)
+            parser.add_argument('--nxnative-revision', help='full seedds/nxnative commit for the source notice')
+            parser.add_argument('--main', action='append', default=[], help='matching main module build ID, repeatable')
             parser.add_argument('-o', '--output', type=Path, required=True)
             args = parser.parse_args(a[1:])
             sys.path.insert(0, str(REPO / 'dm/games')); import game
-            keys, missing = import_compute(args.manifest, game.load(args.id).table('shader_map.tsv'))
+            profile = game.load(args.id)
+            keys, missing = import_compute(args.manifest, profile.table('shader_map.tsv'))
             if not keys:
                 raise Error(f'{args.manifest}: no base compute keys match the profile')
-            game.write_if_changed(args.output, '# Vulkan compute prewarm shader keys, in capture order.\n' + '\n'.join(keys) + '\n')
+            header = ['# Vulkan compute prewarm shader keys, in capture order.']
+            if args.nxnative_revision:
+                if not re.fullmatch('[0-9a-f]{40}', args.nxnative_revision) or not args.main:
+                    raise Error('nxnative imports need the full commit hash and at least one --main build ID')
+                header = ['# SPDX-License-Identifier: MIT', '# Copyright (c) 2026 seedds. See LICENSE at the repository root.',
+                          '# Base compute keys in manifest order, matched to this profile. Source:',
+                          f'# https://github.com/seedds/nxnative/blob/{args.nxnative_revision}/dm/games/{profile.id}/pso_manifest.tsv.gz',
+                          '# Original SHA-256 ' + hashlib.sha256(args.manifest.read_bytes()).hexdigest()]
+            if args.main:
+                known = {row.get('main') for row in profile.builds().values()}
+                if not set(args.main) <= known:
+                    raise Error('unregistered --main build ID')
+                header.append('# main ' + ' '.join(sorted(set(args.main))))
+            game.write_if_changed(args.output, '\n'.join(header + keys) + '\n')
             print(f'{args.output}: {len(keys)} compute keys ({missing} missing from the profile shader map)')
         else:
             print(__doc__, file=sys.stderr); return 1

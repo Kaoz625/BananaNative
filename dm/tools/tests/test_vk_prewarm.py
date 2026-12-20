@@ -176,8 +176,22 @@ class SeedHeader(unittest.TestCase):
             else:
                 self.assertEqual(n, 0, g.id)
             compute = g.dir / game.COMPUTE_SEED
-            expected = [line for line in compute.read_text().splitlines() if line and not line.startswith('#')] if compute.is_file() else []
+            lines = compute.read_text().splitlines() if compute.is_file() else []
+            keys = [line for line in lines if line and not line.startswith('#')]
+            starter = g.table('shader_first.tsv')
+            order = starter.read_text().splitlines() if starter.exists() else []
+            first = [row.split()[0] for row in order if row.endswith('\tcs') and row.split()[0] in keys]
+            expected = list(dict.fromkeys(first + keys))
+            self.assertEqual(len(expected), len(keys), g.id)
             self.assertEqual(re.findall(r'UINT64_C\(0x([0-9a-f]{16})\)', text), expected, g.id)
+            self.assertIn(f'dm_vk_compute_first = {len(first)};', text)
+            if keys:
+                matches = vk_prewarm.recipe_keys(g.table('shader_map.tsv'))
+                self.assertTrue(all(matches.get(k) == 'compute' for k in keys), g.id)
+                builds = [m for line in lines if line.startswith('# main ') for m in line.split()[2:]]
+                self.assertTrue(builds, g.id)
+                for build in builds:
+                    self.assertIn(f'"{build}"', text)
 
 
 if __name__ == '__main__':

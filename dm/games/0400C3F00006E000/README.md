@@ -2,6 +2,8 @@
 
 A Switch 2 game with [1.8.0 and 1.9.0 builds](#builds). SDK 21.4.0 built for the Switch 2 (`sdk` names its spec `Ounce`), NVN2. Nintendo EPD's engine (sead / agl / gsys, Phive, Havok 2023.2), modules `main` + `subsdk0` (NintendoSDK movie) + `subsdk1` (`nn::ecli`, Nintendo's embedded Mono runtime) + `sdk`. **Plays on Android** (1.8.0 checked on a 16 GB phone, 2026-11-08; Supported on the player pages; needs a 16 GB phone, `readiness.tsv`). Earlier (resolved): the base build stopped at its first frames on the Mac and the arm64 Android emulator on its sparse textures, and on the phone its image allocations ran out ([Open](#open)); see [Boot (Android; 1.8.0)](#boot-android-180). Its closest relative here is [Donkey Kong Bananza](../040074A01BF12000/README.md) (same engine, NVN2, Ampere shader code).
 
+**Android compute preparation (current, 2026-12-20).** The [nxnative import](vk_prewarm_compute.tsv) matches the 1.8.0 main module. All 236 matching compute keys are eligible for startup preparation, with the 115 seen in the first-launch trace first. The 1.9.0 main build has no matching upstream capture. Cold-start and pacing measurements are open.
+
 ## What it needs
 
 | Setting | Where | Why |
