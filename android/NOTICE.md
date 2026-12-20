@@ -127,3 +127,17 @@ adriadam10's [mkw-recomp](https://github.com/adriadam10/mkw-recomp) (MIT). It li
 from Recompia revision `75dae2f2ccdada74e6b8ba12ea7de30560a84221`, whose file carries `SPDX-License-Identifier: GPL-3.0-or-later`.
 The Android adaptation keeps the game's original aspect field and corrects its completed projection. The GPL implementation lives under
 `dm/host/android/` so the Mac and iPhone host builds do not include it; the MIT files retain their own license.
+
+## Additional Android dependencies and source credits
+
+- AV1 playback uses [dav1d](../dm/third_party/dav1d/COPYING), copyright © 2018–2025 VideoLAN and dav1d authors.
+- WebM playback uses [libvpx](../dm/third_party/libvpx/LICENSE), copyright (c) 2010 The WebM Project authors.
+  See also the [patent grant](../dm/third_party/libvpx/PATENTS).
+- Vorbis audio uses [stb_vorbis](../dm/third_party/stb_vorbis/LICENSE), copyright (c) 2017 Sean Barrett.
+- Shader library decompression uses [Zstandard](../dm/third_party/zstd/LICENSE), copyright (c) Meta Platforms, Inc. and affiliates.
+- Custom GPU driver loading uses [libadrenotools](../dm/third_party/libadrenotools/LICENSE) and
+  [liblinkernsbypass](../dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE), copyright (c) 2021 Billy Laws.
+- The Vulkan backend builds with [Vulkan-Headers](../dm/third_party/vulkan-headers/LICENSE.md), copyright 2015–2026 The Khronos Group Inc.
+- The fallback font uses subsets from [Noto](../dm/third_party/fonts/OFL.txt), copyright 2022 The Noto Project Authors.
+- The shader translator adapts vertex counter lowering from [MacNativeGames](../dm/third_party/macnativegames/LICENSE),
+  copyright (c) 2026 MacNativeGames contributors.
