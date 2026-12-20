@@ -990,6 +990,7 @@ public final class PackService extends Service {
         File have = new File(split, "shader_map.tsv");
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
+            if (!want.isFile()) return null;   // a profile shipped without shader tables (Switch 2 Edition profile from upstream): build from the split's own table
             if (ShaderLibs.sameMap(want, have)) return null;   // row by row: the comment lines are the split tool's wording, which changed (ShaderLibs.tableRows)
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders, or only what another listed version of the game has (the shaders step leaves them out)
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
