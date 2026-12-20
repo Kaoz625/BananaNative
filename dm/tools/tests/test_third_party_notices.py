@@ -21,8 +21,21 @@ class Notices(unittest.TestCase):
         links = re.findall(r'\]\(\.\./dm/third_party/([^)#]+)', notice)
         self.assertTrue(VERIFY_ONLY <= names)
         self.assertEqual(set(), unlisted(names, links))
-        for link in links:
-            self.assertTrue((ROOT / 'dm/third_party' / link).is_file(), link)
+    def test_local_notice_links(self):
+        path = ROOT / 'android/NOTICE.md'
+        for link in re.findall(r'\]\(([^)#]+)', path.read_text(encoding='utf-8')):
+            if '://' not in link:
+                self.assertTrue((path.parent / link).is_file(), link)
+
+    def test_validator_sources_match_build_default(self):
+        script = ROOT / 'dm/gfx/tools/dmsh_xlate_android/build_spirv_tools.sh'
+        tag = re.search(r'TAG=\$\{2:-(vulkan-sdk-[\d.]+)\}', script.read_text(encoding='utf-8'))
+        self.assertIsNotNone(tag)
+        notice = (ROOT / 'android/NOTICE.md').read_text(encoding='utf-8')
+        for project in ('SPIRV-Tools', 'SPIRV-Headers'):
+            url = f'https://github.com/KhronosGroup/{project}'
+            self.assertIn(f']({url}/tree/{tag[1]})', notice)
+            self.assertIn(f']({url}/blob/{tag[1]}/LICENSE)', notice)
 
     def test_new_dependency_requires_credit(self):
         self.assertEqual({'newlib'}, unlisted({'newlib', 'flip'}, ['newlib2/LICENSE']))

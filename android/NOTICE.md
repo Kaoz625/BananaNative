@@ -130,14 +130,59 @@ The Android adaptation keeps the game's original aspect field and corrects its c
 
 ## Additional Android dependencies and source credits
 
-- AV1 playback uses [dav1d](../dm/third_party/dav1d/COPYING), copyright © 2018–2025 VideoLAN and dav1d authors.
-- WebM playback uses [libvpx](../dm/third_party/libvpx/LICENSE), copyright (c) 2010 The WebM Project authors.
+- AV1 playback uses [dav1d](https://code.videolan.org/videolan/dav1d) ([notice](../dm/third_party/dav1d/COPYING)), copyright © 2018–2025 VideoLAN and dav1d authors.
+- VP8 and VP9 decoding uses [libvpx](https://chromium.googlesource.com/webm/libvpx) ([notice](../dm/third_party/libvpx/LICENSE)), copyright (c) 2010 The WebM Project authors.
   See also the [patent grant](../dm/third_party/libvpx/PATENTS).
-- Vorbis audio uses [stb_vorbis](../dm/third_party/stb_vorbis/LICENSE), copyright (c) 2017 Sean Barrett.
-- Shader library decompression uses [Zstandard](../dm/third_party/zstd/LICENSE), copyright (c) Meta Platforms, Inc. and affiliates.
-- Custom GPU driver loading uses [libadrenotools](../dm/third_party/libadrenotools/LICENSE) and
-  [liblinkernsbypass](../dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE), copyright (c) 2021 Billy Laws.
-- The Vulkan backend builds with [Vulkan-Headers](../dm/third_party/vulkan-headers/LICENSE.md), copyright 2015–2026 The Khronos Group Inc.
-- The fallback font uses subsets from [Noto](../dm/third_party/fonts/OFL.txt), copyright 2022 The Noto Project Authors.
-- The shader translator adapts vertex counter lowering from [MacNativeGames](../dm/third_party/macnativegames/LICENSE),
+- Vorbis audio uses [stb_vorbis](https://github.com/nothings/stb) ([notice](../dm/third_party/stb_vorbis/LICENSE)), copyright (c) 2017 Sean Barrett.
+- Shader library decompression uses [Zstandard](https://github.com/facebook/zstd) ([notice](../dm/third_party/zstd/LICENSE)), copyright (c) Meta Platforms, Inc. and affiliates.
+- Custom GPU driver loading uses [libadrenotools](https://github.com/bylaws/libadrenotools) ([notice](../dm/third_party/libadrenotools/LICENSE)) and
+  [liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass) ([notice](../dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE)), copyright (c) 2021 Billy Laws.
+- The Vulkan backend builds with [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) ([notice](../dm/third_party/vulkan-headers/LICENSE.md)), copyright 2015–2026 The Khronos Group Inc.
+- The fallback font uses subsets from [Noto](https://github.com/notofonts) ([notice](../dm/third_party/fonts/OFL.txt)), copyright 2022 The Noto Project Authors.
+- The shader translator adapts vertex counter lowering from [MacNativeGames](https://github.com/ly05010419/MacNativeGames) ([notice](../dm/third_party/macnativegames/LICENSE)),
   copyright (c) 2026 MacNativeGames contributors.
+- [Swap2-Native contributors](../LICENSE) provided the design and code for
+  [Vulkan occlusion queries](../dm/gfx/vk_android/vka_exec.c), copyright (c) 2026 Swap2-Native contributors.
+- [NVN texture layout](../dm/gfx/nvn/nvn_tex.c) adapts the algorithm from
+  [deko3d](https://github.com/devkitPro/deko3d) in `source/dk_image.cpp`, copyright (C) 2018–2020 fincs (zlib).
+- [nvn.h](../dm/gfx/nvn/include/nvn.h) carries the MIT notice of h1k421, copyright (c) 2020.
+
+## On-device shader tools
+
+The [Android translator](../dm/gfx/tools/dmsh_xlate_android/dmsh_xlate_android.csproj) builds
+`libdmsh_xlate.so` with [.NET 10 NativeAOT](https://github.com/dotnet/runtime/tree/release/10.0)
+([runtime license](https://github.com/dotnet/runtime/blob/release/10.0/LICENSE.TXT) and
+[third-party notices](https://github.com/dotnet/runtime/blob/release/10.0/THIRD-PARTY-NOTICES.TXT)).
+
+The [on-device packer](ondevice/build.sh) includes Khronos’ `libSPIRV-Tools-shared.so` for shader validation.
+The [validator build](../dm/gfx/tools/dmsh_xlate_android/build_spirv_tools.sh) defaults to `vulkan-sdk-1.4.370.0`
+for both [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools/tree/vulkan-sdk-1.4.370.0)
+([license](https://github.com/KhronosGroup/SPIRV-Tools/blob/vulkan-sdk-1.4.370.0/LICENSE)) and
+[SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers/tree/vulkan-sdk-1.4.370.0)
+([license](https://github.com/KhronosGroup/SPIRV-Headers/blob/vulkan-sdk-1.4.370.0/LICENSE)).
+
+## Peanuts Native ports
+
+Banana Native incorporates game profiles, preparation tools, host fixes and graphics changes from
+[Peanuts Native](https://github.com/igawa6/peanuts-native). The links below point to representative
+upstream commits for the names recorded in the source and port histories. Individual port commits
+record their sources in `Upstream-commit` trailers.
+
+- [Allanaire Tapion](https://github.com/igawa6/peanuts-native/commit/7e25fe9325a6e6186dd2f7ab0b7c78c580ee5af4)
+- [Alliance-Sky and Musaddik Temkar](https://github.com/igawa6/peanuts-native/commit/9f3dc477df73366bf785896f12b2f3b66e62a858)
+- [darth0n3](https://github.com/igawa6/peanuts-native/commit/b71e01175b477f0a119d53f4cfc8d20a2dd8f629)
+- [Eduard Golub](https://github.com/igawa6/peanuts-native/commit/5dfc7878e00f12929746f96d48ff1c3d090d6843)
+- [Filip722](https://github.com/igawa6/peanuts-native/commit/19f041a8f6b786c7a9bf978a4bfb06e49140a008)
+- [g0giberry](https://github.com/igawa6/peanuts-native/commit/9c7526fa3fe8cdaed6ac291ec193b6f380cd0b68)
+- [GJR787878](https://github.com/igawa6/peanuts-native/commit/35e8670ab91a1642c28d00ace674af97e40fb54e)
+- [Greg](https://github.com/igawa6/peanuts-native/commit/ddbcf6e5fe545cad3bd71392b59cde4be7de7e37)
+- [huangwenjun0802-dotcom](https://github.com/igawa6/peanuts-native/commit/154e31cd4adef6840d9277d7e66c5e96ce339eff)
+- [igawa6](https://github.com/igawa6/peanuts-native/commit/92b169baf5987b94aaecae4af7485d15317c037a)
+- [intermission88](https://github.com/igawa6/peanuts-native/commit/e1f5966d8f1e14b93b87e093952d48947e92fb98)
+- [Kyler](https://github.com/igawa6/peanuts-native/commit/f12c8aff987a565d5b1ef63cc01caf4485faa714)
+- [KylerN45](https://github.com/igawa6/peanuts-native/commit/2e35ee8e853bfe87fff9a8becd24f62fe3588833)
+- [NeeKinG-bot](https://github.com/igawa6/peanuts-native/commit/26913c04ee2917d60ccc1fed5f2d7c63d81ab17a)
+- [Ross Messing](https://github.com/igawa6/peanuts-native/commit/a226cb5bce97d94647e88700aa55a40c4663fd24)
+- [SennNova and 𝕏0L0™](https://github.com/igawa6/peanuts-native/commit/1c2588bd1725233dec21ab756310d24711451d5b)
+- [tapionallanaire](https://github.com/igawa6/peanuts-native/commit/296767a798a65b4db4895fbc259177f84912c656)
+- [zeedif](https://github.com/igawa6/peanuts-native/commit/4b4560210625e72541412ddf34b827f33ba2c7bc)
