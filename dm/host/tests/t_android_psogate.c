@@ -6,7 +6,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 static int fail_sync;
-static int test_sync(int fd) { return fail_sync ? -1 : fsync(fd); }
+static off_t size_at_sync;
+static int test_sync(int fd) {
+    if (!fail_sync) return fsync(fd);
+    struct stat st;
+    size_at_sync = fstat(fd, &st) == 0 ? st.st_size : -1;
+    return -1;
+}
 #define fsync test_sync
 #include "../../gfx/vk_android/vka_psogate.h"
 #undef fsync
@@ -307,6 +313,7 @@ int main(void) {
     fail_sync = 1;
     CHECK(!vkpg_write_atomic(path, tmp, "v2", 2), "sync failure rejects replacement");
     fail_sync = 0;
+    CHECK(size_at_sync == 2, "the replacement was flushed before sync");
     CHECK(access(tmp, F_OK) != 0, "sync failure removes temporary file");
     rf = fopen(path, "rb");
     memset(rbuf, 0, sizeof rbuf);
