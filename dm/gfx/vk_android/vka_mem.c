@@ -856,7 +856,7 @@ int vka_mem_release(uintptr_t lo, uintptr_t hi) {
 // The segments this thread found, by address block (the draws look up their vertex and uniform buffers, ~10 lookups a draw): valid while g_sg_gen stands.
 // A segment is unplaced only after the last fence reserved has completed (unplace), so one still in a cache that the generation has not caught yet is not freed under
 // a submission that uses it
-enum { NLC = 1024 };   // direct-mapped by 64 KiB block of the address: the level's ~8,000 draws read buffers in ~1,000 segments
+enum { NLC = 1024 };   // indexed by 64 KiB block of the address: the level's ~8,000 draws read buffers in ~1,000 segments
 // Each slot remembers a mapped segment and the last unmapped interval, both valid only for this generation.
 typedef struct { uint64_t gen; seg_t s[NLC]; uintptr_t ng[NLC][2]; } lcache;
 _Static_assert(NLC == 1 << (64 - 54), "lookup hashes into the top 10 bits");
@@ -874,6 +874,10 @@ static const seg_t *lookup(uintptr_t a, seg_t *tmp) {   // the segment holding a
     if (__builtin_thread_pointer() == atomic_load_explicit(&g_rlc_tp, memory_order_relaxed)) c = &g_rlc;
     else { c = t_lc; if (!c) c = t_lc = calloc(1, sizeof *c); }
     uint64_t gen = atomic_load_explicit(&g_sg_gen, memory_order_acquire);
+    // Contiguous blocks have distinct direct slots. Only pay for the hash on a miss.
+    unsigned direct = (a >> 16) & (NLC - 1);
+    seg_t *primary = c ? &c->s[direct] : NULL;
+    if (primary && c->gen == gen && a >= primary->lo && a < primary->hi) return primary;
     unsigned li = (unsigned)((uint64_t)(a >> 16) * 0x9E3779B97F4A7C15ull >> 54);
     seg_t *e = c ? &c->s[li] : NULL;
     if (e && c->gen == gen) {
@@ -889,7 +893,11 @@ static const seg_t *lookup(uintptr_t a, seg_t *tmp) {   // the segment holding a
     int i = sg_find(a); const seg_t *r = NULL;
     if (i >= 0 && a < g_sg[i].hi) {
         *tmp = g_sg[i]; r = tmp;
-        if (c) *e = *tmp;
+        // Keep both aligned aliases when the hashed slot is free. Otherwise replace the direct slot.
+        if (c) {
+            seg_t *slot = primary->hi && !e->hi ? e : primary;
+            *slot = *tmp;
+        }
     } else if (c) {
         c->ng[li][0] = i >= 0 ? g_sg[i].hi : 0;
         c->ng[li][1] = i + 1 < g_nsg ? g_sg[i + 1].lo : UINTPTR_MAX;
