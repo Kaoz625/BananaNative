@@ -71,7 +71,10 @@ static void reads(tex_t *t, NVNcopyRegion r, uint32_t bx, uint32_t by, uint32_t 
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
     size_t lp = (t->d.width + bw - 1) / bw * bpb, lr = (t->d.height + bh - 1) / bh;
     uint8_t *lin = calloc(lp * lr * (t->d.target == 2 ? t->d.depth : 1), 1);
-    if (t->d.flags & NVN_TEXTURE_FLAGS_LINEAR) memcpy(lin, t->mem, lp * lr);
+    if (t->d.flags & NVN_TEXTURE_FLAGS_LINEAR) {
+        size_t pitch = t->L.layer_size / t->d.height;
+        for (size_t y = 0; y < lr; y++) memcpy(lin + y * lp, t->mem + y * pitch, lp);
+    }
     else if (nvn_deswizzle(&t->d, 0, 0, t->mem, lin, lp)) { fprintf(stderr, "deswizzle failed\n"); exit(3); }
     if (g_gpu_calls || memcmp(dst, lin + (z * lr + by) * lp + bx * bpb, bpb)) { fprintf(stderr, "not read\n"); exit(3); }
     free(lin); free(dst);
@@ -98,6 +101,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(c, "linear_negative_x")) refused(make(1, NVN_FORMAT_RGBA8, NVN_TEXTURE_FLAGS_LINEAR, 64, 64, 1, 256), (NVNcopyRegion){-1, 0, 0, 4, 1, 0}, 0);
     else if (!strcmp(c, "gpu_x_past_width")) refused(make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0), (NVNcopyRegion){60, 0, 0, 16, 1, 0}, 1);
     else if (!strcmp(c, "whole_level")) reads(make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0), (NVNcopyRegion){0, 0, 0, 64, 64, 0}, 0, 0, 0);
+    else if (!strcmp(c, "padded_row")) reads(make(1, NVN_FORMAT_RGBA8, NVN_TEXTURE_FLAGS_LINEAR, 5, 4, 1, 0), (NVNcopyRegion){1, 2, 0, 4, 1, 0}, 1, 2, 0);
+    else if (!strcmp(c, "short_row")) refused(make(1, NVN_FORMAT_RGBA8, NVN_TEXTURE_FLAGS_LINEAR, 5, 4, 1, 16), (NVNcopyRegion){0, 3, 0, 5, 1, 0}, 0);
     else if (!strcmp(c, "linear_row")) reads(make(1, NVN_FORMAT_RGBA8, NVN_TEXTURE_FLAGS_LINEAR, 64, 64, 1, 256), (NVNcopyRegion){4, 2, 0, 8, 1, 0}, 4, 2, 0);
     else if (!strcmp(c, "bc_partial_block_edge")) reads(make(1, NVN_FORMAT_RGBA_DXT1, 0, 6, 6, 1, 0), (NVNcopyRegion){4, 4, 0, 4, 4, 1}, 1, 1, 0);
     else if (!strcmp(c, "gpu_aligned")) gpu(make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0), (NVNcopyRegion){3, 5, 0, 7, 0, 0}, 3, 5, 7, 1);
@@ -110,7 +115,7 @@ int main(int argc, char **argv) {
 '''
 
 CASES = ['2d_x_past_width', '3d_z_past_depth', 'array_layer_past_layers', 'bc_x_past_width', '2d_huge_negative_x',
-         'linear_negative_x', 'gpu_x_past_width', 'whole_level', 'linear_row', 'bc_partial_block_edge', 'gpu_aligned',
+         'linear_negative_x', 'gpu_x_past_width', 'whole_level', 'linear_row', 'padded_row', 'short_row', 'bc_partial_block_edge', 'gpu_aligned',
          'gpu_bc_edge_clamped', 'gpu_bc_unaligned_offset', 'gpu_bc_partial_extent']
 
 

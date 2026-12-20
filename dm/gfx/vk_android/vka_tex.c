@@ -2743,7 +2743,11 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
         size_t pitch = (size_t)bx * f->bpb, piece = pitch * by * z;
         for (uint32_t ly = 0; ly < (linear ? 1 : im->layers); ly++) {
             vka_span s; if (!vka_scratch(piece, copy_scratch_align(f), &s)) { free(part); return; }
-            if (linear) { size_t st = im->d.stride ? im->d.stride : nvn_tex_linear_stride(d, &im->L, pitch); for (uint32_t y = 0; y < by; y++) memcpy(s.ptr + y * pitch, src + y * st, pitch); }
+            if (linear) {
+                size_t st = im->d.stride ? im->d.stride : nvn_tex_linear_stride(d, &im->L, pitch);
+                if (st < pitch) { free(part); return; }
+                for (uint32_t y = 0; y < by; y++) memcpy(s.ptr + y * pitch, src + y * st, pitch);
+            }
             else if (nvn_deswizzle(d, lv + im->base, ly, src, s.ptr, pitch)) { VRED_ONCE("texture serial %llu format %#x target %d: no CPU deswizzle", (unsigned long long)t->serial, d->format, d->target); free(part); return; }   // (image level lv is texture level lv + base: a soft texture's; a sparse pool's go above)
             if (d->format >= 0x79 && d->format <= 0x94 && vka_nan_on()) {   // DM_VK_NANSCAN: all-zero blocks of ASTC textures (an all-zero ASTC block is an error block)
                 uint64_t zb = 0, nb = piece / 16; for (uint64_t k = 0; k < nb; k++) if (!mem_any(s.ptr + 16 * k, 16)) zb++;
@@ -4514,10 +4518,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
     int nz = r->depth > 0 ? r->depth : 1, is3d = t->d.target == NVN_TEXTURE_TARGET_3D;
     if (!bpb || r->width <= 0) return;
     int rh = r->height > 0 ? r->height : 1;
-    size_t wb = (size_t)(((size_t)r->width + bw - 1) / bw) * bpb, hb = (size_t)((size_t)rh + bh - 1) / bh, x0 = (size_t)(r->xoffset / bw) * bpb, y0 = (size_t)r->yoffset / bh;
+    size_t wb = ((size_t)r->width + bw - 1) / bw * bpb, hb = ((size_t)rh + bh - 1) / bh, x0 = (size_t)(r->xoffset / bw) * bpb, y0 = (size_t)r->yoffset / bh;
     if (level >= 32 || level >= t->d.levels) return;
     uint32_t lw = t->d.width >> level ? t->d.width >> level : 1, lh = t->d.height >> level ? t->d.height >> level : 1, lz = is3d ? (t->d.depth >> level ? t->d.depth >> level : 1) : 1;
-    size_t lp = (size_t)(((size_t)lw + bw - 1) / bw) * bpb, lr = ((size_t)lh + bh - 1) / bh;
+    size_t lp = ((size_t)lw + bw - 1) / bw * bpb, lr = ((size_t)lh + bh - 1) / bh;
     // The region in whole blocks must lie inside the level, its depth or the texture's layers (as WriteTexels); summed in 64 bits, so a huge size cannot wrap. Outside: zeros
     int inside = r->xoffset >= 0 && r->yoffset >= 0 && r->zoffset >= 0 && r->height >= 0 && r->depth >= 0 &&
                  (uint64_t)r->xoffset / bw + ((uint64_t)r->width + bw - 1) / bw <= lp / bpb && (uint64_t)r->yoffset / bh + ((uint64_t)rh + bh - 1) / bh <= lr &&
@@ -4546,11 +4550,11 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
                 done = 1;
             }
         } else if (mem) {   // block-linear: the whole level de-swizzled, then the region's rows copied
-            uint8_t *lin = malloc(lp * lr * lz); done = lin != NULL;
+            uint8_t *lin = lp <= SIZE_MAX / lr / lz ? malloc(lp * lr * lz) : NULL; done = lin != NULL;
             for (int z = 0; z < nz && lin; z++) {
                 unsigned layer = is3d ? 0 : layer0 + (unsigned)r->zoffset + (unsigned)z;
                 if ((is3d && z == 0) || !is3d) if (nvn_deswizzle(&t->d, level, layer, mem, lin, lp)) { done = 0; break; }
-                const uint8_t *src = lin + (is3d ? (size_t)(r->zoffset + z) * lp * lr : 0);
+                const uint8_t *src = lin + (is3d ? ((size_t)r->zoffset + z) * lp * lr : 0);
                 for (size_t y = 0; y < hb && y0 + y < lr; y++) memcpy(dst + z * img + y * row, src + (y0 + y) * lp + x0, wb);
             }
             free(lin);
