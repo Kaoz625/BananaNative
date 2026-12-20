@@ -87,6 +87,11 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    CHECK(vkpg_prepare_seconds(1, 1, 1, 3462) == 5, "repeat Turnip imports release the frame path after five seconds");
+    CHECK(vkpg_prepare_seconds(1, 1, 0, 3462) == 0, "missing, rejected or carried cache keeps the cold hold");
+    CHECK(vkpg_prepare_seconds(1, 1, 1, 0) == 0 && vkpg_prepare_seconds(1, 1, 1, -1) == 0, "borrowed or unreadable history is cold");
+    CHECK(vkpg_prepare_seconds(1, 0, 1, 3462) == 0, "other drivers keep the import hold");
+    CHECK(vkpg_prepare_seconds(0, 1, 1, 3462) == 300 && vkpg_prepare_seconds(0, 0, 0, 0) == 300, "no imports keep the history limit");
     // Speculative compiles hold from half the memory maps' limit (the frame's never: the caller does not ask); unknown counts hold nothing
     CHECK(vkpg_spec_ok(11645, 65530, 50) && vkpg_spec_ok(32764, 65530, 50), "speculative compiles start under half of the limit (a compile adds up to 28,000 maps: 43 %%)");
     CHECK(!vkpg_spec_ok(32765, 65530, 50) && !vkpg_spec_ok(57807, 65530, 50) && !vkpg_spec_ok(66276, 65530, 50) && !vkpg_spec_ok(11645, 65530, 10), "and not from half of it on (#338 ran prewarm on at 57,807 and 64,529)");

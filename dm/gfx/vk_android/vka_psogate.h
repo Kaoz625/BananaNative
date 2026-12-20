@@ -49,6 +49,13 @@ static inline int vkpg_slots(uint64_t avail_mb, long maps, long maps_max, int ca
 // a draw waits for them. A cause in the driver, not the host (docs/reference/memory.md "Driver compiles leave memory maps behind"); this only stops work nobody asked for
 static inline int vkpg_spec_ok(long maps, long max, int pct) { return max <= 0 || maps < 0 || pct <= 0 || maps * 100 < (long)pct * max; }   // (pct: DM_VK_SPEC_MAPS_PCT, VKPG_SPEC_PCT by default; 0 = never held)
 
+// Only shorten an imported queue on repeat Turnip launches. Its driver can report
+// partial hits while spending seconds compiling other stages of the same pipeline.
+static inline int vkpg_prepare_seconds(int imported, int turnip, int matching_cache, int own_keys) {
+    if (!imported) return 300;
+    return turnip && matching_cache && own_keys > 0 ? 5 : 0;
+}
+
 // DM_VK_PSO_SLOTS's default by driver (driverID): one on Turnip (VK_DRIVER_ID_MESA_TURNIP), as g_pw_one ran them before 2026-11-11. With the gate at 4 slots Mario Kart
 // World lost the device on Turnip V39 twice in two runs (frames 484 and 416, `submission N: -4`), and ran on with DM_VK_PSO_SLOTS=1; the cause is not known (open in
 // docs/reference/rendering.md), so Turnip keeps one background compile at a time until it is
