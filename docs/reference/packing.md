@@ -777,5 +777,5 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 
 - **Symptom:** After switching APKs, resuming a shared preparation job fails when writing the pack under another package's Android/data directory.
 - **Cause:** Both apps find the same job beside the dump. A matching version does not establish access to the recorded pack.
-- **Fix:** Check the normalized pack path against the running application ID before accepting a saved job or its Try anyway flag. A queued path whose job changed owners can start fresh. Shared pack paths outside Android/data remain eligible.
+- **Fix:** Compare the normalized pack path and running application ID case-insensitively on Android shared storage before accepting a saved job or its Try anyway flag. A queued path whose job changed owners can start fresh. Shared pack paths outside Android/data remain eligible.
 - **Found on:** Ori and the Blind Forest in the [Peanuts Native report](https://github.com/igawa6/peanuts-native/commit/dfa15b40).

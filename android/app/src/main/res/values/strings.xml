@@ -1026,6 +1026,8 @@
     <string name="ready_gpu_driver_picked">GPU driver picked</string>
     <string name="ready_gpu_and_driver">GPU and driver</string>
     <!-- Prepare's steps (Job.stepText) -->
+    <string name="prepare_foreign_pack">Another app owns this pack.</string>
+    <string name="prepare_invalid_pack_path">The pack path is invalid.</string>
     <string name="prepare_step_checking_the_dump">Checking the dump</string>
     <string name="prepare_step_rewriting_the_game_s_code">Rewriting the game\'s code</string>
     <string name="prepare_step_finding_the_shaders">Finding the shaders</string>

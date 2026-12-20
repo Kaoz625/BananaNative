@@ -8,23 +8,20 @@ package dev.nxnative.android;
 final class OtherApp {
     private OtherApp() { }
 
-    private static final String DATA = "/Android/data/";
+    private static final java.util.regex.Pattern DATA = java.util.regex.Pattern.compile("/Android/data/([^/]+)", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** The package whose Android/data folder holds this path, null when the path is in no app's folder */
     static String owner(String path) {
         if (path == null) return null;
         path = new java.io.File(path).toPath().normalize().toString().replace(java.io.File.separatorChar, '/');
-        int i = path.indexOf(DATA);
-        if (i < 0) return null;
-        String rest = path.substring(i + DATA.length());
-        int s = rest.indexOf('/');
-        String pkg = s < 0 ? rest : rest.substring(0, s);
-        return pkg.isEmpty() ? null : pkg;
+        // Android shared storage resolves Android/data regardless of case.
+        java.util.regex.Matcher m = DATA.matcher(path);
+        return m.find() ? m.group(1) : null;
     }
 
     /** Whether this path is in another app's Android/data folder (a pack this app cannot write) */
     static boolean foreign(String path, String ownPackage) {
         String o = owner(path);
-        return o != null && !o.equals(ownPackage);
+        return o != null && !o.equalsIgnoreCase(ownPackage);
     }
 }

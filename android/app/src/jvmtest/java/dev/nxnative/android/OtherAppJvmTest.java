@@ -20,6 +20,8 @@ public final class OtherAppJvmTest {
         eq(null, OtherApp.owner("/storage/emulated/0/Android/data/"), "the data folder itself");
         eq(true, OtherApp.foreign("/sdcard/Android//data/" + own + "/../other/files", own), "normalized owner");
         eq(false, OtherApp.foreign("/sdcard/Android/media/other/files", own), "shared media");
+        eq(true, OtherApp.foreign("/sdcard/android/DATA/other/files", own), "case-folded foreign owner");
+        eq(false, OtherApp.foreign("/sdcard/ANDROID/data/DEV.NXNATIVE.ANDROID/files", own), "case-folded own path");
         System.out.println("ok " + n);
     }
 }
