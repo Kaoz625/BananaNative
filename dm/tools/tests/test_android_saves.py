@@ -79,6 +79,14 @@ def scenarios(root):
         s = base(r); a = copy(s, '.new', {'slot0.bin': 'newer', 'c.bin': 'c'}); (s / 'stale.bin').unlink()
         Path(str(s) + '.pend2').write_text(str(a)); (a / 'c.bin').rename(s / 'c.bin'); return s
 
+    def case_dir(r):
+        s = base(r)
+        (s / 'dir').mkdir()
+        (s / 'dir/keep').write_text('keep')
+        a = copy(s, '.new', {'DIR/keep': 'keep'})
+        Path(str(s) + '.pend1').write_text(str(a))
+        return s
+
     def delta_pend2(r):
         s = base(r)
         a = copy(s, '.new', {'slot0.bin': 'changed', 'dir/add': 'new'})
@@ -108,7 +116,7 @@ def scenarios(root):
     def legacy_old(r):
         s = base(r); o = Path(str(s) + '.old'); shutil.move(str(s), str(o)); return s
 
-    return {'delta_pend2': delta_pend2, 'pend1': pend1, 'pend2_partial': pend2_partial, 'empty_pend2': empty_pend2, 'pend1_gone': pend1_gone, 'foreign': foreign, 'foreign_dir': foreign_dir,
+    return {'case_dir': case_dir, 'delta_pend2': delta_pend2, 'pend1': pend1, 'pend2_partial': pend2_partial, 'empty_pend2': empty_pend2, 'pend1_gone': pend1_gone, 'foreign': foreign, 'foreign_dir': foreign_dir,
             'legacy_old': legacy_old, 'both_markers': both_markers, 'emptied_copy': emptied_copy}
 
 
@@ -176,6 +184,8 @@ class LauncherJvm(unittest.TestCase):
                         if name != 'emptied_copy': self.assertNotIn('[RED]', rh.stdout)   # the emptied copy is logged: stage 1 refused, the marker dropped
                         self.assertFalse(ra.stdout.startswith('refused'), ra.stdout)
                         if name == 'emptied_copy': self.assertEqual((sh / 'slot0.bin').read_text(), 'slot0 new', 'the save survives')
+                        if name == 'case_dir':
+                            self.assertEqual(tree(sh), {'DIR': None, 'DIR/keep': b'keep'})
                         if name == 'delta_pend2':
                             self.assertEqual((sh / 'stale.bin').read_text(), 'stale')
                             self.assertEqual((sh / 'slot0.bin').read_text(), 'changed')

@@ -34,30 +34,6 @@ static int save_same(const char *x, const struct stat *sx, const char *y, const 
         && xattrs_same(x, y) && content_same(x, y);
 }
 
-// Compare directory entries by exact spelling even if the filesystem folds case.
-typedef struct { char **v; size_t n; } name_list;
-static int name_cmp(const void *x, const void *y) { return strcmp(*(char *const *)x, *(char *const *)y); }
-static void names_free(name_list *s) { for (size_t i = 0; i < s->n; i++) free(s->v[i]); free(s->v); s->v = NULL; s->n = 0; }
-static int names_load(const char *dir, name_list *s) {
-    s->v = NULL; s->n = 0;
-    DIR *d = opendir(dir); if (!d) return -1;
-    size_t cap = 0; int r = 0;
-    for (;;) {
-        errno = 0;
-        struct dirent *e = readdir(d);
-        if (!e) { if (errno) r = -1; break; }
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        if (s->n == cap) { size_t c = cap ? cap * 2 : 64; char **q = realloc(s->v, c * sizeof *q); if (!q) { r = -1; break; } s->v = q; cap = c; }
-        if (!(s->v[s->n] = strdup(e->d_name))) { r = -1; break; }
-        s->n++;
-    }
-    int e = errno; closedir(d);
-    if (r) { names_free(s); errno = e; return -1; }
-    if (s->n) qsort(s->v, s->n, sizeof *s->v, name_cmp);
-    return 0;
-}
-static int names_has(const name_list *s, const char *n) { return s->n && bsearch(&n, s->v, s->n, sizeof *s->v, name_cmp) != NULL; }
-
 // Stage only additions and replacements. A deletion, case-only rename or type change needs
 // the full two-stage journal. Never run its deletion phase against a partial snapshot.
 static int stage_changed(const char *work, const char *base, const char *out) {
