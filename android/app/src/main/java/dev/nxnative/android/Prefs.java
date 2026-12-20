@@ -746,9 +746,9 @@ final class Prefs {
         return layerBuild(c, titleId) ? e : (e.isEmpty() ? "" : e + "\n") + "DM_VK_LAYER=0";
     }
 
-    /** The one-time explanation at the first start of a game that builds its shaders as it plays (MainActivity.launch) was shown */
-    static boolean layerExplained(Context c, String titleId) { return of(c).getBoolean(gameKey("layer_explained", titleId), false); }
-    static void markLayerExplained(Context c, String titleId) { of(c).edit().putBoolean(gameKey("layer_explained", titleId), true).commit(); }
+    /** Only Play accepts on-demand shaders for this pack revision. Cancel or an interrupted build leaves the choice open. */
+    static boolean layerExplained(Context c, String titleId, String revision) { return revision.equals(of(c).getString(gameKey("layer_pack", titleId), null)); }
+    static void markLayerExplained(Context c, String titleId, String revision) { put(c, gameKey("layer_pack", titleId), revision); }
     static void gameEnv(Context c, String titleId, String text) { put(c, gameKey("env", titleId), text == null || text.trim().isEmpty() ? null : text.trim()); }
 
     private static void put(Context c, String key, String v) {

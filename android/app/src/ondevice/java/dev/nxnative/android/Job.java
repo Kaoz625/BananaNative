@@ -64,7 +64,7 @@ final class Job {
     static Job create(DumpCheck.Result r, File appPack) throws JSONException { return create(r, appPack, false); }
 
     /**
-     * codeOnly: a Prepare with no shader translation (the default for a game the shader layer covers, ShaderLibs.layerCovers): identify, rewrite and pack, with the shader
+     * codeOnly: a Prepare with no shader translation (an option for a game the shader layer covers, ShaderLibs.layerCovers): identify, rewrite and pack, with the shader
      * steps (split, shaders) recorded done as not wanted and the pack made without a library (pack_android.py --optional-shaders). The job ends "done" and the game plays,
      * building its shaders while it runs; the translation of the whole set is a later job the player starts (adopt with shaders). Job.json "code_only"
      */

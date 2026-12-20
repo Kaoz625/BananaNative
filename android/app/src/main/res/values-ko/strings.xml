@@ -64,6 +64,7 @@
     <string name="common_open_settings">설정 열기</string>
     <string name="common_open_the_in_game_panel">컨트롤러로 게임 내 패널 열기</string>
     <string name="common_play">플레이</string>
+    <string name="game_build_while_playing">플레이 중 빌드</string>
     <string name="common_prepare">준비</string>
     <string name="common_prepare_again">다시 준비</string>
     <string name="common_prepare_shaders">셰이더 준비</string>

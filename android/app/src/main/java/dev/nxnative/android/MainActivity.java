@@ -2575,27 +2575,41 @@ public final class MainActivity extends Activity {
             }
             android.util.Log.w("nxnative", g.titleId + ": Play anyway: " + b.kind + ": " + b.detail);
         }
-        // The host loads <pack>/shaders/v-<its DMSH_VK_CHAIN>/dmsh_vk.lib: without it the game runs but draws nothing. Say so, and offer to prepare the shaders
-        // (a dump) or another pack folder
-        String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
-        if (lp != null && Pack.shadersOnDemand(new File(g.packDir), g.titleId, Prefs.layerEnv(this, g.titleId))) {   // no library to play on, the shader layer builds what the game asks for as it runs: no question
-            if (!Prefs.layerExplained(this, g.titleId)) {   // the first start of this game on demand: once, what to expect (Prefs.layerExplained)
-                Prefs.markLayerExplained(this, g.titleId);
-                new PadFocus.Builder(this).setTitle(Tx.s(R.string.home_shaders_build_as_you_play)).setMessage(PrepareText.LAYER_FIRST_RUN(!ShaderLibs.noShaderStep(g.titleId)))
-                        .setPositiveButton(Tx.s(R.string.common_play), (d, w) -> start(g)).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+        File packDir = new File(g.packDir);
+        String lp = Pack.libraryProblem(packDir, g.titleId);
+        String env = Prefs.layerEnv(this, g.titleId);
+        boolean onDemand = lp != null && Pack.shadersOnDemand(packDir, g.titleId, env);
+        File older = lp != null && !onDemand ? Pack.playableLibrary(packDir, g.titleId) : null;
+        boolean legacy = lp != null && !onDemand && older == null && Pack.legacyLibrary(packDir, g.titleId) != null;
+        if (onDemand || older != null || legacy) {
+            boolean build = dump && !ShaderLibs.noShaderStep(g.titleId);
+            File manifest = new File(packDir, "pack.tsv");
+            String revision = manifest.getAbsolutePath() + "@" + manifest.lastModified() + "@" + BuildConfig.NX_DMSH_VK_CHAIN
+                    + (onDemand ? "@missing" : legacy ? "@legacy" : "@older");
+            if ((onDemand || build) && !Prefs.layerExplained(this, g.titleId, revision)) {
+                boolean whilePlaying = onDemand || Pack.shaderLayerFills(packDir, g.titleId, env);
+                String message;
+                if (onDemand) message = PrepareText.LAYER_FIRST_RUN(!ShaderLibs.noShaderStep(g.titleId));
+                else {
+                    int delta = Ondevice.deltaShaders(packDir, g.titleId);
+                    int count = delta >= 0 ? delta : Profile.of(g.titleId).shaderTotal;
+                    message = PrepareText.recommendText(ShaderLibs.minutesText(count), whilePlaying);
+                }
+                PadFocus.Builder choice = new PadFocus.Builder(this);
+                choice.setTitle(Tx.s(build ? R.string.prepare_prepare_shaders : R.string.home_shaders_build_as_you_play))
+                        .setMessage(message)
+                        .setNegativeButton(Tx.s(R.string.common_cancel), null);
+                android.content.DialogInterface.OnClickListener play = (d, w) -> {
+                    Prefs.markLayerExplained(this, g.titleId, revision);
+                    start(g);
+                };
+                if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> prepareShaders(g))
+                        .setNeutralButton(Tx.s(whilePlaying ? R.string.game_build_while_playing : R.string.common_play), play);
+                else choice.setPositiveButton(Tx.s(R.string.common_play), play);
+                choice.show();
                 return;
             }
-            start(g);
-            return;
-        }
-        if (lp != null && Pack.playableLibrary(new File(g.packDir), g.titleId) != null) {   // the older library plays while the update makes this version's (vka_shader.c lib_load)
-            if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId, true);
-            start(g);
-            return;
-        }
-        if (lp != null && Pack.legacyLibrary(new File(g.packDir), g.titleId) != null) {   // made before versioned updates: never blocks Play, says so (the host warns in its log too)
-            if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId, true);
-            Toast.makeText(this, ShaderLibs.legacyWarning(dump), Toast.LENGTH_LONG).show();
+            if (legacy && !build) Toast.makeText(this, ShaderLibs.legacyWarning(dump), Toast.LENGTH_LONG).show();
             start(g);
             return;
         }

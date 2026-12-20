@@ -75,6 +75,7 @@
     <string name="common_open_settings">Open settings</string>
     <string name="common_open_the_in_game_panel">Open the in-game panel with a controller</string>
     <string name="common_play">Play</string>
+    <string name="game_build_while_playing">Build while playing</string>
     <string name="common_prepare">Prepare</string>
     <string name="common_prepare_again">Prepare again</string>
     <string name="common_prepare_shaders">Prepare shaders</string>
