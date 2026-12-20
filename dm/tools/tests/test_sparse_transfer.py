@@ -54,6 +54,7 @@ static uint64_t vka_addr_run(uint64_t a, uint64_t n, VkBuffer *b, VkDeviceSize *
         source += function('vka_mem.c', 'static __attribute__((noinline)) uint64_t sparse_buffer_run(')
         for sig in ('uint64_t vka_gpu_addr_run(', 'int vka_gpu_addr(', 'uint64_t vka_addr_run_need('):
             source += function('vka_mem.c', sig)
+        source += function('vka_draw.c', 'static uint64_t vertex_run(')
         source += function('vka_draw.c', 'static int mdi_ranges(')
         source += """
 int main(void) {
@@ -76,6 +77,18 @@ int main(void) {
     pages[1] = 7; vp++;
     assert(vka_gpu_addr_run(4096, 48, &b, &o) == 48 && b == 14);
     assert(vka_addr_run_need(4096, 16, &b, &o, "remap") == 16 && b == 14);
+    g_rlc_tp = NULL;
+    walks = 0;
+    for (int i = 0; i < 2; i++)
+        assert(vertex_run(15, 4096, 48, &b, &o) == 48 && b == 14);
+    assert(walks == 1);
+    pages[1] = 6; vp++;
+    assert(vertex_run(15, 4096, 48, &b, &o) == 48 && b == 12);
+    sg++;
+    assert(vertex_run(15, 4096, 48, &b, &o) == 48 && walks == 3);
+    assert(vertex_run(15, 4096, 0, &b, &o) == 2048);
+    assert(vertex_run(15, 4096, 4096, &b, &o) == 2048);
+    assert(vertex_run(15, 4096, 4096, &b, &o) == 2048 && walks == 6);
     pages[1] = 0; vp++;
     assert(!vka_addr_run_need(4096, 16, &b, &o, "hole"));
     assert(vka_addr_run_need(11*4096, 16, &b, &o, "lazy") == 16 && b == 22);
