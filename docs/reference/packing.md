@@ -539,6 +539,13 @@
 - **Fix:** Recover a RomFS index only if a unique program directory contains the indexed ExeFS. Prepare, launcher and direct mounts use the same rule.
 - **Found on:** [Xenoblade Chronicles 3 Switch 2 Edition](https://github.com/seedds/nxnative/commit/14d55c16a).
 
+### Repeated decompression during Unreal shader discovery
+
+- **Symptom:** Scanning successive members of a pak in a streamed NUP opens the same zstd frame repeatedly.
+- **Cause:** A size check sought to EOF before each read. This discarded buffered data and forced the decoder to revisit the prefix.
+- **Fix:** Use the RomFS archive reader’s cached length and exact reads. After the index, a backwards payload read can stage a streamed extent if the temporary volume has space for it plus 64 MiB. On a full volume the scan continues streaming. A worker closes the previous archive when it switches inputs.
+- **Found on:** A synthetic version 11 pak in a zstd extent. See `test_streamed_extent` and `test_payload_access` in `dm/tools/tests/test_uepak_v11.py`.
+
 ### A magic read of a .nup file decompressed all of it
 
 - **Symptom:** players report Prepare "stuck" at "Finding the shaders" with no count, from a `.nup` (The Legend of Zelda: Ocarina of Time update 131072, 186,583 RomFS files). Found by reading the code, not in a log: no player `split.log` of it yet.

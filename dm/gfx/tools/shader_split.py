@@ -3882,6 +3882,16 @@ def ue_legacy_jobs(files, parts=64, mains=()):
     return jobs, taken
 
 _PAKS = {}
+
+def retire_archives(keep=None):
+    """The worker visits consecutive batches of one container at a time."""
+    for name in list(_PAKS):
+        if name == keep: continue
+        item = _PAKS.pop(name)
+        if isinstance(item, uepak.Pak): item.f.close()
+        else:
+            for stream in item[0].files.values(): stream.close()
+
 def ue_packages(items, out, shown=8):
     """Cooked packages [(label, read() → bytes)] of one job, each scanned on its own: one that does not read costs that package, not the rest of its job (a job is about 1/64 of a pak's bytes, up to
     thousands of files), and only the first few of a job get a line, as a host that is gone fails every package after it, each with its output.
@@ -5260,7 +5270,9 @@ def scan_file(args):
     """→ (relative path, {key: …}, pairs, extra); extra = Unity type trees, a Unity scan to retry with borrowed trees (deferred_unity), or ('unreadable', why).
     A file no reader can read (a format revision the reader does not know: its red line, or the exception it raised) is left out, and the split goes on: one such
     archive used to end the whole split with nothing written (PR #282: one of Mario Strikers: Battle League's 879 Next Level Games archives). main reports them"""
-    try: return scan_file_in(args)
+    try:
+        if _PAKS: retire_archives(args[0] if len(args) > 2 and args[2][0] in (UE_LEGACY, UE_IO) else None)
+        return scan_file_in(args)
     except (Exception, SystemExit) as e:   # red() is a SystemExit
         why = unreadable_why(e, args[1])
         print(f'[RED] {why} (its shaders are left out)', flush=True)
@@ -6164,7 +6176,8 @@ def path_list(arg):
 
 def main():
     with archive_reads():
-        split_main()
+        try: split_main()
+        finally: retire_archives()
 
 def no_nvn_split(pkg, mapout, factsout, pairsout, psopairsout):
     """The split of a game whose profile says it has no NVN shaders and names no shader_groups (NO_NVN): nothing is read; an empty package and tables with their

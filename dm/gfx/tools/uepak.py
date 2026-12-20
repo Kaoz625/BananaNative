@@ -45,8 +45,10 @@
 #                                                                       the shaders need the game's Oodle (the NSP script's decode_ue_shaders on the Mac)
 import ctypes, json, os, posixpath, re, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
-from romfs import os, open, ArchiveReader, archive_reader, unpack_from
+from romfs import os, open, sequential_archive, ArchiveReader, archive_reader, unpack_from
 import io
+import errno
+import shutil
 import tempfile
 
 PAK_MAGIC, ARCHIVE_VERSION = 0x5A6F12E1, 2
@@ -337,6 +339,17 @@ class Keys:
 class Pak:
     def __init__(self, path, key=None):
         self.path, self.key = path, key; self.f = open(path, 'rb')
+        self.streamed = False
+        self.last_payload = None
+        try:
+            self.reader = ArchiveReader(self.f)
+            self._index(path, key)
+            self.streamed = sequential_archive(path)
+        except BaseException:
+            self.f.close()
+            raise
+
+    def _index(self, path, key):
         enc, ioff, isz, self.methods, self.version = footer(self.f)
         if enc and not key: raise ValueError(f'{path}: the index is encrypted and no key was given')
         r = R(self.read_at(ioff, isz, enc), what=f'{path}: the index')
@@ -363,7 +376,21 @@ class Pak:
             for _ in range(d.take('<i')): fn = d.fstr(); self.files[(dn + fn).lstrip('/')] = d.take('<i')
     def read_at(self, off, n, enc):
         if enc and not self.key: raise ValueError(f'{self.path}: {n:#x} encrypted bytes at {off:#x} and no key was given')
-        b = read_range(self.f, off, (n + 15) & ~15 if enc else n, self.path)
+        width = (n + 15) & ~15 if enc else n
+        if n < 0: raise ValueError(f'{self.path}: negative read size')
+        if self.streamed and width:
+            # The index lives at the tail. Count only rewinds between payload
+            # reads, and keep the streaming fallback on a full temp volume.
+            if self.last_payload is not None and off < self.last_payload and off >= 0 and off + width <= len(self.reader):
+                self.streamed = False
+                try:
+                    free = shutil.disk_usage(os.getenv('DM_TEMP') or tempfile.gettempdir()).free
+                    if free >= len(self.reader) + (64 << 20): self.f.fileno()   # nup._Zstd materializes this extent
+                except OSError as exc:
+                    if exc.errno not in (errno.ENOSPC, errno.EDQUOT): raise
+            self.last_payload = off + width
+        try: b = self.reader.read(off, width)
+        except struct.error as exc: raise ValueError(f'{self.path}: {exc}') from exc
         return aes_decrypt(self.key, b)[:n] if enc else b
     def entry(self, path):
         if self.version in LEGACY: return self.files[path]
