@@ -2,7 +2,10 @@ Compute shader identifiers from nxnative
 
 The vk_prewarm_compute.tsv tables adapt MIT-licensed nxnative manifests.
 Copyright (c) 2026 seedds. See the accompanying LICENSE for the MIT terms.
-Each table records the source revision, original checksum and main builds.
+https://github.com/seedds/nxnative
+Banana Native normalized and deduplicated the compute keys and selected
+those matching each profile's shader map. Each table records the source
+revision, original SHA-256 and matching main builds.
 
 Vulkan pipeline recipes from Asterwake
 
@@ -20,7 +23,7 @@ On 2026-12-20 Banana Native converted the observations to editable shader
 IDs and Vulkan state, filtered unsupported and unresolvable records,
 removed duplicates and restricted each set to its recorded build.
 
-The adapted tables are distributed under the GNU General Public License,
+The adapted Asterwake tables are distributed under the GNU General Public License,
 version 3 or (at your option) any later version, without any warranty,
 including merchantability or fitness for a particular purpose. See
 COPYING for the terms. The source tables and their build tools are in
