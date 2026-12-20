@@ -150,6 +150,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_ovl
 	$(B)/t_android_pace
 	$(B)/t_android_retire
+	$(B)/t_android_gwindex
 	$(B)/t_android_fgpace
 	$(B)/t_android_acqwait
 	$(B)/t_lse_unaligned
@@ -768,6 +769,10 @@ $(B)/t_android_retire: t_android_retire.c $(VKA)/vka_retire.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ $<
 
 # The pace line's parts (vka_pace.h)
+$(B)/t_android_gwindex: t_android_gwindex.c $(VKA)/vka_gw_index.h $(VKA)/vka_gw.h $(VKA)/vka_spanix.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_android_gwindex.c
+run: $(B)/t_android_gwindex
+
 $(B)/t_android_fgpace: t_android_fgpace.c $(VKA)/vka_fg_pace.h $(VKA)/lsfg/lsfg.h $(VKA)/lsfg/lsfg_pacer.c | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ $< $(VKA)/lsfg/lsfg_pacer.c -lm
 
