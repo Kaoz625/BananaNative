@@ -1929,7 +1929,7 @@ int vka_mod_off(uint64_t addr, const char **name, uint64_t *off) {
 // leaves the range anonymous with its bytes ([RED] line), never half moved. Logged: each pool moved and given back (the first 8, then every 64th), the MiB moved and read
 // back, the file's blocks on disk, the process's write_bytes since the first move (all of its writes to storage, not only these), the failures
 static pthread_mutex_t g_fbmu = PTHREAD_MUTEX_INITIALIZER;   // the table and the open files; lock order g_pl, then g_fbmu (never held across a swap or a pool's file being made)
-static vkfb_tab g_fb; static _Atomic int g_fb_n;            // pieces still mapped from the pools' files (g_fb_n: their count, read without the lock)
+static vkfb_tab g_fb;   // writers hold both locks, readers hold either one
 static int g_fb_pm = -2;                                     // /proc/self/pagemap (-2: not opened yet, the first pool opens it)
 static struct { int *fd; int n, cap; } g_fbf;                // the pools' files still open, for the blocks on disk (a file is closed once no piece maps it: fb_drop)
 static struct { uint64_t pools, moved, back, cut, fails, back_fails, gone; int64_t wb0; } g_fbs;
@@ -2030,9 +2030,6 @@ static void fb_file_add(int fd) {
     g_fbf.fd[g_fbf.n++] = fd;
 }
 static void fb_file_del(int fd) { for (int i = 0; i < g_fbf.n; i++) if (g_fbf.fd[i] == fd) { g_fbf.fd[i] = g_fbf.fd[--g_fbf.n]; return; } }
-// (g_fbmu) pieces a finalize has cut out of the table and not yet moved back (fb_gone drops g_fbmu between them; it holds g_pl, so one at a time): their files
-// stay open, as vkfb_to_anon still reads them, so a release over another piece of such a file meanwhile punches it instead of closing the file
-static const vkfb_piece *g_fbfly; static int g_fbfly_i, g_fbfly_k;
 // (g_fbmu) the files a release has emptied, each with the thread that released it: closed only once that thread's give-back has mapped over the range
 // (hle_svc.c guest_release, then dm_gfx_guest_released). The range's MAP_SHARED mapping holds the unlinked file too, and whichever of the two goes last frees the
 // file's blocks and page cache: with the descriptor closed first, the host's mmap over the range did it, in place, on the releasing thread (review of #818: on WSL
@@ -2042,14 +2039,11 @@ static int fb_rel_add(int fd) {   // (caller holds g_fbmu) 0: no room, the calle
     if (g_fbrel.n == g_fbrel.cap) { int c = g_fbrel.cap ? 2 * g_fbrel.cap : 16; typeof(g_fbrel.e) q = realloc(g_fbrel.e, (size_t)c * sizeof *q); if (!q) return 0; g_fbrel.e = q; g_fbrel.cap = c; }
     g_fbrel.e[g_fbrel.n].fd = fd; g_fbrel.e[g_fbrel.n++].th = pthread_self(); atomic_store(&g_fbrel_n, g_fbrel.n); return 1;
 }
-// (caller holds g_fbmu) cut[i] is out of the table: its file range is punched while its file has other pieces (in the table, later in cut, which the caller still
-// works through, or in a finalize's g_fbfly); a file with none left is closed instead, which frees all of its blocks. Both on the write-back thread. rel: a release,
-// whose range still maps the file until the host maps over it: the close waits for that (g_fbrel). A placement or a finalize has replaced the range already
-static void fb_drop(const vkfb_piece *cut, int i, int k, int rel) {
-    int fd = cut[i].fd, later = 0;
-    for (int j = i + 1; j < k && !later; j++) later = cut[j].fd == fd;
-    for (int j = g_fbfly_i; g_fbfly && j < g_fbfly_k && !later; j++) later = g_fbfly[j].fd == fd;
-    if (later || vkfb_tab_uses(&g_fb, fd)) fbw_punch(fd, cut[i].off, cut[i].hi - cut[i].lo);
+// g_pl serializes table edits across swaps. With g_fbmu held, retire just
+// the removed interval. Release defers the final close until guest remap.
+static void fb_drop(vkfb_piece part, int rel) {
+    int fd = part.fd;
+    if (vkfb_tab_uses(&g_fb, fd)) fbw_punch(fd, part.off, part.hi - part.lo);
     else if (!rel || !fb_rel_add(fd)) { fb_file_del(fd); fbw_close(fd); }
 }
 // (caller holds g_pl and g_fbmu) why a pool stays as it is: 1 placed memory already, 2 a file-backed piece there; 0 it can move
@@ -2085,7 +2079,17 @@ void dm_gfx_pool_fileback(const void *mem, uint64_t size, int kind) {   // hle_n
     }
     if (!stay) {
         pthread_mutex_lock(&g_pl);   // no placement over it meanwhile
-        pthread_mutex_lock(&g_fbmu); stay = fb_stays(lo, hi); pthread_mutex_unlock(&g_fbmu);
+        pthread_mutex_lock(&g_fbmu);
+        stay = fb_stays(lo, hi);
+        if (!stay && !vkfb_prepare(&g_fb, size)) {
+            g_fbs.fails++;
+            pthread_mutex_unlock(&g_fbmu);
+            pthread_mutex_unlock(&g_pl);
+            fbw_close(fd);
+            VRED("file-backed pools: cannot reserve bookkeeping for %llu bytes, pool unchanged", (unsigned long long)size);
+            return;
+        }
+        pthread_mutex_unlock(&g_fbmu);
         if (stay) { pthread_mutex_unlock(&g_pl); fbw_close(fd); }
     }
     if (stay) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("file-backed pools: pool %#lx+%#llx (%s) %s: stays as it is", (unsigned long)lo, (unsigned long long)size, what,
@@ -2098,86 +2102,103 @@ void dm_gfx_pool_fileback(const void *mem, uint64_t size, int kind) {   // hle_n
         swap_begin(lo, hi);
         prot_readonly(pr, npr);   // writers wait in the fault hook from here
         r = vkfb_to_file(fd, 0, lo, size, rr, nrr, g_fb_pm, &copied, &lost);
-        if (lost) plat_mem_name_guest((void *)lo, size);   // (mapped again as anonymous memory from the copy)
-        if (!r || lost) prot_apply(pr, npr);   // the new mapping is read-write: the protections the range had
-        else for (int i = 0; i < npr; i++) sw_mprotect(pr[i].lo, pr[i].hi - pr[i].lo, pr[i].prot);   // not moved: the old pages, their protections back
+        if (lost > 0) plat_mem_name_guest((void *)lo, size);   // (mapped again as anonymous memory from the copy)
+        if (!r || lost > 0) prot_apply(pr, npr);   // the new mapping is read-write: the protections the range had
+        else if (!lost) for (int i = 0; i < npr; i++) sw_mprotect(pr[i].lo, pr[i].hi - pr[i].lo, pr[i].prot);   // not moved: the old pages, their protections back
         swap_end_ok(exact && !lost);
         swap_end();
     }
     nvn_dirty_unhold();
-    pthread_mutex_unlock(&g_pl);
     char st[512];
     pthread_mutex_lock(&g_fbmu);
-    if (!r && !vkfb_tab_add(&g_fb, lo, hi, 0, fd)) r = -ENOMEM;   // (not in the table: it would never go back; a table that cannot grow is a failure, the pool is moved back below)
     int nlog = 0;
+    // On a failed fixed recovery the file contains the only surviving copy.
+    if (!r || lost < 0) {
+        vkfb_tab_add(&g_fb, lo, hi, 0, fd);
+        fb_file_add(fd);
+    } else fbw_close(fd);
     if (!r) {
-        fb_file_add(fd); g_fbs.pools++; g_fbs.moved += copied; atomic_store(&g_fb_n, g_fb.n); nlog = g_fbs.pools <= 8 || !(g_fbs.pools & 63);
+        g_fbs.pools++;
+        g_fbs.moved += copied;
+        nlog = g_fbs.pools <= 8 || !(g_fbs.pools & 63);
         fbw_start(fd, 0, (int64_t)size);   // its dirty pages start to go to flash now (no wait, on the write-back thread), so they are clean, and droppable, sooner. Queued
                                            // under g_fbmu: a release or placement over the pool from here queues the file's punch or close after it
     } else g_fbs.fails++;
-    if (r && r != -ENOMEM) fbw_close(fd);   // not moved: its file goes, with the blocks reserved for it
+    pthread_mutex_unlock(&g_pl);
     if (r || nlog) fb_line(st, sizeof st); else st[0] = 0;
     pthread_mutex_unlock(&g_fbmu);
-    if (r == -ENOMEM && known) {   // moved, but not recorded: back to anonymous memory now
-        pthread_mutex_lock(&g_pl); swap_begin(lo, hi); prot_readonly(pr, npr); uint64_t c2; int l2;
-        int r2 = vkfb_to_anon(fd, 0, lo, size, rr, nrr, &c2, &l2); if (!r2 || l2) plat_mem_name_guest((void *)lo, size); prot_apply(pr, npr); swap_end_ok(0); swap_end(); pthread_mutex_unlock(&g_pl);
-        if (!r2 || l2) fbw_close(fd);   // (else the pool stays mapped from it, and it stays open)
-        VRED("file-backed pools: pool %#lx+%#llx (%s): no room in the table: %s", (unsigned long)lo, (unsigned long long)size, what, !r2 || l2 ? "moved back to anonymous memory" : "STAYS FILE-BACKED, not in the table");
-    } else if (r) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8)
+    if (lost < 0) VRED("file-backed pools: guest range %#lx-%#lx unmapped after failed recovery, file retained", (unsigned long)lo, (unsigned long)hi);
+    else if (r) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8)
         VRED("file-backed pools: pool %#lx+%#llx (%s) not moved: %s%s; it stays anonymous memory with its bytes. %s", (unsigned long)lo, (unsigned long long)size, what,
              known ? strerror(-r) : "its protections were not read or a page of it is not mapped", lost ? " (the range was taken down by the failed mremap and mapped again from the copy)" : "", st); }
     else if (nlog) VLOG("file-backed pools: pool %#lx+%.1f MiB (%s): %.1f MiB of data moved to its file (%.1f ms); %s", (unsigned long)lo, size / 1048576.0, what, copied / 1048576.0, (mono_ns() - t0) / 1e6, st);
 }
-// A placement replaced [lo, hi) (caller holds g_pl): file-backed pieces there are no longer mapped; their file ranges are punched, or their files closed (fb_drop; the
-// bytes went into the placed memory)
-static void fb_placed(uintptr_t lo, uintptr_t hi) {
-    if (!atomic_load_explicit(&g_fb_n, memory_order_relaxed)) return;
+// Caller holds g_pl. Placement and release have no temporary list or rollback.
+static int fb_discard(uintptr_t lo, uintptr_t hi, int release) {
+    int count = 0, i;
+    vkfb_piece part;
     pthread_mutex_lock(&g_fbmu);
-    vkfb_piece st[16], *cut = g_fb.n >= 16 ? malloc((size_t)(g_fb.n + 1) * sizeof *cut) : NULL; int cap = cut ? g_fb.n + 1 : 16; if (!cut) cut = st;   // (n + 1: every piece)
-    int k = vkfb_cut(&g_fb, lo, hi, cut, cap), m = k < 0 ? 0 : k < cap ? k : cap;
-    for (int i = 0; i < m; i++) { fb_drop(cut, i, m, 0); g_fbs.cut += cut[i].hi - cut[i].lo; }
-    int bad = k < 0 || k > cap; atomic_store(&g_fb_n, g_fb.n);
+    while ((i = vkfb_overlap(&g_fb, lo, hi, &part)) >= 0) {
+        vkfb_remove(&g_fb, i, part);
+        fb_drop(part, release);
+        g_fbs.cut += part.hi - part.lo;
+        count++;
+        lo = part.hi;
+    }
     pthread_mutex_unlock(&g_fbmu);
-    if (cut != st) free(cut);
-    if (bad) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VRED("file-backed pools: placement %#lx-%#lx over %d pieces (or the table could not grow): some file ranges are not punched or files not closed (disk space only)", (unsigned long)lo, (unsigned long)hi, k); }
-    else if (k) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("file-backed pools: placement %#lx-%#lx took %d file-backed piece%s (out of their files)", (unsigned long)lo, (unsigned long)hi, k, k == 1 ? "" : "s"); }
+    return count;
 }
-// [lo, hi) finalized (back: its pieces go back to anonymous memory, with their bytes) or released by the host (back 0: dropped, the host maps fresh pages there)
+static void fb_placed(uintptr_t lo, uintptr_t hi) {   // caller holds g_pl
+    if (g_fb.n) fb_discard(lo, hi, 0);
+}
 static void fb_gone(uintptr_t lo, uintptr_t hi, int back) {
-    if (!atomic_load_explicit(&g_fb_n, memory_order_relaxed) || hi <= lo) return;
-    uint64_t t0 = mono_ns();
-    if (back) pthread_mutex_lock(&g_pl);   // (no placement over it meanwhile; a release runs with the range going away)
-    pthread_mutex_lock(&g_fbmu);
-    int cap = g_fb.n + 1; vkfb_piece *cut = malloc((size_t)cap * sizeof *cut);
-    int k = cut ? vkfb_cut(&g_fb, lo, hi, cut, cap) : 0;
-    if (k > cap) k = cap;
-    if (!back) for (int i = 0; i < k; i++) { fb_drop(cut, i, k, 1); g_fbs.cut += cut[i].hi - cut[i].lo; }
-    else if (k > 0) { g_fbfly = cut; g_fbfly_i = 0; g_fbfly_k = k; }   // (in flight until each goes back, below)
-    atomic_store(&g_fb_n, g_fb.n);
-    pthread_mutex_unlock(&g_fbmu);
-    uint64_t rb = 0; int failed = 0, lostn = 0;
-    for (int i = 0; back && i < k; i++) {
-        uintptr_t a = cut[i].lo, e = cut[i].hi; prun pr[MAXRUN]; vkfb_run rr[MAXRUN]; int npr, nrr, l = 0, r = -EFAULT; uint64_t c = 0;
+    // Finalization can also describe an unaligned pool overlapping a mapped
+    // one. Only complete pages can be restored. Guest releases replace pages.
+    if (back) {
+        lo = (lo + VKFB_PG - 1) & ~(uintptr_t)(VKFB_PG - 1);
+        hi &= ~(uintptr_t)(VKFB_PG - 1);
+    }
+    if (hi <= lo) return;
+    uint64_t t0 = mono_ns(), rb = 0;
+    int failed = 0, lostn = 0, k = 0;
+    pthread_mutex_lock(&g_pl);
+    if (!g_fb.n) { pthread_mutex_unlock(&g_pl); return; }
+    if (!back) k = fb_discard(lo, hi, 1);
+    uintptr_t cursor = lo;
+    while (back && cursor < hi) {
+        vkfb_piece part;
+        int i = vkfb_overlap(&g_fb, cursor, hi, &part);
+        if (i < 0) break;
+        cursor = part.hi;   // advance even on failure, leaving that record intact
+        k++;
+        uintptr_t a = part.lo, e = part.hi;
+        prun pr[MAXRUN]; vkfb_run rr[MAXRUN]; int npr, nrr, l = 0, r = -EFAULT; uint64_t c = 0;
         int known = fb_runs(a, e, pr, &npr, rr, &nrr);
         if (known) {
             swap_begin(a, e); prot_readonly(pr, npr);
-            r = vkfb_to_anon(cut[i].fd, cut[i].off, a, e - a, rr, nrr, &c, &l);
-            if (!r || l) plat_mem_name_guest((void *)a, e - a);   // (named as the guest block again, as sw_mmap_fixed does: it merges with its neighbours)
-            if (!r || l) prot_apply(pr, npr); else for (int j = 0; j < npr; j++) sw_mprotect(pr[j].lo, pr[j].hi - pr[j].lo, pr[j].prot);
+            r = vkfb_to_anon(part.fd, part.off, a, e - a, rr, nrr, &c, &l);
+            if (!r || l > 0) {
+                plat_mem_name_guest((void *)a, e - a);
+                prot_apply(pr, npr);
+            } else if (!l) {
+                for (int j = 0; j < npr; j++) sw_mprotect(pr[j].lo, pr[j].hi - pr[j].lo, pr[j].prot);
+            }
             swap_end_ok(!r && !l); swap_end();
         }
+        if (l < 0) VRED("file-backed pools: guest range %#lx-%#lx unmapped after failed recovery, file retained", (unsigned long)a, (unsigned long)e);
+        if (r && l <= 0) { failed++; continue; }
         pthread_mutex_lock(&g_fbmu);
-        g_fbfly_i = i + 1; if (g_fbfly_i >= k) g_fbfly = NULL;   // (this piece no longer in flight: back, or in the table again)
-        if (!r || l) { fb_drop(cut, i, k, 0); rb += c; lostn += l; }
-        else { failed++; vkfb_tab_add(&g_fb, a, e, cut[i].off, cut[i].fd); atomic_store(&g_fb_n, g_fb.n); }   // still the file's: kept in the table (a later release or this range's next pool finds it)
+        vkfb_remove(&g_fb, i, part);
+        fb_drop(part, 0);
         pthread_mutex_unlock(&g_fbmu);
+        rb += c;
+        lostn += l;
     }
-    if (back) pthread_mutex_unlock(&g_pl);
-    free(cut);
+    pthread_mutex_unlock(&g_pl);
     if (!k) return;
     char st[512]; pthread_mutex_lock(&g_fbmu); g_fbs.back += rb; g_fbs.back_fails += (uint64_t)failed; g_fbs.gone++; uint64_t ng = g_fbs.gone;
     int say = failed || ng <= 8 || !(ng & 63) || lostn; if (say) fb_line(st, sizeof st); pthread_mutex_unlock(&g_fbmu);
-    if (failed) VRED("file-backed pools: %#lx-%#lx: %d of %d pieces did not go back to anonymous memory (a mapping or the protections failed): they stay file-backed with their bytes. %s", (unsigned long)lo, (unsigned long)hi, failed, k, st);
+    if (failed) VRED("file-backed pools: %#lx-%#lx: %d of %d pieces did not go back to anonymous memory (a mapping or the protections failed): their files are retained. %s", (unsigned long)lo, (unsigned long)hi, failed, k, st);
     else if (say) VLOG("file-backed pools: %#lx-%#lx %s: %d piece%s, %.1f MiB read back (%.1f ms)%s; %s", (unsigned long)lo, (unsigned long)hi, back ? "finalized, back to anonymous memory" : "released (dropped)",
                        k, k == 1 ? "" : "s", rb / 1048576.0, (mono_ns() - t0) / 1e6, lostn ? " (a failed mremap took a range down: mapped again from the copy)" : "", st);
 }
