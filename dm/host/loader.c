@@ -1070,6 +1070,15 @@ static void window_apply(module_t *m) {
 #define DM_GAME_WINDOW_TABLE {{"", 0, 0, {0}, {0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {{0, 0, 0, 0}}, 0, {0}, 0, 0, {{0, 0, 0, {0}}}}}
 #define DM_GAME_NWINDOW_TABLE 0
 #endif
+static const wtab_row_t *wtab_profile_rows(void) {   // the selected catalog row (one per profile variant), or the build's own macro
+#ifdef DM_GAME_CATALOG
+    static const wtab_row_t rows_all[][DM_WIDTH_WINDOW_TABLE] = DM_GAME_WINDOW_TABLE;
+    return rows_all[DM_INDEX_WINDOW_TABLE];
+#else
+    static const wtab_row_t rows[] = DM_GAME_WINDOW_TABLE;
+    return rows;
+#endif
+}
 static int g_wtab_written, g_wtab_lever, g_wtab_veto;   // veto: the quality rows refused this start's setting, so docked_sr_apply writes no index either
 static int g_wtab_on;                   // this main build matched an enabled row (window_table_apply sets it before it reads the mode)
 static unsigned g_wtab_cw, g_wtab_ch;   // the crop written (docked_sr_apply's line)
@@ -1099,14 +1108,14 @@ int dm_window_table_opmode(void) {
 }
 // 1 when a window_table row for this main build is on: DM_WINDOW_SIZE is its Resolution, not a window_fn or res_levels size (window_apply says nothing then)
 static int wtab_takes_size(const char *build) {
-    static const wtab_row_t rows[] = DM_GAME_WINDOW_TABLE;
+    const wtab_row_t *rows = wtab_profile_rows();
     int r = wtab_row_of(rows, DM_GAME_NWINDOW_TABLE, build);
     return r >= 0 && wtab_enabled(rows[r].def_on);
 }
 int dm_window_table_written(void) { return g_wtab_written; }   // 1 when this run's crop entries were written (hle_render.c: the in-game panel's line)
 int dm_window_lever(void) { return g_wtab_lever; }             // 1 when the DLSS lever is written (vka_draw.c: the game's own NDSR network is not run at these sizes)
 static void window_table_apply(module_t *m) {
-    static const wtab_row_t rows[] = DM_GAME_WINDOW_TABLE;
+    const wtab_row_t *rows = wtab_profile_rows();
     if (strcmp(m->name, "main") || m->nro || !DM_GAME_NWINDOW_TABLE) return;
     int r = wtab_row_of(rows, DM_GAME_NWINDOW_TABLE, m->build_id);
     if (r < 0) { LOG("[RED] [res] window table: the profile's row is for main build %s, not %s: the game's own sizes", rows[0].build, m->build_id); return; }
@@ -1319,7 +1328,7 @@ static void render_factor_apply(module_t *m) {
     if (why) { LOG("[RED] [res] render factor: %s: nothing written, the game's own factor %#x at the window table's crop %ux%u", why, DSR_F_GAME, g_wtab_cw, g_wtab_ch); return; }
     uint32_t wd[2]; dsr_factor_words(g_wtab_fbits, wd);
     p[0] = wd[0]; p[1] = wd[1]; __builtin___clear_cache((char *)p, (char *)p + 8);
-    static const wtab_row_t rows[] = DM_GAME_WINDOW_TABLE; unsigned slot = 0;
+    const wtab_row_t *rows = wtab_profile_rows(); unsigned slot = 0;
     for (unsigned i = 0; DM_GAME_NWINDOW_TABLE && i < rows[0].nf && i < WTAB_NF; i++) if (rows[0].fr[i].pct == g_wtab_fpct) for (unsigned j = 0; j < rows[0].fr[i].n && j < WTAB_NFC; j++) if ((int)rows[0].fr[i].idx[j] == g_wtab_idx) slot = rows[0].fr[i].slot;
     unsigned tw = wtab_tw(g_wtab_th);
     char sl[24]; if (slot) snprintf(sl, sizeof sl, "slot %u", slot); else snprintf(sl, sizeof sl, "no slot (a test value)");

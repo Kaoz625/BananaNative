@@ -645,7 +645,7 @@ class TiledWbTarget(unittest.TestCase):   # tiled_wb_target (vka_tex.c g_twb_tgt
         src = (REPO / 'dm/gfx/vk_android').glob('*.c')   # one read; its default is 1 only with the row
         reads = [l for p in src for l in p.read_text(encoding='utf-8').splitlines() if 'VKA_ENV("DM_VK_TILED_WB_TARGET"' in l]
         self.assertEqual(len(reads), 1)
-        self.assertIn('g_twb_tgt.w ? 1 : 0)', reads[0])
+        self.assertIn('.w ? 1 : 0)', reads[0])
 
 
 class TurnipEnv(unittest.TestCase):   # turnip_env (vka_driver.c turnip_env): Mesa variables as NAME=value words, the header's string

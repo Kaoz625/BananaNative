@@ -2868,20 +2868,24 @@ static int tiled_wb_kind(const vka_img *im) {
 #define DM_GAME_TWB_TARGET_FORMAT 0
 #define DM_GAME_TWB_TARGET_FLAGS 0
 #endif
-static const vka_twb_tgt g_twb_tgt = {DM_GAME_TWB_TARGET_W, DM_GAME_TWB_TARGET_H, DM_GAME_TWB_TARGET_FORMAT, DM_GAME_TWB_TARGET_FLAGS};
+static vka_twb_tgt twb_tgt_row(void) {   // the Android catalog's profile macros are runtime values: no static initializer
+    return (vka_twb_tgt){DM_GAME_TWB_TARGET_W, DM_GAME_TWB_TARGET_H, DM_GAME_TWB_TARGET_FORMAT, DM_GAME_TWB_TARGET_FLAGS};
+}
 static int twb_tgt_on(void) {
     static _Atomic int told = -1;
-    int m = VKA_ENV("DM_VK_TILED_WB_TARGET", g_twb_tgt.w ? 1 : 0) > 0;
+    const vka_twb_tgt t = twb_tgt_row();
+    int m = VKA_ENV("DM_VK_TILED_WB_TARGET", t.w ? 1 : 0) > 0;
     if (atomic_load_explicit(&told, memory_order_relaxed) != m && atomic_exchange(&told, m) != m)
         VLOG("twb: thumbnail target write-back %s (%ux%u fmt %#x, texture flags %#x, untracked render targets in pools the CPU can read; the profile's tiled_wb_target, "
-             "DM_VK_TILED_WB_TARGET=%d)", m ? "on" : "off", g_twb_tgt.w, g_twb_tgt.h, g_twb_tgt.format, g_twb_tgt.flags, m);
+             "DM_VK_TILED_WB_TARGET=%d)", m ? "on" : "off", t.w, t.h, t.format, t.flags, m);
     return m;
 }
 // im is the profile's target and a render into its level color_level may be written back (also checked again when the write-back is recorded, with level 0). The size and
 // format first: any other texture costs two compares, and a profile without the row one
 static int twb_tgt_kind(const vka_img *im, int color_level) {
-    if (!g_twb_tgt.w || im->w != g_twb_tgt.w || im->h != g_twb_tgt.h || (uint32_t)im->d.format != g_twb_tgt.format) return 0;
-    if (!vka_twb_tgt_shape(&g_twb_tgt, twb_tgt_on(), im->w, im->h, (uint32_t)im->d.format, im->d.flags)) return 0;
+    const vka_twb_tgt t = twb_tgt_row();
+    if (!t.w || im->w != t.w || im->h != t.h || (uint32_t)im->d.format != t.format) return 0;
+    if (!vka_twb_tgt_shape(&t, twb_tgt_on(), im->w, im->h, (uint32_t)im->d.format, im->d.flags)) return 0;
     unsigned flags = im->d.flags, pf = 0;
     int sparse = 0, live = im->pgen && nvn_pool_live(im->pool, &pf, &sparse) == im->pgen;
     const vka_twb_tgt_in in = {V.push_desc != 0, color_level, im->par != NULL, im->track != 0, im->mem != NULL, im->samples, im->layers,
