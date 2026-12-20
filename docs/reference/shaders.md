@@ -197,6 +197,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `shader_split.py` `gfpak_members` reads the BNSH entries of GFPAK archives (LZ4 entries, [01](../agents/01-extract.md)).
 - **Found on:** [Pokémon Sword](../../dm/games/0100ABF008968000/README.md): 41,516 shaders, nearly all BNSH entries of the 7,699 GFPAK archives under `bin/archive` (the models' and effects' shader archives), beside loose BNSH files (`bin/battle/waza/model/**/*.bnsh_vsh` / `_fsh`, `bin/graphics`, `system_resource/shader`) and two in `main`. The YEBIS shaders it also draws are in `main` ([Shaders in a zlib stream in main](#shaders-in-a-zlib-stream-in-main-yebis-tfxo)).
 
+### Desktop preparation asks for a host for LZNA blocks
+
+- **Symptom:** A desktop split without a configured host stops on an LZNA shader even with pyooz installed.
+- **Cause:** The desktop codec list excluded type 5. The pinned pyooz 0.0.8 includes LZNA and Bitknit.
+- **Fix:** Admit LZNA alongside Bitknit in the desktop fallback. Keep the configured game decoder first and the existing decoded size limit.
+- **Found on:** [Visual Concepts shader preparation](https://github.com/igawa6/peanuts-native/commit/296767a7), checked with synthetic fill and stored blocks.
+
 ### Oodle entries of GFPAK archives
 
 - **Symptom:** the split counts hundreds of files as unreadable (678 on Pokémon Legends: Arceus), each with `[RED] <file>.gfpak: entry 0 has compression 3 (Oodle), which this reader does not decode`, and leaves their shaders out.

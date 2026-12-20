@@ -92,6 +92,17 @@ class IoStore(unittest.TestCase):
             self.assertTrue(uepak.inline_in_containers(str(path)))
         read.assert_called_once_with(str(adjacent))
 
+    def test_desktop_lzna_and_bitknit(self):
+        import shader_split as split
+        try: import ooz  # noqa: F401
+        except ImportError: self.skipTest('desktop pack dependency pyooz')
+        with patch.dict(split.os.environ, {}, clear=True), patch.object(split, '_OODLE', None):
+            for codec in (5, 11):
+                with self.subTest(codec=codec):
+                    self.assertEqual(split.oodle(bytes((0x8c, codec, 0x7f, 0xff, 65)), 64), b'A' * 64)
+                    data = bytes(range(64))
+                    self.assertEqual(split.oodle(bytes((0xcc, codec)) + data, len(data)), data)
+
     def test_desktop_inline_oodle_without_host(self):
         import shader_split as split
         try: import ooz  # noqa: F401

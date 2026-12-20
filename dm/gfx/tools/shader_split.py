@@ -3540,9 +3540,9 @@ def oodle_ask(comp, n):
                 red(f'Android game decoder unavailable: {why}')
             import tempfile
             host, mods = os.environ.get('DM_OODLE_HOST'), os.environ.get('DM_OODLE_MODULES')
-            # Desktop packs without an ARM64 host. Only pass modern Oodle blocks to
+            # Desktop packs without an ARM64 host. Only pass supported Oodle blocks (including LZNA 5 and Bitknit 11) to
             # ooz. LZ5 shares this transport but has a different stream format.
-            if not host and sys.platform != 'android' and len(comp) >= 2 and comp[0] in (0x8c, 0xcc) and (comp[1] & 127) in (6, 10, 11, 12):
+            if not host and sys.platform != 'android' and len(comp) >= 2 and comp[0] in (0x8c, 0xcc) and (comp[1] & 127) in (5, 6, 10, 11, 12):
                 if not 0 < n <= 1 << 28: return None, False
                 try: import ooz
                 except ImportError: red('Oodle-compressed game files need pyooz (python -m pip install pyooz==0.0.8) or DM_OODLE_HOST')
