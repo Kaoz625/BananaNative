@@ -260,6 +260,14 @@ static inline unsigned vkpg_repeat_keys(int matched, int own, uint64_t available
     return room < n ? (unsigned)room : n;
 }
 
+// Rank only handles already eligible for pressure retirement. An expensive
+// allocation gets a head start, but repeated use or a slow rebuild reduces it.
+// A little more age outweighs any preference, so nothing is pinned.
+static inline uint64_t vkpg_retire_rank(uint64_t age, unsigned keep, int large, int slow, int reused) {
+    if (age < keep) return age;
+    return age + (large ? 3 : 0) + !slow + !reused;
+}
+
 enum { VKPG_GFX_PRESSURE_TARGET = 64 };
 static inline unsigned vkpg_gfx_keep_frames(uint64_t new_keys) {
     return new_keys >= VKPG_GFX_PRESSURE_TARGET ? 1 : 2;

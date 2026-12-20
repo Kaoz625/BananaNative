@@ -413,6 +413,7 @@ typedef struct gval {
     _Atomic uint64_t used;
     uint64_t last_fence;   // replay thread only, old Qualcomm graphics handles
     uint8_t linked, busy, pw, waited, evicted, optimizing;
+    uint8_t large, slow, reused;
     pid_t tid;
 } gval;
 static _Atomic uint64_t g_pso_epoch, g_gfx_keys;
@@ -2095,12 +2096,29 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
     *made = 1;
     return g;
 }
+// KGSL reports process totals, so concurrent allocations can skew this
+// estimate. Use it only as a preference between idle handles. Some devices
+// do not expose this counter to applications.
+static uint64_t kgsl_allocated(void) {
+    static _Atomic int unavailable;
+    if (atomic_load_explicit(&unavailable, memory_order_relaxed)) return 0;
+    char path[96], value[48];
+    snprintf(path, sizeof path, "/sys/class/kgsl/kgsl/proc/%d/kernel", (int)getpid());
+    FILE *f = fopen(path, "r");
+    if (!f) { atomic_store_explicit(&unavailable, 1, memory_order_relaxed); return 0; }
+    uint64_t bytes = fgets(value, sizeof value, f) ? strtoull(value, NULL, 10) : 0;
+    fclose(f);
+    return bytes;
+}
+
 // A new entry g (busy) made and published. async: a frame-path miss made on a background thread (as_main): linked from parts like the frame path, its time not the frame's
 static void gfx_build(gval *g, size_t len, vka_shader *const sh[VKA_NSTAGE], const vka_layout *lay, const vka_gkey *k, int prewarm, int async, uint64_t t_make) {
     pc_open();
     int kind = VKA_PW_GFX; vka_shader *s5[5] = {0};
     if (!prewarm) { pw_slots(sh, s5, &kind); pw_note(kind, s5, k, (uint32_t)(len - offsetof(gkey_full, k))); }   // (noted before full_pipeline's slow-compile save, as cs_build does)
     VkPipeline p = VK_NULL_HANDLE; int linked = 0;
+    uint64_t before = V.qcom_old ? kgsl_allocated() : 0;
+    uint64_t started = V.qcom_old ? now_ns() : 0;
     pstate *P = malloc(sizeof *P);
     if (P && pstate_fill(P, sh, lay, k)) {   // (else logged by vka_shader_module)
         if (async && gpl_on() && !P->mesh) {
@@ -2131,6 +2149,11 @@ static void gfx_build(gval *g, size_t len, vka_shader *const sh[VKA_NSTAGE], con
         }
         if (!p && !linked) p = full_pipeline(P, sh, prewarm ? " (prewarm)" : async ? " in the background (asynchronous)" : NULL);
     }
+    if (V.qcom_old) {
+        g->slow = now_ns() - started >= 4000000;
+        uint64_t after = before ? kgsl_allocated() : 0;
+        g->large = after > before && after - before >= (16u << 20);
+    }
     free(P);
     if (!prewarm) pw_explain(kind, s5, k, (uint32_t)(len - offsetof(gkey_full, k)), (now_ns() - t_make) / 1e6, linked, async ? " in the background" : " on the frame path");
     pthread_mutex_lock(&g_mu);
@@ -2146,6 +2169,7 @@ static inline VkPipeline gval_use(gval *g) {
     if (!g) return VK_NULL_HANDLE;
     if (V.qcom_old) {
         uint64_t fence = vka_exec_cur_fence();
+        if (g->last_fence && fence != g->last_fence) g->reused = 1;
         if (fence > g->last_fence) g->last_fence = fence;
     }
     uint64_t epoch = gfx_clock();
@@ -2372,9 +2396,10 @@ static void retire_pipelines(const VkPipeline *retired, const uint64_t *uses, si
 }
 static unsigned age_bucket(uint64_t age) { return age < TRIM_AGES ? (unsigned)age : TRIM_AGES - 1; }
 
-static uint64_t pipeline_age(gval *g, uint64_t now, unsigned interval) {
+static uint64_t pipeline_rank(gval *g, uint64_t now, unsigned interval, unsigned keep, int pressure) {
     uint64_t used = atomic_load_explicit(&g->used, memory_order_relaxed);
-    return vkpg_pipeline_age(now, used, interval);
+    uint64_t age = vkpg_pipeline_age(now, used, interval);
+    return pressure ? vkpg_retire_rank(age, keep, g->large, g->slow, g->reused) : age;
 }
 
 static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interval, unsigned min_age, const char *type) {
@@ -2384,6 +2409,7 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
     pthread_mutex_lock(&g_mu);
     uint64_t uses[TRIM_BATCH];
     int track = V.qcom_old && map == &g_gfx;
+    int pressure = track && interval == 1;
     if (map->n > (size_t)limit) {
         size_t aged[TRIM_AGES] = {0};
         // Keep the most recent work, and never evict a
@@ -2393,16 +2419,25 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
             if (!g || !g->p) continue;
             live++;
             if (g->busy || g->optimizing) continue;
-            uint64_t age = pipeline_age(g, epoch, interval);
+            uint64_t age = pipeline_rank(g, epoch, interval, min_age, pressure);
             aged[age_bucket(age)]++;
         }
         if (live > (size_t)limit) {
             unsigned age_cutoff;
             size_t target = trim_target(live, limit, aged, min_age, &age_cutoff);
+            // Reserve room for every handle ranked above the cutoff even
+            // when the map happens to visit ties first.
+            size_t ties = target;
+            if (pressure) for (unsigned j = age_cutoff + 1; j < TRIM_AGES; j++) ties -= aged[j];
             for (size_t i = 0; i < map->cap && nr < target; i++) {
                 gval *g = map->e[i].val;
-                if (!g || !g->p || g->busy || g->optimizing ||
-                    pipeline_age(g, epoch, interval) < age_cutoff) continue;
+                if (!g || !g->p || g->busy || g->optimizing) continue;
+                unsigned rank = age_bucket(pipeline_rank(g, epoch, interval, min_age, pressure));
+                if (rank < age_cutoff) continue;
+                if (pressure && rank == age_cutoff) {
+                    if (!ties) continue;
+                    ties--;
+                }
                 if (track) uses[nr] = g->last_fence;
                 retired[nr++] = __atomic_exchange_n(&g->p, VK_NULL_HANDLE, __ATOMIC_ACQ_REL);
                 __atomic_store_n(&g->linked, 0, __ATOMIC_RELEASE);

@@ -377,6 +377,9 @@ int main(void) {
     CHECK(!vkpg_repeat_keys(1, 100, 0) && !vkpg_repeat_keys(1, 100, 4127), "keep the reserve and one allocation");
     CHECK(vkpg_repeat_keys(1, 100, 4128) == 1 && vkpg_repeat_keys(1, 100, 8192) == 64, "scale and cap speculative work");
     CHECK(vkpg_repeat_keys(1, 3, 8192) == 3, "stay within the local list");
+    CHECK(vkpg_retire_rank(1, 2, 1, 0, 0) == 1, "cost cannot override the minimum age");
+    CHECK(vkpg_retire_rank(2, 2, 1, 0, 0) > vkpg_retire_rank(2, 2, 0, 0, 0), "retire large idle allocations first");
+    CHECK(vkpg_retire_rank(2, 2, 1, 1, 1) < vkpg_retire_rank(2, 2, 1, 0, 0), "prefer to retain reused and slow pipelines");
     CHECK(vkpg_gfx_keep_frames(0) == 2 && vkpg_gfx_keep_frames(63) == 2, "steady scenes keep the preceding frame");
     CHECK(vkpg_gfx_keep_frames(64) == 1, "a burst can retire the preceding frame");
     CHECK(vkpg_pipeline_age(9, 10, 1) == 0 && vkpg_pipeline_age(10, 10, 1) == 0, "recent use cannot wrap to an old age");
