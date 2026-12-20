@@ -3041,6 +3041,10 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     int ijoin = icand && RUN.open && p == RUN.base.p && DY.valid && DY.pipe == RUN.ipipe && vka_enc_total() == RUN.mark && inst_same_draw(&RUN.base, i_ib, i_io, i_it, di, d);
     if (!ijoin) {
         if (RUN.open) inst_close();
+        // Older Qualcomm drivers can lose unchanged vertex uniforms across
+        // a graphics pipeline change even when both layouts are identical.
+        // Re-send set 0 once, keeping partial pushes on subsequent draws.
+        if (V.qcom_old && (!DY.valid || DY.pipe != p)) g_pd[0].n = 0;
         if (!DY.valid || !g_dyn_filter || DY.pipe != p) { vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); DY.pipe = p; VB.vin_stale = 1; dy_forget_ds(); }
     }
     if (vka_nan_on()) vka_nan_draw(mesh ? sh[7]->key : sh[0]->key, fs ? fs->key : 0);

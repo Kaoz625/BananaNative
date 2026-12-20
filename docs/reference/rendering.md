@@ -1050,6 +1050,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Not fixed:** at the same spot Qualcomm's driver still draws flickering dark triangles and block-shaped holes in the breakable ground, from its see-through dither pass (pixel shader `7f7781d3621f0ce6`); with its discards taken out the ground draws cleanly. Turnip draws all of it correctly, with the fix and without.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#found-on-this-game) at Fractone Village, on an AYN Odin 2 Portal (Adreno 740); Forgejo #24.
 
+### Partial descriptor pushes across graphics pipeline changes on older Qualcomm drivers (Android)
+
+- **Symptom:** Terrain disappears while signs, characters and lighting remain visible.
+- **Cause:** `push_same` tracks descriptors by pipeline layout. Vulkan allows unchanged bindings to survive a switch between compatible graphics pipelines. On Qualcomm 512.676 the result suggests that some vertex uniform bindings are lost. Repeating vertex uniform writes alone restored geometry. Repeating only fragment uniforms or only textures did not. The internal driver cause is unknown.
+- **Fix:** In `vka_draw.c` invalidate the cached graphics push for set 0 on a pipeline change or unknown state on `V.qcom_old`. The next push supplies the full set. Repeated draws with the same pipeline still use partial updates. Compute bindings are independent.
+- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on the AYN Thor.
+
 ### Dynamic depth state lost at a pipeline bind on Qualcomm's driver
 
 - **Symptom:** (Android, Qualcomm's driver, Adreno 740, driver 0x802a4035) the GPU stops for good at the first frame with a shadow pass: `[RED] vk: GPU: fence N not reached after 2.0 s`, then `GPU hang: no progress …` with the hung part `started and did not finish`, and the host exits. With `DM_VK_CRUMBS=2` the last breadcrumb written is the part's start and the first not reached is `after a render pass of 4096x2048`. Turnip runs the same frames.

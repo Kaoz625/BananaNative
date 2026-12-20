@@ -32,6 +32,8 @@ The translator decodes Ampere code natively (job `arch: sm86`; [Ampere shader co
 
 ## Rendering
 
+**Opening island close-up (resolved on the Thor, 2026-12-20).** Check the approach to the INGOT ISLE sign through the mine entrance. The wide shot alone misses the failure. On v458752 with Adreno 740 and Qualcomm 512.676, enabling `DM_VK_PUSH_DELTA` live at frame 2209 made the rock and ground disappear. Disabling it at frame 2461 brought them back. Refreshing descriptors on pipeline changes kept the terrain visible with partial updates enabled.
+
 The scene renders into 1676×943 targets (R11G11B10F colour), agl's upscaler takes it to 2304×1296, and that is copied to the 2880×1620 window ([Window size](#window-size) has where those come from and the phone's 1920×1080 setting). On the way to the first picture:
 
 1. The upscaler's network did not translate (HMMA and the other tensor instructions): the window kept the output's clear colour (0.3, 0.3, 1).
@@ -138,6 +140,7 @@ Current (2026-11-13, branch `dkb-wide`): the 3D camera and the 2D layer follow t
 
 ## Found on this game
 
+- [Partial descriptor pushes across graphics pipeline changes](../../../docs/reference/rendering.md#partial-descriptor-pushes-across-graphics-pipeline-changes-on-older-qualcomm-drivers-android).
 - [Graphics pipeline memory during scene changes on older Qualcomm drivers](../../../docs/reference/memory.md#graphics-pipeline-memory-during-scene-changes-on-older-qualcomm-drivers-android).
 - [Passthrough geometry shaders drawn by the vertex shader](../../../docs/reference/shaders.md#passthrough-geometry-shaders-drawn-by-the-vertex-shader): mesh libraries for every variation's vertex / geometry pair (`geo_pairs.tsv`), so new areas' `SilverStarMaterial` variations (Sublayer 1200) no longer start on the compute path (Mac only; upstream nxnative PR #3191, resolved there).
 - [Half-float pair atomics in storage memory](../../../docs/reference/shaders.md#half-float-pair-atomics-in-storage-memory): the muck normal pass (`be71d8f78b52e62f`, `e5f7ed151822e560`) adds face normals with RED.ADD.F16x2, which the translator dropped. The normals stayed zero and melting muck in Layer 1400 drew black blots with a white bloom halo. Resolved on the Mac upstream (nxnative PR #3200); on Android the libraries get the swap loop with the next shader rebuild, not yet checked on a phone.
