@@ -352,7 +352,12 @@ static void ts_busiest(const tsnap *base, const tsnap *now, char *out, size_t n)
 }
 static void *ts_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "dm-lfthreads");
-    tsnap *tmp = malloc(sizeof *tmp), *base = malloc(sizeof *base); if (!tmp || !base) return NULL;
+    tsnap *tmp = malloc(sizeof *tmp), *base = malloc(sizeof *base);
+    if (!tmp || !base) {
+        free(tmp);
+        free(base);
+        return NULL;
+    }
     uint64_t next = 0;
     pthread_mutex_lock(&g_tsmu);
     for (;;) {
