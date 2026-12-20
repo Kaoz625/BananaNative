@@ -385,8 +385,15 @@ static void watch_install(void) {
                pthread_t t; pthread_create(&t, NULL, poll_run, NULL); pthread_detach(t); } }
     watch_start();
 }
+// The graphics host supplies live overrides on Android. Standalone hosts use their launch settings.
+extern int vka_env_str(const char *, char *, size_t) __attribute__((weak));
+static const char *probe_setting(const char *key, char *buf, size_t size) {
+    if (!vka_env_str) return getenv(key);
+    return vka_env_str(key, buf, size) ? buf : NULL;
+}
+
 static void watch_start(void) {   // DM_PROBE_WATCH at start, or later through the live control (probe_live)
-    const char *e = getenv("DM_PROBE_WATCH"); if (!e) return;
+    char setting[1024]; const char *e = probe_setting("DM_PROBE_WATCH", setting, sizeof setting); if (!e) return;
     char *end; uint64_t want = strtoull(e, &end, 16);
     if (g_wat) {   // a new address through the live control: the old page writable again, the arming thread takes the new one
         if (want == g_wat) return;
@@ -462,7 +469,7 @@ static int tp_str(uint64_t obj, char *out, size_t n, uint64_t *buf) {   // a req
     return 0;
 }
 static void teleport_live(void) {
-    const char *e = getenv("DM_TELEPORT"); static char last[160];
+    char setting[1024]; const char *e = probe_setting("DM_TELEPORT", setting, sizeof setting); static char last[160];
     if (!e || !strcmp(e, last)) return;
     strlcpy(last, e, sizeof last);
     if (!devrow("teleport")) return;
@@ -520,7 +527,7 @@ static int pose_find(uint64_t mb, const devrow_t *d, uint64_t *actor, uint64_t *
 // DM_POSE_GET=<any new value> (Donkey Kong Bananza; offsets from its devtools row, found on main build e25c90c1): logs where DK is, in the form DM_POSE_SET takes back ("pose: DK at <x>,<y>,<z>,<qx>,<qy>,<qz>,<qw>"),
 // plus his feet; android/tools/dkpose saves it as a bookmark
 static void pose_get_live(void) {
-    const char *e = getenv("DM_POSE_GET"); static char last[64];
+    char setting[1024]; const char *e = probe_setting("DM_POSE_GET", setting, sizeof setting); static char last[64];
     if (!e || !*e || !strcmp(e, last)) return;
     strlcpy(last, e, sizeof last);
     const devrow_t *d = devrow("pose"); if (!d) return;
@@ -529,7 +536,7 @@ static void pose_get_live(void) {
     LOG("pose: DK at %.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.4f (feet %.2f %.2f %.2f)", mt[3], mt[7], mt[11], q[0], q[1], q[2], q[3], pp[0], pp[1], pp[2]);
 }
 static void pose_live(void) {
-    const char *e = getenv("DM_POSE_SET"); static char last[160];
+    char setting[1024]; const char *e = probe_setting("DM_POSE_SET", setting, sizeof setting); static char last[160];
     if (!e || !*e) { last[0] = 0; return; }   // cleared: the same position can be set again
     if (!strcmp(e, last)) return;
     strlcpy(last, e, sizeof last);
@@ -553,7 +560,7 @@ static void probe_live(void) {
     teleport_live();
     pose_live();
     pose_get_live();
-    module_t *m = main_mod(); const char *e = getenv("DM_PROBE_LIVE"); if (!e || !m) return;
+    module_t *m = main_mod(); char setting[1024]; const char *e = probe_setting("DM_PROBE_LIVE", setting, sizeof setting); if (!e || !m) return;
     if (!g_probe_limit) g_probe_limit = 6;
     char spec[512]; strlcpy(spec, e, sizeof spec);
     for (char *t = strtok(spec, ","); t; t = strtok(NULL, ",")) {
@@ -684,7 +691,7 @@ static void drs_fit(uint64_t ctrl, uint32_t w) {
 }
 static void drs_clamp(ucontext_t *uc) {
     if (&vka_env_gen) { static uint32_t gen; uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
-        if (g != gen) { gen = g; const char *e = getenv("DM_DRS"); int a = 0, b = 0; if (e) sscanf(e, "%d,%d", &a, &b);
+        if (g != gen) { gen = g; char setting[1024]; const char *e = probe_setting("DM_DRS", setting, sizeof setting); int a = 0, b = 0; if (e) sscanf(e, "%d,%d", &a, &b);
             if (a < 10 || b < a) a = b = 0; if (b > 100) b = 100; uint32_t w = a > 0 ? (uint32_t)a << 16 | (uint32_t)b : 0;
             if (e && w != atomic_load(&g_drs_want)) atomic_store(&g_drs_want, w); } }   // the range chosen, else the game's own (its picks went to rate 1.0 for 0.6 s every few seconds: full size the GPU could not hold)
     uint32_t w = atomic_load(&g_drs_want); float lo, hi;
@@ -770,7 +777,7 @@ static void drs_install(void) {
     probe_add(m, rows[r].params, -1, drs_hit); g_probe[g_nprobe - 1].once = 1;
     g_drs_pick = rows[r].pick; g_drs_budget = rows[r].budget; g_drs_preset = rows[r].preset;
     g_drs_mod = m;
-    const char *e = getenv("DM_DRS"); int lo = 0, hi = 0; if (e) sscanf(e, "%d,%d", &lo, &hi);
+    char setting[1024]; const char *e = probe_setting("DM_DRS", setting, sizeof setting); int lo = 0, hi = 0; if (e) sscanf(e, "%d,%d", &lo, &hi);
     nxhost_drs_set(lo, hi);   // (also the game's own: its range clamps the controller's own picks)
 }
 #endif

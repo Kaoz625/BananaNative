@@ -284,7 +284,7 @@ android/tools/nxctl.sh log 40                    # the run's last log lines (not
 
 `NX_SERIAL` picks the phone (default: adb's, `ANDROID_SERIAL` or the only phone), `NX_PKG` the app (default the test app `dev.nxnative.android`). Without the script: `adb shell 'f=/sdcard/Android/data/dev.nxnative.android/files/ctl.txt; echo "env DM_VK_STATS=0" >> $f; chmod 666 $f'` (the `chmod` as for `env.txt`). `DM_CTL=` in `env.txt` turns the reader off.
 
-An `env KEY=VALUE` line is queued and applied at the next frame boundary: the first submission after the next present, under the host's submit lock, so no submission is half recorded with the old value. It sets the value for the replay's switches and in the process environment (host switches read at use see it too), then bumps a generation counter: each switch read through `VKA_ENV` (`dm/gfx/vk_android/vka.h`) is read again at its next use. The log line says which kind the switch is:
+An `env KEY=VALUE` line is queued and applied at the next frame boundary: the first submission after the next present, under the host's submit lock, so no submission is half recorded with the old value. The replay updates a locked table and advances a generation counter. Numeric and string readers (`VKA_ENV` and `VKA_ENV_STR`) refresh at their next use. An empty value masks the launch setting. The process environment stays unchanged so concurrent `getenv` readers retain their launch values. The log line says which kind the switch is:
 
 | Kind | Switches |
 |---|---|
