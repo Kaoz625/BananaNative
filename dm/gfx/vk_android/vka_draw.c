@@ -2346,7 +2346,7 @@ static int ss_slot(uint64_t vs, uint64_t fs, uint64_t gs) {
 }
 static void ss_tick(void) { if (!g_ss_t0) g_ss_t0 = ss_now(); if (!(++g_ss_tick & 4095) && ss_now() - g_ss_t0 > 2000000000ull) ss_dump(); }
 static int skip_fs(uint64_t fs) {
-    static uint32_t gen = ~0u; static uint64_t keys[8]; static int nk;
+    static _Thread_local uint32_t gen = ~0u; static _Thread_local uint64_t keys[8]; static _Thread_local int nk;
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != gen) { gen = g; nk = 0; const char *e = VKA_ENV_STR("DM_VK_SKIP_FS"); while (e && *e && nk < 8) { char *end; uint64_t k = strtoull(e, &end, 16); if (end == e) break; keys[nk++] = k; e = *end ? end + 1 : end; } }
     for (int i = 0; i < nk; i++) if (keys[i] == fs) return 1;
@@ -2355,7 +2355,7 @@ static int skip_fs(uint64_t fs) {
 // DM_VK_BIND_LOG=<hex key>[,…] (live): whether a or b (0: none) is one of its keys. The keys are parsed when a switch changes (vka_env_gen, as skip_fs), not read
 // with getenv at every draw and dispatch: that walk of the environment was 5.6 % of the replay thread's CPU in a game of ~4,000 draws a frame with the switch unset
 static int bind_log_hit(uint64_t a, uint64_t b) {
-    static uint32_t gen = ~0u; static uint64_t keys[64]; static int nk;
+    static _Thread_local uint32_t gen = ~0u; static _Thread_local uint64_t keys[64]; static _Thread_local int nk;
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != gen) { gen = g; nk = 0; for (const char *q = VKA_ENV_STR("DM_VK_BIND_LOG"); q && *q && nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e == ',' ? e + 1 : e; } }
     for (int i = 0; i < nk; i++) if ((a && keys[i] == a) || (b && keys[i] == b)) return 1;
@@ -2365,13 +2365,15 @@ static int bind_log_hit(uint64_t a, uint64_t b) {
 // DM_VK_BISECT=<stage>:<mask hex>:<value hex> (live): drops the draws (stages 0-4) or dispatches (stage 5) whose shader of that stage has
 // key & mask == value; a draw without a shader in that stage is kept, and so is one with a geometry shader unless the stage is 2. To find a shader by halving: mask 0 drops every draw that has the stage at all
 static int bisect_drop(vka_shader *const *sh) {
-    static uint32_t gen = ~0u; static int stage = -1; static uint64_t mask, val; static _Atomic unsigned long long n;
+    static _Thread_local uint32_t gen = ~0u; static _Thread_local int stage = -1; static _Thread_local uint64_t mask, val; static _Atomic unsigned long long n;
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != gen) { gen = g; stage = -1; const char *e = VKA_ENV_STR("DM_VK_BISECT"); unsigned long long m = 0, v = 0; int st = -1;
         if (e && sscanf(e, "%d:%llx:%llx", &st, &m, &v) == 3 && st >= 0 && st < VKA_NSTAGE) { stage = st; mask = m; val = v; VLOG("bisect: dropping stage %d shaders with key & %llx == %llx", st, m, v); } }
-    if (stage < 0 || !sh[stage] || (sh[stage]->key & mask) != val) return 0;
+    if (stage < 0 || !sh[stage]) return 0;
+    uint64_t key = sh[stage]->key;
+    if ((key & mask) != val) return 0;
     if (stage != 2 && stage < 5 && sh[2]) return 0;   // a draw with a geometry shader is dropped only by a geometry stage bisect
-    if (atomic_fetch_add(&n, 1) % 100000 == 0) VLOG("bisect: dropped %llu so far (last %016llx)", (unsigned long long)n + 1, (unsigned long long)sh[stage]->key);
+    if (atomic_fetch_add(&n, 1) % 100000 == 0) VLOG("bisect: dropped %llu so far (last %016llx)", (unsigned long long)n + 1, (unsigned long long)key);
     return 1;
 }
 
