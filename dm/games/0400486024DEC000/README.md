@@ -2,6 +2,8 @@
 
 The Switch 2 base dump reaches its title screen on the Mac. VideoToolbox decodes the 1920×1080 AV1 track. The movie library runs its NDVE compute shaders to produce the background behind the logo and menu. Gameplay validation is open.
 
+**Android pipeline preparation (current, 2026-12-20).** The v131072 table adds 279 compute and 1,781 graphics recipes after the original 3,456 records. Three image-compute records use an unsupported type and 260 further records reference shaders outside the profile map. The [Asterwake recipes](vk_prewarm.tsv) passed offline checks. Startup time, memory use and stutter on the system driver and Turnip remain unmeasured.
+
 ## Profile
 
 SDK 22.2.8, NVN API 231.40, with Nintendo's sead, agl and gsys. The three loaded modules are `main`, `subsdk0` (NintendoSDK_movie), and `sdk`. The NPDM declares 48 MiB of system resources. Startup requests a 6.20 GiB heap, which fits in the profile's 12 GiB reservation with the stack and alias regions. The registered build is update 1.1.1 (`v131072`). `vk_prewarm.bin` is the Android host's prewarm seed (dm/games/README.md).

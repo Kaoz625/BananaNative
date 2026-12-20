@@ -875,6 +875,19 @@ def seed_header(g):   # vk_prewarm_seed.h: the seed's bytes and compute keys for
           'static const uint64_t dm_vk_prewarm_compute[] = {',
           *(f'    UINT64_C(0x{key}),' for key in keys), *(['    0,'] if not keys else []),
           '};', f'static const size_t dm_vk_prewarm_compute_count = {len(keys)};', '']
+    recipes = g.table('vk_prewarm.tsv')
+    if recipes.is_file():
+        sys.path.insert(0, str(HERE.parent / 'tools'))
+        import vk_prewarm
+        modules, data = vk_prewarm.recipe_list(g, recipes)
+        L += ['// Build-specific recipes derived from Asterwake. See android/NOTICE.md (GPL-3.0-or-later).',
+              '#define DM_VK_BUILD_RECIPES 1',
+              'static const struct { const char *name, *id; } dm_vk_recipe_modules[] = {',
+              *(f'    {{"{name}", "{build}"}},' for name, build in modules.items()),
+              '};', 'static const unsigned char dm_vk_recipes[] __attribute__((aligned(8))) = {']
+        for i in range(0, len(data), 32):
+            L.append(''.join(f'{x},' for x in data[i:i + 32]))
+        L += ['};', '']
     return '\n'.join(L)
 
 

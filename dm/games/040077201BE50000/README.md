@@ -4,6 +4,8 @@ A Switch 2 game: update v458752 (display version 1.3.3), SDK 20.5.26 built for t
 
 **Android (current).** Update v458752 completed four-lap Top Ride races on Flower in Docked and Handheld on an AYN Thor with PurpleVK T30, Strong RAM saver, and a test Vulkan library with the mixed texture-handle arrays repaired. After the opening load, the measured race windows were about 8–11 fps docked and 11–20 fps handheld, with draws still waiting for background pipeline compiles. The Qualcomm system driver ran the opening at about 6 fps and Android killed later runs for memory pressure. Turnip v27.0.0-R3 ran the opening at about 19 fps and lost the device while loading the first lesson. The profile remains in bring-up.
 
+**Android pipeline preparation (current, 2026-12-20).** The v458752 table contains 1,984 compute and 1,821 graphics recipes. Six graphics records require static vertex input. The [Asterwake recipes](vk_prewarm.tsv) passed offline checks. Startup time, memory use and stutter on the system driver and Turnip remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |

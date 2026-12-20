@@ -1271,6 +1271,60 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
     }
     return (int)took;
 }
+#ifdef DM_VK_BUILD_RECIPES
+// These records belong only to the startup queue. The persistent list keeps its original
+// offsets and gains a recipe only when the game actually requests that pipeline.
+static size_t g_pw_history_len;
+static void pw_build_recipes(void) {
+    for (size_t i = 0; i < sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0]; i++) {
+        int j = 0;
+        while (j < g_nmod && strcmp(g_mod[j].name, dm_vk_recipe_modules[i].name)) j++;
+        if (j == g_nmod || strcmp(g_mod[j].build_id, dm_vk_recipe_modules[i].id)) {
+            VLOG("prewarm recipes: %s build does not match", dm_vk_recipe_modules[i].name);
+            return;
+        }
+    }
+    size_t off;
+    uint32_t count;
+    if (vka_pw_header(dm_vk_recipes, sizeof dm_vk_recipes, &off, &count)) {
+        VRED("prewarm recipes: incompatible Vulkan pipeline layout");
+        return;
+    }
+    uint8_t *queue = realloc(g_pw_load, g_pw_load_len + sizeof dm_vk_recipes);
+    if (!queue) return;
+    g_pw_load = queue;
+    uint32_t added = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        pwrec r;
+        const uint8_t *kb;
+        int ok;
+        size_t start = off;
+        if (!vka_pw_next(dm_vk_recipes, sizeof dm_vk_recipes, &off, &r, &kb, &ok)) break;
+        if (!ok) continue;
+        if (r.kind == VKA_PW_GFX) {
+            if (kb[offsetof(vka_gkey, vin_static)] != !V.vin_dyn) continue;
+            if (r.key[2] && !V.geom) continue;
+        }
+        uint64_t h = vka_pw_hash(&r, kb);
+        if (!h) h = 1;
+        if (g_pw_setcap) {
+            size_t j = h & (g_pw_setcap - 1);
+            while (g_pw_set[j] && g_pw_set[j] != h) j = (j + 1) & (g_pw_setcap - 1);
+            if (g_pw_set[j]) continue;
+        }
+        int stage = 0;
+        while (stage < 5 && (!r.key[stage] || vka_shader_lib_has(r.key[stage]))) stage++;
+        if (stage < 5) continue;
+        memcpy(g_pw_load + g_pw_load_len, dm_vk_recipes + start, off - start);
+        g_pw_load_len += off - start;
+        added++;
+    }
+    g_pw_seed_n += added;
+    g_pw_load_n += added;
+    VLOG("prewarm recipes: %u of %u added for this build", added, count);
+}
+#endif
+
 // The run's list: this device's own (<cache>.keys, the keys of its earlier runs, in the order they were first made), then the profile's seed list for those it lacks
 // (vka_pwlist.h; DM_VK_PREWARM_SEED=0 leaves it out). On a first start the seed is the whole list: the prewarm threads make the pipelines the game's first scenes need
 // while the game plays its logos and menus, where before every one was made on the frame path at the first 3D frame (Ocarina of Time: 128 pipelines, 79 s)
@@ -1310,9 +1364,13 @@ static void pw_load(void) {
         VLOG("prewarm compute seed: %u added, %u absent from the Vulkan shader library", took, missing);
     }
     g_pw_load = malloc(g_pw_len ? g_pw_len : 1); if (g_pw_load) { memcpy(g_pw_load, g_pw_buf, g_pw_len); g_pw_load_len = g_pw_len; g_pw_load_n = g_pw_n; }
+#ifdef DM_VK_BUILD_RECIPES
+    g_pw_history_len = g_pw_load_len;
+    if (g_pw_load && VKA_ENV("DM_VK_PREWARM_SEED", 1) && VKA_ENV("DM_VK_PREWARM", V.qcom_old ? 0 : 4) > 0) pw_build_recipes();
+#endif
     pthread_mutex_unlock(&g_pw_mu);
     VLOG("prewarm list %s: %u pipeline keys (%d of earlier runs on this device, %u more from the profile's seed lists%s)", g_pw_path, g_pw_load_n, own > 0 ? own : 0, g_pw_seed_n,
-         !(dm_vk_prewarm_seed_len || dm_vk_prewarm_compute_count) ? ": the profile has none" : !g_pw_seed_n && seed < 0 ? ": none added" : "");
+         !(g_pw_seed_n || dm_vk_prewarm_seed_len || dm_vk_prewarm_compute_count) ? ": the profile has none" : !g_pw_seed_n && seed < 0 ? ": none added" : "");
 }
 static int pw_save(void) {   // the saver thread or a forced save: the list when it changed; -1 = not written
     if (!g_pw_path[0]) return 0;
@@ -1336,6 +1394,9 @@ static int pw_save(void) {   // the saver thread or a forced save: the list when
     return ok ? (int)n : -1;
 }
 static void pw_mark_bad(size_t off) {   // the record at off of the loaded list: dropped at the next save (the loaded records are the first ones of g_pw_buf, in the same order)
+#ifdef DM_VK_BUILD_RECIPES
+    if (off >= g_pw_history_len) return;   // never mark a later frame-path record at a transient recipe's offset
+#endif
     pthread_mutex_lock(&g_pw_mu);
     if (off + sizeof(pwrec) <= g_pw_len) { g_pw_buf[off + offsetof(pwrec, bad)] = 1; g_pw_dirty = 1; }
     pthread_mutex_unlock(&g_pw_mu);

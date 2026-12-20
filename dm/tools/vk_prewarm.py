@@ -97,6 +97,77 @@ def merge(lists):
     return HDR2.pack(MAGIC2, gsz0, len(out), layout0, 0) + b''.join(out)
 
 
+# The TSV represents only plain compute and vertex/pixel[/geometry] pipelines.
+# Sparse fields name vka_gkey members, in little endian for the Android host.
+STATE_FIELDS = {
+    'cfmt0': (0, 'I'), 'cfmt1': (4, 'I'), 'dfmt': (32, 'I'), 'sfmt': (36, 'I'),
+    'ncolor': (40, 'B'), 'samples': (41, 'B'), 'topo': (42, 'B'), 'depth_clamp': (44, 'B'),
+    'gl_depth': (48, 'B'), 'vin_u': (52, 'I'), 'tex_u4': (96, 'Q'), 'vin_static': (208, 'I'),
+}
+for attachment in range(2):
+    for index, field in enumerate(('en', 'src', 'dst', 'op', 'srca', 'dsta', 'opa', 'mask')):
+        STATE_FIELDS[f'att{attachment}.{field}'] = (144 + attachment * 8 + index, 'B')
+
+
+def recipe_state(fields):
+    state = bytearray(992)
+    for field in fields:
+        name, value = field.split('=')
+        offset, fmt = STATE_FIELDS[name]
+        struct.pack_into('<' + fmt, state, offset, int(value))
+    return bytes(state if state[208] else state[:212])
+
+
+def recipe_keys(shader_map):
+    keys = {}
+    for line in shader_map.read_text(encoding='utf-8').splitlines():
+        row = line.split('\t', 4)
+        if len(row) >= 4 and row[2] in ('vertex', 'pixel', 'geometry', 'compute'):
+            keys[row[3]] = row[2]
+    return keys
+
+
+def recipe_list(profile, path):
+    """Compile the reviewable build-specific recipes, checking shader keys and stages."""
+    keys = recipe_keys(profile.table('shader_map.tsv'))
+    states, records, modules = {}, {}, {}
+    for i, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line or line.startswith('#'):
+            continue
+        kind, *args = line.split('\t')
+        try:
+            if kind == 'build' and not modules:
+                version, *ids = args
+                modules = dict(pair.split('=') for pair in ids)
+                expected = profile.builds()[version].copy()
+                del expected['display']
+                if modules != expected or 'main' not in modules or any(
+                        not re.fullmatch(r'[a-zA-Z0-9_]+', m) or not re.fullmatch(r'[0-9a-f]{32}', b)
+                        for m, b in modules.items()):
+                    raise ValueError('capture does not match the registered modules')
+                continue
+            if kind == 'state' and args[0] not in states:
+                states[args[0]] = recipe_state(args[1:])
+                continue
+            if kind == 'compute' and len(args) == 1:
+                stages, body = ['compute'], b''
+            elif kind == 'draw' and len(args) in (3, 4):
+                body = states[args.pop(0)]
+                stages = ['vertex', 'pixel', 'geometry'][:len(args)]
+            else:
+                raise ValueError('unknown or malformed recipe')
+            if [keys[k] for k in args] != stages:
+                raise ValueError('shader stage mismatch')
+            slots = [int(k, 16) for k in args] + [0] * (5 - len(args))
+            record = REC.pack(int(kind == 'compute'), 0, 0, 0, len(body), *slots)
+            records[record + body + bytes(-len(body) % 8)] = None
+        except (ValueError, KeyError, IndexError, struct.error) as e:
+            raise ValueError(f'{path}:{i}: invalid pipeline recipe: {e}') from e
+    if not modules or not records:
+        raise ValueError(f'{path}: expected a build and pipeline recipes')
+    return modules, HDR2.pack(MAGIC2, 992, len(records), 0x3710792d, 0) + b''.join(records)
+
+
 def show(name, data):
     gsz, layout, recs = parse(data, name)
     by = {}
