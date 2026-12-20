@@ -411,10 +411,11 @@ void vka_pso_waits(uint64_t *save_ns, uint64_t *pw_wait_ns) { if (save_ns) *save
 typedef struct gval {
     VkPipeline p;
     _Atomic uint64_t used;
+    uint64_t last_fence;   // replay thread only, old Qualcomm graphics handles
     uint8_t linked, busy, pw, waited, evicted, optimizing;
     pid_t tid;
 } gval;
-static _Atomic uint64_t g_pso_epoch;
+static _Atomic uint64_t g_pso_epoch, g_gfx_keys;
 typedef struct { vka_shader *sh[VKA_NSTAGE]; VkPipelineLayout layout; vka_gkey k; } gkey_full;   // (sh[5], compute, stays NULL)
 static kmap g_gfx = {.klen = sizeof(gkey_full)};
 static pthread_cond_t g_busy_cv = PTHREAD_COND_INITIALIZER;
@@ -1781,6 +1782,9 @@ static _Atomic uint64_t g_psow_n, g_psow_late, g_psow_ns;   // graphics pipeline
 // and the draws that would have waited but found the frame's budget spent (skipped, their pipeline queued)
 static pthread_mutex_t g_fw_mu = PTHREAD_MUTEX_INITIALIZER; static uint64_t g_fw_frame, g_fw_ns, g_fw_max_ns, g_fw_cut;
 uint64_t vka_frame(void);
+static uint64_t gfx_clock(void) {
+    return V.qcom_old ? vka_frame() : atomic_load_explicit(&g_pso_epoch, memory_order_relaxed);
+}
 static int psow_budget(int wms) {
     pthread_mutex_lock(&g_fw_mu);
     uint64_t f = vka_frame(); if (f != g_fw_frame) { g_fw_frame = f; g_fw_ns = 0; }
@@ -1980,6 +1984,8 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
     int wms = async && wait_why ? VKA_ENV("DM_VK_PSO_WAIT_MS", 200) : 0;
     pthread_mutex_lock(&g_mu);
     gval *g = km_get(&g_gfx, fk, h);
+    // A pressure eviction must not turn a previously ready draw into a skipped draw.
+    if (g && g->evicted && V.qcom_old) async = 0;
     if (g && g->evicted && prewarm) { pthread_mutex_unlock(&g_mu); return NULL; }
     if (g && !g->evicted) {
         if (g->busy && prewarm) { pthread_mutex_unlock(&g_mu); return NULL; }
@@ -2017,8 +2023,9 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
             VRED_ONCE("out of host memory while caching a graphics pipeline");
             return NULL;
         }
+        if (V.qcom_old) atomic_fetch_add_explicit(&g_gfx_keys, 1, memory_order_relaxed);
     }
-    atomic_store_explicit(&g->used, atomic_load_explicit(&g_pso_epoch, memory_order_relaxed), memory_order_relaxed);
+    atomic_store_explicit(&g->used, gfx_clock(), memory_order_relaxed);
     __atomic_store_n(&g->evicted, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&g->busy, 1, __ATOMIC_RELEASE); g->pw = (uint8_t)(prewarm != 0); g->waited = (uint8_t)(wms > 0); g->tid = prewarm ? gettid() : 0;
     pthread_mutex_unlock(&g_mu);
@@ -2108,7 +2115,11 @@ _Thread_local int vka_pso_wait;   // set by the pipeline calls of a draw or disp
 static inline VkPipeline gval_use(gval *g) {
     vka_pso_wait = 0;
     if (!g) return VK_NULL_HANDLE;
-    uint64_t epoch = atomic_load_explicit(&g_pso_epoch, memory_order_relaxed);
+    if (V.qcom_old) {
+        uint64_t fence = vka_exec_cur_fence();
+        if (fence > g->last_fence) g->last_fence = fence;
+    }
+    uint64_t epoch = gfx_clock();
     if (atomic_load_explicit(&g->used, memory_order_relaxed) != epoch) atomic_store_explicit(&g->used, epoch, memory_order_relaxed);
     if (__atomic_load_n(&g->linked, __ATOMIC_ACQUIRE)) atomic_fetch_add_explicit(&g_hy_draws, 1, memory_order_relaxed);
     VkPipeline p = __atomic_load_n(&g->p, __ATOMIC_ACQUIRE);
@@ -2314,48 +2325,56 @@ VkPipeline vka_cs_pipeline_frame(vka_shader *cs, const vka_layout *lay) { int ma
 VkPipeline vka_cs_pipeline_img(vka_shader *cs, const vka_layout *lay, uint64_t umask, uint64_t smask) { int made; prep_wait(); return cs_obtain(cs, lay, 0, &made, umask, smask, 1); }
 
 enum { TRIM_BATCH = 128, TRIM_AGES = 32 };
-static size_t trim_target(size_t live, int limit, const size_t *aged, unsigned *cutoff) {
+static size_t trim_target(size_t live, int limit, const size_t *aged, unsigned min_age, unsigned *cutoff) {
     size_t target = live > (size_t)limit ? live - (size_t)limit : 0;
     if (target > TRIM_BATCH) target = TRIM_BATCH;
     *cutoff = TRIM_AGES - 1;
     size_t eligible = aged[*cutoff];
-    while (*cutoff > 2 && eligible < target) eligible += aged[--*cutoff];
+    while (*cutoff > min_age && eligible < target) eligible += aged[--*cutoff];
     return target < eligible ? target : eligible;
 }
-static void retire_pipelines(const VkPipeline *retired, size_t count, size_t live, const char *type, int limit) {
+static void retire_pipelines(const VkPipeline *retired, const uint64_t *uses, size_t count, size_t live, const char *type, int limit) {
     if (!count) return;
-    // Called between recordings. Every submitted use of an evicted handle is
-    // covered by this fence, and later lookups will build a new handle.
+    // Between recordings, later lookups build a new handle. Where the exact
+    // last use is known, unrelated reserved submissions need not hold it alive.
     uint64_t fence = vka_fence_last();
-    for (size_t i = 0; i < count; i++) vka_after(fence, destroy_linked_pipeline, (void *)(uintptr_t)retired[i]);
+    for (size_t i = 0; i < count; i++) vka_after(uses && uses[i] ? uses[i] : fence, destroy_linked_pipeline, (void *)(uintptr_t)retired[i]);
     VLOG("pipeline cache trim: %zu idle %s pipelines retired (%zu live before trim, target %d)", count, type, live, limit);
 }
 static unsigned age_bucket(uint64_t age) { return age < TRIM_AGES ? (unsigned)age : TRIM_AGES - 1; }
 
-static void trim_pipelines(kmap *map, int limit, uint64_t epoch, const char *type) {
+static uint64_t pipeline_age(gval *g, uint64_t now, unsigned interval) {
+    uint64_t used = atomic_load_explicit(&g->used, memory_order_relaxed);
+    return vkpg_pipeline_age(now, used, interval);
+}
+
+static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interval, unsigned min_age, const char *type) {
     if (limit <= 0) return;
     VkPipeline retired[TRIM_BATCH];
     size_t nr = 0, live = 0;
     pthread_mutex_lock(&g_mu);
+    uint64_t uses[TRIM_BATCH];
+    int track = V.qcom_old && map == &g_gfx;
     if (map->n > (size_t)limit) {
         size_t aged[TRIM_AGES] = {0};
-        // Keep at least two trim intervals of recent work, and never evict a
+        // Keep the most recent work, and never evict a
         // linked pipeline while the optimizer may still replace it.
         for (size_t i = 0; i < map->cap; i++) {
             gval *g = map->e[i].val;
             if (!g || !g->p) continue;
             live++;
             if (g->busy || g->optimizing) continue;
-            uint64_t age = epoch - atomic_load_explicit(&g->used, memory_order_relaxed);
+            uint64_t age = pipeline_age(g, epoch, interval);
             aged[age_bucket(age)]++;
         }
         if (live > (size_t)limit) {
             unsigned age_cutoff;
-            size_t target = trim_target(live, limit, aged, &age_cutoff);
+            size_t target = trim_target(live, limit, aged, min_age, &age_cutoff);
             for (size_t i = 0; i < map->cap && nr < target; i++) {
                 gval *g = map->e[i].val;
                 if (!g || !g->p || g->busy || g->optimizing ||
-                    epoch - atomic_load_explicit(&g->used, memory_order_relaxed) < age_cutoff) continue;
+                    pipeline_age(g, epoch, interval) < age_cutoff) continue;
+                if (track) uses[nr] = g->last_fence;
                 retired[nr++] = __atomic_exchange_n(&g->p, VK_NULL_HANDLE, __ATOMIC_ACQ_REL);
                 __atomic_store_n(&g->linked, 0, __ATOMIC_RELEASE);
                 __atomic_store_n(&g->evicted, 1, __ATOMIC_RELEASE);
@@ -2363,7 +2382,7 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, const char *typ
         }
     }
     pthread_mutex_unlock(&g_mu);
-    retire_pipelines(retired, nr, live, type, limit);
+    retire_pipelines(retired, track ? uses : NULL, nr, live, type, limit);
 }
 
 static int live_library(const ment *e) {
@@ -2381,7 +2400,7 @@ static void trim_libraries(int limit, uint64_t epoch) {
         if (live_library(e)) { live++; aged[age_bucket(epoch - e->used)]++; }
     }
     unsigned age_cutoff;
-    size_t target = trim_target(live, limit, aged, &age_cutoff);
+    size_t target = trim_target(live, limit, aged, 2, &age_cutoff);
     for (int l = 0; l < NLIB && nr < target; l++) for (size_t i = 0; i < g_lib[l].cap && nr < target; i++) {
         ment *e = &g_lib[l].e[i];
         if (live_library(e) && epoch - e->used >= age_cutoff) {
@@ -2390,18 +2409,37 @@ static void trim_libraries(int limit, uint64_t epoch) {
         }
     }
     pthread_mutex_unlock(&g_mu);
-    retire_pipelines(retired, nr, live, "library", limit);
+    retire_pipelines(retired, NULL, nr, live, "library", limit);
 }
 
 void vka_pso_trim(void) {
     static uint64_t previous;
     uint64_t frame = vka_frame();
+    static uint64_t checked, keys, last_growth;
+    if (frame == checked) return;
+    checked = frame;
+    int limit = VKA_ENV("DM_VK_GFX_CACHE_MAX", -1);
+    // Older Qualcomm drivers can retain 24 MiB or more per graphics handle.
+    // Check during a burst and for the next two frames as those handles age.
+    // Count distinct keys so rebuilding evictions cannot trigger another burst.
+    int pressure = 0;
+    if (V.qcom_old) {
+        uint64_t total = atomic_load_explicit(&g_gfx_keys, memory_order_relaxed);
+        uint64_t added = total - keys;
+        keys = total;
+        if (added) last_growth = frame;
+        if (limit < 0 && (frame - last_growth <= 2 || frame - previous >= 30)) {
+            pressure = vkpg_gfx_pressure(mem_avail_mb());
+            if (pressure) trim_pipelines(&g_gfx, VKPG_GFX_PRESSURE_TARGET, frame, 1, vkpg_gfx_keep_frames(added), "graphics");
+        }
+    }
     if (frame - previous < 30) return;
     previous = frame;
     uint64_t epoch = atomic_fetch_add_explicit(&g_pso_epoch, 1, memory_order_relaxed) + 1;
     int saver = VKA_ENV("DM_VK_RAM_SAVER", 0);
-    trim_pipelines(&g_gfx, VKA_ENV("DM_VK_GFX_CACHE_MAX", saver ? 1536 : 4096), epoch, "graphics");
-    trim_pipelines(&g_cs, VKA_ENV("DM_VK_CS_CACHE_MAX", saver ? 384 : 1024), epoch, "compute");
+    if (!pressure) trim_pipelines(&g_gfx, limit < 0 ? (saver ? 1536 : 4096) : limit,
+                                  V.qcom_old ? frame : epoch, V.qcom_old ? 30 : 1, 2, "graphics");
+    trim_pipelines(&g_cs, VKA_ENV("DM_VK_CS_CACHE_MAX", saver ? 384 : 1024), epoch, 1, 2, "compute");
     trim_libraries(VKA_ENV("DM_VK_GPL_CACHE_MAX", saver ? 1024 : 3072), epoch);
 }
 #endif

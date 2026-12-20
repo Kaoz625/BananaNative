@@ -373,6 +373,13 @@ int main(void) {
         unlink(lp);
     }
 
+    CHECK(vkpg_gfx_keep_frames(0) == 2 && vkpg_gfx_keep_frames(63) == 2, "steady scenes keep the preceding frame");
+    CHECK(vkpg_gfx_keep_frames(64) == 1, "a burst can retire the preceding frame");
+    CHECK(vkpg_pipeline_age(9, 10, 1) == 0 && vkpg_pipeline_age(10, 10, 1) == 0, "recent use cannot wrap to an old age");
+    CHECK(vkpg_pipeline_age(70, 11, 30) == 1 && vkpg_pipeline_age(70, 10, 30) == 2, "ordinary graphics trim keeps two intervals");
+    CHECK(!vkpg_gfx_pressure(0), "unknown available memory keeps normal trim cadence");
+    CHECK(vkpg_gfx_pressure(2048) && vkpg_gfx_pressure(3071), "trim before the compile reserve is exhausted");
+    CHECK(!vkpg_gfx_pressure(3072), "normal cadence above the pressure threshold");
     unlink(path); rmdir(dir);
 
     if (fails) { printf("t_android_psogate: %d failed\n", fails); return 1; }

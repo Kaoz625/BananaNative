@@ -248,4 +248,16 @@ static inline int vkpg_write_atomic(const char *path, const char *tmp, const voi
     if (tmp) unlink(tmp);
     return 0;
 }
+// A burst counts new keys only. Rebuilding an evicted handle must not
+// cause another one-frame trim of the same scene.
+enum { VKPG_GFX_PRESSURE_TARGET = 64 };
+static inline unsigned vkpg_gfx_keep_frames(uint64_t new_keys) {
+    return new_keys >= VKPG_GFX_PRESSURE_TARGET ? 1 : 2;
+}
+static inline uint64_t vkpg_pipeline_age(uint64_t now, uint64_t used, unsigned interval) {
+    return now > used ? (now - used) / interval : 0;
+}
+static inline int vkpg_gfx_pressure(uint64_t available_mb) {
+    return available_mb && available_mb < VKPG_MEM_FREE_MB + 2 * VKPG_MEM_PER_MB;
+}
 #endif
