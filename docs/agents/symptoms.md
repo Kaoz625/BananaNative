@@ -1184,6 +1184,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A mipmapped sampler with a higher minimum than maximum can sample the wrong mip or be refused by Vulkan. → [Inverted sampler LOD range selects the wrong mip](../reference/rendering.md#inverted-sampler-lod-range-selects-the-wrong-mip)
 - Android Vulkan replay loses the GPU during an indirect compute dispatch. → [Indirect dispatch with an empty compute shader](../reference/rendering.md#indirect-dispatch-with-an-empty-compute-shader)
 - A game can stop with `SIGSEGV` in `vulkan.adreno.so` on the `vk-enc` thread as a command record reaches the ring's end. → [Qualcomm's driver reads past the Vulkan command ring](../reference/rendering.md#qualcomms-driver-reads-past-the-vulkan-command-ring)
+- With `DM_VK_WORKER=0`, replacing a texel buffer view or an upscaler image can destroy it while recorded commands still reference it. → [Vulkan objects retired before their last recorded use](../reference/rendering.md#vulkan-objects-retired-before-their-last-recorded-use)
 - CPU-heavy command recording on draws with many uniform-word binding lookups (`sets: walk` taking over half of the draw path, replay recording 35-36 ms a frame at 2,235 draws on Adreno 840). → [Pending-write lookups on every uniform-word read in Vulkan replay (Android)](../reference/rendering.md#pending-write-lookups-on-every-uniform-word-read-in-vulkan-replay-android)
 
 ## Shaders

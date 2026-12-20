@@ -32,6 +32,7 @@ static unsigned g_slot_k; static uint64_t g_slot_seq[VKA_NSLOT];   // the slot o
 static vkss g_ss; static int g_ss_init;   // the slots in use (vka_subslot.h), DM_VK_SUB_SLOTS read at the first submission
 static int g_chunk_draws = -1, g_nx; static uint64_t g_chunk_d0;   // chunk(): draws a part, parts this submission, draws at its part's start
 static VkCommandBuffer g_cb;   // the submission being recorded (NULL without a device)
+#include "vka_retire.h"
 static uint64_t g_cur_fence;   // the replay's reserved fence, or 0 when reserved at commit
 VkCommandBuffer vka_rp_cb(void) { return g_cb; }
 enum { POST_OQ_REPORT = 5, POST_OQ_DISCARD = 6, POST_OQ_ACCUMULATE = 8 };
@@ -828,7 +829,7 @@ void vka_rp_sub_begin(void) {
     vka_enc_start(g_cb);
     vka_barrier(g_cb);   // the host's writes to guest memory before this submission (made available by the submit), and earlier submissions' writes
     vka_crumb(g_cb, CR_PART_BEGIN, 0);
-    if (!cont) { uint64_t tp0 = now_ns(); vka_tex_prepare(g_cb, g_cur_fence ? g_cur_fence : vka_fence_last() + 1); g_t_prep += now_ns() - tp0;
+    if (!cont) { uint64_t tp0 = now_ns(); vka_tex_prepare(g_cb, vka_exec_cur_fence()); g_t_prep += now_ns() - tp0;
                  vka_barrier(g_cb); }   // the re-uploads of CPU-written textures before the submission's draws read them
     vka_draw_sub_begin(g_cb, k);
     { void vka_pso_pause(int on); vka_pso_pause(0); }   // the game submits: resumed (mtl_drain paused the pipeline threads)
@@ -1013,7 +1014,7 @@ static inline void chunk_check(void) {
         vka_rp_end(); chunk();
     }
 }
-uint64_t vka_exec_cur_fence(void) { return g_cur_fence ? g_cur_fence : vka_fence_last() + 1; }   // the fence a snapshot recorded now belongs to
+uint64_t vka_exec_cur_fence(void) { return vka_retire_at(g_cur_fence, vka_fence_last); }   // the fence a snapshot recorded now belongs to
 // Commits without a signal (vka_qsched.h qs_commit: a part cut at a wait, or a submission replayed while a lower fence is parked): their completion effects wait here, in
 // the order they were recorded, and go with the first signal that covers their fence, so they land only after their GPU work
 typedef struct { uint64_t fence; pop *ops; int n; } carry_t;
@@ -2195,7 +2196,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
             if (atomic_load_explicit(&g_synclog, memory_order_relaxed) > 0) VLOG("sync report: frame %llu type %llu at draw %llu of the submission, part %d, recording at %.2f ms", (unsigned long long)g_frame,
                                                                            (unsigned long long)t, (unsigned long long)(g_stat_draws - g_sub_draws0), g_nx + 1, ms_now());
             break; }
-        case OP_FENCE_SYNC: { sync_t *s; memcpy(&s, a, 8); s->fence = g_cur_fence ? g_cur_fence : vka_fence_last() + 1; s->fenced = 1; break; }   // the fence this submission commits with
+        case OP_FENCE_SYNC: { sync_t *s; memcpy(&s, a, 8); s->fence = vka_exec_cur_fence(); s->fenced = 1; break; }   // the fence this submission commits with
         case OP_RENDER_COND: { const p_render_cond *rc = a;
             if (rc->mode >= 2) S.rc_skip = rc->mode == 3;
             else { uint64_t x, y; int known = rc_known(rc->addr, &x) && rc_known(rc->addr + 16, &y); S.rc_skip = known && (rc->mode ? x == y : x != y); }
