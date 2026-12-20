@@ -316,14 +316,7 @@
 - **Symptom:** The APK builds but shader preparation stops before translation for every game.
 - **Cause:** Gradle and the native host use the chain and ABI in the generated header. The phone recomputes them from the packaged tools. A translator source check alone misses a change to the Vulkan builder.
 - **Fix:** Run `python3 dm/gfx/tools/vk_android_build.py --header` before building the APK after a Vulkan tool change. The packaging check compares both values before shipping tools. Follow [shader versioning](../../android/SHADERS.md#versions) for library updates.
-- **Found on:** Android after #1039, reproduced before reading any game input.
-
-### A failed shader reflection stops a resumed Vulkan build
-
-- **Symptom:** One module without a valid entry point can stop every attempt to resume a build. A cached fragment shader can also retain obsolete mesh inputs.
-- **Cause:** Reflection assumed every module had an entry point. The result stamp tracked vertex padding partners but omitted fragment primitive inputs and compression level.
-- **Fix:** Report module errors per shader. Propagate cancellation, memory and I/O errors. Validate the fragment input set and compression setting before reusing a result.
-- **Found on:** [Peanuts Native preparation audit](https://github.com/igawa6/peanuts-native/commit/b13a100ac68a7393071db996e9989e37d0f9bd3a), checked with synthetic inputs.
+- **Found on:** Android after #1039, reproduced before reading any game input. The release rollback restores the tools for `20511c5d0b50`. Reintroduce #1039 with a coordinated header and library update.
 
 ### The cached shader library belongs to another split package (Android)
 
