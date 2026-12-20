@@ -1008,10 +1008,37 @@ uint64_t vka_mem_sink(void) {
 
 // The placed segments in address order (raw global memory's table, vka_draw.c gmem_map): at most max, the count returned
 int vka_mem_chunks(uint64_t *lo, uint64_t *hi, uint64_t *bda, int max) {
+    // Banana lists direct segments only. The recording thread owns the copy,
+    // so other callers keep walking under g_rw without contending on another lock.
+    static uint64_t generation, *copy;
+    static int limit, count, capacity;
+    int owner = __builtin_thread_pointer() == atomic_load_explicit(&g_rlc_tp, memory_order_relaxed);
+    uint64_t gen = owner ? vka_mem_gen() : 0;
+    if (owner && copy && generation == gen && limit == max) {
+        size_t bytes = (size_t)count * sizeof *lo;
+        memcpy(lo, copy, bytes);
+        memcpy(hi, copy + count, bytes);
+        memcpy(bda, copy + 2 * count, bytes);
+        return count;
+    }
     pthread_rwlock_rdlock(&g_rw);
     int n = 0; for (int i = 0; i < g_nsg && n < max; i++) if (g_sg[i].bda) { lo[n] = g_sg[i].lo; hi[n] = g_sg[i].hi; bda[n] = g_sg[i].bda; n++; }
     if (n == max && n < g_nsg) VRED_ONCE("more than %d placed segments: raw global memory sees the first %d", max, max);
     pthread_rwlock_unlock(&g_rw);
+    // A concurrent edit leaves the old generation on the copy. Never cache a
+    // failed allocation or retain storage beyond the shader table's capacity.
+    if (owner && n > 0 && n <= DMSH_GMEM_MAP_ENTRIES) {
+        size_t bytes = (size_t)n * sizeof *lo;
+        if (n > capacity) {
+            uint64_t *v = realloc(copy, 3 * bytes);
+            if (!v) return n;
+            copy = v; capacity = n;
+        }
+        memcpy(copy, lo, bytes);
+        memcpy(copy + n, hi, bytes);
+        memcpy(copy + 2 * n, bda, bytes);
+        count = n; limit = max; generation = gen;
+    }
     return n;
 }
 
