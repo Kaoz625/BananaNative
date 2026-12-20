@@ -914,6 +914,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - memory ballooning (e.g. 18,930 MiB on Mac or out-of-memory crash on devices) during 3D scenes when processing bindless texture pool updates. → [A bindless pool churns finalized textures within a submission](../reference/nvn-objects.md#a-bindless-pool-churns-finalized-textures-within-a-submission)
 - an indexed triangle list containing restart markers can connect vertices across the end of one primitive run and the beginning of the next on Android Vulkan. → [A direct triangle list contains restart markers](../reference/nvn-objects.md#a-direct-triangle-list-contains-restart-markers)
 - An invalid registration or a pool without a host range can reuse another pool's descriptors. → [A refused descriptor pool overwrites another pool](../reference/nvn-objects.md#a-refused-descriptor-pool-overwrites-another-pool)
+- A malformed viewport or swizzle command can overwrite another slot or change the replay state despite an empty range. → [Viewport commands outside the sixteen slots](../reference/nvn-objects.md#viewport-commands-outside-the-sixteen-slots)
 
 ## Rendering
 

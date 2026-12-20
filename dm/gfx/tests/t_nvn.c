@@ -268,7 +268,42 @@ static void pool_access(void) {   // CPU mappings follow the pool's CPU access; 
     P(nvnBufferFinalize)(&buf); P(nvnMemoryPoolFinalize)(&virtual_pool); P(nvnMemoryPoolFinalize)(&physical); munmap(mem, size);
 }
 
+static void viewport_ranges(void) {
+    p_viewports v = {0};
+    p_vp_swizzle s = {0};
+    float vp[16][4] = {0};
+    uint8_t origin[16] = {0}, sw[16][4] = {0};
+    v.v[0][0] = 42; v.origin = 2; s.sw[0][0] = 3;
+    const int empty_or_bad[][2] = {{-1, 1}, {-1, 17}, {0, 17}, {15, 2}, {0, -1}, {INT32_MAX, 2}, {1, INT32_MAX}, {16, 0}};
+    for (size_t i = 0; i < sizeof empty_or_bad / sizeof *empty_or_bad; i++) {
+        v.first = s.first = empty_or_bad[i][0]; v.n = s.n = empty_or_bad[i][1];
+        EXPECT("invalid or empty viewport", 0, nvn_apply_viewports(vp, origin, &v));
+        nvn_apply_vp_swizzles(sw, &s);
+    }
+    for (int i = 0; i < 16; i++) {
+        EXPECT("viewport untouched", 0, vp[i][0]);
+        EXPECT("origin untouched", 0, origin[i]);
+        EXPECT("swizzle untouched", 0, sw[i][0]);
+    }
+    v.first = s.first = 15; v.n = s.n = 1;
+    EXPECT("last viewport", 1, nvn_apply_viewports(vp, origin, &v));
+    nvn_apply_vp_swizzles(sw, &s);
+    EXPECT("last rectangle", 42, vp[15][0]);
+    EXPECT("last origin", 2, origin[15]);
+    EXPECT("last swizzle", 3, sw[15][0]);
+    EXPECT("full range", 1, nvn_vp_range_ok(0, 16));
+    EXPECT("empty end", 1, nvn_vp_range_ok(16, 0));
+
+    // A changed compact header must be rejected before expanding any rectangles.
+    _Alignas(8) uint8_t expanded[REC_EXPAND_MAX];
+    op_hdr h = {OPC_VIEWPORTS | 17u << 16, 8 + 17 * 16};
+    EXPECT("too many rectangles", 0, rec_expand((const uint8_t *)&h, expanded));
+    h = (op_hdr){OPC_VIEWPORTS | 1u << 16, 8};
+    EXPECT("short viewport", 0, rec_expand((const uint8_t *)&h, expanded));
+}
+
 int main(void) {
+    viewport_ranges();
     // An empty DM_NVN_TSV (set but empty, as an `env NAME=` line or env.txt can leave it) must count as off: no counting
     // trampolines. nvn_counting caches its answer at its first call, so read it in a forked child.
     { pid_t p = fork();
@@ -1025,6 +1060,18 @@ int main(void) {
         EQ(P(nvnCommandBufferDrawElementsInstanced)(CB_, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_SHORT, 6, 0x10000, 5, 1, 3));
         EQ(P(nvnCommandBufferDrawElementsIndirect)(CB_, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_SHORT, 0x10000, 0x20000));
         EQ(P(nvnCommandBufferSetViewport)(CB_, 1, 2, 300, 400));
+        for (int compact = 0; compact <= 1; compact++) {
+            g_rec_compact = compact;
+            P(nvnCommandBufferAddCommandMemory)(CB_, &mp, 0, sizeof m);
+            P(nvnCommandBufferBeginRecording)(CB_);
+            P(nvnCommandBufferSetViewports)(CB_, -1, 1, vp);
+            P(nvnCommandBufferSetViewportSwizzles)(CB_, 15, 2, NULL);
+            P(nvnCommandBufferSetViewports)(CB_, 16, 0, NULL);
+            P(nvnCommandBufferSetViewportSwizzles)(CB_, 16, 0, NULL);
+            P(nvnCommandBufferEndRecording)(CB_);
+            EXPECT("ignored viewport commands emit no records", 0, P(nvnCommandBufferGetCommandMemoryUsed)(CB_));
+        }
+        EQ(P(nvnCommandBufferSetViewports)(CB_, 15, 1, vp));
         EQ(P(nvnCommandBufferSetViewports)(CB_, 2, 3, vp));
         EQ(P(nvnCommandBufferSetStencilRef)(CB_, NVN_FACE_FRONT_AND_BACK, 0x80));
         EQ(P(nvnCommandBufferSetStencilMask)(CB_, NVN_FACE_BACK, 0xff));
