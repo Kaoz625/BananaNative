@@ -142,6 +142,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Iconoclasts](0100BC60099FE000/README.md) | `0100BC60099FE000` | 1.15p | 5.3.0 | Konjak's own engine | NVN |
 | [Inscryption](010027F017B12000/README.md) | `010027F017B12000` | 1.41.2 | 14.3.0 | Unity 2019.4.39f1 IL2CPP | NVN |
 | [INSIDE](0100D2D009028000/README.md) | `0100D2D009028000` | 1.0.3 (and 1.0.0) | 3.5.2 | Unity IL2CPP | NVN |
+| [Is This Seat Taken?](0100B1F023E08000/README.md) | `0100B1F023E08000` | 1.0.1 | 19.3.9 | Unity 2022.3.58f1 IL2CPP | NVN |
 | [It Takes Two](010092A0172E4000/README.md) | `010092A0172E4000` | 1.0.3 | 13.3.5 | Unreal Engine 4 (Hazelight, AngelScript), Wwise | NVN |
 | [Kirby Air Riders](040077201BE50000/README.md) | `040077201BE50000` | v458752 (Switch 2) | 20.5.26 (Ounce) | Its own engine (`phx`, `Aurora`) | NVN2 |
 | [Kirby and the Forgotten Land](01004D300C5AE000/README.md) | `01004D300C5AE000` | 1.1.0 | 11.4.0 | HAL Laboratory's engine (NintendoWare) | NVN |
