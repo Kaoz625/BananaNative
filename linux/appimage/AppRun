@@ -105,7 +105,7 @@ EOT
 games() {
   { find "$HOME/Games" /run/media /media -maxdepth 5 -name pack.tsv 2>/dev/null | sed 's|/pack\.tsv$||'
     [ -f "$CONF/games.list" ] && cat "$CONF/games.list"; } |
-  while IFS= read -r d; do [ -f "$d/pack.tsv" ] || continue; d=$(cd "$d" && pwd)
+  while IFS= read -r d; do [ -f "$d/pack.tsv" ] || continue; case "$d" in */.*-prepare-*) continue ;; esac; d=$(cd "$d" && pwd)
     i=$(awk -F'\t' '$1=="title_id"{print $2; exit}' "$d/pack.tsv"); n=$(awk -F'\t' '$1=="name"{print $2; exit}' "$d/pack.tsv")
     [ -n "$i" ] || continue; h=no; [ -x "$BIN/nxhost_$i" ] && h=yes
     printf '%s\t%s\t%s\t%s\n' "$i" "${n:-$i}" "$d" "$h"
@@ -124,6 +124,13 @@ find_nup() {
   for d in "$2" "$2/.." "$2/../.." "$HOME/Games"; do
     f=$(ls "$d"/*"[$1]"*.nup "$d"/*/*"[$1]"*.nup 2>/dev/null | head -1); [ -n "$f" ] && { echo "$f"; return; }
   done; }
+# The settings of a file that the environment does not have yet
+setdef() { eval "[ -n \"\${$1+x}\" ]" || export "$1=$2"; }
+loadenv() { [ -f "$1" ] || return 0
+  while IFS= read -r l || [ -n "$l" ]; do l=${l%%#*}; k=${l%%=*}; v=${l#*=}
+    k=$(printf %s "$k" | tr -d ' \t\r'); v=$(printf %s "$v" | tr -d '\r' | sed 's/^[ \t]*//; s/[ \t]*$//')
+    case "$k" in DM_*|NX_*|SDL_*|NXHOST_*) [ "$l" != "$k" ] && setdef "$k" "$v" ;; esac
+  done < "$1"; }
 tilde() { case "$1" in "$HOME"/*) echo "~${1#$HOME}";; *) echo "$1";; esac; }
 # Prepare a game: its pack made here from its .nup, with the packer the Android app runs (scripts/pack_android.py, through linux/tools/linux-pack.sh) at the
 # source this AppImage was built from (usr/share/banananative/source: commit and repository). The tools go to ~/.local/share/banananative/packer once per AppImage
@@ -143,7 +150,8 @@ prepare() {
   [ -f "$SRCF" ] || { Z --error --text="This AppImage does not say which source it was built from: it cannot prepare games."; return; }
   c=$(awk '$1=="commit"{print $2}' "$SRCF"); u=$(awk '$1=="url"{print $2}' "$SRCF")
   PE="${XDG_DATA_HOME:-$HOME/.local/share}/banananative/packer"; SRC="$PE/src-$(echo "$c" | cut -c1-12)"
-  if [ ! -x "$SRC/linux/tools/linux-pack.sh" ] || [ ! -x "$PE/venv/bin/python" ] || [ ! -x "$PE/dotnet/dotnet" ]; then
+  SH="$APPDIR/usr/share/banananative"
+  if ! python3 "$SH/layer_watch.py" --tools-there "$PE" "$SRC"; then
     Z --question --ok-label=Download --text="Preparing needs the pack tools of this AppImage's version, once:\n- the source (about 130 MB)\n- Python packages and the .NET 10 runtime (first time only)\nThis takes about 10 minutes. Download them now?" || return
     mkdir -p "$PE"
     ( set -e
@@ -155,16 +163,20 @@ prepare() {
       rm -rf "$SRC"; mv "$SRC.part" "$SRC"
       for o in "$PE"/src-*; do [ "$o" = "$SRC" ] || rm -rf "$o"; done
       echo 100 ) | Z --progress --pulsate --auto-close --no-cancel --text="Getting the pack tools..."
-    if ! { [ -x "$SRC/linux/tools/linux-pack.sh" ] && [ -x "$PE/venv/bin/python" ] && [ -x "$PE/dotnet/dotnet" ]; }; then
+    if ! python3 "$SH/layer_watch.py" --tools-there "$PE" "$SRC"; then
       rm -rf "$SRC.part" "$SRC.part.tar.gz"
       if [ -s "$PE/download.err" ]; then Z --error --text="Could not download this version's source from $u.\nCheck the internet connection (or whether the site is up) and try again.\n\n$(head -2 "$PE/download.err")"
       else Z --error --text="Getting the pack tools failed. Details: $PE/setup.log"; fi
       return
     fi
   fi
-  OUT="$HOME/Games/BananaNative/packs/$i"; LOGF="$PE/prepare-$i.log"; mkdir -p "$(dirname "$OUT")"; rm -rf "$OUT.new" "$LOGF.rc"
+  OUT="$HOME/Games/BananaNative/packs/$i"; LOGF="$PE/prepare-$i.log"; mkdir -p "$(dirname "$OUT")"; rm -f "$LOGF.rc"
+  # The new pack is made in a folder of its own beside the old one and takes its place at the end (pack_swap.py). Its lock is held here, and by the packer, until this function ends
+  lay=$(loadenv "$CONF/$i.env"; loadenv "$CONF/settings.env"; printf '%s' "${DM_VK_LAYER_DIR:-}"); case "$lay" in ""|/*) ;; *) lay="$OUT/$lay" ;; esac
+  ST=$(python3 "$SH/pack_swap.py" make "$OUT" "$lay" 2>&1) && [ -d "$ST" ] || { Z --error --text="The new pack cannot be made: $ST"; return; }
+  exec 9<"$ST/lock"; python3 "$SH/pack_swap.py" lock 9
   inh=; if command -v kde-inhibit >/dev/null; then inh="kde-inhibit --power --screenSaver"; elif command -v systemd-inhibit >/dev/null; then inh="systemd-inhibit --what=idle:sleep --why=BananaNative"; fi
-  setsid sh -c "NX_PACK_ENV='$PE' $inh '$SRC/linux/tools/linux-pack.sh' \"\$0\" -j 4 -J 6 --made-by 'AppImage $c' --out '$OUT.new' >'$LOGF' 2>&1; echo \$? >'$LOGF.rc'" "$f" &
+  setsid sh -c "NX_PACK_ENV='$PE' $inh '$SRC/linux/tools/linux-pack.sh' \"\$0\" -j 4 -J 6 --made-by 'AppImage $c' --out '$ST/pack' --work-dir '$OUT-work' >'$LOGF' 2>&1; echo \$? >'$LOGF.rc'" "$f" &
   pk=$!
   # the packer's progress as zenity's: "progress N M translate" lines are the shaders (most of the time), the rest are steps
   tail -n +1 -F --pid=$pk "$LOGF" 2>/dev/null | awk '
@@ -173,15 +185,15 @@ prepare() {
     /^stage: / { sub(/^stage: /, ""); print "# " $0; fflush() }' |
     Z --progress --auto-close --text="Preparing $(basename "$f")..." --ok-label=Close
   if kill -0 $pk 2>/dev/null; then   # cancelled
-    kill -TERM -- -$pk 2>/dev/null; sleep 2; rm -rf "$OUT.new"; Z --info --text="Preparing stopped."; return
+    kill -TERM -- -$pk 2>/dev/null; sleep 2; python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-; Z --info --text="Preparing stopped."; return
   fi
   while [ ! -f "$LOGF.rc" ]; do sleep 1; done
-  if [ "$(cat "$LOGF.rc")" = 0 ] && [ -f "$OUT.new/pack.tsv" ]; then
-    rm -rf "$OUT.old"; [ -d "$OUT" ] && mv "$OUT" "$OUT.old"; mv "$OUT.new" "$OUT"; rm -rf "$OUT.old"
+  if [ "$(cat "$LOGF.rc")" = 0 ] && [ -f "$ST/pack/pack.tsv" ] && python3 "$SH/pack_swap.py" swap "$OUT" "$ST" "$lay" 2>>"$LOGF"; then
+    python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-
     install_entries >/dev/null 2>&1
     Z --info --text="$(awk -F'\t' '$1=="name"{print $2}' "$OUT/pack.tsv") is ready.\nIts pack: $(tilde "$OUT")"
   else
-    rm -rf "$OUT.new"; Z --error --text="Preparing failed. The last lines of its log ($(tilde "$LOGF")):\n\n$(grep -v '^progress' "$LOGF" | tail -6)"
+    python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-; Z --error --text="Preparing failed. The last lines of its log ($(tilde "$LOGF")):\n\n$(grep -v '^progress' "$LOGF" | tail -6)"
   fi; }
 # The picker: a list of the packs found, "Add a pack folder", "Settings"; the choice starts that pack in this same process
 pick() {
@@ -290,12 +302,6 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}/banananative/$ID"
 mkdir -p "$CONF" "$DATA/save" "$DATA/temp" "$DATA/root" "$DATA/aoc" "$DATA/home" "$DATA/tmp" "$DATA/logs" || die "cannot create $DATA"
 write_settings
 # settings: defaults, then settings.env, then <ID>.env; a variable already in the environment wins over all three
-setdef() { eval "[ -n \"\${$1+x}\" ]" || export "$1=$2"; }
-loadenv() { [ -f "$1" ] || return 0
-  while IFS= read -r l || [ -n "$l" ]; do l=${l%%#*}; k=${l%%=*}; v=${l#*=}
-    k=$(printf %s "$k" | tr -d ' \t\r'); v=$(printf %s "$v" | tr -d '\r' | sed 's/^[ \t]*//; s/[ \t]*$//')
-    case "$k" in DM_*|NX_*|SDL_*|NXHOST_*) [ "$l" != "$k" ] && setdef "$k" "$v" ;; esac
-  done < "$1"; }
 loadenv "$CONF/$ID.env"; loadenv "$CONF/settings.env"
 setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at once they froze a frame for about a second
 setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK 1; setdef DM_MEM_FILEBACK_KINDS shader,texture

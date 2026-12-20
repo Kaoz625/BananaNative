@@ -19,11 +19,13 @@
 # is stopped below NX_LAYER_STOP_MB (250) (shader_layer.py carries the results of a stopped run to the next one); nothing starts with the layer folder at
 # NX_LAYER_MAX_MB (2048, --max-bytes) or with no more than 1 GiB free on the volume, whatever the folder holds; one build at a time per layer folder (a lock
 # file). The builder runs at nice 19 in the idle I/O class with one worker.
-import argparse, fcntl, os, shutil, signal, subprocess, sys, time
+import argparse, fcntl, json, os, shutil, signal, subprocess, sys, time
 
 TICK_S = 5
 RETRY_S, RETRY_MAX_S, RETRY_NEW_S = 60, 960, 30   # a build that failed: tried again after 1 minute, doubled each time up to 16, or after 30 s when the requests changed
 PUT_OFF, TOOL_ERROR = 75, 1   # --prepare's exit codes (sysexits.h EX_TEMPFAIL)
+WRAPPER = 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate-linux'   # the shader translator, in the tools' source tree
+PROGRAMS = ('spirv-val', 'nice', 'ionice')   # what a build starts from PATH
 DISK_KEEP = 1 << 30   # the free space the volume keeps
 
 
@@ -106,17 +108,29 @@ def layer_root(env, pack, temp):
     return r.rstrip('/') or '/'
 
 
+def tools_there(pe, src, packer=False):
+    """Whether everything a build starts is in the tools' folder pe and their source tree src: the Python environment and .NET, shader_layer.py and its starter-list and build steps, the
+    translator and its wrapper. packer: what Prepare needs to begin (linux-pack.sh in place of the wrapper, which it writes when that is missing)"""
+    run, read = ['venv/bin/python', 'dotnet/dotnet'], ['shader_layer.py', 'shader_seed.py', 'vk_android_build.py', 'dmsh_xlate_bin/dmsh_xlate.runtimeconfig.json']
+    try:   # (the translator and the libraries it names)
+        with open(os.path.join(src, 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate.deps.json'), encoding='utf-8') as f: libs = [lib.get('runtime', {}) for t in json.load(f)['targets'].values() for lib in t.values()]
+    except (OSError, ValueError, LookupError, AttributeError): return False
+    read += ['dmsh_xlate_bin/' + x.rsplit('/', 1)[-1] for lib in libs for x in lib]
+    run = [os.path.join(pe, x) for x in run] + [os.path.join(src, 'linux/tools/linux-pack.sh' if packer else WRAPPER)]
+    return all(os.path.isfile(p) and os.access(p, os.X_OK) for p in run) and all(os.path.isfile(os.path.join(src, 'dm/gfx/tools', x)) for x in read)
+
+
 def builder_src(pe, commit, chain):
     """The source tree whose tools build shaders for this AppImage's shader version, or None: that of its own commit, else the newest of another commit that names the same VK
-    chain (after an update). A download that never finished (src-….part) does not count, nor any without the Python environment and .NET beside it"""
-    if not commit or not chain or not all(os.access(os.path.join(pe, x), os.X_OK) for x in ('venv/bin/python', 'dotnet/dotnet')): return None
-    tool = lambda d: os.path.isfile(os.path.join(d, 'dm/gfx/tools/shader_layer.py'))
+    chain (after an update). A download that never finished (src-….part) does not count, nor any without what a
+    build starts (tools_there, PROGRAMS)"""
+    if not commit or not chain or not os.path.isdir(pe) or not all(map(shutil.which, PROGRAMS)): return None
     own = os.path.join(pe, 'src-' + commit[:12])
-    if tool(own): return own
+    if tools_there(pe, own): return own
     found = []
     for n in os.listdir(pe):
         d = os.path.join(pe, n)
-        if not n.startswith('src-') or n.endswith('.part') or not tool(d): continue
+        if not n.startswith('src-') or n.endswith('.part') or not tools_there(pe, d): continue
         try:
             with open(os.path.join(d, 'dm/gfx/nvn/dmsh_chain_vk.h'), encoding='utf-8', errors='replace') as f: same = f'DMSH_VK_CHAIN "{chain}"' in f.read()
             if same: found.append((os.path.getmtime(d), d))
@@ -174,7 +188,7 @@ class Watch:
     def __init__(self, a):
         self.a = a; self.log = sys.stdout if a.log == '-' else open(a.log, 'a', buffering=1)
         j, procs = ('4', '2') if a.prepare else ('1', '1')   # (Prepare: the game is not running, so the build may use more of the machine)
-        self.env = dict(os.environ, DOTNET_ROOT=os.path.join(a.env, 'dotnet'), XLATE=os.path.join(a.src, 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate-linux'),
+        self.env = dict(os.environ, DOTNET_ROOT=os.path.join(a.env, 'dotnet'), XLATE=os.path.join(a.src, WRAPPER),
                         J=j, DMSH_VK_PROCS=procs, DMSH_VK_XLATE_J=j)
         for k in ('APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'LD_LIBRARY_PATH', 'PYTHONPATH', 'PYTHONHOME'): self.env.pop(k, None)
         self.py = os.path.join(a.env, 'venv/bin/python'); self.tools = os.path.join(a.src, 'dm/gfx/tools')
@@ -366,6 +380,7 @@ class Watch:
 
 def main():
     if sys.argv[1:2] == ['--resolve']: return resolve(sys.argv[2:])
+    if sys.argv[1:2] == ['--tools-there']: return 0 if tools_there(*sys.argv[2:4], packer=True) else 1   # (AppRun's Prepare)
     ap = argparse.ArgumentParser()
     for k in ('--game', '--root', '--src', '--env', '--log', '--chain'): ap.add_argument(k, required=True)
     ap.add_argument('--host-pid', type=int); ap.add_argument('--seed-romfs'); ap.add_argument('--seed-main')

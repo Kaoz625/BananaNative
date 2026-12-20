@@ -7,7 +7,7 @@
 #   launcher.py --prepare <nup> prepare one game with a progress window only (for tests)
 # "Add to Steam" writes a Steam shortcut with the launch options filled in (AppRun --steam, steam_shortcut.py beside this file).
 import html, os, re, sys, glob, shutil, subprocess, signal, time
-import layer_watch
+import layer_watch, pack_swap
 try: import steam_shortcut
 except ImportError: steam_shortcut = None
 from PyQt6.QtCore import Qt, QProcess, QTimer
@@ -429,12 +429,13 @@ class Window(QWidget):
         i = ID_RE.search(os.path.basename(nup)).group(1).upper()
         if subprocess.run(['pgrep', '-f', '[u]sr/bin/nxhost_'], stdout=subprocess.DEVNULL).returncode == 0:
             QMessageBox.warning(self, 'BananaNative', 'A game is running. Close it first: preparing needs the memory.'); return
-        for tool in ('spirv-val', 'curl'):
-            if not shutil.which(tool): QMessageBox.warning(self, 'BananaNative', f'{tool} is missing (spirv-val: the spirv-tools package).'); return
+        if subprocess.run(['pgrep', '-f', '[s]cripts/pack_android.py'], stdout=subprocess.DEVNULL).returncode == 0:
+            QMessageBox.warning(self, 'BananaNative', 'A game is already being prepared.'); return
+        for tool in ('curl', *layer_watch.PROGRAMS):
+            if not shutil.which(tool): QMessageBox.warning(self, 'BananaNative', f'{tool} is missing (spirv-val: the spirv-tools package; ionice: util-linux).'); return
         if 'commit' not in SRC: QMessageBox.warning(self, 'BananaNative', 'This AppImage does not say which source it was built from: it cannot prepare.'); return
         self.src = os.path.join(PE, 'src-' + SRC['commit'][:12])
-        need_tools = not (os.access(os.path.join(self.src, 'linux/tools/linux-pack.sh'), os.X_OK) and os.access(os.path.join(PE, 'venv/bin/python'), os.X_OK)
-                          and os.access(os.path.join(PE, 'dotnet/dotnet'), os.X_OK))
+        need_tools = not layer_watch.tools_there(PE, self.src, packer=True)
         if need_tools and not yes(self, 'Preparing needs the pack tools of this BananaNative version, once:\n• its source (about 130 MB)\n'
                                                '• Python packages and the .NET 10 runtime (first time only)\n\nAbout 10 minutes. Download them now?'):
             return
@@ -442,7 +443,7 @@ class Window(QWidget):
         if full is None: return
         if not full and not_built(i, os.path.join(PACKS, i)): full = True   # (a Quick pack only where its shaders are built while playing)
         self.full = full; self.starter_failed = self.starter = False
-        self.busy, self.nup, self.out = i, nup, os.path.realpath(os.path.join(PACKS, i))   # (a pack folder that is a link: the swap is done where it leads)
+        self.busy, self.nup, self.out, self.stage = i, nup, os.path.join(PACKS, i), None
         self.log = os.path.join(PE, f'prepare-{i}.log'); os.makedirs(PE, exist_ok=True); os.makedirs(PACKS, exist_ok=True)
         self.refresh()
         if need_tools: self.step.setText('Downloading the pack tools (about 10 minutes, once)…'); self.bar.setRange(0, 0); self.run_tools()
@@ -483,8 +484,7 @@ class Window(QWidget):
         # The exit status alone is not enough: kde-inhibit (start's wrapper) exits 0 whatever its command did, so a failed download went on to the
         # packer, which then stopped with only "No such file" in its log. The tools count as there when the files Prepare checks for are
         self.logf.close()
-        ok = ok and os.access(os.path.join(self.src, 'linux/tools/linux-pack.sh'), os.X_OK) and os.access(os.path.join(PE, 'venv/bin/python'), os.X_OK) \
-            and os.access(os.path.join(PE, 'dotnet/dotnet'), os.X_OK)
+        ok = ok and layer_watch.tools_there(PE, self.src, packer=True)
         if not ok:
             shutil.rmtree(self.src + '.part', ignore_errors=True)
             try: os.remove(self.src + '.part.tar.gz')
@@ -496,8 +496,14 @@ class Window(QWidget):
         self.run_pack()
 
     def run_pack(self):
-        shutil.rmtree(self.out + '.new', ignore_errors=True); self.bar.setRange(0, 100); self.bar.setValue(1); self.step.setText('Reading the game file…')
-        script = (f'NX_PACK_ENV="{PE}" "{self.src}/linux/tools/linux-pack.sh" "$0" -j 4 -J 6 --made-by "AppImage {SRC["commit"]}" --out "{self.out}.new"'
+        # The new pack is made in a folder of its own beside the old one and takes its place at the end (pack_swap.py)
+        try:
+            self.stage, self.stage_lock = pack_swap.make(self.out, layer_dir(self.busy, self.out))
+            os.set_inheritable(self.stage_lock.fileno(), True)   # (the packer holds it too: should this window be killed, the stage stays until the packer ends)
+        except OSError as e: open(self.log, 'w').close(); return self.failed(f'The new pack cannot be made beside {tilde(self.out)}: {e.strerror}.')
+        new = shq(os.path.join(self.stage, 'pack'))
+        self.bar.setRange(0, 100); self.bar.setValue(1); self.step.setText('Reading the game file…')
+        script = (f'NX_PACK_ENV="{PE}" "{self.src}/linux/tools/linux-pack.sh" "$0" -j 4 -J 6 --made-by "AppImage {SRC["commit"]}" --out {new} --work-dir {shq(os.path.join(PACKS, self.busy + "-work"))}'
                   + ('' if self.full else ' --no-shaders') + ' || exit $?')
         if not self.full:
             # A Quick pack has no shader library: the game's starter list (shader_first.tsv) is built now, before the first start, into the folder the host's
@@ -511,7 +517,7 @@ class Window(QWidget):
             first = os.path.join(self.src, 'dm/games', self.busy, 'shader_first.tsv')
             lw = os.path.join(APPDIR, 'usr/share/banananative/layer_watch.py')
             script += (f'; n={shq(self.nup)}; [ -f "{first}" ] || exit 0; echo "{STARTER}"; '
-                       f'rf=$(awk -F"\\t" \'$1=="romfs"{{print $2; exit}}\' "{self.out}.new/pack.tsv"); case "$rf" in *:*) sr="$n:${{rf#*:}}";; *) sr="$n";; esac; '
+                       f'rf=$(awk -F"\\t" \'$1=="romfs"{{print $2; exit}}\' {new}/pack.tsv); case "$rf" in *:*) sr="$n:${{rf#*:}}";; *) sr="$n";; esac; '
                        f'mp=; case "$sr" in *:*/romfs) mp="${{sr%/romfs}}/exefs/main";; esac; '
                        f'{lim} python3 "{lw}" --prepare --game {self.busy} --root {shq(lay)} --src "{self.src}" --env "{PE}" --chain "{SRC.get("chain")}" --log - '
                        f'--seed-romfs "$sr" ${{mp:+--seed-main}} ${{mp:+"$mp"}}; case $? in 0) ;; '
@@ -532,20 +538,11 @@ class Window(QWidget):
 
     def pack_done(self, ok):
         self.logf.close()
-        if not ok or not os.path.isfile(os.path.join(self.out + '.new', 'pack.tsv')):
-            shutil.rmtree(self.out + '.new', ignore_errors=True); return self.failed('Preparing failed.')
-        # A layer folder inside the pack (DM_VK_LAYER_DIR) goes along to the new pack: what was built while playing, and the starter shaders just built
-        lay, real = os.path.normpath(layer_dir(self.busy, self.out)), os.path.realpath(layer_dir(self.busy, self.out))
-        at = self.out; rel = next((os.path.relpath(p, at) for p in (lay, real) if p.startswith(at + os.sep) and os.path.isdir(p)), '')
-        for part in rel.split(os.sep) if rel else ():
-            at = os.path.join(at, part)
-            if os.path.islink(at) or at == os.path.join(self.out, rel):   # (a link in the pack goes along as a link: what it leads to stays where it is)
-                to = self.out + '.new' + at[len(self.out):]
-                if not os.path.lexists(to): os.makedirs(os.path.dirname(to), exist_ok=True); os.rename(at, to)
-                break
-        shutil.rmtree(self.out + '.old', ignore_errors=True)
-        if os.path.isdir(self.out): os.rename(self.out, self.out + '.old')
-        os.rename(self.out + '.new', self.out); shutil.rmtree(self.out + '.old', ignore_errors=True)
+        if not ok or not os.path.isfile(os.path.join(self.stage, 'pack', 'pack.tsv')): return self.failed('Preparing failed.')
+        link = os.path.realpath(self.out) if os.path.islink(self.out) else None
+        try: pack_swap.swap(self.out, self.stage, layer_dir(self.busy, self.out))
+        except OSError as e: return self.failed(f'The new pack could not be put in place: {e.strerror}.')
+        self.end_stage()
         subprocess.run([SELF, '--install'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         name = tsv(os.path.join(self.out, 'pack.tsv')).get('name', self.busy)
         i, self.busy, self.proc = self.busy, None, None; self.refresh()
@@ -554,13 +551,19 @@ class Window(QWidget):
             tail = [l for l in open(self.log, errors='replace').read().splitlines() if 'starter shaders: ' in l][-3:]
             QMessageBox.warning(self, 'BananaNative', f'{name} is prepared, but building its first shaders failed. It is tried again while you play; if things stay missing, '
                                 f'choose Build all shaders.\n\nFrom its log ({tilde(self.log)}):\n\n' + '\n'.join(tail))
+        kept = f'\n\nIts folder was a link: the old pack is still in {tilde(link)}.' if link and os.path.isdir(link) else ''
         if os.environ.get('NX_LAUNCHER_YES') != '1':
             if steam_shortcut and name + STEAM_SUFFIX not in in_steam() and \
-               QMessageBox.question(self, 'BananaNative', f'{name} is ready to play.\n\nAdd it to Steam too, to play it from Game Mode?') == QMessageBox.StandardButton.Yes:
+               QMessageBox.question(self, 'BananaNative', f'{name} is ready to play.{kept}\n\nAdd it to Steam too, to play it from Game Mode?') == QMessageBox.StandardButton.Yes:
                 self.add_steam(i, name)
-            else: QMessageBox.information(self, 'BananaNative', f'{name} is ready to play.')
+            else: QMessageBox.information(self, 'BananaNative', f'{name} is ready to play.{kept}')
+
+    def end_stage(self):
+        """Deletes the folder this Prepare made for the new pack (with the old one in it after the swap, but never an old pack the new one did not replace)"""
+        if self.stage: pack_swap.drop(self.stage); self.stage_lock.close(); self.stage = None
 
     def failed(self, what):
+        self.end_stage()
         tail = [l for l in open(self.log, errors='replace').read().splitlines() if not l.startswith('progress')][-8:]
         self.busy = None; self.proc = None; self.refresh()
         print('failed: ' + what, flush=True)
@@ -587,7 +590,7 @@ class Window(QWidget):
         end = time.monotonic() + (15 if self.starter else 3); self.proc.waitForFinished(1000)
         while groups_alive(gs) and time.monotonic() < end: time.sleep(0.1)
         signal_groups(gs, signal.SIGKILL); self.proc.waitForFinished(2000); self.proc = None
-        shutil.rmtree(self.out + '.new', ignore_errors=True)
+        self.end_stage()
 
 def groups_of(pid):
     """The process groups of a process and everything it started (the packer's code rewrites and the shader tools have groups of their own), never this window's"""

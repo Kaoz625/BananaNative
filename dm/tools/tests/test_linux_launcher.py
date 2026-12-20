@@ -18,6 +18,9 @@ REPO = Path(__file__).resolve().parents[3]
 if sys.platform != 'linux': raise unittest.SkipTest('a Linux tool')   # (/proc, fcntl)
 sys.path.insert(0, str(REPO / 'linux/appimage'))
 GAME, OLD, NEW = '0400C3F00006E000', '0123456789ab', 'ba9876543210'
+WRAPPER = 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate-linux'
+READ = [f'dm/gfx/tools/{f}' for f in ('shader_seed.py', 'vk_android_build.py', 'dmsh_xlate_bin/dmsh_xlate.dll', 'dmsh_xlate_bin/Gommon.dll', 'dmsh_xlate_bin/dmsh_xlate.runtimeconfig.json', 'dmsh_xlate_bin/dmsh_xlate.deps.json')]
+DEPS = '{"targets": {"net": {"x/1": {"runtime": {"dmsh_xlate.dll": {}, "lib/net9.0/Gommon.dll": {}}}}}}'
 A, B = 'a' * 40, 'b' * 40   # the commits of two AppImages
 
 
@@ -60,6 +63,7 @@ class Cards(unittest.TestCase):
         host = self.app / f'usr/bin/nxhost_{GAME}'; host.write_text(f'#!/bin/sh\necho "$DM_VK_LAYER_DIR" > "{self.home}/started"\n'); host.chmod(0o755)
         p = patch.dict(os.environ); p.start(); self.addCleanup(p.stop)
         for k in [k for k in os.environ if k.startswith(('NX_', 'DM_'))] + ['DISPLAY', 'WAYLAND_DISPLAY', 'APPIMAGE']: os.environ.pop(k, None)
+        val = self.home / 'bin/spirv-val'; val.parent.mkdir(); val.touch(0o755); os.environ['PATH'] = f'{val.parent}:/usr/bin:/bin'
 
     def pack_tsv(self, library=None):
         (self.pack / 'pack.tsv').write_text(f'title_id\t{GAME}\nname\tGame\n' + (f'shaders\tshaders/v-{library}/dmsh_vk.lib\n' if library else ''))
@@ -71,9 +75,12 @@ class Cards(unittest.TestCase):
         d = self.pe / f'src-{commit[:12]}{suffix}'
         for f, text in (('dm/gfx/tools/shader_layer.py', ''), ('dm/gfx/nvn/dmsh_chain_vk.h', f'#define DMSH_VK_CHAIN "{chain}"\n')):
             (d / f).parent.mkdir(parents=True, exist_ok=True); (d / f).write_text(text)
-        for f in ('venv/bin/python', 'dotnet/dotnet'):
+        for f in READ: (d / f).parent.mkdir(parents=True, exist_ok=True); (d / f).write_text(DEPS)
+        for f in ('venv/bin/python', 'dotnet/dotnet', f'{d.name}/{WRAPPER}'):
             (self.pe / f).parent.mkdir(parents=True, exist_ok=True); (self.pe / f).touch(); (self.pe / f).chmod(0o755)
         return d
+
+    def window(self): return load(self.app, self.home, self.conf)
 
     def card(self):
         """(the card's state, its buttons)"""
@@ -116,8 +123,15 @@ class Cards(unittest.TestCase):
 
     def test_tools_that_are_not_complete(self):
         self.appimage(A, OLD); self.again()   # never downloaded
-        for gone in ('venv', 'dotnet', f'src-{A[:12]}/dm/gfx/tools'):
-            with self.subTest(gone=gone): self.tools(A, OLD); self.ready(); shutil.rmtree(self.pe / gone); self.again()
+        for gone in ('venv', 'dotnet', f'src-{A[:12]}/dm/gfx/tools', *(f'src-{A[:12]}/{f}' for f in (WRAPPER, *READ))):
+            with self.subTest(gone=gone): self.tools(A, OLD); self.ready(); p = self.pe / gone; shutil.rmtree(p) if p.is_dir() else p.unlink(); self.again()
+        wrapper = self.tools(A, OLD) / WRAPPER; self.ready(); wrapper.chmod(0o644); self.again()
+        self.tools(A, OLD); real = shutil.which
+        for gone in ('spirv-val', 'nice', 'ionice'):
+            with self.subTest(gone=gone), patch.object(shutil, 'which', lambda t, gone=gone, **k: None if t == gone else real(t, **k)): self.assertIsNone(self.window().layer_watch.builder_src(str(self.pe), A, OLD))
+
+    def test_another_commits_tools_without_the_translator(self):
+        self.tools(A, OLD); (self.pe / f'src-{A[:12]}' / WRAPPER).unlink(); self.appimage(B, OLD); self.again(); self.tools(A, OLD); self.ready()
 
     def test_a_pack_with_its_shaders_needs_no_builder(self):
         self.pack_tsv(library=OLD); self.appimage(A, OLD); self.ready()
@@ -160,9 +174,9 @@ class Cards(unittest.TestCase):
         p.write_text('#!/bin/sh\nwhile [ "$1" != --out ]; do shift; done; last=$2; mkdir -p "$last"; printf "romfs\\tbase:update/1/romfs\\n" > "$last/pack.tsv"\n'); p.chmod(0o755)
         (src / 'dm/games' / GAME).mkdir(parents=True, exist_ok=True); (src / 'dm/games' / GAME / 'shader_first.tsv').touch()
         (self.app / 'usr/share/banananative/layer_watch.py').write_text(tool); m = load(self.app, self.home, self.conf); got = []
-        w = types.SimpleNamespace(src=str(src), out=str(self.home / 'out'), full=False, busy=GAME, nup=str(self.nup), log=str(self.home / 'log'), bar=Widget(), step=Widget(), pack_done=None,
-                                  start=lambda script, done: got.append(script))
-        m.Window.run_pack(w); return m, w, got[0]
+        w = types.SimpleNamespace(src=str(src), out=str(self.home / 'out'), full=False, busy=GAME, nup=str(self.nup), log=str(self.home / 'log'), stage=None, bar=Widget(), step=Widget(), pack_done=None,
+                                  start=lambda script, done: got.append(script), failed=self.fail)
+        w.end_stage = lambda: m.Window.end_stage(w); m.Window.run_pack(w); return m, w, got[0]
 
     def test_prepare_gives_the_builder_the_settings_in_force(self):
         self.appimage(A, OLD)
@@ -171,32 +185,43 @@ class Cards(unittest.TestCase):
         _, _, script = self.prepare("import os, sys\nprint(*(os.environ['NX_LAYER_' + k + '_MB'] for k in ('MIN', 'STOP', 'MAX')), sys.argv[sys.argv.index('--root') + 1], sep='|')\n")
         r = subprocess.run(['sh', '-c', script], capture_output=True, text=True); self.assertIn(f"1|20|300|{self.home}/it's mine\n", r.stdout, r.stderr)
 
-    def test_a_layer_folder_inside_the_pack_outlives_a_prepare(self):
-        self.appimage(A, OLD); m, w, _ = self.prepare(''); w.refresh = lambda: None; w.starter_failed = False; os.environ['NX_LAUNCHER_YES'] = '1'
-        (self.home / 'link').symlink_to(self.home)
-        for folder in ('a/layer', str(self.home / 'out/layer'), str(self.home / 'link/out/linked')):
-            with self.subTest(folder=folder):
-                os.environ['DM_VK_LAYER_DIR'] = folder; w.busy = GAME; w.logf = open(os.devnull, 'w'); lay = Path(m.layer_dir(GAME, w.out)); lay.mkdir(parents=True); (lay / 'built').touch()
-                (self.home / 'out.new').mkdir(exist_ok=True); (self.home / 'out.new/pack.tsv').write_text('name\tNew\n')
-                with patch.object(m, 'SELF', 'true'), patch('builtins.print'): m.Window.pack_done(w, True)
-                self.assertTrue((lay / 'built').exists()); self.assertTrue((self.home / 'out/pack.tsv').exists()); self.assertFalse((self.home / 'out.old').exists())
+    def whole_prepare(self, m):
+        """Window.prepare to its end, through the real script with stand-in tools → what the window said"""
+        said = []; box = types.SimpleNamespace(warning=lambda *a: said.append(a[2]), StandardButton=types.SimpleNamespace(Yes=1))
+        w = types.SimpleNamespace(refresh=lambda: None, step=Widget(), bar=Widget(), proc=None); os.environ['NX_LAUNCHER_YES'] = '1'
+        for n in ('run_pack', 'end_stage', 'failed', 'pack_done'): setattr(w, n, lambda *a, n=n: getattr(m.Window, n)(w, *a))
+        def start(script, done): r = subprocess.run(['sh', '-c', script], capture_output=True); w.logf = open(os.devnull, 'w'); done(r.returncode == 0)
+        w.start = start; run = subprocess.run
+        def no_game(a, **k): return types.SimpleNamespace(returncode=1) if a[0] == 'pgrep' else run(a, **k)
+        with patch.object(m, 'QMessageBox', box), patch.object(m, 'SELF', 'true'), patch.object(m.subprocess, 'run', no_game), patch('builtins.print') as p:
+            m.Window.prepare(w, str(self.nup), full=True); return said + [c.args[0] for c in p.call_args_list]
 
-    def test_links_in_a_pack_go_along_and_what_they_lead_to_stays(self):
-        self.appimage(A, OLD); m, w, _ = self.prepare(''); w.refresh = lambda: None; w.starter_failed = False; os.environ['NX_LAUNCHER_YES'] = '1'
-        for link, to, folder in (('layer', 'sd/layer', 'layer'), ('a', 'sd', 'a/layer')):
-            with self.subTest(link=link):
-                shutil.rmtree(self.home / 'sd', ignore_errors=True); (self.home / 'sd/layer').mkdir(parents=True); (self.home / 'sd/layer/built').touch()
-                (self.home / 'out').mkdir(exist_ok=True); (self.home / 'out' / link).symlink_to(self.home / to); os.environ['DM_VK_LAYER_DIR'] = folder
-                for _ in range(2):
-                    (self.home / 'out.new').mkdir(exist_ok=True); (self.home / 'out.new/pack.tsv').write_text('name\tNew\n'); w.busy = GAME; w.logf = open(os.devnull, 'w')
-                    with patch.object(m, 'SELF', 'true'), patch('builtins.print'): m.Window.pack_done(w, True)
-                    self.assertTrue((self.home / 'out' / folder / 'built').exists()); self.assertTrue((self.home / 'out' / link).is_symlink()); self.assertTrue((self.home / 'sd/layer/built').exists())
+    def linked(self):
+        """a pack folder that is a link to <home>/sd/pk, among other people's files"""
+        self.appimage(A, OLD); m, _, _ = self.prepare(''); sd = self.home / 'sd'; pk = sd / 'pk'; pk.mkdir(parents=True)
+        Path(m.PACKS).mkdir(parents=True, exist_ok=True); link = Path(m.PACKS) / GAME; link.symlink_to(pk)
+        for n in ('pk.new', 'pk.old', f'{GAME}.new', f'.{GAME}-prepare-mine', f'{GAME}-work'): (sd / n).mkdir(); (sd / n / 'photo').write_text(n)
+        (pk / 'pack.tsv').write_text(f'title_id\t{GAME}\nname\tOld\n'); (pk / 'holiday.jpg').touch()
+        return m, sd, pk, link
 
-    def test_a_linked_pack_is_prepared_where_it_leads(self):
-        self.appimage(A, OLD); self.tools(A, OLD); m = load(self.app, self.home, self.conf); os.environ['NX_LAUNCHER_YES'] = '1'
-        (self.home / 'sd').mkdir(); Path(m.PACKS).mkdir(parents=True); (Path(m.PACKS) / GAME).symlink_to(self.home / 'sd'); w = types.SimpleNamespace(refresh=lambda: None, run_tools=lambda: None, step=Widget(), bar=Widget())
-        with patch.object(m.shutil, 'which', lambda t: t), patch.object(m.subprocess, 'run', lambda *a, **k: types.SimpleNamespace(returncode=1)): m.Window.prepare(w, str(self.nup), full=True)
-        self.assertEqual(w.out, str(self.home / 'sd'))
+    def tree(self, d): return {str(p.relative_to(d)): p.read_text() if p.is_file() else None for p in sorted(d.rglob('*'))}
+
+    def test_other_files_survive_a_prepare_over_a_linked_pack(self):
+        m, sd, pk, link = self.linked(); was = self.tree(sd)
+        (Path(m.PACKS) / f'{GAME}.old').mkdir()
+        for _ in range(2):
+            said = self.whole_prepare(m); self.assertTrue(said[-1].startswith('prepared:'), said); self.assertEqual(self.tree(sd), was)
+            self.assertFalse(link.is_symlink()); self.assertEqual([p.name for p in link.iterdir()], ['pack.tsv']); self.assertEqual(sorted(p.name for p in Path(m.PACKS).iterdir()), [GAME, f'{GAME}.old'])
+
+    def test_a_swap_that_fails_keeps_the_old_pack(self):
+        m, _, _, link = self.linked(); link.unlink(); link.mkdir(); (link / 'pack.tsv').write_text('old'); n, rename = [], os.rename
+        def broken(a, b):
+            n.append(a)
+            if len(n) > 1: raise OSError(5, 'broken')
+            rename(a, b)
+        with patch.object(m.pack_swap.os, 'rename', broken): said = self.whole_prepare(m)
+        old = Path(said[-1].split('The old pack is in ')[1].rstrip('.')); self.assertEqual((old / 'pack.tsv').read_text(), 'old')
+        said = self.whole_prepare(m); self.assertTrue(said[-1].startswith('prepared:')); self.assertEqual([p.name for p in Path(m.PACKS).iterdir()], [GAME])
 
     def test_prepare_passes_a_failure_on(self):
         self.appimage(A, OLD)
@@ -214,7 +239,7 @@ class Cards(unittest.TestCase):
                         "def end(*a): time.sleep(0.5); c.terminate(); c.wait(); os._exit(0)\nsignal.signal(signal.SIGTERM, end)\nwhile True: time.sleep(1)\n")
         for how in ('stop', 'closeEvent'):
             with self.subTest(how=how):
-                (self.home / 'pid').unlink(missing_ok=True); (self.home / 'out.new').mkdir()
+                (self.home / 'pid').unlink(missing_ok=True); stage, lock = m.pack_swap.make(str(self.home / 'out'))
                 p = subprocess.Popen(['setsid', '-w', 'sh', '-c', f'"{sys.executable}" "{tool}" "{self.home}"; true'])
                 end = time.time() + 10
                 while time.time() < end and not ((self.home / 'pid').exists() and (self.home / 'pid').read_text()): time.sleep(0.02)
@@ -222,10 +247,10 @@ class Cards(unittest.TestCase):
                 def wait(ms, p=p):
                     try: p.wait(ms / 1000)
                     except subprocess.TimeoutExpired: pass
-                w = types.SimpleNamespace(out=str(self.home / 'out'), busy=GAME, refresh=lambda: None, starter=True, proc=types.SimpleNamespace(finished=Widget(), processId=lambda p=p: p.pid, waitForFinished=wait))
-                w.stop_now = lambda w=w: m.Window.stop_now(w)
+                w = types.SimpleNamespace(out=str(self.home / 'out'), busy=GAME, refresh=lambda: None, starter=True, stage=stage, stage_lock=lock, proc=types.SimpleNamespace(finished=Widget(), processId=lambda p=p: p.pid, waitForFinished=wait))
+                w.stop_now = lambda w=w: m.Window.stop_now(w); w.end_stage = lambda w=w: m.Window.end_stage(w)
                 with patch.object(m, 'QMessageBox', box): getattr(m.Window, how)(*([w] if how == 'stop' else [w, Widget()]))
-                self.assertIsNone(w.proc); self.assertFalse(m.groups_alive({child, p.pid})); self.assertFalse((self.home / 'out.new').exists())
+                self.assertIsNone(w.proc); self.assertFalse(m.groups_alive({child, p.pid})); self.assertFalse(Path(stage).exists())
                 with open(self.home / 'lock', 'w') as f:
                     import fcntl
                     fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -234,7 +259,7 @@ class Cards(unittest.TestCase):
         self.appimage(A, OLD); m = load(self.app, self.home, self.conf)
         p = subprocess.Popen(['setsid', '-w', 'sh', '-c', f'trap "" TERM; echo > "{self.home}/up"; while :; do sleep 0.1; done'])
         while not (self.home / 'up').exists(): time.sleep(0.02)
-        w = types.SimpleNamespace(out=str(self.home / 'out'), starter=False, proc=types.SimpleNamespace(finished=Widget(), processId=lambda: p.pid, waitForFinished=lambda ms: p.poll()))
+        w = types.SimpleNamespace(out=str(self.home / 'out'), starter=False, end_stage=lambda: None, proc=types.SimpleNamespace(finished=Widget(), processId=lambda: p.pid, waitForFinished=lambda ms: p.poll()))
         t = time.monotonic(); m.Window.stop_now(w); self.assertLess(time.monotonic() - t, 5); p.wait(5); self.assertFalse(m.groups_alive({p.pid}))
 
     def test_a_library_of_an_older_version(self):
