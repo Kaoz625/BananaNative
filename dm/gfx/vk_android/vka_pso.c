@@ -1271,6 +1271,92 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
     }
     return (int)took;
 }
+// Keep speculative records out of the persistent history until the game requests them.
+static size_t g_pw_history_len;
+static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
+    if (!g_pw_setcap) return 0;
+    uint64_t h = vka_pw_hash(r, kb);
+    if (!h) h = 1;
+    size_t j = h & (g_pw_setcap - 1);
+    while (g_pw_set[j] && g_pw_set[j] != h) j = (j + 1) & (g_pw_setcap - 1);
+    return g_pw_set[j] != 0;
+}
+
+static void pw_compute_imports(void) {
+    // The generator orders Android first-launch keys before the rest of the manifest.
+    size_t count = dm_vk_prewarm_compute_count;
+    if (!count || !VKA_ENV("DM_VK_PREWARM_COMPUTE_SEED", 1)) return;
+    if (dm_vk_compute_builds[0]) {
+        size_t i = 0;
+        while (dm_vk_compute_builds[i] && strcmp(dm_main_build(), dm_vk_compute_builds[i])) i++;
+        if (!dm_vk_compute_builds[i]) { VLOG("prewarm compute seed: main build does not match"); return; }
+    }
+    uint32_t max = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", 8192);
+    if (g_pw_load_n >= max) return;
+    uint8_t *queue = realloc(g_pw_load, g_pw_load_len + count * sizeof(pwrec));
+    if (!queue) return;
+    g_pw_load = queue;
+    uint32_t added = 0, first = 0, missing = 0;
+    for (size_t i = 0; i < count && g_pw_load_n < max; i++) {
+        uint64_t key = dm_vk_prewarm_compute[i];
+        pwrec r = {.kind = VKA_PW_CS, .key = {key}};
+        if (pw_in_history(&r, "")) continue;
+        if (!vka_shader_lib_has(key)) { missing++; continue; }
+        memcpy(queue + g_pw_load_len, &r, sizeof r);
+        g_pw_load_len += sizeof r;
+        g_pw_load_n++;
+        added++;
+        if (i < dm_vk_compute_first) first++;
+    }
+    g_pw_seed_n += added;
+    VLOG("prewarm compute seed: %u added (%u first-launch), %u absent from the Vulkan shader library", added, first, missing);
+}
+
+#ifdef DM_VK_BUILD_RECIPES
+static void pw_build_recipes(void) {
+    for (size_t i = 0; i < sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0]; i++) {
+        int j = 0;
+        while (j < g_nmod && strcmp(g_mod[j].name, dm_vk_recipe_modules[i].name)) j++;
+        if (j == g_nmod || strcmp(g_mod[j].build_id, dm_vk_recipe_modules[i].id)) {
+            VLOG("prewarm recipes: %s build does not match", dm_vk_recipe_modules[i].name);
+            return;
+        }
+    }
+    size_t off;
+    uint32_t count;
+    if (vka_pw_header(dm_vk_recipes, sizeof dm_vk_recipes, &off, &count)) {
+        VRED("prewarm recipes: incompatible Vulkan pipeline layout");
+        return;
+    }
+    uint8_t *queue = realloc(g_pw_load, g_pw_load_len + sizeof dm_vk_recipes);
+    if (!queue) return;
+    g_pw_load = queue;
+    uint32_t added = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        pwrec r;
+        const uint8_t *kb;
+        int ok;
+        size_t start = off;
+        if (!vka_pw_next(dm_vk_recipes, sizeof dm_vk_recipes, &off, &r, &kb, &ok)) break;
+        if (!ok) continue;
+        if (r.kind == VKA_PW_GFX) {
+            if (kb[offsetof(vka_gkey, vin_static)] != !V.vin_dyn) continue;
+            if (r.key[2] && !V.geom) continue;
+        }
+        if (pw_in_history(&r, kb)) continue;
+        int stage = 0;
+        while (stage < 5 && (!r.key[stage] || vka_shader_lib_has(r.key[stage]))) stage++;
+        if (stage < 5) continue;
+        memcpy(g_pw_load + g_pw_load_len, dm_vk_recipes + start, off - start);
+        g_pw_load_len += off - start;
+        added++;
+    }
+    g_pw_seed_n += added;
+    g_pw_load_n += added;
+    VLOG("prewarm recipes: %u of %u added for this build", added, count);
+}
+#endif
+
 // The run's list: this device's own (<cache>.keys, the keys of its earlier runs, in the order they were first made), then the profile's seed list for those it lacks
 // (vka_pwlist.h; DM_VK_PREWARM_SEED=0 leaves it out). On a first start the seed is the whole list: the prewarm threads make the pipelines the game's first scenes need
 // while the game plays its logos and menus, where before every one was made on the frame path at the first 3D frame (Ocarina of Time: 128 pipelines, 79 s)
@@ -1302,24 +1388,21 @@ static void pw_load(void) {
         if (seed < 0) VRED("prewarm seed of the profile (vk_prewarm.bin, %u bytes): %s, not used: dm/tools/vk_prewarm.py makes it again from a run of this host", (unsigned)dm_vk_prewarm_seed_len, sw);
         else { g_pw_seed_n = (uint32_t)seed; if (seed) g_pw_dirty = 1; }   // (kept in this device's list from now on: the next save writes them)
     }
-    // Imported keys identify shaders, but carry no Android pipeline costs or first-use order.
-    // Compiling them in the boot hold stalled a cold Qualcomm run, so profile imports are opt-in.
-    if (dm_vk_prewarm_compute_count && VKA_ENV("DM_VK_PREWARM_SEED", 1) &&
-        VKA_ENV("DM_VK_PREWARM_COMPUTE_SEED", 0)) {
-        uint32_t took = 0, missing = 0;
-        for (size_t i = 0; i < dm_vk_prewarm_compute_count; i++) {
-            uint64_t key = dm_vk_prewarm_compute[i];
-            if (!vka_shader_lib_has(key)) { missing++; continue; }
-            pwrec r = {.kind = VKA_PW_CS, .key = {key}};
-            if (pw_set_add(vka_pw_hash(&r, ""))) { pw_append(&r, ""); took++; }
+    g_pw_load = malloc(g_pw_len ? g_pw_len : 1);
+    if (g_pw_load) {
+        if (g_pw_len) memcpy(g_pw_load, g_pw_buf, g_pw_len);
+        g_pw_history_len = g_pw_load_len = g_pw_len;
+        g_pw_load_n = g_pw_n;
+        if (VKA_ENV("DM_VK_PREWARM_SEED", 1) && VKA_ENV("DM_VK_PREWARM", V.qcom_old ? 0 : 4) > 0) {
+#ifdef DM_VK_BUILD_RECIPES
+            pw_build_recipes();
+#endif
+            pw_compute_imports();
         }
-        if (took) { g_pw_seed_n += took; g_pw_dirty = 1; }
-        VLOG("prewarm compute seed: %u added, %u absent from the Vulkan shader library", took, missing);
     }
-    g_pw_load = malloc(g_pw_len ? g_pw_len : 1); if (g_pw_load) { memcpy(g_pw_load, g_pw_buf, g_pw_len); g_pw_load_len = g_pw_len; g_pw_load_n = g_pw_n; }
     pthread_mutex_unlock(&g_pw_mu);
     VLOG("prewarm list %s: %u pipeline keys (%d of earlier runs on this device, %u more from the profile's seed lists%s)", g_pw_path, g_pw_load_n, own > 0 ? own : 0, g_pw_seed_n,
-         !(dm_vk_prewarm_seed_len || dm_vk_prewarm_compute_count) ? ": the profile has none" : !g_pw_seed_n && seed < 0 ? ": none added" : "");
+         !(g_pw_seed_n || dm_vk_prewarm_seed_len || dm_vk_prewarm_compute_count) ? ": the profile has none" : !g_pw_seed_n && seed < 0 ? ": none added" : "");
 }
 static int pw_save(void) {   // the saver thread or a forced save: the list when it changed; -1 = not written
     if (!g_pw_path[0]) return 0;
@@ -1343,6 +1426,7 @@ static int pw_save(void) {   // the saver thread or a forced save: the list when
     return ok ? (int)n : -1;
 }
 static void pw_mark_bad(size_t off) {   // the record at off of the loaded list: dropped at the next save (the loaded records are the first ones of g_pw_buf, in the same order)
+    if (off >= g_pw_history_len) return;   // never mark a later frame-path record at a transient recipe's offset
     pthread_mutex_lock(&g_pw_mu);
     if (off + sizeof(pwrec) <= g_pw_len) { g_pw_buf[off + offsetof(pwrec, bad)] = 1; g_pw_dirty = 1; }
     pthread_mutex_unlock(&g_pw_mu);
@@ -1488,11 +1572,11 @@ static void pw_run_record(size_t off, int order, int me) {
 // DM_VK_PREPARE (restart; default 1; 0 off): the prewarm list (the device's keys and the profile's seed) is made before the game goes on. pw_start turns the hold on
 // when it starts the prewarm threads, at the first pipeline the game needs (its first logo, before any 3D frame); the frame path's next pipeline call waits in
 // prep_wait (the replay thread holds no pipeline lock there, and the game waits for its frame) until the last prewarm thread is done, the player skips
-// (nxhost_pso_prepare_skip), or DM_VK_PREPARE_MAX_S (300; 0 none) passes. Meanwhile the gate admits DM_VK_PREPARE_SLOTS compiles at once, Turnip its own cap (gate_cap). With the
+// (nxhost_pso_prepare_skip), or DM_VK_PREPARE_MAX_S (0 for imports, otherwise 300) passes. Meanwhile the gate admits DM_VK_PREPARE_SLOTS compiles at once, Turnip its own cap (gate_cap). With the
 // pipeline cache warm a key costs milliseconds and the hold is over in a second or two; the launcher shows its screen only from DM_VK_PREPARE_SHOW_MS (1000) into the
 // hold (nxhost_pso_prepare_status). Without the hold the keys were made beside the game: on Turnip, one compile at a time, a cold Donkey Kong Bananza reached its
 // level about 50 s in with most of its 1,875 keys still to make, and the level's first frame made 85 pipelines on the frame path (3.3-5.0 s)
-static _Atomic uint32_t g_pw_seen;   // records the prewarm threads have taken (the hold's progress)
+static _Atomic uint32_t g_pw_finished;   // completed records, including skips, for the compilation screen
 static pthread_mutex_t g_prep_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_prep_cv = PTHREAD_COND_INITIALIZER;
 static uint64_t g_prep_t0;
 static uint32_t prep_total(void) { uint32_t mx = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", 8192); return g_pw_load_n < mx ? g_pw_load_n : mx; }
@@ -1510,14 +1594,16 @@ static void prep_end(const char *why) {
     if (!was) return;
     prep_clock(0);
     atomic_store(&g_gate_t, 0);   // the slots read again at the next compile: gate_cap's own from now on
-    VLOG("prepare: the game goes on (%s) after %.1f s: %u of %u pipeline keys taken, %u made, %u already in the pipeline cache, %u dropped; the prewarm threads go on with what is left",
-         why, (now_ns() - g_prep_t0) / 1e9, (unsigned)atomic_load(&g_pw_seen), prep_total(), (unsigned)atomic_load(&g_pw_made), (unsigned)atomic_load(&g_pw_had), (unsigned)atomic_load(&g_pw_bad));
+    VLOG("prepare: the game goes on (%s) after %.1f s: %u of %u pipeline keys finished, %u made, %u already in the pipeline cache, %u dropped; the prewarm threads go on with what is left",
+         why, (now_ns() - g_prep_t0) / 1e9, (unsigned)atomic_load(&g_pw_finished), prep_total(), (unsigned)atomic_load(&g_pw_made), (unsigned)atomic_load(&g_pw_had), (unsigned)atomic_load(&g_pw_bad));
 }
 // The frame path's pipeline calls (vka_gfx_pipeline, vka_cs_pipeline*): wait while the hold runs. The prewarm threads make their keys through gfx_obtain and cs_obtain,
 // never through these, so they are not held
 static void prep_wait(void) {
     if (!atomic_load_explicit(&g_prep, memory_order_acquire)) return;
-    uint64_t lim = (uint64_t)VKA_ENV("DM_VK_PREPARE_MAX_S", 300) * 1000000000ull;
+    // A long cold import must not silently switch to background compilation mid-race.
+    // Keep the existing timeout for history-only starts and honor explicit limits.
+    uint64_t lim = (uint64_t)VKA_ENV("DM_VK_PREPARE_MAX_S", g_pw_load_len > g_pw_history_len ? 0 : 300) * 1000000000ull;
     pthread_mutex_lock(&g_prep_mu);
     while (atomic_load(&g_prep)) {
         if (lim && now_ns() - g_prep_t0 >= lim) { pthread_mutex_unlock(&g_prep_mu); prep_end("DM_VK_PREPARE_MAX_S passed"); return; }
@@ -1526,14 +1612,14 @@ static void prep_wait(void) {
     }
     pthread_mutex_unlock(&g_prep_mu);
 }
-// For the launcher (Native.prepareStatus, PrepareScreen): "<taken> <total> <seconds left or -1>" while the hold runs and has run DM_VK_PREPARE_SHOW_MS, else ""
+// For the launcher (Native.prepareStatus, PrepareScreen): "<finished> <total> <seconds left or -1>" while the hold runs and has run DM_VK_PREPARE_SHOW_MS, else ""
 __attribute__((visibility("default"))) void nxhost_pso_prepare_status(char *buf, size_t n) {
     if (!n) return;
     buf[0] = 0;
     if (!atomic_load(&g_prep)) return;
     double s = (now_ns() - g_prep_t0) / 1e9;
     if (s * 1000.0 < VKA_ENV("DM_VK_PREPARE_SHOW_MS", 1000)) return;
-    uint32_t tot = prep_total(), done = atomic_load(&g_pw_seen);
+    uint32_t tot = prep_total(), done = atomic_load(&g_pw_finished);
     if (done > tot) done = tot;
     int eta = done >= 16 && done < tot ? (int)(s * (tot - done) / done + 0.5) : -1;   // (from the rate so far; the slow kinds come first, so it falls faster than it counts)
     snprintf(buf, n, "%u %u %d", (unsigned)done, (unsigned)tot, eta);
@@ -1603,15 +1689,15 @@ static void *pw_main(void *a) {
                 if (!got) break;
             }
         }
-        atomic_fetch_add(&g_pw_seen, 1);
         pw_run_record(off, g_pw_order, (int)me);
+        atomic_fetch_add(&g_pw_finished, 1);
         if (g_pw_order) { pthread_mutex_lock(&g_pw_qmu); vkpo_done(&g_pw_q, (int)me); pthread_cond_broadcast(&g_pw_qcv); pthread_mutex_unlock(&g_pw_qmu); }
         setpriority(PRIO_PROCESS, 0, 10);   // back under the game's threads if a waiting frame path raised it (busy_wait)
     }
     free(offs);
     if (atomic_fetch_add(&g_pw_done, 1) + 1 == (uint32_t)g_pw_threads) {
         if (g_pw_order) { pthread_mutex_lock(&g_pw_qmu); vkpo_free(&g_pw_q); pthread_mutex_unlock(&g_pw_qmu); }
-        prep_end("every key taken");
+        prep_end("startup queue finished");
         if (VKA_ENV("DM_VK_PCACHE_SAVE_PREWARM", 1) && atomic_load(&g_pw_made) > 0 &&
             __atomic_load_n(&g_made, __ATOMIC_RELAXED) != __atomic_load_n(&g_saved_at, __ATOMIC_RELAXED)) {
             VLOG("prewarm: saving pipeline cache (%u pipelines made)", (unsigned)atomic_load(&g_pw_made));

@@ -12,6 +12,10 @@ builds) stays MIT. `./gradlew apk -PnxLsfg=false` builds an APK without LSFG; it
 
 The in-host online services link [Mbed TLS 4.3.0 and its bundled TF-PSA-Crypto](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.3.0) under the Apache-2.0 option and [nghttp2 1.71.0](https://github.com/nghttp2/nghttp2/releases/tag/v1.71.0) under MIT. The release archives verified by `scripts/fetch_online_deps.py` carry their license and copyright notices.
 
+**nxnative compute keys.** The `vk_prewarm_compute.tsv` tables adapt [nxnative](https://github.com/seedds/nxnative) manifests under the [MIT license](../LICENSE). Copyright (c) 2026 seedds. Each table identifies the original manifest by commit and SHA-256. Banana Native normalizes and deduplicates compute keys, filters them against the local shader map and restricts them to matching main builds.
+
+**Asterwake pipeline recipes.** Builds containing the [adapted tables](PREWARM-NOTICE.txt) are distributed under [GPL-3.0-or-later](../dm/gfx/vk_android/lsfg/COPYING) even if LSFG and the packer are disabled. Provide the complete corresponding source for the distributed build, including the editable tables, generator and build scripts, alongside the binaries. The APK carries the notices under `assets/notices/prewarm`.
+
 **The shader translator is GPL-3.0-or-later as a whole.** It translates Switch 2 task and mesh programs with
 [`InstEmitAmpereMesh.cs`](../dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Instructions/InstEmitAmpereMesh.cs), ported from
 [switch2mac](https://github.com/azmasm/switch2mac)'s `nx2_lower` (from [Eglantine](https://github.com/djihads80/eglantine)), GPL-3.0-or-later
