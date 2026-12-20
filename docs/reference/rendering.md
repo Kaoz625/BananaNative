@@ -2289,6 +2289,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Fix:** Allocate and zero a 4 KiB tail beyond the encoder's logical ring. The ring still wraps at 8 MiB. The tail accommodates the driver read, which the host cannot fix.
 - **Found on:** Batman: Arkham City and Monster Hunter Stories 2, documented in [Peanuts Native #2372](https://github.com/igawa6/peanuts-native/pull/2372).
 
+### Vulkan objects retired before their last recorded use
+
+- **Symptom:** With `DM_VK_WORKER=0`, replacing a texel buffer view or an upscaler image can destroy it while recorded commands still reference it.
+- **Cause:** The inline path reserves its fence at commit. The last reserved fence can already be complete when replay queues destruction.
+- **Fix:** On the replay thread, defer destruction through the current submission’s reserved fence or the next fence if reservation happens at commit. Texture preparation and sync recording use the same rule.
+- **Found on:** [Peanuts Native replay audit](https://github.com/igawa6/peanuts-native/commit/b4f3c8e38f2790650a8dfab321e2347b56211108). No local device reproduction.
+
 ### Pending-write lookups on every uniform-word read in Vulkan replay (Android)
 
 - **Symptom:** CPU-heavy command recording on draws with many uniform-word binding lookups (`sets: walk` taking over half of the draw path, replay recording 35-36 ms a frame at 2,235 draws on Adreno 840).
