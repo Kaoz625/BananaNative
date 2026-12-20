@@ -109,10 +109,18 @@ final class Job {
         return j;
     }
 
+    static final class ForeignPack extends IOException {
+        private static final long serialVersionUID = 1L;
+        ForeignPack(File f) { super(f + ": another app owns this pack"); }
+    }
+
     static Job read(File f) throws IOException {
         try {
             JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
             if (o.optInt("format") != FORMAT) throw new IOException(f + ": job format " + o.optInt("format") + ", this app writes " + FORMAT);
+            // The work folder is shared by test and release builds. Never inherit another app's job or Try anyway.
+            if (o.optString("pack").indexOf(0) >= 0) throw new IOException(f + ": invalid pack path");
+            if (OtherApp.foreign(o.optString("pack"), BuildConfig.APPLICATION_ID)) throw new ForeignPack(f);
             Job j = new Job(f, o);
             // A job of a game with no NVN shaders that an older app made with the shader steps (its split stopped: the profile has no shader_groups) goes on with the code only
             if (!j.codeOnly() && !"done".equals(j.state()) && ShaderLibs.noShaderStep(j.titleId())) j.codeOnly(true);

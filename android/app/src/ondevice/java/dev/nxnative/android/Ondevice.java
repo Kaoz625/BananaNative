@@ -961,6 +961,17 @@ final class Ondevice {
          */
         void picked(File dump, boolean start, File packOverride) { picked(dump, start, packOverride, false); }
 
+        private boolean resumeQueued(File file) throws IOException {
+            if (!PackQueue.contains(a, file)) return false;
+            try {
+                startService(Job.read(file));
+                return true;
+            } catch (Job.ForeignPack ignored) {
+                // A different app replaced the shared job after this path was queued.
+                return false;
+            }
+        }
+
         void picked(File dump, boolean start, File packOverride, boolean again) { picked(dump, start, packOverride, again, false); }
 
         /** card: an automatic update of a game card's pack (autoUpdate): packOverride is that pack, checked as the pack to keep; nothing else is started or asked */
@@ -978,8 +989,9 @@ final class Ondevice {
                     String id = Pack.titleIdOf(dump);   // a .nup, a folder's base, or an update-only dump's newest update
                     File jf = Job.fileOf(DumpCheck.workOf(dump, id));
                     if (jf.isFile()) {
+                        Job saved = Job.read(jf);
                         f.existing = jf;
-                        try { any |= Job.read(jf).tryAnyway(); } catch (IOException e) { /* another format: a new job replaces it */ }
+                        any |= saved.tryAnyway();
                     }
                 } catch (IOException e) {
                     // DumpCheck says what is wrong
@@ -1105,7 +1117,7 @@ final class Ondevice {
                 try {
                     Job j = Job.create(r, AppStorage.pack(a, r.titleId), covered && !all);
                     if (packOverride != null) j.pack(packOverride);
-                    if (PackQueue.contains(a, j.file)) { startService(Job.read(j.file)); return; }
+                    if (resumeQueued(j.file)) return;
                     j.save();
                     if (!alive()) { Job.remember(a, j.file); job = j; show(); }
                     startService(j);
@@ -1161,7 +1173,7 @@ final class Ondevice {
         void adopt(DumpCheck.Result r, File packDir, boolean code, boolean shaders) {
             try {
                 Job j = Job.adopt(r, packDir, code, shaders);
-                if (PackQueue.contains(a, j.file)) { startService(Job.read(j.file)); return; }
+                if (resumeQueued(j.file)) return;
                 j.save();
                 if (!alive()) { Job.remember(a, j.file); job = j; }
                 if (code || shaders) { show(); startService(j); return; }

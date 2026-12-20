@@ -105,6 +105,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A shader split on Windows misses indexed sources or writes labels that differ from the same split on Android or macOS. → [Windows path separators in IoStore and Frostbite](../reference/packing.md#windows-path-separators-in-iostore-and-frostbite)
 - `nro_collect.py` stops in `smash_arc.files` with `ZstdError: Unable to decompress Zstandard data: Unknown frame descriptor` on `data.arc`. → [Launch-format Smash ARC file system tables](../reference/packing.md#launch-format-smash-arc-file-system-tables)
 - Add game reports that a recognized update has no `exefs/main.npdm` and offers a pack folder. The Python packer also fails to read the update's program ID. → [NUP update omits main.npdm](../reference/packing.md#nup-update-omits-mainnpdm)
+- After switching APKs, resuming a shared preparation job fails when writing the pack under another package's Android/data directory. → [Prepare resumes a job owned by another Android app](../reference/packing.md#prepare-resumes-a-job-owned-by-another-android-app)
 
 ## Rewriter
 
