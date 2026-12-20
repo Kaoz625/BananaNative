@@ -2226,7 +2226,12 @@ static void img_age_out(uint64_t cur_frame) {
     int age = VKA_ENV("DM_VK_IMG_AGE", 0); static uint64_t last; static prune_ent *c; static int ccap;
     if (age <= 0 || cur_frame - last < 60) return;
     last = cur_frame;
-    if (ccap < g_nlive) { ccap = g_nlive + 256; c = realloc(c, (size_t)ccap * sizeof *c); }
+    if (ccap < g_nlive) {
+        int capacity = g_nlive + 256;
+        prune_ent *grown = realloc(c, (size_t)capacity * sizeof *c);
+        if (!grown) { VRED_ONCE("texture aging: cannot allocate eviction candidates"); return; }
+        c = grown; ccap = capacity;
+    }
     uint64_t done_fence = vka_done(); int video = dm_movie_playing(), nc = 0;
     for (int i = 0; i < g_nlive; i++) {
         vka_img *im = g_live[i];
