@@ -2339,12 +2339,13 @@ static void vka_tex_prune_locked(void) {
     // a GPU-only image is protected for 120 frames, so the oldest candidate can be one the scene used 3 frames ago (and g_img_ws is up to 60 frames stale). With the pressure
     // term off (DM_VK_IMG_PSI=0) there is none of that: the cache is the build before this rule. A pinned limit replaces the rule, and this guard with it
     int pinned = g_img_pinned > 0;
+    int supersede = VKA_ENV("DM_VK_IMG_SUPERSEDE", 0);
     for (int i = 0; i < g_nlive; i++) {
         vka_img *im = g_live[i];
         if (pool_keep && im->pool_frame == cur_frame) continue;
         if (im->nkids) continue;   // (a level child's parent: its children see its image)
         if (vktl_skip_ws(&cfg, pinned, cur_frame, im->last_frame)) continue;
-        int gpu = im->gpu_owned && !(im->superseded && cur_frame - im->last_frame >= 30);   // (DM_VK_IMG_SUPERSEDE: a superseded one goes like an uploadable image)
+        int gpu = vktl_protect_gpu(im->gpu_owned, supersede, im->superseded, cur_frame, im->last_frame);   // (DM_VK_IMG_SUPERSEDE: a superseded one goes like an uploadable image)
         if (vktl_evictable(cur_frame, im->last_frame, im->holds, gpu, im->is_video && video, im->last_fence && done_fence < im->last_fence, g_psi_shrink)) {
             if (nc < ccap) c[nc++] = (prune_ent){im, im->last_frame, gpu}; }
         else if (im->gpu_owned) { gpu_kept += im->bytes; ngpu_kept++; }
@@ -2389,7 +2390,7 @@ static void vka_tex_prune_locked(void) {
             if (atomic_fetch_add(&ng, 1) < 8) VRED("image cache: GPU-written image serial %llu %ux%u format %#x evicted under memory pressure: it is made again empty when the game uses it",
                                                    (unsigned long long)c[k].im->serial, c[k].im->w, c[k].im->h, c[k].im->d.format);
         }
-        if (c[k].im->superseded) g_sup_ev++;
+        if (supersede && c[k].im->superseded) g_sup_ev++;
         if (batch && vkpb_evict(&pb, c[k].im, g_tex_writes)) {   // (its texture IDs: vkpb_finish below)
             if (check) prune_check_ref(c[k].im, &chk_ref);
             map_del_im(c[k].im); vkpb_owned(&pb, g_tex_writes);   // (its own entries: the one map write the batch accounts for)
@@ -2553,14 +2554,6 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
                     if (o->gpu_owned && bc_alias_match(o, im)) bc_sync_queue_locked(o);
             }
             big_note(im, t);
-            // DM_VK_IMG_SUPERSEDE (live, default 0 = off): a texture of another size made over the storage of GPU-written images: they are superseded, their memory is the new
-            // one's now (Ocarina of Time draws a square target over one storage at a size that changes with the camera: 1020, 1036, 1105 ... 1600, each size an image that
-            // stayed as "GPU-written, kept"). The prune takes them like uploadable images once unused 30 frames, without the GPU-written gate
-            if (VKA_ENV("DM_VK_IMG_SUPERSEDE", 0) && im->mem) {
-                int lk2;
-                for (vka_img *o = live_first(im->mem, &lk2); o; o = live_next(o, im->mem, &lk2))
-                    if (o != im && o->gpu_owned && !o->superseded && !o->par && !o->holds && (o->d.width != t->d.width || o->d.height != t->d.height)) { o->superseded = 1; g_sup_n++; }
-            }
             // Its first content through the upload batch when cb is the replay's (vka_dev.c "Upload batches"): staging that retires on the batch's own completion
             VkCommandBuffer ucb = !ds_here(im, cb) && cb && cb == vka_rp_cb() && vka_up_on() ? vka_up_begin() : VK_NULL_HANDLE;
             img_first_use(im, t, ucb ? ucb : cb, mode);
@@ -3053,6 +3046,45 @@ static int tiled_wb_record(VkCommandBuffer cb, vka_img *im, uint32_t levels) {
     return 1;
 }
 
+// A whole clear still leaves padding untouched. Only count the contiguous
+// bytes it writes at the beginning of a plain block-linear 2D image.
+static uint64_t cleared_bytes(const vka_img *im) {
+    if (im->par || im->base || im->levels != 1 || im->layers != 1 || im->samples != 1 ||
+        im->d.target != NVN_TEXTURE_TARGET_2D || im->w != im->d.width || im->h != im->d.height ||
+        im->f.bw != 1 || im->f.bh != 1 || img_wb_linear(im) ||
+        (im->d.flags & (NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_COMPRESSIBLE))) return 0;
+    uint32_t row, rows, slices, bpb;
+    uint64_t base;
+    unsigned th, td;
+    if (nvn_deswizzle_geom(&im->d, 0, 0, &row, &rows, &slices, &base, &th, &td, &bpb) ||
+        base || td || slices != 1 || bpb != im->f.bpb || rows != im->h || row != (uint64_t)im->w * bpb) return 0;
+    uint64_t bytes = vktl_clear_bytes(row, rows, nvn_tex_level_gobs(&im->d, 0), th);
+    return bytes <= im->L.size ? bytes : 0;
+}
+
+// Creation establishes no contents. Mark older writers only after recording
+// a clear of every aspect. A later write to the original revokes the mark.
+void vka_tex_cleared(vka_img *im, VkImageAspectFlags aspects, uint32_t level, uint32_t layer, uint32_t layers) {
+    if (!VKA_ENV("DM_VK_IMG_SUPERSEDE", 0) || level || layer || layers != 1 || aspects != im->aspect) return;
+    pthread_mutex_lock(&g_tmu);
+    uint64_t bytes = im->mem && im->pool && !im->is_video ? cleared_bytes(im) : 0;
+    if (bytes) {
+        int sparse = 0, k;
+        unsigned flags = 0;
+        uint64_t gen = nvn_pool_live(im->pool, &flags, &sparse);
+        if (gen && gen == im->pgen && !sparse && !(flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL)) {
+            for (vka_img *o = live_first(im->mem, &k); o; o = live_next(o, im->mem, &k)) {
+                if (o == im || o->pool != im->pool || o->is_video || !o->gpu_owned || o->superseded || o->par || o->holds ||
+                    o->d.format != im->d.format || (o->d.width == im->d.width && o->d.height == im->d.height) ||
+                    !vktl_covered(o->L.size, bytes, o->pgen, gen)) continue;
+                o->superseded = 1;
+                g_sup_n++;
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_tmu);
+}
+
 void vka_img_written_at(vka_img *im, int color_level, const char *file, int line) { vka_img_written_lv_at(im, ~0u, color_level, file, line); }
 void vka_img_written_lv_at(vka_img *im, uint32_t lv, int color_level, const char *file, int line) {
     if (!im) return;
@@ -3068,6 +3100,7 @@ void vka_img_written_lv_at(vka_img *im, uint32_t lv, int color_level, const char
     if (!im->gpu_owned && im->m.size >= big_min()) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 64)   // large images: the first GPU write (DM_VK_BIGIMG_MB)
         VLOG("large image serial %llu %ux%u layers %u format %#x (%.1f MiB): first GPU write at frame %llu (%s:%d), sampled by %u draws before, %u other textures over its storage", (unsigned long long)im->serial,
              im->w, im->h, im->layers, im->d.format, im->m.size / 1048576.0, (unsigned long long)vka_frame(), file, line, im->nsamp, im->novl); }
+    im->superseded = 0;
     im->gpu_owned = 1; im->gpu_lv |= lv;
     im->wb_fence = wbf_fence_after_write(im->wb_fence);   // the last copy-back no longer holds the image, queued again below or not (vka_wbfollow.h)
     { uint64_t f = vka_frame(); if (im->wr_frame != f) { im->wr_prev = im->wr_frame; im->wr_frame = f; } }   // (vka_draw.c pass_redrawn)
@@ -4226,6 +4259,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {
                         reg[nreg++] = (VkImageCopy){ {src->aspect, l, 0, src->layers}, {0, 0, 0}, {dst->aspect, l, 0, dst->layers}, {0, 0, 0}, {sw, sh, 1} };
                     }
                     if (nreg) vk.vkCmdCopyImage(cb, src->img, VK_IMAGE_LAYOUT_GENERAL, dst->img, VK_IMAGE_LAYOUT_GENERAL, nreg, reg);
+                    if (nreg) dst->superseded = 0;
                     dst->gpu_owned = 1;
                     static _Atomic int n_bc;
                     if (atomic_fetch_add(&n_bc, 1) < 8)
