@@ -48,6 +48,8 @@ Put the keys in the profile when they work:
 fg_ui_pre	<fragment key of the pass before the composite>
 fg_ui_layer	<fragment key of the composite draw>
 ```
+
+**A game that draws its UI straight into the window picture** has no composite draw to name. If its picture is written by an NDSR upscaler that the replay replaces (`DM_VK_NDSR` 1 to 4: SGSR, FSR 1 or the blit), use `fg_ui_src ndsr` instead of the two keys. The window rectangle the stand-in has just written is then the picture without UI, and the UI layer is the presented picture's difference from it, pixel by pixel: equal RGB shows the generated picture, any other pixel is opaque UI. Test with `DM_FG_UI_SRC=ndsr`. The log must show `fg ui: first NDSR pre-UI snapshot` and `fg ui: first UI layer by difference`, and every 10 s `fg ui diff: ... UI mask mean N %`. The rectangle must start at 0,0. This needs NDSR headers of interface 2 or later, which the Android build generates from `fsr/ndsr_out.h`; with older headers the log says `[RED] fg ui: fg_ui_src ndsr is off: the NDSR headers are of interface 1`, and every pair shows the game frame again. It also needs frame generation's UI shaders (`fgui/spv.py`); without them the route is off. A translucent HUD (a glow, a fade) is opaque in this layer. `fg_ui_alpha 1` takes its coverage from the window's alpha instead, with SGSR (`DM_VK_NDSR=4`) and NDSR headers of interface 3; test with `DM_FG_UI_ALPHA=1`.
 They go together: `game.py` refuses one without the other.
 
 ## 4. Check vectors and depth with the debug views
@@ -146,7 +148,7 @@ Record the numbers in the game's note.
 ## 10. Worked example: a second game, Xenoblade Chronicles 3
 Xenoblade Chronicles 3 (XC3, `040074F013262001`) is the second game that ran Native FG, on a OnePlus Pad 3 (Adreno 830, Turnip). It shows what a game can need beyond profile rows.
 
-**XC3 does not run with this version alone.** The engine here refuses it: the game draws its UI into the window picture, so no pass keys exist. Its DLSS flags are `0x3` (forward depth) and its motion vectors RGBA16F: the engine takes both now (section 1), with no row. XC3 ran in a build with engine changes that are not yet in this version; a later PR brings them. They are: a UI layer found by difference from the upscaler's output (a row `fg_ui_src` with the value `ndsr`), and a fractional UI alpha that removes a glow halo around the HUD (a row `fg_ui_alpha`). These rows are not yet in this version; `game.py` here refuses them as unknown keys, so do not add them to a `game.tsv` before that later PR. Xenoblade Chronicles 2 needs the same changes.
+The game draws its UI into the window picture, so no pass keys exist. Its DLSS flags are `0x3` (forward depth) and its motion vectors RGBA16F: the engine takes both, with no row (section 1). Its UI layer comes from the difference with the SGSR stand-in's output (`fg_ui_src ndsr`, section 3), with the HUD's coverage from the window's alpha (`fg_ui_alpha 1`), which removes a glow halo around the HUD. Both need NDSR headers of interface 3, which the Android build generates. Xenoblade Chronicles 2 needs the same rows once it is measured.
 
 Apart from those, XC3 uses `fg_mv on` and the core defaults: no `fg_feature` and no `fg_tune` row ([the defaults table](../reference/frame-generation.md#defaults-a-second-game-starts-from)).
 
