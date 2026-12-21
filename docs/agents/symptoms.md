@@ -345,6 +345,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Returning an almost empty pool checks every word on every zero page. Dense pools issue a separate temporary copy for every page. → [Page scanning during pool return](../reference/memory.md#page-scanning-during-pool-return)
 - A concurrent texture upload can retain old pixels. → [A CPU write during unprotection can leave an upload stale](../reference/memory.md#a-cpu-write-during-unprotection-can-leave-an-upload-stale)
 - A populated part of a shader or texture pool can be skipped during migration. → [File-backed pools can lose data on 16 KiB hosts](../reference/memory.md#file-backed-pools-can-lose-data-on-16-kib-hosts)
+- steady-state process anonymous memory (`other anon` in `[mem] rss:`) stays elevated by 126 to 402 MiB on Turnip across prewarmed Switch 2 titles even after all pipelines for the current scene have been created, and thousands of `VkShaderModule` handles remain live for the entire run. → [Shader modules kept alive for the whole process (Android)](../reference/memory.md#shader-modules-kept-alive-for-the-whole-process-android)
 
 ## Threads
 
