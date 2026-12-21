@@ -20,6 +20,24 @@ set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
 
 find_program(NX_GLSLC glslc NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 include(${GFX}/vk_android/gsr2/convert_shader.cmake)
+# The depth copy and ray-query shaders, as android/host/CMakeLists.txt builds them
+set(DEPTH_COPY ${GFX}/vk_android/depth_copy.frag)
+add_custom_command(OUTPUT ${GEN}/depth_copy_words.h
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+  COMMAND ${NX_GLSLC} -O --target-env=vulkan1.1 -mfmt=c ${DEPTH_COPY} -o ${GEN}/depth_copy_words.h
+  DEPENDS ${DEPTH_COPY} VERBATIM)
+add_custom_target(nx_depth_copy DEPENDS ${GEN}/depth_copy_words.h)
+set(RT_WORDS)
+foreach(kernel instances probe)
+  set(src ${GFX}/vk_android/rt_${kernel}.comp)
+  set(dst ${GEN}/rt_${kernel}_words.h)
+  add_custom_command(OUTPUT ${dst}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+    COMMAND ${NX_GLSLC} -O --target-env=vulkan1.2 -mfmt=c ${src} -o ${dst}
+    DEPENDS ${src} VERBATIM)
+  list(APPEND RT_WORDS ${dst})
+endforeach()
+add_custom_target(nx_rt_words DEPENDS ${RT_WORDS})
 
 set(ASM_IN ${HOST}/entry.S ${GFX}/nvn/nvn_entry.S ${GFX}/nvn/nvn_thunks.S)
 set(ASM_OUT)
@@ -76,7 +94,7 @@ add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/gam
 
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
 add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-add_dependencies(nxhost nxhost_seed nx_gsr2_convert)
+add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_depth_copy nx_rt_words)
 set_target_properties(nxhost PROPERTIES OUTPUT_NAME nxhost_${GAME})
 target_include_directories(nxhost BEFORE PRIVATE ${SHIM}/include)
 # SDL3 (window, gamepads, audio): headers and library of the target system copied into linux/sysroot, else SDL3 built from source (linux/build.sh)
