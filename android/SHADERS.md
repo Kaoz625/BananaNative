@@ -233,7 +233,7 @@ The phone's split (`PackService`, and `pack_android.py`'s) runs `shader_split.py
 
 This opt-in path uses `VK_KHR_ray_query`, `VK_KHR_acceleration_structure`, deferred host operations and buffer device addresses. The direct game kernel also requires the bindless texture pool, push descriptors and storage image writes without a fixed format. No ray tracing pipeline extension is needed. The default path is unchanged.
 
-Prepare the library in the dump's work directory. Use fresh folders for each split and build. The translator must include the [upstream closest-hit update](https://github.com/seedds/nxnative/commit/80f970a1a1bf1d33c6aec5ceb87fbb941aa67823) for programs with live address carries. This is a separate vendor update. The existing pinned translator can reject those programs.
+Prepare the library in the dump's work directory. Use fresh folders for each split and build. Build the Android translator from this revision with `dm/gfx/tools/dmsh_xlate_android/build.sh <work-dir> all`. It includes the [closest-hit carry fix](../docs/reference/shaders.md#closest-hit-address-carries). An older library can reject programs with a live carry in a successor block.
 
 1. Run the full split. Its package directory contains `rt_modules.bin`, `rt_modules.tsv` and the link manifests. Generate jobs with `python dm/gfx/tools/vk_rt_pack.py <package> <jobs>`.
 2. Run the NativeAOT translator from the jobs directory. With the Android ARM64 harness built by `dm/gfx/tools/dmsh_xlate_android/build.sh`, run `xlate_run <absolute-library-path> 1 results jobs.json` there and bring the results back into the work directory.
