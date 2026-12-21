@@ -50,6 +50,11 @@ place_part_mb	32
 # Forced on a 16 GB phone (DM_VK_ADDR_NOPLACE=1) placed memory fell by 3.3 GiB; on the 12 GB handheld the game ran 8-12 min per row without a kill. DM_VK_ADDR_NOPLACE=0
 # turns it off, =1 on any device
 low_ram_addr_noplace	on
+# Android: the game's GPU particles (the send-off of a soldier's husk, effects in battle) are written by geometry shaders into transform feedback buffers, which the
+# next frame's update and the particle draws read back with nvnCommandBufferDrawTransformFeedback. With the key the replay captures from a geometry shader and reads
+# the capture layout from the NVN2 control section (dm/games/README.md xfb_gs); without it those draws are skipped and the particles never show. The copy-back's
+# shader header is generated (dm/gfx/vk_android/xfb/spv.py); without it the key has no effect. DM_VK_XFB_GS=0 turns it off, DM_VK_XFB=0 turns all transform feedback off
+xfb_gs	on
 
 # ---- Graphics ----
 # Android: the game's NVN2 DLSS runs on vka's stand-in (vka_dlss.c); the launcher's Upscaler row offers its modes
