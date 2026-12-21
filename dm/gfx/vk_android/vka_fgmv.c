@@ -13,8 +13,9 @@
 // The op record's conventions (NGX flags): low-resolution motion vectors (2), not jittered (4), and either depth convention: depth inverted (8, reversed Z, the engine's
 // own, read as it is) or forward Z (8 clear: the depth is flipped to reversed Z, 1 - z, by a pass of its own before the op pass, fgmv/zflip.comp, made at the first
 // forward-Z call, which also counts the raw texels at 1.0 and at 0.0 for the "depth check" line). The convention is each call's own (vka_updepth.h upd_forward, as
-// FSR 3.1 reads it); DM_FG_MV_DEPTH=auto|forward|reversed (live) overrides it for the flip only (upd_flip). Motion vectors RG16F. Any other combination,
-// texture offsets (an atlas) or another motion format: no motion data for that frame (a status reason).
+// FSR 3.1 reads it); DM_FG_MV_DEPTH=auto|forward|reversed (live) overrides it for the flip only (upd_flip). Motion vectors RG16F, or RGBA16F whose .xy the op pass
+// samples (op.comp reads them through a sampler). Any other combination, texture offsets (an atlas) or another motion format: no motion data for that frame (a status
+// reason).
 // At its first use a self-test runs 32768 image atomics and checks them; when it fails the frame generation stays with LSFG where the build has LSFG, else it is off (logged).
 // Switches (all live): DM_FG_ENGINE=mv|lsfg; DM_FG_MV_DEBUG=1 (state: red A only, green C only, blue blend, dim blue disagree) | 2 (vectors) | 3 (C's edge distance) |
 // 4 (no UI layer) | 5 (the UI layer the composite uses) | 6 (the replay's static weight dump holds the depth gate); the profile's tuning: DM_FG_MV_SOFT, DM_FG_MV_RATIO,
@@ -468,7 +469,7 @@ void vka_fgmv_op(VkCommandBuffer cb, const p_dlss *o) {
     vka_img *z = vka_tex_get(o->tex[DLSS_DEPTH], cb);
     vka_img *m = vka_tex_get(o->tex[DLSS_MOTION], cb);
     int iw = o->iw, ih = o->ih; const float *scale = o->mv;
-    if (!z || !m || !(z->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || !(z->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || !(m->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || m->f.vk != VK_FORMAT_R16G16_SFLOAT) {
+    if (!z || !m || !(z->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || !(z->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || !(m->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || !fgr_mv_kind(m->f.vk)) {   // (RG16F, or RGBA16F: op.comp samples .xy)
         op_refuse(OPW_FORMAT, o->flags, "the DLSS op's depth / motion vectors cannot be read (depth %d, motion VkFormat %d)", z ? (int)z->f.vk : -1, m ? (int)m->f.vk : -1); return; }
     uint32_t w = iw > 0 && (uint32_t)iw <= m->w && (uint32_t)iw <= z->w ? (uint32_t)iw : (m->w < z->w ? m->w : z->w), h = ih > 0 && (uint32_t)ih <= m->h && (uint32_t)ih <= z->h ? (uint32_t)ih : (m->h < z->h ? m->h : z->h);
     if (w * h > 1u << 23) { op_refuse(OPW_SIZE, o->flags, "render size %ux%u is over 2^%d texels (the splat key's index)", w, h, 23); return; }
