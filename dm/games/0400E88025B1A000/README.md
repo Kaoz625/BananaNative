@@ -38,7 +38,7 @@ Upstream measured 8.5 GB resident memory, 4 GB of which was allocated on the GPU
 ## The Picture
 
 - Docked NDSR (current, 2026-12-21, AYN Thor, RT off). Network `ddc729bcdb4c8df9` takes RGBA16F on the title and RGBA8 in the opening, both to RGBA8. Linear SGSR 1 preserved the picture. Squaring darkened the title. At 1536×864 to 3072×1728 the Turnip 27.0 R3 title rose from 17 FPS (about 51 ms in the network) to 56 FPS. The Qualcomm system driver went from 4.2 FPS with horizontal artifacts to 55.7 FPS. The opening cinematic still runs well below the title rate. The Turnip opening measured 13.7–19.8 FPS over three five-second windows. Sustained mission performance remains open.
-- Open (same device). With SGSR 1 on the Qualcomm system driver, the opening crashed with and without profiling in `vulkan.adreno.so+0x1fd56c` reading `0x100000000a` during `vkEndCommandBuffer` in `sub_commit`. A control run with the original network from launch reproduced the same driver PC and fault address. The responsible command is unknown.
+- Resolved (2026-12-21, same device): the opening's crash in `vulkan.adreno.so+0x1fd56c` (`vkEndCommandBuffer`), with any network, was the driver's push descriptor path freeing memory it still uses; the draws now bind sets on that driver ([Found on this game](#found-on-this-game)).
 
 **Measured on Android, 1.2.0 (2026-12-19).** On a 12 GB AYN Thor with Turnip v27.0.0-R3, RAM saver Strong and the launcher's `nodynres` choice, the docked display tier affected the DLSS input. The game loads four width and height pairs at `main+0xb4485dc` through `main+0xb448608` (1280x720, 1920x1080, 2560x1440 and 3840x2160). It applies a component-wise minimum at `main+0xb4488c4` after the display query. WindowInitialize still allocated 3840x2160 buffers at all four tiers. The host defaults to 2160p in docked mode (`vi_max_tier` in `dm/gfx/hle_vi.c`). A 1080p panel does not limit that tier.
 
@@ -78,6 +78,7 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 
 ## Found on this game
 
+- [Pushed descriptors corrupt the driver's heap on older Qualcomm drivers](../../../docs/reference/rendering.md#pushed-descriptors-corrupt-the-drivers-heap-on-older-qualcomm-drivers-android) (resolved, 2026-12-21): the opening's crashes on the AYN Thor's system driver (512.676), in `vkEndCommandBuffer` or `vkResetCommandBuffer` some time into the cutscene. A guard allocator caught `vkCmdPushDescriptorSetKHR` writing into a block it had freed. With sets instead of pushes, 6 of 6 runs played the opening through (3 at each command buffer reset), against 4 crashes in 4 runs with pushes.
 - [Non-filterable float views in combined samplers](../../../docs/reference/rendering.md#non-filterable-float-views-in-combined-samplers-android) (resolved, 2026-12-21). Qualcomm validation flagged binding 260, `R32_SFLOAT`. The warning disappeared on retest. The opening still crashed.
 
 - [Android NDSR output formats and input encoding](../../../docs/reference/rendering.md#android-ndsr-output-formats-and-input-encoding)
@@ -100,8 +101,6 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 - [Compute shaders missing in a run's first frames, and a black picture for the run (Linux)](../../../docs/reference/shaders.md#compute-shaders-missing-in-a-runs-first-frames-and-a-black-picture-for-the-run-linux): open; on Linux a Quick Prepare builds the starter list first.
 
 ## Open
-
-- AYN Thor, Qualcomm system driver, RT off (2026-12-21). The opening faulted in `vkEndCommandBuffer` with the encoder thread disabled and with allocation callbacks restricted to pipelines. With the arena off, both the driver allocator and the custom callbacks failed later inside the driver's `vkResetCommandBuffer` during submission slot reuse. Scudo reported a misaligned deallocation with the driver allocator. With callbacks, the driver passed an invalid pointer to `hm_free`. The source of that pointer remains open. With the arena enabled, two 50-second runs with `DM_VK_CB_RELEASE=1` reached frames 1377 and 1373. The intervening default reset run crashed after frame 843. Releasing resources on reset is a diagnostic, not a confirmed fix. Turnip 27.0 R3 advanced to frame 1404 with validation enabled. Validation also reported event ordering and combined clip/cull distance limits.
 
 - Played start to finish by one player (no phone or driver recorded) and to the first scenes on both drivers by us; frame rate, memory use and online modes are open.
 - High memory footprint: 8.5 GB resident, 4 GB GPU; evaluate phone memory pressure and `tex_soft` applicability when run on hardware.
