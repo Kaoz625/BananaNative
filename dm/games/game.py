@@ -159,11 +159,11 @@ def twb_rows(g):
 def fg_rows(g):
     """the fg_* rows as game_profile.h lines (validated): none of them, no lines (the core defaults, vka_fgprof.c)"""
     rows = [(k, v) for k, v in g.rows if k.startswith('fg_')]
-    known = ('fg_mv', 'fg_ui_pre', 'fg_ui_layer', 'fg_feature', 'fg_tune')
+    known = ('fg_mv', 'fg_ui_pre', 'fg_ui_layer', 'fg_ui_src', 'fg_ui_alpha', 'fg_feature', 'fg_tune')
     for k, v in rows:
         if k not in known: sys.exit(f'{g.id}: unknown frame generation key {k} (one of {", ".join(known)})')
     if not rows: return []
-    for k in ('fg_mv', 'fg_ui_pre', 'fg_ui_layer'):
+    for k in ('fg_mv', 'fg_ui_pre', 'fg_ui_layer', 'fg_ui_src', 'fg_ui_alpha'):
         if len(g.values(k)) > 1: sys.exit(f'{g.id}: {k}: one row at most')
     mv = g.get('fg_mv', 'off')
     if mv not in ('on', 'off'): sys.exit(f'{g.id}: fg_mv must be on or off: {mv}')
@@ -174,6 +174,11 @@ def fg_rows(g):
         if r and (len(r[0]) != 1 or not re.fullmatch(r'[0-9a-f]{16}', r[0][0])): sys.exit(f'{g.id}: {k} takes one fragment shader key of 16 lowercase hex digits: {r[0]}')
         keys[k] = r[0][0] if r else ''
     if bool(keys['fg_ui_pre']) != bool(keys['fg_ui_layer']): sys.exit(f'{g.id}: fg_ui_pre and fg_ui_layer go together (the picture without UI and the UI layer put over it)')
+    src, alpha = g.get('fg_ui_src', 'keys'), g.get('fg_ui_alpha', '0')   # fg_ui_src ndsr: the picture without UI at the NDSR stand-in (vka_fgui.c); fg_ui_alpha 1: the layer's alpha from the window's
+    if src not in ('keys', 'ndsr'): sys.exit(f'{g.id}: fg_ui_src must be keys or ndsr: {src}')
+    if src == 'ndsr' and keys['fg_ui_pre']: sys.exit(f'{g.id}: fg_ui_src ndsr takes the picture without UI at the NDSR stand-in: no fg_ui_pre / fg_ui_layer rows')
+    if alpha not in ('0', '1'): sys.exit(f'{g.id}: fg_ui_alpha must be 0 or 1: {alpha}')
+    if alpha == '1' and src != 'ndsr': sys.exit(f'{g.id}: fg_ui_alpha 1 needs fg_ui_src ndsr (the window\'s alpha written at the NDSR stand-in)')
     feat = 0
     for r in g.values('fg_feature'):
         if len(r) != 1 or r[0] not in FG_FEATURES: sys.exit(f'{g.id}: fg_feature takes one of {", ".join(FG_FEATURES)}: {r}')
@@ -189,6 +194,8 @@ def fg_rows(g):
     if feat & (1 << 14) and not feat & (1 << 13): sys.exit(f'{g.id}: fg_feature onespill is a rule of bothu: add fg_feature bothu')
     L = [f'#define DM_GAME_FG_MV {int(mv == "on")}', f'#define DM_GAME_FG_UI_PRE 0x{keys["fg_ui_pre"] or "0"}ull', f'#define DM_GAME_FG_UI_LAYER 0x{keys["fg_ui_layer"] or "0"}ull',
          f'#define DM_GAME_FG_FEATURES {feat:#x}']
+    if src == 'ndsr': L.append('#define DM_GAME_FG_UI_SRC 1')   # (only with the row: every other profile's header is unchanged)
+    if alpha == '1': L.append('#define DM_GAME_FG_UI_ALPHA 1')
     seen = set()
     for r in g.values('fg_tune'):
         if len(r) != 2 or r[0] not in FG_TUNE: sys.exit(f'{g.id}: fg_tune takes <name> <value>, the name one of {", ".join(FG_TUNE)}: {r}')
