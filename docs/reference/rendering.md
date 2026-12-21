@@ -997,6 +997,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** `t_android_memu` (`dm/host/tests`): hand-written task, triangle, points and per-primitive fixtures converted and passed by `spirv-val`; with `DM_VK_MEMU_LIB=<dmsh_vk.lib>` every task and mesh module of a library (OoT: 20 task and 500 mesh modules at both GL depth values, 15 pixel shaders, all valid). The compute forms were also run against the original modules in a SPIR-V interpreter (one workgroup, random inputs, mesh-only and task configurations): 490 of the 500 mesh modules (10 too large for the interpreter) and all 20 task modules give bit-identical outputs. Not yet on the phone.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on Turnip V39 (no mesh shading).
 
+### White grid when sampling layered D16 depth on Turnip
+
+- **Symptom:** A repeating grid of white blocks flashes over the 3D scene while the UI remains legible. The grid can disappear for seconds at a time. It can persist with the [packed RGB9E5 safeguard](#flickering-black-and-white-blocks-when-a-packed-rgb9e5-image-is-sampled-on-turnip).
+- **Cause:** On Adreno 740 with Turnip, the corruption tracks UBWC on sampled D16 depth arrays. Disabling compression on single-layer D16, D32 or storage images alone still reproduces it. The exact driver fault is open.
+- **Fix:** Driver workaround in `vka_tex.c`. On Turnip with device ID `0x43050a01` and image compression control, request uncompressed D16 arrays used for both depth attachment and sampling. Single-layer depth maps keep their normal layout.
+- **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game).
+
 ### Flickering black and white blocks when a packed RGB9E5 image is sampled on Turnip
 
 - **Symptom:** Rectangular black and white streaks flicker over the scene before UI composition. Forcing sysmem or serializing draws and flushing caches leaves the blocks in place.
