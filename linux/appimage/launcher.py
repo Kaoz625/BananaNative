@@ -503,7 +503,8 @@ class Window(QWidget):
         except OSError as e: open(self.log, 'w').close(); return self.failed(f'The new pack cannot be made beside {tilde(self.out)}: {e.strerror}.')
         new = shq(os.path.join(self.stage, 'pack'))
         self.bar.setRange(0, 100); self.bar.setValue(1); self.step.setText('Reading the game file…')
-        script = (f'NX_PACK_ENV="{PE}" "{self.src}/linux/tools/linux-pack.sh" "$0" -j 4 -J 6 --made-by "AppImage {SRC["commit"]}" --out {new} --work-dir {shq(os.path.join(PACKS, self.busy + "-work"))}'
+        # (DM_PACKER_COMMIT: the source has no git history here, so pack_android.py would write pack.tsv's packer as unknown; the Android app passes its own)
+        script = (f'NX_PACK_ENV="{PE}" DM_PACKER_COMMIT="{SRC["commit"][:12]}" "{self.src}/linux/tools/linux-pack.sh" "$0" -j 4 -J 6 --made-by "AppImage {SRC["commit"]}" --out {new} --work-dir {shq(os.path.join(PACKS, self.busy + "-work"))}'
                   + ('' if self.full else ' --no-shaders') + ' || exit $?')
         if not self.full:
             # A Quick pack has no shader library: the game's starter list (shader_first.tsv) is built now, before the first start, into the folder the host's

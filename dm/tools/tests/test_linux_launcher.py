@@ -185,6 +185,11 @@ class Cards(unittest.TestCase):
         _, _, script = self.prepare("import os, sys\nprint(*(os.environ['NX_LAYER_' + k + '_MB'] for k in ('MIN', 'STOP', 'MAX')), sys.argv[sys.argv.index('--root') + 1], sep='|')\n")
         r = subprocess.run(['sh', '-c', script], capture_output=True, text=True); self.assertIn(f"1|20|300|{self.home}/it's mine\n", r.stdout, r.stderr)
 
+    def test_the_packer_is_given_the_commit_of_its_source(self):
+        self.appimage(A, OLD); _, _, script = self.prepare('')
+        tool = self.pe / f'src-{A[:12]}/linux/tools/linux-pack.sh'; tool.parent.mkdir(parents=True, exist_ok=True); tool.write_text('#!/bin/sh\necho "packer $DM_PACKER_COMMIT"; exit 1\n'); tool.chmod(0o755)
+        self.assertIn(f'packer {A[:12]}\n', subprocess.run(['sh', '-c', script], capture_output=True, text=True).stdout)
+
     def whole_prepare(self, m):
         """Window.prepare to its end, through the real script with stand-in tools → what the window said"""
         said = []; box = types.SimpleNamespace(warning=lambda *a: said.append(a[2]), StandardButton=types.SimpleNamespace(Yes=1))
