@@ -253,6 +253,9 @@ static int build(VkCommandBuffer cb, const nvn_as_build *b, size_t bytes) {
     if (b->flags & NVN_AS_ALLOW_COMPACTION) info.flags |= VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
     VkAccelerationStructureBuildSizesInfoKHR sizes = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
     vk.vkGetAccelerationStructureBuildSizesKHR(V.dev, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, counts, &sizes);
+    // Reserve scratch before replacing a live structure or its instance offsets.
+    vka_span s;
+    if (sizes.buildScratchSize && !(info.scratchData.deviceAddress = scratch(sizes.buildScratchSize, V.as_scratch_alignment, &s))) goto end;
     accel *a = storage(b->destination, info.type, sizes.accelerationStructureSize, top ? counts[0] : 0);
     if (!a) goto end;
     if (top) {
@@ -261,8 +264,6 @@ static int build(VkCommandBuffer cb, const nvn_as_build *b, size_t bytes) {
     }
     info.dstAccelerationStructure = a->handle;
     a->compactable = !!(b->flags & NVN_AS_ALLOW_COMPACTION);
-    vka_span s;
-    if (sizes.buildScratchSize && !(info.scratchData.deviceAddress = scratch(sizes.buildScratchSize, V.as_scratch_alignment, &s))) goto end;
     barrier(cb);
     vka_enc_sync();
     const VkAccelerationStructureBuildRangeInfoKHR *range = ranges;

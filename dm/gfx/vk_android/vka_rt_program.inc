@@ -67,13 +67,16 @@ int vka_rt_register(uint64_t tag, int count, const nvn_rt_identity *ids) {
     if (count < 1 || count > 64) return 0;
     for (unsigned i = 0; i < library_count; i++) {
         rt_library *lib = libraries+i;
+        if ((unsigned)count != lib->h.count) continue;
+        uint64_t matched = 0;
         rt_program recipe = {.lib = lib, .tag = tag, .count = count};
         uint32_t slots = 0;
         int j = 0;
         for (; j < count; ++j) {
             unsigned k = 0;
             while (k < lib->h.count && memcmp(ids+j, &lib->modules[k].identity, sizeof *ids)) ++k;
-            if (k == lib->h.count) break;
+            if (k == lib->h.count || (matched & (1ull << k))) break;
+            matched |= 1ull << k;
             const rt_module *m = lib->modules+k;
             slots |= m->slots;
             recipe.handles[j] = m->id | (m->kind << 16);
@@ -227,8 +230,11 @@ static void dispatch_rays(VkCommandBuffer cb, vka_dstate *state, const p_rt_disp
     vk.vkCmdDispatch(cb, (dp->width+7)/8, (dp->height+3)/4, dp->depth);
     barrier(cb);
     vka_compute_push_invalidate();
-    VkMemoryBarrier read = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
-    vk.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &read, 0, NULL, 0, NULL);
+    // A failed submission can still run its CPU effects. Only the GPU can mark
+    // the word after the four fault words once dispatch has finished.
+    vk.vkCmdFillBuffer(cb, s.buf, buffers[3].offset + 16, 4, 1);
+    VkMemoryBarrier read = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+    vk.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &read, 0, NULL, 0, NULL);
     vka_rt_report((void *)(params + 4096), p->tag);
     vka_img_written(image);
     static int first;

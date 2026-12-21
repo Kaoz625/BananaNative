@@ -422,9 +422,11 @@ static void post_run(void *ops_, int n) {   // the completion thread, in submiss
     for (int i = 0, q = 0; i < n; i++) {
         if (ops[i].kind == 4) { atomic_store(&g_rc_done, ops[i].addr); continue; }   // DM_VK_RC_LOG: this submission's reports up to here are written
         if (ops[i].kind == POST_RT) {
-            // The submission's scratch allocation is live until this callback returns.
+            // A hang drains posts without waiting for the GPU. Its scratch may still be in use.
+            if (vka_hung()) continue;
             const uint32_t *v = (const void *)(uintptr_t)ops[i].addr;
-            static unsigned faults, checked;
+            if (!v[4]) { VRED_ONCE("[rt] dispatch completion marker missing"); continue; }
+            static _Atomic unsigned faults, checked;
             if (v[0]) {
                 if (faults++ < 8) VRED("[rt] program %llu shader fault %u at %#x, detail %#x, function %#x",
                                       (unsigned long long)ops[i].q0, v[0], v[1], v[2], v[3]);

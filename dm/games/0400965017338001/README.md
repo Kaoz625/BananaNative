@@ -16,7 +16,9 @@ The [upstream port](https://github.com/seedds/nxnative/commit/77c6b875b1cc80837d
 
 Tested on an AYN Thor (Adreno 740, Android 13) with the system driver and Turnip. The generic nine-module program exhausted memory during Turnip compilation. Preparing three-module variants produced 28 validated kernels. The welcome scene registered 52 programs using two variants. Both drivers completed a 512×288 direct game dispatch with 31 instances and no reported shader fault. A separate 1,024-ray diagnostic hit 512 triangles on each driver.
 
-The scene rendered at about 13 FPS on the system driver and 9 FPS on Turnip with RT enabled. Performance and gameplay beyond the welcome scene remain open.
+The scene rendered at about 13 FPS on the system driver and 9 FPS on Turnip with RT enabled. On the 2026-12-21 retest, the system driver also reached the Local / With Friends / Worldwide menu. Performance and gameplay beyond that menu remain open.
+
+**Open (2026-12-21):** On the first Qualcomm run while the ordinary shader layer was still building, the GPU stopped at frame 94, submission 938 on queue 72. Its first ray dispatch was recorded, but the timeline stayed at 937. The cause of the stall is unknown. Later runs on both drivers completed the [GPU marker check](../../../docs/reference/nvn-objects.md#nvn2-direct-ray-dispatch-on-vulkan) and the probe. An older success line printed during hang recovery was a false positive.
 
 ## Found on this game
 

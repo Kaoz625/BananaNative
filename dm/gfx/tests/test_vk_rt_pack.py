@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from test_dmsh_rt_build import record
 from test_dmsh_rt_package import write_rt_modules
-from vk_rt_pack import lower_pointers, specialize
+from vk_rt_pack import current_manifests, lower_pointers, specialize
 
 
 class RayPrograms(unittest.TestCase):
@@ -29,7 +29,16 @@ class RayPrograms(unittest.TestCase):
                 self.assertEqual(manifest['rt'], job['rt'])
                 self.assertEqual(manifest['code_bytes'], (dest / job['code']).stat().st_size)
             self.assertEqual(sorted(keys), [(1, 3, 4), (2, 3, 4)])
+            (dest / 'rt_stale.manifest').touch()
+            self.assertEqual(len(current_manifests(dest)), 2)
+            (dest / 'jobs.json').write_text(json.dumps(jobs * 2))
+            with self.assertRaisesRegex(ValueError, 'distinct'):
+                current_manifests(dest)
             path = root / 'rt_modules.bin'
+            data = path.read_bytes()
+            path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                specialize(root, dest)
             path.write_bytes(path.read_bytes()[:-1])
             with self.assertRaisesRegex(ValueError, 'truncated'):
                 specialize(root, dest)

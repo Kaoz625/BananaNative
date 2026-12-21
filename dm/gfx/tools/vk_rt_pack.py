@@ -6,6 +6,7 @@ in the game work folder. The host checks both shader and metadata hashes.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -159,7 +160,11 @@ def specialize(root, dest):
         stages = {0: [], 7: [], 8: []}
         for mod in modules:
             primary, = [e for e in mod['entries'] if e['region_index'] == 0]
-            stages[primary['kind']].append(items[mod['key']])
+            item = items[mod['key']]
+            for field in ('control', 'code'):
+                if hashlib.sha256(item[field]).hexdigest() != mod[field + '_sha256']:
+                    raise ValueError(f'RT {field} hash mismatch')
+            stages[primary['kind']].append(item)
         if not all(stages.values()):
             raise ValueError('direct launch needs raygen, closest hit and miss')
         for group in itertools.product(*stages.values()):
@@ -178,6 +183,16 @@ def specialize(root, dest):
     return len(jobs)
 
 
+def current_manifests(root):
+    # A previous split may have left other variants in the same directory.
+    keys = [job['key'] for job in json.loads((root / 'jobs.json').read_text())]
+    if not 1 <= len(keys) <= 128 or len(set(keys)) != len(keys):
+        raise ValueError('expected 1 to 128 distinct RT jobs')
+    if not all(re.fullmatch(r'rt_[0-9a-f]{32}', key) for key in keys):
+        raise ValueError('invalid RT job key')
+    return [root / (key + '.manifest') for key in sorted(keys)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('manifests', type=Path)
@@ -190,9 +205,7 @@ def main():
         print(f'{specialize(args.manifests, args.dest)} direct triangle variants')
         return
     args.dest.mkdir(parents=True, exist_ok=True)
-    programs = [package(m, args.results, args.dest, args.validator, args.optimizer) for m in sorted(args.manifests.glob('rt_*.manifest'))]
-    if not programs:
-        parser.error('no RT manifests')
+    programs = [package(m, args.results, args.dest, args.validator, args.optimizer) for m in current_manifests(args.manifests)]
     (args.dest / 'rt.vk').write_bytes(struct.pack('<4sI', b'VRT1', len(programs)) + b''.join(programs))
 
 
