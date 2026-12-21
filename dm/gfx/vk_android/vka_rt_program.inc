@@ -11,7 +11,7 @@ _Static_assert(sizeof(rt_module) == 64 && sizeof(rt_header) == 32, "VRT1 record 
 typedef struct {
     rt_header h;
     rt_module *modules;
-    uint32_t *code;
+    long code_offset;
     VkPipeline pipeline;
     int tried;
 } rt_library;
@@ -23,6 +23,9 @@ typedef struct rt_program {
     uint32_t handles[64];
 } rt_program;
 static pthread_once_t catalog_once = PTHREAD_ONCE_INIT;
+// Only the replay thread reads code, once per compiled variant. Keep the
+// opened file so replacing the library cannot mix two generations.
+static FILE *catalog;
 static rt_library *libraries;
 static unsigned library_count;
 static _Atomic(rt_program *) programs;
@@ -34,6 +37,9 @@ static void read_catalog(void) {
     if (!path || !*path) return;
     FILE *f = fopen(path, "rb");
     if (!f) { VRED("[rt] cannot open DM_VK_RT_LIBRARY"); return; }
+    if (fseek(f, 0, SEEK_END)) goto bad;
+    long end = ftell(f);
+    if (end < 8 || fseek(f, 0, SEEK_SET)) goto bad;
     uint32_t header[2];
     if (fread(header, sizeof header, 1, f) != 1 || memcmp(header, "VRT1", 4) || !header[1] || header[1] > 128) goto bad;
     libraries = calloc(header[1], sizeof *libraries);
@@ -45,17 +51,20 @@ static void read_catalog(void) {
             h->bytes > (64u<<20) || h->bytes % 4 || h->core > 65536-320 || h->desc > 65536-0x1430 ||
             h->image >= 8 || h->words != 28) goto bad;
         l->modules = calloc(h->count, sizeof(rt_module));
-        l->code = malloc(h->bytes);
-        if (!l->modules || !l->code || fread(l->modules, sizeof(rt_module), h->count, f) != h->count ||
-            fread(l->code, h->bytes, 1, f) != 1 || l->code[0] != 0x07230203) goto bad;
+        if (!l->modules || fread(l->modules, sizeof(rt_module), h->count, f) != h->count) goto bad;
+        l->code_offset = ftell(f);
+        uint32_t magic;
+        if (l->code_offset < 0 || end - l->code_offset < (long)h->bytes ||
+            fread(&magic, sizeof magic, 1, f) != 1 || magic != 0x07230203 ||
+            fseek(f, l->code_offset + h->bytes, SEEK_SET)) goto bad;
     }
+    catalog = f;
     library_count = header[1];
     VLOG("[rt] loaded %u linked programs", library_count);
-    fclose(f);
     return;
 bad:
     if (libraries) {
-        for (unsigned i = 0; i < header[1]; i++) { free(libraries[i].modules); free(libraries[i].code); }
+        for (unsigned i = 0; i < header[1]; i++) free(libraries[i].modules);
         free(libraries); libraries = NULL;
     }
     VRED("[rt] invalid VRT1 library");
@@ -131,7 +140,12 @@ static int rt_pipeline(rt_library *lib) {
         if (vk.vkCreatePipelineLayout(V.dev, &ci, NULL, &rt_layout)) return 0;
     }
     VLOG("[rt] compiling %u bytes of linked compute code", lib->h.bytes);
-    return kernel(&lib->pipeline, &rt_layout, rt_set, 0, lib->code, lib->h.bytes);
+    uint32_t *code = malloc(lib->h.bytes);
+    if (!code) return 0;
+    int ok = !fseek(catalog, lib->code_offset, SEEK_SET) && fread(code, lib->h.bytes, 1, catalog) == 1 &&
+             kernel(&lib->pipeline, &rt_layout, rt_set, 0, code, lib->h.bytes);
+    free(code);
+    return ok;
 }
 
 static unsigned rt_bits(unsigned n) { return n <= 1 ? 0 : 32 - __builtin_clz(n-1); }
@@ -190,6 +204,7 @@ static void dispatch_rays(VkCommandBuffer cb, vka_dstate *state, const p_rt_disp
     if (!rt_pipeline(l)) { VRED_ONCE("[rt] pipeline unavailable (push %d stores %d pool %d)", V.push_desc, V.rt_store, !!vka_bindless_layout()); return; }
     VkDescriptorSet sets[] = {vka_bindless_set(), vka_pfb_set()};
     if (!sets[0]) { VRED_ONCE("[rt] no bindless pool"); return; }
+    vka_tex_pfb_draw();
     VkDescriptorImageInfo views[3] = {0};
     for (unsigned i = 0; i < 3; i++) {
         unsigned dim = 1 | (i == 1 ? DMSH_VK_DIM_SINT : i == 2 ? DMSH_VK_DIM_UINT : 0);

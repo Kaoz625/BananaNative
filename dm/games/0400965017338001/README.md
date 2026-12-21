@@ -18,9 +18,11 @@ Tested on an AYN Thor (Adreno 740, Android 13) with the system driver and Turnip
 
 The scene rendered at about 13 FPS on the system driver and 9 FPS on Turnip with RT enabled. On the 2026-12-21 retest, the system driver also reached the Local / With Friends / Worldwide menu. Performance and gameplay beyond that menu remain open.
 
-**Open (2026-12-21):** On the first Qualcomm run while the ordinary shader layer was still building, the GPU stopped at frame 94, submission 938 on queue 72. Its first ray dispatch was recorded, but the timeline stayed at 937. The cause of the stall is unknown. Later runs on both drivers completed the [GPU marker check](../../../docs/reference/nvn-objects.md#nvn2-direct-ray-dispatch-on-vulkan) and the probe. An older success line printed during hang recovery was a false positive.
+**Resolved (2026-12-21)** The Qualcomm stall at frame 94 reproduced with the ordinary shader layer disabled. Of 31 position buffers, 22 contained nonfinite values and four were all zero. All 31 matched earlier rasterizer-discard draws by vertex count and the pointer at word 24 of vertex uniform buffer 6. With shaders ready, none showed either defect. After the fix both drivers completed the dispatch with the layer disabled (zero probe hits) and loaded (512 hits).
 
 ## Found on this game
+
+- [Missing vertex writes before an acceleration structure build](../../../docs/reference/nvn-objects.md#missing-vertex-writes-before-an-acceleration-structure-build) (resolved).
 
 - [Direct ray dispatch on Vulkan](../../../docs/reference/nvn-objects.md#nvn2-direct-ray-dispatch-on-vulkan) (experimental).
 

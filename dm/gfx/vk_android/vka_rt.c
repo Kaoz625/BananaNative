@@ -56,12 +56,13 @@ static void release(accel *a) {
 }
 
 void vka_rt_retire(uint64_t fence) {
-    if (!V.ray_query) return;
+    if ((!probe_values && !retired) || vka_hung()) return;
     uint64_t done = vka_done();
     if (probe_values) {
         if (!probe_fence) probe_fence = fence;
         if (probe_fence <= done) {
-            VLOG("[rt] scene probe completed %u rays, %u triangle hits", probe_values[0], probe_values[1]);
+            if (probe_values[0] != 1024) VRED("[rt] incomplete scene probe (%u of 1024 rays)", probe_values[0]);
+            else VLOG("[rt] scene probe completed %u rays, %u triangle hits", probe_values[0], probe_values[1]);
             vk.vkUnmapMemory(V.dev, probe_mem);
             vk.vkDestroyBuffer(V.dev, probe_buf, NULL);
             vk.vkFreeMemory(V.dev, probe_mem, NULL);
@@ -245,7 +246,12 @@ static int build(VkCommandBuffer cb, const nvn_as_build *b, size_t bytes) {
     barrier(cb);
     for (unsigned i = 0; i < b->count; i++) {
         if (g[i].type != g->type || !geometry(cb, g+i, geos+i, counts+i)) goto end;
-        ranges[i].primitiveCount = counts[i];
+        // Preserve the geometry index, allocation and downstream instance
+        // references. An unavailable vertex producer supplies no primitives.
+        if (g[i].type == 1 && vka_rt_missing_vertices(g[i].triangles.vertices, g[i].triangles.vertex_count)) {
+            static int logged;
+            if (!logged++) VLOG("[rt] empty geometry until its vertex shader writes the positions");
+        } else ranges[i].primitiveCount = counts[i];
     }
     VkAccelerationStructureBuildGeometryInfoKHR info = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = top ? VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR : VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,

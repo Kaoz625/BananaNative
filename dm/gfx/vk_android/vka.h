@@ -259,6 +259,7 @@ typedef struct {
     uint64_t program, scene[32], tex[256], samp[128], img[8];
     uint64_t uniform[16][2], storage[16][2];
 } vka_rt_state;
+int vka_rt_missing_vertices(uint64_t address, unsigned count);
 void vka_rt_retire(uint64_t fence);
 void vka_rt_report(uint32_t *words, uint64_t tag);
 void vka_scratch_retire(uint64_t fence);            // everything handed out since the last call belongs to fence

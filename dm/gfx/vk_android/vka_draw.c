@@ -11,6 +11,7 @@
 #include "vka_prim_restart.h"
 #include "vka_skipwarn.h"
 #include "vka_gmem.h"
+#include "vka_rt_inputs.h"
 #include "../nvn/nvn_mtl.h"
 #include "../nvn/nvn_dbnd.h"
 #include "../../host/plat/plat.h"
@@ -2608,13 +2609,49 @@ static int ind_peek(vka_shader *const *sh, uint64_t ind, uint64_t mdi, uint32_t 
     }
     return big && mode == 2;
 }
+// A rasterizer-discard vertex shader can write positions through raw addresses
+// in its uniforms. With no module yet there is no reflection for those stores.
+// Snapshot the possible destinations at the missed draw, before updates reuse
+// the uniforms. Only an exact address and vertex count identify a dependency.
+static rt_inputs rt_missing;
+
+static void rt_vertex_outputs(const vka_dstate *d, unsigned count, int missed) {
+    if (!missed) {
+        size_t k = 0;
+        while (k < rt_missing.n && rt_missing.entries[k].count != count) k++;
+        if (k == rt_missing.n) return;
+    }
+    static uint32_t words[65536 / 4];   // one NVN uniform buffer, replay thread only
+    for (unsigned i = 0; i < 16; ++i) {
+        vka_range u = d->b.ubo[0][i];
+        size_t bytes = u.size < sizeof words ? u.size : sizeof words;
+        if (!u.addr || bytes < 8 || !rd_cb(NULL, u.addr, words, bytes)) continue;
+        for (size_t j = 0; j + 2 <= bytes / 4; ++j) {
+            uint64_t address;
+            memcpy(&address, words + j, sizeof address);
+            if (!address || (address & 1) || !vka_addr(address, 1, NULL, NULL, NULL)) continue;
+            rt_note_input(&rt_missing, address, count, missed);
+        }
+    }
+}
+
+int vka_rt_missing_vertices(uint64_t address, unsigned count) {
+    return rt_missing.failed || rt_find_input(&rt_missing, address, count) < rt_missing.n;
+}
+
 void vka_draw(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
     static int tick;
-    if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) { draw_body(d, rt, has_rt, sc, has_sc, dw, di); return; }
-    tick = 0; g_prof = 1; g_pt_ph = -1;
-    uint64_t t0 = cntvct();
-    draw_body(d, rt, has_rt, sc, has_sc, dw, di);
-    g_pt_tot += cntvct() - t0; g_pt_n++; g_prof = g_prof_all;
+    int producer = V.ray_query && d->rast_discard && dw && !dw->ind && dw->count > 0;
+    uint64_t before = g_skipped;
+    if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) {
+        draw_body(d, rt, has_rt, sc, has_sc, dw, di);
+    } else {
+        tick = 0; g_prof = 1; g_pt_ph = -1;
+        uint64_t t0 = cntvct();
+        draw_body(d, rt, has_rt, sc, has_sc, dw, di);
+        g_pt_tot += cntvct() - t0; g_pt_n++; g_prof = g_prof_all;
+    }
+    if (producer && (before != g_skipped || rt_missing.n)) rt_vertex_outputs(d, dw->count, before != g_skipped);
 }
 // Lower vegetation detail removes only the profile's reviewed mesh draws.
 static int vegetation_cut(const vka_dstate *d, vka_shader *const *sh) {
