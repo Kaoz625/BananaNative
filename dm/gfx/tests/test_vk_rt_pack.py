@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from test_dmsh_rt_build import record
 from test_dmsh_rt_package import write_rt_modules
-from vk_rt_pack import current_manifests, lower_pointers, specialize
+from vk_rt_pack import current_manifests, lower_pointers, package, specialize
 
 
 class RayPrograms(unittest.TestCase):
@@ -29,13 +29,32 @@ class RayPrograms(unittest.TestCase):
                 self.assertEqual(manifest['rt'], job['rt'])
                 self.assertEqual(manifest['code_bytes'], (dest / job['code']).stat().st_size)
             self.assertEqual(sorted(keys), [(1, 3, 4), (2, 3, 4)])
+            # A stale manifest can keep the same entry IDs while changing
+            # which guest modules the compiled program claims to implement.
+            manifest['modules'][0]['metadata_sha256'] = '00' * 32
+            variant = dest / (job['key'] + '.manifest')
+            variant.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, 'manifest does not match'):
+                package(variant, dest, dest, None)
             (dest / 'rt_stale.manifest').touch()
             self.assertEqual(len(current_manifests(dest)), 2)
             (dest / 'jobs.json').write_text(json.dumps(jobs * 2))
             with self.assertRaisesRegex(ValueError, 'distinct'):
                 current_manifests(dest)
+            index = root / 'rt_modules.tsv'
+            rows = index.read_text()
+            index.write_text(rows.replace('0000000000000002', '0000000000000001'))
+            with self.assertRaisesRegex(ValueError, 'duplicate RT module'):
+                specialize(root, dest)
+            index.write_text(rows)
             path = root / 'rt_modules.bin'
             data = path.read_bytes()
+            path.write_bytes(data + b'X')
+            with self.assertRaisesRegex(ValueError, 'unindexed'):
+                specialize(root, dest)
+            path.write_bytes(data[:48])
+            with self.assertRaisesRegex(ValueError, 'inconsistent'):
+                specialize(root, dest)
             path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
             with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                 specialize(root, dest)

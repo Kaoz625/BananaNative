@@ -5,6 +5,7 @@ xlate_run results with --results. See android/SHADERS.md. All outputs stay
 in the game work folder. The host checks both shader and metadata hashes.
 """
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -87,9 +88,15 @@ def android_module(data, result):
     return m.data(), surfaces.pop()
 
 
+def variant_key(plan):
+    return 'rt_' + hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()[:32]
+
+
 def package(manifest, results, dest, validator, optimizer=None):
     name = manifest.stem
     plan = json.loads(manifest.read_text())
+    if variant_key(plan) != name:
+        raise ValueError('RT variant manifest does not match job key')
     path, = results.rglob(name + '.spv')
     result = json.loads(path.with_suffix('.res.json').read_text())
     rt = result['rt']
@@ -136,7 +143,6 @@ def specialize(root, dest):
     at registration. Never infer shader identity from game names.
     """
     import csv
-    import hashlib
     import itertools
     import dmsh_rt_build as rt
 
@@ -144,7 +150,7 @@ def specialize(root, dest):
     with (root / 'rt_modules.bin').open('rb') as binary, (root / 'rt_modules.tsv').open(encoding='utf8') as index:
         for i, row in enumerate(csv.DictReader(index, delimiter='\t')):
             header = binary.read(56)
-            if header[:8] != b'BTCDBTCD' or int(row['index']) != i:
+            if len(header) != 56 or header[:8] != b'BTCDBTCD' or int(row['index']) != i:
                 raise ValueError('inconsistent module package')
             ctl_size, code_size = struct.unpack_from('<II', header, 40)
             code = binary.read(code_size)
@@ -152,7 +158,11 @@ def specialize(root, dest):
             if len(control) != ctl_size or len(code) != code_size:
                 raise ValueError('truncated RT module')
             key = row['dm_ctl_sha16']
+            if key in items:
+                raise ValueError('duplicate RT module key')
             items[key] = dict(key=key, control=control, code=code)
+        if binary.read(1):
+            raise ValueError('unindexed RT module data')
     dest.mkdir(parents=True, exist_ok=True)
     jobs = []
     for path in sorted(root.glob('rt_*.manifest')):
@@ -171,7 +181,7 @@ def specialize(root, dest):
             if len(jobs) >= 128:
                 raise ValueError('too many program combinations, select a smaller input package')
             plan = rt.make_job(group)
-            name = 'rt_' + hashlib.sha256(json.dumps(plan.manifest, sort_keys=True).encode()).hexdigest()[:32]
+            name = variant_key(plan.manifest)
             job, = json.loads(path.with_suffix('.json').read_text())
             job.update(key=name, code=name+'.code', rt=plan.rt)
             (dest / job['code']).write_bytes(plan.code)
