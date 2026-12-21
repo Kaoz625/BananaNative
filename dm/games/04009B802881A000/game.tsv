@@ -24,9 +24,11 @@ shader_versions	v0
 # the guest Vulkan layer's fixes this game needs (vka_guest.c; each DM_VK_GUEST_* switch overrides): mailbox (SDL3 asks for MAILBOX and aborts without it), resolve_again
 # (Qualcomm's driver leaves the resolve attachments of a pass that draws nothing: SDL resolves the 4x scene that way, black frames), align_uploads (BC3 uploads 8 bytes off a
 # texel block: garbled backgrounds on Qualcomm), pcache (SDL makes pipelines without a pipeline cache, the same ones again every frame at some screens: a compile each time),
-# pdedup (those pipelines are new driver objects each time, never destroyed: memory grew)
-guest_vk	mailbox resolve_again align_uploads pcache pdedup
-# the host's frame limit by default: 60, the rate it ran at before; with it the launcher's Frame rate cap row offers a frame limit
+# pdedup (those pipelines are new driver objects each time, never destroyed: memory grew), high_rate (a frame limit above 60 paces its swapchain; the game counts each frame
+# as 1/60 s of game time, so patches.py's clock gate gives each frame its real length at every limit, 60 included, see the note's Game speed)
+guest_vk	mailbox resolve_again align_uploads pcache pdedup high_rate
+# the host's frame limit by default: 60, the rate it ran at before; with it the launcher's Frame rate cap row offers a frame limit, and with guest_vk high_rate also
+# 120 and 90 where the display has a mode that fast and Android's refresh setting allows it
 fps_limit	60
 
 # ---- Input ----

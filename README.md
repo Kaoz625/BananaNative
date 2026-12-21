@@ -33,7 +33,7 @@ A version starting with `v` is a package revision. The app checks your dump agai
 | [Kirby Air Riders](dm/games/040077201BE50000/README.md) | 1.3.3 | Experimental |  |
 | [Kirby and the Forgotten Land - Nintendo Switch 2 Edition](dm/games/04004D300C5AE001/README.md) | 1.1.0 | Experimental | Includes Star-Crossed World. Select the Switch 2 Edition in game settings. |
 | [Mario Tennis Fever](dm/games/0400D4201C6EA000/README.md) | 1.1.1 | Experimental | 60 fps on Turnip. Some Qualcomm drivers stall. |
-| [Mewgenics](dm/games/04009B802881A000/README.md) | 1.1.21220 | Experimental | 60 fps on the tested device. Touch works as a mouse. |
+| [Mewgenics](dm/games/04009B802881A000/README.md) | 1.1.21220 | Experimental | Up to 120 fps where the display allows it. Touch works as a mouse. |
 | [Nintendo Switch 2 Welcome Tour](dm/games/040057C02159A000/README.md) | v262144 | Experimental |  |
 | [Orbitals](dm/games/040032B023CA4000/README.md) | 1.1.2.0 | Experimental | Play Local needs two controllers. |
 | [Splatoon Raiders](dm/games/0400380020056000/README.md) | v65536 | Experimental | Boots, but frame rates are too low for play. |
