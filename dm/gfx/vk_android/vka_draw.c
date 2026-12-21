@@ -25,6 +25,7 @@
 #include "vka_vdef.h"
 #include "vka_dsplanes.h"
 #include "vka_rp_area.h"
+#include "vka_fgrules.h"
 #include <math.h>
 #include <stdio.h>
 #include <stddef.h>
@@ -3777,13 +3778,14 @@ static int ndsr_iface(const vka_shader *s) {
 // Qualcomm's Snapdragon Game Super Resolution 1 (vka_ndsr_sgsr.h, dm/gfx/vk_android/sgsr/ndsr_sgsr.comp, BSD-3-Clause): a 12-tap Lanczos-like scale with edge-adaptive
 // sharpening in one compute pass, made for Adreno. The same contract as FSR's passes (ndsr_fsr): the layouts, sampler and pass of nf_ready / nf_pass, the stores of
 // fsr/ndsr_out.h (B10G11R11 as floats where it has storage use, else packed words through an R32_UINT view), sq squares at the end. 0 = not done: the caller runs FSR 1
-static struct { VkPipeline p[NS_COUNT][2]; signed char bad[NS_COUNT][2]; } g_sg;   // [store (ns_store)][sq]
-static int ndsr_sgsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int sq, const int rc[8]) {   // fb: the output texture's format (vka_tex_id_vkfmt); rc: ndsr_rects
+static struct { VkPipeline p[NS_COUNT][2][2]; signed char bad[NS_COUNT][2][2]; } g_sg;   // [store (ns_store)][sq][a0]
+// a0: the RGBA8 store writes alpha 0 (specialization constant 2, NDSR headers of interface 3: fsr/ndsr_out.h NDSR_ALPHA_SPEC; vka_fgrules.h fgr_ui_alpha decides it)
+static int ndsr_sgsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int sq, const int rc[8], int a0) {   // fb: the output texture's format (vka_tex_id_vkfmt); rc: ndsr_rects
     int ns = ns_store(fb);
     if (!nf_ready() || ns < 0 || !(a->usage & VK_IMAGE_USAGE_SAMPLED_BIT)) return 0;
-    int packed = ns == NS_PACKED;
-    VkPipeline *pp = &g_sg.p[ns][sq];
-    if (!*pp && !g_sg.bad[ns][sq]) {   // made at first use, by store and input encoding (specialization constant 0)
+    int packed = ns == NS_PACKED; a0 = a0 && ns == NS_RGBA8 && VKA_NDSR_SGSR_ABI >= 3;
+    VkPipeline *pp = &g_sg.p[ns][sq][a0];
+    if (!*pp && !g_sg.bad[ns][sq][a0]) {   // made at first use, by store, input encoding (specialization constant 0) and alpha (constant 2)
 #ifdef __ANDROID__
         static const uint32_t *const code[NS_COUNT] = {vka_ndsr_sgsr, vka_ndsr_sgsr_packed, vka_ndsr_sgsr_rgba8, vka_ndsr_sgsr_rgb10};
         static const size_t size[NS_COUNT] = {sizeof vka_ndsr_sgsr, sizeof vka_ndsr_sgsr_packed, sizeof vka_ndsr_sgsr_rgba8, sizeof vka_ndsr_sgsr_rgb10};
@@ -3796,12 +3798,12 @@ static int ndsr_sgsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int
 #endif
         VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = size[ns], .pCode = code[ns]};
         VkShaderModule m = VK_NULL_HANDLE; VkResult r = vk.vkCreateShaderModule(V.dev, &mi, NULL, &m);
-        uint32_t sv = (uint32_t)sq; VkSpecializationMapEntry se = {0, 0, 4}; VkSpecializationInfo spi = {1, &se, sizeof sv, &sv};
+        uint32_t sv[2] = {(uint32_t)sq, (uint32_t)a0}; VkSpecializationMapEntry se[2] = {{0, 0, 4}, {2, 4, 4}}; VkSpecializationInfo spi = {a0 ? 2u : 1u, se, a0 ? 8u : 4u, sv};   // (constant 2 only when set: the modules before interface 3 have none)
         VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT,
                                           .module = m, .pName = "main", .pSpecializationInfo = &spi}, .layout = g_nf.lay};
         if (!r) r = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, pp);
         if (m) vk.vkDestroyShaderModule(V.dev, m, NULL);
-        if (r) { *pp = VK_NULL_HANDLE; g_sg.bad[ns][sq] = 1; VRED("NDSR SGSR: pipeline (%s, input %s): %d: FSR 1 instead", ns == NS_RGB10 ? "RGB10A2" : ns == NS_RGBA8 ? "RGBA8" : packed ? "packed" : "floats", sq ? "sqrt" : "linear", r); }
+        if (r) { *pp = VK_NULL_HANDLE; g_sg.bad[ns][sq][a0] = 1; VRED("NDSR SGSR: pipeline (%s%s, input %s): %d: FSR 1 instead", ns == NS_RGB10 ? "RGB10A2" : ns == NS_RGBA8 ? "RGBA8" : packed ? "packed" : "floats", a0 ? ", alpha 0" : "", sq ? "sqrt" : "linear", r); }
     }
     if (!*pp) return 0;
     VkImageLayout la = VK_IMAGE_LAYOUT_GENERAL, lb = VK_IMAGE_LAYOUT_GENERAL;
@@ -3814,11 +3816,11 @@ static int ndsr_sgsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int
     vka_barrier(g_cb);
     nf_pass(*pp, va, la, vb, lb, pc, (uint32_t)rc[6], (uint32_t)rc[7]);
     vka_barrier(g_cb);
-    static uint32_t lw, lh, lo, lk; if (a->w != lw || a->h != lh || b->w != lo || (uint32_t)(sq << 2 | ns) != lk) {   // logged again at every size or mode change
-        lw = a->w; lh = a->h; lo = b->w; lk = (uint32_t)(sq << 2 | ns);
+    static uint32_t lw, lh, lo, lk; if (a->w != lw || a->h != lh || b->w != lo || (uint32_t)(a0 << 3 | sq << 2 | ns) != lk) {   // logged again at every size or mode change
+        lw = a->w; lh = a->h; lo = b->w; lk = (uint32_t)(a0 << 3 | sq << 2 | ns);
         VLOG("NDSR upscaler replaced by SGSR 1: %dx%d at %d,%d of %ux%u -> %dx%d at %d,%d of %ux%u, input %s, output %s (DM_VK_NDSR: 0 the game's network, 1 the stretch, 2 FSR 1, 3 nearest, 4 SGSR 1)",
              rc[2], rc[3], rc[0], rc[1], a->w, a->h, rc[6], rc[7], rc[4], rc[5], b->w, b->h, sq ? "sqrt(colour), squared at the end" : "linear",
-             ns == NS_RGB10 ? "RGB10A2" : ns == NS_RGBA8 ? "RGBA8" : packed ? "packed words (R32_UINT view)" : "floats"); }
+             ns == NS_RGB10 ? "RGB10A2" : ns == NS_RGBA8 ? (a0 ? "RGBA8, alpha 0 (fg_ui_alpha: the HUD's coverage for frame generation's UI layer)" : "RGBA8") : packed ? "packed words (R32_UINT view)" : "floats"); }
     return 1;
 }
 // ---------- Dispatch order ----------
@@ -4173,12 +4175,15 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
           if (!fmt_ok) VRED("NDSR blit: format %d -> %d cannot be blitted with a linear filter on this device: FSR or the network (DM_VK_NDSR)", a->f.vk, b->f.vk);
         }
         // Each stand-in that ran tells frame generation's UI layer (vka_fgui.c, fg_ui_src ndsr: nothing without it) the window rectangle it wrote, the picture without UI
-        if (fits && mode == 4 && (ndsr_sgsr(tin, tout, a, b, fb, sq, rc) || ndsr_fsr(tin, tout, a, b, fb, sq, 0, rc))) { vka_fgui_ndsr(g_cb, b, VK_IMAGE_LAYOUT_GENERAL, rc + 4, NDSR_RECTS); g_dispatches++; return; }   // SGSR 1, else FSR 1
+        // fg_ui_alpha 1: SGSR writes the window's alpha 0, decided once here for the frame's snapshot (fgr_ui_alpha: the key, interface 3, the RGBA8 store, the route, frame generation on and available, the UI layer pass)
+        int ui_a = 0, ui_r = fits && mode == 4 && vka_fgui_ndsr_route(&ui_a), a0 = ui_r && fgr_ui_alpha(ui_a, VKA_NDSR_SGSR_ABI, ns_store(fb) == NS_RGBA8, ui_r, vka_fg_on(), vka_fgui_ndsr_pass());
+        if (fits && mode == 4 && ndsr_sgsr(tin, tout, a, b, fb, sq, rc, a0)) { vka_fgui_ndsr(g_cb, b, VK_IMAGE_LAYOUT_GENERAL, rc + 4, NDSR_RECTS, a0); g_dispatches++; return; }   // SGSR 1, else FSR 1
+        if (fits && mode == 4 && ndsr_fsr(tin, tout, a, b, fb, sq, 0, rc)) { vka_fgui_ndsr(g_cb, b, VK_IMAGE_LAYOUT_GENERAL, rc + 4, NDSR_RECTS, 0); g_dispatches++; return; }
         // FSR 1, or for sqrt(colour) every mode (a blit cannot square), as compute passes; then the blit; else the network
         // A blit of part of the input may sample the texels beside it (Vulkan clamps a blit's filter at the image's edges only): the bilinear or nearest pass instead, whose
         // taps stay inside the rectangle. Where that pass cannot run either, the network does: never the blit
         int crop_in = rc[0] || rc[1] || (uint32_t)rc[2] != (a ? a->w : 0) || (uint32_t)rc[3] != (a ? a->h : 0);
-        if (fits && (mode == 2 || sq || crop_in) && ndsr_fsr(tin, tout, a, b, fb, sq, mode == 2 ? 0 : mode == 3 ? 2 : 1, rc)) { vka_fgui_ndsr(g_cb, b, VK_IMAGE_LAYOUT_GENERAL, rc + 4, NDSR_RECTS); g_dispatches++; return; }
+        if (fits && (mode == 2 || sq || crop_in) && ndsr_fsr(tin, tout, a, b, fb, sq, mode == 2 ? 0 : mode == 3 ? 2 : 1, rc)) { vka_fgui_ndsr(g_cb, b, VK_IMAGE_LAYOUT_GENERAL, rc + 4, NDSR_RECTS, 0); g_dispatches++; return; }
         if (fits && crop_in) {
           static uint64_t seen[16]; int k = 0; for (; k < 16 && seen[k] && seen[k] != sh[5]->key; k++) {}
           if (k < 16 && !seen[k]) { seen[k] = sh[5]->key; VLOG("NDSR network %016llx: no crop-aware pass ran for its %dx%d at %d,%d of %ux%u input (a blit could sample beside it): the network runs",
@@ -4197,7 +4202,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
           static uint32_t lw, lh, lo; if (a->w != lw || a->h != lh || b->w != lo) { lw = a->w; lh = a->h; lo = b->w; noted = 0; }   // logged again at every size change
           { static uint64_t seen[16]; int k = 0; for (; k < 16 && seen[k] && seen[k] != sh[5]->key; k++) {} if (k < 16 && !seen[k]) { seen[k] = sh[5]->key; VLOG("NDSR network %016llx replaced by a linear blit (%dx%d at %d,%d of %ux%u -> %dx%d at %d,%d of %ux%u)", (unsigned long long)sh[5]->key, rc[2], rc[3], rc[0], rc[1], a->w, a->h, rc[6], rc[7], rc[4], rc[5], b->w, b->h); } }
           if (noted++ < 1) VLOG("NDSR upscaler replaced by a linear blit: texture %d (%dx%d at %d,%d of %ux%u) -> image %d (%dx%d at %d,%d of %ux%u), layouts %d -> %d (DM_VK_NDSR=0: the network)", tin, rc[2], rc[3], rc[0], rc[1], a->w, a->h, tout, rc[6], rc[7], rc[4], rc[5], b->w, b->h, la, lb);
-          vka_fgui_ndsr(g_cb, b, lb, rc + 4, NDSR_RECTS);
+          vka_fgui_ndsr(g_cb, b, lb, rc + 4, NDSR_RECTS, 0);
           g_dispatches++;
           return;
         }

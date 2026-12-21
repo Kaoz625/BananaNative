@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Regenerates vka_ndsr_fsr.h and vka_ndsr_sgsr.h, the SPIR-V of the neural upscaler's stand-ins (vka_draw.c, DM_VK_NDSR), from fsr/ and sgsr/ with the NDK's glslc, as their
 # comments say, and writes the passes' interface into each (fsr/ndsr_out.h NDSR_ABI) as VKA_NDSR_FSR_ABI / VKA_NDSR_SGSR_ABI: vka_draw.c takes the network's rectangles and
-# RGBA8 outputs only when both headers are of interface 2, so the host code and the passes that read them come on together. Both headers are made before either is written,
+# RGBA8 outputs only when both headers are of interface 2 or later, so the host code and the passes that read them come on together. Both headers are made before either is written,
 # so a failed run leaves the pair as it was. Run it from anywhere after changing a pass; --check compares instead of writing (exit 1 when a header differs). glslc: $GLSLC,
 # else the NDK's (shader-tools, under $ANDROID_NDK_HOME or $ANDROID_HOME/ndk/<newest>), else PATH; spirv-val beside it checks each module when it is there (through a
 # temporary file of the run's own: concurrent runs do not share one)
@@ -85,7 +85,7 @@ def main():
     made = []   # both headers first: a glslc or spirv-val failure writes neither
     for name, macro, head, mods, amd in HEADERS:
         out = [head, "#pragma once", "#include <stdint.h>",
-               f"#define {macro} {n}   // the passes' interface (fsr/ndsr_out.h NDSR_ABI): vka_draw.c takes the network's rectangles and RGBA8 outputs when both headers say 2"]
+               f"#define {macro} {n}   // the passes' interface (fsr/ndsr_out.h NDSR_ABI): vka_draw.c takes the network's rectangles and RGBA8 outputs when both headers say 2 or later"]
         for arr, src, defines in mods:
             w = words(glslc, src, defines, amd)
             out.append(f"static const uint32_t {arr}[] = {{")
