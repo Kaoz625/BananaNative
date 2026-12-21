@@ -234,4 +234,21 @@ class Run(unittest.TestCase):
                                     REPO / 'linux/appimage', h / 'log'], env={'PATH': f'{h}/bin:/usr/bin:/bin'}, capture_output=True, text=True, timeout=30)
                 self.assertEqual((r.stderr, r.returncode), ('', rc)); self.assertLess(time.monotonic() - start, 8)
 
+    def test_a_window_that_stops_reading_holds_nothing(self):
+        lines = 'i=0; while [ $i -lt 20000 ]; do echo "progress $i 20000"; i=$((i+1)); done; echo > "$0.ready"'   # (far more than a pipe holds)
+        for window, job, signals, rc in (('exec sleep 60', lines, (), 75), ('head -c 9 > /dev/null; exec sleep 60', lines, (), 75), ('exec sleep 60', lines + '; exec sleep 60', (signal.SIGTERM,), 75),
+                                         ('sleep 2; exec cat > "$0.got"', lines, (), 0), ('exec cat > "$0.got"', lines + '; exit 3', (), 1), ('exec 0<&-; exec sleep 60', lines, (), 75)):
+            with self.subTest(window=window, signals=signals, rc=rc), tempfile.TemporaryDirectory(prefix='nx test ') as t:
+                h = Path(t); put(h, {'bin/zenity': f'#!/bin/sh\n{window}\n', 'job': job + '\n'}); (h / 'bin/zenity').chmod(0o755)
+                p = subprocess.Popen([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pack_run as R; R.WINDOW_S = 4; sys.exit(R.run(sys.argv[2], "text", ["sh", sys.argv[3]]))',
+                                      REPO / 'linux/appimage', h / 'log', h / 'job'], env={'PATH': f'{h}/bin:/usr/bin:/bin'}, stderr=subprocess.PIPE, text=True)
+                try:
+                    while not (h / 'job.ready').exists(): time.sleep(0.02)
+                    time.sleep(0.5 if signals else 0)
+                    for s in signals: p.send_signal(s)
+                    self.assertEqual((p.communicate(timeout=15)[1], p.returncode), ('', rc))
+                finally: p.kill(); p.communicate()
+                if 'got' in window: self.assertTrue((h / 'bin/zenity.got').read_text().endswith('# Shaders: 19999 of 20000\n'))   # (a slow one still gets every line)
+
+
 if __name__ == '__main__': unittest.main()

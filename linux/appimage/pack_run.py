@@ -15,7 +15,7 @@ import sys
 import time
 
 CANCELLED = 75
-WINDOW_S = 10   # what the window gets to close by itself after the end of the output
+WINDOW_S = 10   # what the window gets, once the command ended, to read the rest of the output and close by itself
 TERM_S = 3   # what the command gets to end by itself (a code rewrite whose workers got the signal too can wait for them for good)
 
 
@@ -67,24 +67,33 @@ def run(log, text, command):
     finally: end_all()
 
 
+def feed(window, left):
+    """Gives the window what its pipe takes now, never waiting for it (one that stopped reading would hold everything here); returns what is left"""
+    try:
+        while left: left = left[os.write(window.stdin.fileno(), left):]
+    except BlockingIOError: return left
+    except OSError: pass   # (it is gone, or reads no more: its exit status tells)
+    return b''
+
+
 def packing(log, text, command, stop):
     with open(log, 'w') as out, open(log, encoding='utf-8', errors='replace', newline='\n') as seen:
-        window = subprocess.Popen(['zenity', '--title=Prepare a game', '--width=520', '--progress', '--auto-close', '--ok-label=Close', '--text=' + text], stdin=subprocess.PIPE, text=True,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        window = subprocess.Popen(['zenity', '--title=Prepare a game', '--width=520', '--progress', '--auto-close', '--ok-label=Close', '--text=' + text], stdin=subprocess.PIPE, bufsize=0,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); os.set_blocking(window.stdin.fileno(), False); left = b''
         # (close_fds: the command holds the stage's lock too, which AppRun has open)
         job = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, close_fds=False); rest = ''
         while True:
             rc = job.poll(); *lines, rest = (rest + seen.read()).split('\n')
-            try: window.stdin.write(''.join(map(progress, lines))); window.stdin.flush()
-            except OSError: pass   # (it is gone: seen below)
+            left = feed(window, left + ''.join(map(progress, lines)).encode())
             if stop: return CANCELLED
             if rc is not None: break
             if window.poll() is not None: return CANCELLED
             time.sleep(0.1)
-        try: window.stdin.close()   # (the end of the output closes the window)
-        except OSError: pass
         end = time.monotonic() + WINDOW_S
-        while window.poll() is None and not stop and time.monotonic() < end: time.sleep(0.05)
+        while window.poll() is None and not stop and time.monotonic() < end:
+            left = feed(window, left)
+            if not left: window.stdin.close()   # (the end of the output closes the window)
+            time.sleep(0.05)
         if stop or window.poll() != 0: return CANCELLED   # (Cancel at the last moment counts, and so does a window that never said the end was seen: still open, or failed)
         return 0 if rc == 0 else 1
 
