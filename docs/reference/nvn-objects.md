@@ -62,8 +62,8 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 ### Missing vertex writes before an acceleration structure build
 
 - **Symptom:** The GPU hangs building a bottom-level acceleration structure while ordinary shaders are still compiling. Disabling the ray dispatch alone does not prevent it.
-- **Cause:** A skipped rasterizer-discard draw can leave the position buffer uninitialized. The subsequent build consumes those positions even when no rays are traced.
-- **Fix:** For skipped direct vertex draws, track candidate addresses from vertex uniforms alongside the vertex count. Without the shader this match is a heuristic. Submit zero primitives for matching geometry until a matching draw runs. Keep geometry slots, allocation sizes and instance references intact.
+- **Cause:** A skipped rasterizer-discard draw can leave the position buffer uninitialized. The subsequent build consumes those positions even when no rays are traced. On Qualcomm, a top-level build referencing empty structures or null addresses could still hang during a partial shader reload. The internal driver failure is unknown.
+- **Fix:** For skipped direct vertex draws, track candidate addresses from vertex uniforms alongside the vertex count. Without the shader this match is a heuristic. Submit zero primitives for matching geometry until a matching draw runs. Keep geometry slots and allocation sizes intact. Carry availability through copies. Build a zero-instance scene when all bottom-level structures are unavailable. For a partially available scene, keep the instance indices and shader offsets, use a built structure for each missing reference and set its visibility mask to zero so no ray can hit it.
 - **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#experimental-ray-tracing).
 
 ### Acceleration structure sizes left unwritten (NVN2 ray tracing)

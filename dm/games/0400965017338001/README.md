@@ -18,7 +18,7 @@ Tested on an AYN Thor (Adreno 740, Android 13) with the system driver and Turnip
 
 The scene rendered at about 13 FPS on the system driver and 9 FPS on Turnip with RT enabled. On the 2026-12-21 retest, the system driver also reached the Local / With Friends / Worldwide menu. Performance and gameplay beyond that menu remain open.
 
-**Resolved (2026-12-21)** The Qualcomm stall at frame 94 reproduced with the ordinary shader layer disabled. Of 31 position buffers, 22 contained nonfinite values and four were all zero. All 31 matched earlier rasterizer-discard draws by vertex count and the pointer at word 24 of vertex uniform buffer 6. With shaders ready, none showed either defect. After the fix both drivers completed the dispatch with the layer disabled (zero probe hits) and loaded (512 hits).
+**Resolved (2026-12-21)** The Qualcomm stall at frame 94 reproduced with the ordinary shader layer disabled. Of 31 position buffers, 22 contained nonfinite values and four were all zero. All 31 matched earlier rasterizer-discard draws by vertex count and the pointer at word 24 of vertex uniform buffer 6. With shaders ready, none showed either defect. After the fix both drivers completed the dispatch with the layer disabled (zero probe hits) and loaded (512 hits). The Qualcomm run also stalled during partial compilation until the host stopped passing empty structures and null references to the top-level build. Replaying the 64, 129 and 270 shader libraries in one process restored the stage and audience without a restart.
 
 ## Found on this game
 

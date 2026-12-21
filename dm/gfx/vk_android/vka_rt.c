@@ -22,7 +22,7 @@ typedef struct accel {
     VkDeviceAddress address;
     VkBuffer buf;
     VkDeviceMemory mem;
-    int compactable;
+    int compactable, inactive;
 } accel;
 int vka_rt_enabled(void) { return V.ray_query; }
 
@@ -151,12 +151,28 @@ static int compare(const void *x, const void *y) {
     return (a > b) - (a < b);
 }
 
+static int has_blas(void) {
+    for (accel *a = objects; a; a = a->next)
+        if (!a->inactive && a->type == VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR) return 1;
+    return 0;
+}
+
 static VkDeviceAddress instances(VkCommandBuffer cb, uint64_t addr, uint32_t count) {
-    struct { uint64_t src, dst, map, offsets; uint32_t count, entries; } args = {.count = count};
+    struct { uint64_t src, dst, map, offsets; uint32_t count, entries; uint64_t fallback; } args = {.count = count};
     if (!convert && !kernel(&convert, &convert_layout, VK_NULL_HANDLE, sizeof args, convert_words, sizeof convert_words)) return 0;
-    for (accel *a = objects; a; a = a->next) if (a->type == VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR) args.entries++;
+    for (accel *a = objects; a; a = a->next) if (a->type == VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR) {
+        args.entries++;
+        if (!a->inactive) args.fallback = a->address;
+    }
     if (!args.entries || !count || count > 65535 * 64) return 0;
     vka_span s;
+    if (!args.fallback) {
+        // Empty scene. Keep a valid input address and zero shader offsets.
+        args.offsets = scratch(4ull * count, 16, &sbt_stage);
+        if (!args.offsets) return 0;
+        memset(sbt_stage.ptr, 0, 4ull * count);
+        return args.offsets;
+    }
     args.src = stage(cb, addr, 64ull * count);
     args.dst = scratch(64ull * count, 16, &s);
     args.map = scratch(sizeof(mapping) * args.entries, 16, &s);
@@ -165,7 +181,7 @@ static VkDeviceAddress instances(VkCommandBuffer cb, uint64_t addr, uint32_t cou
     mapping *map = (void *)s.ptr;
     unsigned i = 0;
     for (accel *a = objects; a; a = a->next)
-        if (a->type == VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR) map[i++] = (mapping){a->guest, a->address};
+        if (a->type == VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR) map[i++] = (mapping){a->guest, a->inactive ? 0 : a->address};
     qsort(map, i, sizeof *map, compare);
     barrier(cb);
     vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, convert);
@@ -251,7 +267,7 @@ static int build(VkCommandBuffer cb, const nvn_as_build *b, size_t bytes) {
         if (g[i].type == 1 && vka_rt_missing_vertices(g[i].triangles.vertices, g[i].triangles.vertex_count)) {
             static int logged;
             if (!logged++) VLOG("[rt] empty geometry until its vertex shader writes the positions");
-        } else ranges[i].primitiveCount = counts[i];
+        } else ranges[i].primitiveCount = top && !has_blas() ? 0 : counts[i];
     }
     VkAccelerationStructureBuildGeometryInfoKHR info = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = top ? VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR : VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
@@ -261,15 +277,21 @@ static int build(VkCommandBuffer cb, const nvn_as_build *b, size_t bytes) {
     vk.vkGetAccelerationStructureBuildSizesKHR(V.dev, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, counts, &sizes);
     // Reserve scratch before replacing a live structure or its instance offsets.
     vka_span s;
-    if (sizes.buildScratchSize && !(info.scratchData.deviceAddress = scratch(sizes.buildScratchSize, V.as_scratch_alignment, &s))) goto end;
+    int inactive = !top;
+    for (unsigned i = 0; i < b->count; i++) if (ranges[i].primitiveCount) inactive = 0;
+    if (!inactive && sizes.buildScratchSize && !(info.scratchData.deviceAddress = scratch(sizes.buildScratchSize, V.as_scratch_alignment, &s))) goto end;
     accel *a = storage(b->destination, info.type, sizes.accelerationStructureSize, top ? counts[0] : 0);
     if (!a) goto end;
+    a->compactable = !!(b->flags & NVN_AS_ALLOW_COMPACTION);
+    a->inactive = inactive;
+    // A wholly unavailable BLAS contributes only inactive instances. Never
+    // give traversal a reference to a structure with no built primitives.
+    if (inactive) { ok = 1; goto end; }
     if (top) {
         barrier(cb);
         vk.vkCmdCopyBuffer(cb, sbt_stage.buf, a->buf, 1, &(VkBufferCopy){sbt_stage.off, a->sbt_offset, 4ull * a->count});
     }
     info.dstAccelerationStructure = a->handle;
-    a->compactable = !!(b->flags & NVN_AS_ALLOW_COMPACTION);
     barrier(cb);
     vka_enc_sync();
     const VkAccelerationStructureBuildRangeInfoKHR *range = ranges;
@@ -291,6 +313,9 @@ static int copy_as(VkCommandBuffer cb, const p_as_copy *p) {
     // descriptor allocation and can consume its size report without a GPU stall.
     accel *dst = storage(p->destination, src->type, src->size, src->count);
     if (!dst) return 0;
+    dst->compactable = src->compactable;
+    dst->inactive = src->inactive;
+    if (dst->inactive) return 1;
     VkCopyAccelerationStructureInfoKHR ci = {VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR,
         .src = src->handle, .dst = dst->handle,
         .mode = p->compact ? VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR : VK_COPY_ACCELERATION_STRUCTURE_MODE_CLONE_KHR};
@@ -298,7 +323,6 @@ static int copy_as(VkCommandBuffer cb, const p_as_copy *p) {
     vka_enc_sync();
     vk.vkCmdCopyAccelerationStructureKHR(cb, &ci);
     if (src->count) vk.vkCmdCopyBuffer(cb, src->buf, dst->buf, 1, &(VkBufferCopy){src->sbt_offset, dst->sbt_offset, 4ull * src->count});
-    dst->compactable = src->compactable;
     barrier(cb);
     return 1;
 }
