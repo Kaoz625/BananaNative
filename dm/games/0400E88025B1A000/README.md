@@ -101,7 +101,7 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 
 ## Open
 
-- AYN Thor, Qualcomm system driver, RT off (2026-12-21). The opening faulted in `vkEndCommandBuffer` with the encoder thread disabled and with allocation callbacks restricted to pipelines. One run using the driver allocator passed this point. The allocator's role remains unclear. Validation also reported event ordering and combined clip/cull distance limits.
+- AYN Thor, Qualcomm system driver, RT off (2026-12-21). The opening faulted in `vkEndCommandBuffer` with the encoder thread disabled and with allocation callbacks restricted to pipelines. With the arena off, both the driver allocator and the custom callbacks failed later inside the driver's `vkResetCommandBuffer` during submission slot reuse. Scudo reported a misaligned deallocation with the driver allocator. With callbacks, the driver passed an invalid pointer to `hm_free`. The source of that pointer remains open. With the arena enabled, two 50-second runs with `DM_VK_CB_RELEASE=1` reached frames 1377 and 1373. The intervening default reset run crashed after frame 843. Releasing resources on reset is a diagnostic, not a confirmed fix. Turnip 27.0 R3 advanced to frame 1404 with validation enabled. Validation also reported event ordering and combined clip/cull distance limits.
 
 - Played start to finish by one player (no phone or driver recorded) and to the first scenes on both drivers by us; frame rate, memory use and online modes are open.
 - High memory footprint: 8.5 GB resident, 4 GB GPU; evaluate phone memory pressure and `tex_soft` applicability when run on hardware.
