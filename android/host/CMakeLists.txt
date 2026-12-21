@@ -37,6 +37,29 @@ add_custom_command(OUTPUT ${GEN}/depth_copy_words.h
   COMMAND ${NX_GLSLC} -O --target-env=vulkan1.1 -mfmt=c ${DEPTH_COPY} -o ${GEN}/depth_copy_words.h
   DEPENDS ${DEPTH_COPY} VERBATIM)
 add_custom_target(nx_depth_copy DEPENDS ${GEN}/depth_copy_words.h)
+# Forward-Z FSR 3.1 needs the depth conversion shader even in a fresh checkout.
+find_program(NX_SPIRV_VAL spirv-val PATHS ${NDK_SHADER_TOOLS} NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+set(FSR_ZFLIP ${GFX}/vk_android/fsr/fsr3_zflip)
+set(FSR_ZFLIP_HEADER ${GEN}/vka_fsr3_zflip_spv.h)
+add_custom_command(OUTPUT ${FSR_ZFLIP_HEADER}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+  COMMAND ${CMAKE_COMMAND} -E env "GLSLC=${NX_GLSLC}" "SPIRV_VAL=${NX_SPIRV_VAL}"
+          ${Python3_EXECUTABLE} ${FSR_ZFLIP}_spv.py -o ${FSR_ZFLIP_HEADER}
+  DEPENDS ${FSR_ZFLIP}.comp ${FSR_ZFLIP}_spv.py VERBATIM)
+add_custom_target(nx_fsr_zflip DEPENDS ${FSR_ZFLIP_HEADER})
+set_property(SOURCE ${GFX}/vk_android/vka_fsr3.c APPEND PROPERTY OBJECT_DEPENDS ${FSR_ZFLIP_HEADER})
+# Generate both halves of the NDSR interface together, outside the source tree.
+set(NDSR_DIR ${GFX}/vk_android)
+set(NDSR_HEADERS ${GEN}/ndsr/vka_ndsr_fsr.h ${GEN}/ndsr/vka_ndsr_sgsr.h)
+add_custom_command(OUTPUT ${NDSR_HEADERS}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}/ndsr
+  COMMAND ${CMAKE_COMMAND} -E env "GLSLC=${NX_GLSLC}"
+          ${Python3_EXECUTABLE} ${NDSR_DIR}/ndsr_spv.py --out-dir ${GEN}/ndsr
+  DEPENDS ${NDSR_DIR}/ndsr_spv.py ${NDSR_DIR}/fsr/ndsr_out.h ${NDSR_DIR}/fsr/ndsr_crop.h
+          ${NDSR_DIR}/fsr/ndsr_easu.comp ${NDSR_DIR}/fsr/ndsr_rcas.comp
+          ${NDSR_DIR}/sgsr/ndsr_sgsr.comp ${NDSR_DIR}/sgsr/sgsr1.h ${NDSR_DIR}/sgsr/sgsr1_body.h
+          ${TP}/fidelityfx-fsr1/ffx_a.h ${TP}/fidelityfx-fsr1/ffx_fsr1.h VERBATIM)
+add_custom_target(nx_ndsr DEPENDS ${NDSR_HEADERS})
 set(RT_WORDS)
 foreach(kernel instances probe)
   set(src ${GFX}/vk_android/rt_${kernel}.comp)
@@ -148,7 +171,7 @@ function(nxhost_add tgt game)
     add_custom_target(${tgt}_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/game.py seed ${game} ${SEED_H} BYPRODUCTS ${SEED_H} COMMENT "prewarm seed ${game}")
   endif()
   add_library(${tgt} SHARED ${HOST_C} ${GFX_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-  add_dependencies(${tgt} ${tgt}_seed nx_gsr2_convert nx_depth_copy nx_rt_words)
+  add_dependencies(${tgt} ${tgt}_seed nx_gsr2_convert nx_depth_copy nx_fsr_zflip nx_ndsr nx_rt_words)
   target_include_directories(${tgt} PRIVATE ${GEN} ${GEN}/${game} ${GFX}/nvn/include ${TP}/vulkan-headers/include ${TP}/libvpx ${TP}/libvpx/config ${TP}/dav1d/include ${TP}/stb_vorbis ${HOST} ${NX_COOP_VENDOR_DIR})
   # DM_NUP_ZSTD: compressed files of a NUP container are decompressed with zstddec (dm/host/nup_image.h)
   target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD NX_ONLINE=1 NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)

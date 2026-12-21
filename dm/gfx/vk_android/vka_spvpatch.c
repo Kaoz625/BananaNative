@@ -1249,8 +1249,9 @@ static int pf_lit(uint32_t op, uint32_t k) {
     }
 }
 static int pf_mem_write(uint32_t op) { return op == OpStore || op == OpCopyMemory || op == OpCopyMemorySized || (op >= 228 && op <= 242) || op == 5614 || op == 5615 || op == 6035; }
+static int kd_unsafe(uint32_t op);
 static int pf_pass(const uint32_t *w, size_t nw, uint32_t set, uint32_t tex_binding, uint32_t fb_set, uint32_t fb_binding, unsigned flags, uint32_t alpha_spec, const uint32_t *last, uint32_t *rec, vec_t *o,
-                   int *sites, int *early, char *err, size_t errn) {
+                   int *sites, int *early, size_t *bounds_ep, char *err, size_t errn) {
 #define FAIL(...) do { snprintf(err, errn, __VA_ARGS__); goto fail; } while (0)
     uint32_t bound = w[3], nb = bound;
     uint32_t *psc = calloc(bound, 4), *rt = calloc(bound, 4), *dset = malloc(bound * 4), *dbind = malloc(bound * 4), *ity = calloc(bound, 4), *bi = calloc(bound, 4), *vsc = calloc(bound, 4);
@@ -1264,6 +1265,12 @@ static int pf_pass(const uint32_t *w, size_t nw, uint32_t set, uint32_t tex_bind
     for (size_t i = 5; i < nw;) {   // what the rewrite needs: types, the pool's variables, the sites, and whether a pixel shader's tests can run early
         uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
         if (!len || i + len > nw) FAIL("bad instruction at word %zu", i);
+        // An early depth failure changes helper lanes and subgroup participation.
+        // Leave these shaders, member built-ins and multiple entry points alone.
+        if (bounds_ep && (kd_unsafe(op) || op == 5381 /* OpIsHelperInvocationEXT */ ||
+            (op == OpDecorate && len >= 4 && w[i+2] == DecBuiltIn && w[i+3] == 23 /* HelperInvocation */) ||
+            (op == OpMemberDecorate && len >= 5 && w[i+3] == DecBuiltIn) ||
+            (op == OpEntryPoint && last_ep != nw))) goto fail;
         if (op == OpEntryPoint && len >= 3) { last_ep = i; if (model == UINT32_MAX) model = w[i + 1]; else if (model != w[i + 1]) FAIL("entry points of two execution models"); if (w[i + 1] >= 1 && w[i + 1] <= 3) vtx = 1; if (w[i + 1] == 0) vtx = 1; }
         else if (op == OpExecutionMode && len >= 3) { if (w[i + 2] == PF_EarlyFragmentTests) has_early = 1; if (w[i + 2] == PF_DepthReplacing || (w[i + 2] >= 14 && w[i + 2] <= 16)) depth_mode = 1; }
         else if (op == OpDecorate && len >= 4 && w[i + 1] < bound) {
@@ -1301,11 +1308,16 @@ static int pf_pass(const uint32_t *w, size_t nw, uint32_t set, uint32_t tex_bind
         }
         i += len;
     }
-    if (!nsites) { free(psc); free(rt); free(dset); free(dbind); free(ity); free(bi); free(vsc); free(pool); return 0; }
+    if (!nsites && !bounds_ep) { free(psc); free(rt); free(dset); free(dbind); free(ity); free(bi); free(vsc); free(pool); return 0; }
     if (model == UINT32_MAX || first_fn == nw) FAIL("no entry point or function");
     if (vtx && !(flags & VKA_PFB_VTX_STORES)) FAIL("a vertex-pipeline stage on a device without vertexPipelineStoresAndAtomics");
     int exports = depth_mode;
     for (uint32_t id = 1; id < bound; id++) if (bi[id] && vsc[id] == SCOutput + 1 && (bi[id] - 1 == PF_BIFragDepth || bi[id] - 1 == PF_BISampleMask || bi[id] - 1 == PF_BIStencilRef)) exports = 1;
+    if (bounds_ep) {
+        if (model == PF_Fragment && !has_early && !exports && !mem_writes && !nsites && kill)
+            *bounds_ep = last_ep;
+        goto done;
+    }
     // Early tests give the result late ones do: kind 1 always, kind 2 when the alpha test is off (its one discard, under the alpha_spec constant, the only one), 0 never
     int kind = model != PF_Fragment || has_early || exports || mem_writes ? 0 : !kill ? 1 : kill == 1 && aspec ? 2 : 0;
     int add_early = (flags & VKA_PFB_EARLY) && kind;
@@ -1381,6 +1393,7 @@ static int pf_pass(const uint32_t *w, size_t nw, uint32_t set, uint32_t tex_bind
     (void)cur;
     o->w[3] = nb;
     if (early) *early = add_early ? kind : 0;
+done:
     free(psc); free(rt); free(dset); free(dbind); free(ity); free(bi); free(vsc); free(pool);
     return 1;
 fail:
@@ -1388,16 +1401,35 @@ fail:
     return -1;
 #undef FAIL
 }
+// Reuse the pool feedback analysis without injecting any reporting stores.
+uint32_t *vka_spv_early_bounds(const uint32_t *w, size_t nw, size_t *out_nw) {
+    *out_nw = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x400000) return NULL;
+    size_t ep = nw;
+    pf_pass(w, nw, 1, 0, 0, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, &ep, NULL, 0);
+    if (ep == nw) return NULL;
+    size_t at = ep + (w[ep] >> 16);
+    uint32_t *o = malloc((nw + 3) * sizeof *o);
+    if (!o) return NULL;
+    memcpy(o, w, at * sizeof *o);
+    o[at] = (3u << 16) | OpExecutionMode;
+    o[at + 1] = w[ep + 2];
+    o[at + 2] = PF_EarlyFragmentTests;
+    memcpy(o + at + 3, w + at, (nw - at) * sizeof *o);
+    *out_nw = nw + 3;
+    return o;
+}
+
 uint32_t *vka_spv_pool_fb(const uint32_t *w, size_t nw, uint32_t set, uint32_t tex_binding, uint32_t fb_set, uint32_t fb_binding, unsigned flags, uint32_t alpha_spec, size_t *out_nw, int *sites, int *early, char *err, size_t errn) {
     int s0 = 0, e0 = 0; if (!sites) sites = &s0; if (!early) early = &e0;
     *sites = 0; *early = 0; if (errn) err[0] = 0;
     if (nw < 5 || w[0] != 0x07230203) { snprintf(err, errn, "not SPIR-V"); return NULL; }
     uint32_t *rec = calloc(w[3], 4); vec_t o = {0};
     if (!rec) { snprintf(err, errn, "out of memory"); return NULL; }
-    int r = pf_pass(w, nw, set, tex_binding, fb_set, fb_binding, flags, alpha_spec, NULL, rec, &o, sites, early, err, errn);
+    int r = pf_pass(w, nw, set, tex_binding, fb_set, fb_binding, flags, alpha_spec, NULL, rec, &o, sites, early, NULL, err, errn);
     if (r <= 0) { free(rec); free(o.w); *sites = 0; return NULL; }   // (0: no pool read, err empty)
     free(o.w); o = (vec_t){0}; *sites = 0;
-    r = pf_pass(w, nw, set, tex_binding, fb_set, fb_binding, flags, alpha_spec, rec, NULL, &o, sites, early, err, errn);
+    r = pf_pass(w, nw, set, tex_binding, fb_set, fb_binding, flags, alpha_spec, rec, NULL, &o, sites, early, NULL, err, errn);
     free(rec);
     if (r <= 0) { free(o.w); *sites = 0; return NULL; }
     *out_nw = o.n;
@@ -2395,4 +2427,126 @@ int vka_spv_uniform_image(uint32_t *w, size_t nw, unsigned image_binding, unsign
     match = 1;
 done:
     free(defs); return match;
+}
+
+// A guest reduction can retire lanes between rounds. Vulkan requires every
+// invocation to reach each workgroup barrier. Recognize a linear suffix of
+// "if (done) return" and straight-line rounds. Accumulate the exit predicates,
+// guard each round's work, and reconverge *before* each barrier. Only pure
+// integer expressions independent of the guarded work can cross rounds.
+uint32_t *vka_spv_reduction_barriers(const uint32_t *w, size_t nw, size_t *out_nw) {
+    enum { Barrier = 224, LogicalOr = 166, Mul = 132, NotEqual = 171, SignedGE = 175 };
+    *out_nw = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x400000) return NULL;
+    uint32_t entry = 0, bt = 0, scope = 0, next = w[3];
+    size_t start = 0, end = 0, last = 0;
+    int main_fn = 0, exits = 0, barriers = 0;
+    for (size_t i = 5, n; i < nw; i += n) {
+        uint32_t op = w[i] & 65535;
+        n = w[i] >> 16;
+        if (!n || n > nw - i) return NULL;
+        if (op == OpEntryPoint) {
+            if (n < 4 || entry || w[i+1] != 5) return NULL;
+            entry = w[i+2];
+        }
+        if (op == OpTypeBool && n == 2) bt = w[i+1];
+        if (op == OpFunction && n >= 3) main_fn = entry && w[i+2] == entry;
+        if (!main_fn) continue;
+        if (op == OpLoopMerge || op == OpSwitch || op == OpUnreachable) return NULL;
+        if (op == OpSelectionMerge) last = i;
+        if (op == OpReturn) {
+            if (i + n < nw && (w[i+n] & 65535) == OpFunctionEnd) { end = i; break; }
+            if (!last || i != last + 9) return NULL;
+            if (!start) start = last;
+            exits++;
+        }
+        if (start && op == Barrier) {
+            if (n != 4 || (barriers && w[i+1] != scope)) return NULL;
+            scope = w[i+1];
+            barriers++;
+        }
+    }
+    if (!start || !end || !bt || !scope || !barriers || !exits) return NULL;
+    int workgroup = 0;
+    for (size_t i = 5; i < start; i += w[i] >> 16)
+        if (w[i] == (4u<<16 | OpConstant) && w[i+2] == scope && w[i+3] == 2) workgroup = 1;
+    if (!workgroup) return NULL;
+    vec_t out = {0};
+    uint32_t *defined_in = calloc(next, sizeof *defined_in);
+    if (!defined_in || !put_n(&out, w, start)) goto fail;
+    // Hoist lane indices and thresholds. Reject any other value that would
+    // lose dominance at a merge, including a predicate loaded from memory.
+    for (int emit = 0; emit <= 1; emit++) {
+        uint32_t phase = 1, done = 0, merge = 0;
+        for (size_t i = start, n; i <= end; i += n) {
+            uint32_t op = w[i] & 65535;
+            n = w[i] >> 16;
+            if (op == OpSelectionMerge || op == Barrier || op == OpReturn) {
+                if (emit && merge) {
+                    uint32_t close[] = {2u<<16 | OpBranch, merge, 2u<<16 | OpLabel, merge};
+                    if (!put_n(&out, close, 4)) goto fail;
+                    merge = 0;
+                }
+                phase++;
+                if (op == OpReturn) {
+                    if (i != end) goto fail;
+                    break;
+                }
+                if (op == Barrier) {
+                    if (emit && !put_n(&out, w+i, n)) goto fail;
+                    continue;
+                }
+                // SelectionMerge M; BranchConditional C R M; R: Return; M:
+                if (end-i < 12 || n != 3 || w[i+3] != (4u<<16 | OpBranchConditional) ||
+                    w[i+7] != (2u<<16 | OpLabel) || w[i+9] != (1u<<16 | OpReturn) ||
+                    w[i+10] != (2u<<16 | OpLabel) || w[i+1] != w[i+6] ||
+                    w[i+1] != w[i+11] || w[i+5] != w[i+8]) goto fail;
+                // Both labels disappear. Decline modules with external uses.
+                if (!emit) for (size_t j = 5; j < start; j += w[j] >> 16) {
+                    uint32_t code = w[j] & 65535;
+                    if (code != OpName && !is_annot(code) && code != OpBranch &&
+                        code != OpBranchConditional && code != OpSelectionMerge) continue;
+                    for (size_t k = 1; k < (w[j] >> 16); k++)
+                        if (w[j+k] == w[i+8] || w[j+k] == w[i+11]) goto fail;
+                }
+                uint32_t cond = w[i+4];
+                if (cond >= w[3] || defined_in[cond]) goto fail;
+                if (emit && done) {
+                    uint32_t both[] = {5u<<16 | LogicalOr, bt, next, done, cond};
+                    if (!put_n(&out, both, 5)) goto fail;
+                    done = next++;
+                } else done = cond;
+                n = 12;
+                continue;
+            }
+            if (op == OpLabel || op == OpBranch || op == OpBranchConditional || op == OpPhi || op == OpFunctionCall) goto fail;
+            int result = !no_result(op);
+            int pure = op == OpBitcast || op == Mul || op == NotEqual || op == SignedGE;
+            for (size_t k = result ? 3 : 1; k < n; k++) if (w[i+k] < w[3] && defined_in[w[i+k]]) {
+                if (defined_in[w[i+k]] != phase) goto fail;
+                pure = 0;
+            }
+            if (result) {
+                if (n < 3 || w[i+2] >= w[3]) goto fail;
+                defined_in[w[i+2]] = pure ? 0 : phase;
+            }
+            if (pure == emit) continue;
+            if (emit && !merge) {
+                merge = next++;
+                uint32_t body = next++;
+                uint32_t guard[] = {3u<<16 | OpSelectionMerge, merge, 0, 4u<<16 | OpBranchConditional, done, merge, body, 2u<<16 | OpLabel, body};
+                if (!put_n(&out, guard, 9)) goto fail;
+            }
+            if (!put_n(&out, w+i, n)) goto fail;
+        }
+    }
+    if (!put_n(&out, w+end, nw-end)) goto fail;
+    free(defined_in);
+    out.w[3] = next;
+    *out_nw = out.n;
+    return out.w;
+fail:
+    free(defined_in);
+    free(out.w);
+    return NULL;
 }

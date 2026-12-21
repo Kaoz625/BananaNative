@@ -2509,3 +2509,10 @@ The opcode fixtures exercise these forms and check the emitted SPIR-V.
 - **Fix:** both loops store the constant 0 for each component from RZ on. Translated SPIR-V changes only for shaders that have such a store.
 - **Found on:** Xenoblade Chronicles 3 - Nintendo Switch 2 Edition, geometry shader `3bbe5e30a4eb784a` (twelve such stores in its two spawn loops).
 - **Check:** `DMSH_TEST_XLATE=<translator> python3 dm/gfx/tests/test_dmsh_ast_rz.py` (`AST.128 a[0x80], RZ` stores 0 into all four components, `AST.96` into three; in a hull shader, `AST.P.128 a[R0], R254` stores R254 and then three zeros, `AST.P.96 a[R0], R253` R253, R254 and a zero, and a store with no RZ keeps its four registers).
+
+### Workgroup barriers after lane exits
+
+- **Symptom:** The GPU stalls on a compute dispatch early in startup.
+- **Cause:** In a shared-memory reduction, lanes returned between rounds while the remaining lanes reached workgroup barriers. Qualcomm waited for the retired lanes.
+- **Fix:** When loading a linear SPIR-V reduction, accumulate exit predicates and guard the work in each round. Keep barriers unconditional. Reject unsupported control flow and dependencies across guarded rounds.
+- **Found on:** [Mario Tennis Fever](../../dm/games/0400D4201C6EA000/README.md#found-on-this-game)

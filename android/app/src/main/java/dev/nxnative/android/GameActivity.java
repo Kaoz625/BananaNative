@@ -573,7 +573,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (testSave != null) {   // a test run's own save folder (env.txt, test app only): used as it is
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create the test save folder " + dir);
-            saveHow = "DM_SAVE from env-" + id + ".txt (test app)";
+            saveHow = "test run save";
             return dir;
         }
         try {
@@ -696,11 +696,19 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return String.format(Locale.ROOT, f, label, variant);
     }
 
+    private int startMode = -1;
+    boolean applyResolution(int[] state) {
+        // A live window change must retain the mode chosen at startup.
+        if (startMode >= 0) state[1] = startMode;
+        return Native.graphicsSet(state);
+    }
+
     private String settingsEnv(String id, File packDir, List<String> env) {
         // Game resolution: the game's own setting, else the main screen's: the window size the host gives the game (window_fn), or the graphics scale and operation
         // mode that give that size (graphics_scale rows), as its profile says (Profile.resolutionEnv); nothing for a game with neither
         Profile prof = Profile.of(id);
-        if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id)));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
+        startMode = prof != null && prof.consoleChoice() ? Prefs.consoleMode(this, id) : -1;
+        if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id), startMode));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
         // Resolution, Upscaling quality and Graphics quality (a render_cfg row: Profile.renderCfg), kept as the setting this run starts with: the loader sizes the render target
         // pool for it, and the in-game panel compares a pick with it (Profile.renderRestartNote)
         android.graphics.Rect wb = getWindowManager().getMaximumWindowMetrics().getBounds();
@@ -1116,6 +1124,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             user.addAll(guard(userEnv(new File(files, "env-" + id + ".txt")), "env-" + id + ".txt", testApp()));   // and env-<title ID>.txt (adb), the same for one game
             // the save is the application's: a program pack (a Switch 2 Edition's program 1, its pack.tsv's application row) keeps the game's save, as on the console;
             // its temp, logs and host are its own. So every start of it (the card's edition switch, a frontend, a shortcut) plays the same save
+            if (testApp() && testSave == null) testSave = getIntent().getStringExtra("run_save");
             String saveId = pack.application.isEmpty() ? id : pack.application;
             File save = saveDir(files, game, saveId), temp = mkdirs(new File(files, "temp/" + progId)), root = mkdirs(new File(files, "root"));
             File control = null;
@@ -1313,7 +1322,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 Native.note("[RED] env: " + msg);
                 android.widget.Toast.makeText(this, Tx.s(R.string.game_environment_lines, msg), android.widget.Toast.LENGTH_LONG).show();
             }
-            if (testSave != null) Native.note("[nxlaunch] test app: DM_SAVE from env-" + id + ".txt: " + testSave);
+            if (testSave != null) Native.note("[nxlaunch] test app: run save " + testSave);
             if (programNote != null) Native.note(programNote);
             if (getIntent().getStringExtra("note") != null) notice(getIntent().getStringExtra("note"));   // why the program before could not run (ProgramSwitch): the host's note
             Native.note("frame generation: " + (Lsfg.on(this, titleId()) ? "on, " + (Lsfg.nativeFg(this, titleId()) ? "Native FG" : "LSFG") : "off") + (Lsfg.own(this, titleId()) ? " (this game's own setting)" : " (Settings' default)") + "; " + Lsfg.note);

@@ -113,6 +113,9 @@ public final class LauncherJvmTest {
         check(lv.windowLabel("1920x1080", "n").equals("Up to 1728x972 (dynamic, the game's own)") && lv.windowLabel("1600x900", "n").equals("Up to 1600x900 (dynamic)"),
                 "res_choice labels: " + lv.windowLabel("1920x1080", "n"));
         Profile sc = Profile.parse("0400C3F00006E000\tM\t0\tx\t\t\t\t\t\tscale:1920x1080=0/handheld,1280x720=2/handheld").get(0);
+        check(l.get(0).consoleChoice() && l.get(0).resolutionEnv("original", 0).equals(List.of("DM_OPMODE=0")), "handheld without resolution rows");
+        check(win.resolutionEnv("1280x720", 1).equals(List.of("DM_WINDOW_SIZE=1280x720", "DM_OPMODE=1")), "docked with a window");
+        check(sc.resolutionEnv("1280x720", 1).equals(List.of("DM_GRAPHICS_SCALE=2", "DM_OPMODE=1")), "explicit mode overrides only operation mode");
         check(sc.hasResolution() && sc.resolutionEnv("1920x1080").equals(List.of("DM_GRAPHICS_SCALE=0", "DM_OPMODE=0"))
                 && sc.resolutionEnv("1280x720").equals(List.of("DM_GRAPHICS_SCALE=2", "DM_OPMODE=0")), "graphics_scale rows: " + sc.resolutionEnv("1280x720"));
         check(sc.resolutionEnv("original").isEmpty(), "Original without a row: the game's own");

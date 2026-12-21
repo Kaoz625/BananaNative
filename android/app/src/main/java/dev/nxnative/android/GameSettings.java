@@ -362,6 +362,15 @@ final class GameSettings {
         advanced.info = Tx.s(R.string.game_for_testing_and_troubleshooting);
 
         // ---- Picture ----
+        if (prof != null && prof.consoleChoice()) {
+            String[] modeLabels = consoleLabels();
+            int selected = Prefs.consoleMode(a, id) + 1;
+            picture.add(new Ui.Setting(a, "🎮", Tx.s(R.string.game_console_mode), v ->
+                    radio(a, Tx.s(R.string.game_console_mode), modeLabels, selected, w -> {
+                        Prefs.consoleMode(a, id, w - 1);
+                        again.run();
+                    })).value(modeLabels[selected]).note(Tx.s(R.string.game_console_mode_note)).chevron(a));
+        }
         List<ResPresets.Preset> rps = ResPresets.presets(prof);
         boolean simple = Prefs.simpleRes(a, id);   // a game with Resolution presets and the tester rows off (Settings › Help): Resolution's choices alone, no Advanced, Upscaler or Dynamic resolution
         if (!rps.isEmpty()) {   // a profile with res_preset rows: one Resolution (window and 3D scene together, ResPresets); Advanced shows the two settings apart
@@ -374,7 +383,7 @@ final class GameSettings {
             }
         } else {
             if (prof != null && prof.hasResolution())   // only where it does something: a profile with window_fn or graphics_scale rows
-                picture.add(new Ui.Setting(a, "🖼️", Tx.s(R.string.common_resolution), v -> resolution(a, g, again)).value(windowLabel(a, id)).chevron(a));
+                picture.add(new Ui.Setting(a, "🖼️", Tx.s(prof.modes() == null ? R.string.common_resolution : R.string.game_console_mode), v -> resolution(a, g, again)).value(windowLabel(a, id)).chevron(a));
             if (!SceneRes.presets(prof).isEmpty())   // a profile with scene_scale rows but no presets: the 3D scene below the window by the game's own palette (SceneRes)
                 picture.add(prepared(new Ui.Setting(a, "🎬", Tx.s(R.string.game_3d_scene), v -> scene(a, g, again)), sceneValue(a, g, SceneRes.presets(prof))).chevron(a));
         }
@@ -810,6 +819,10 @@ final class GameSettings {
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
+    static String[] consoleLabels() {
+        return new String[] {Tx.s(R.string.game_auto), Tx.s(R.string.game_handheld), Tx.s(R.string.game_docked)};
+    }
+
     private static void radio(MainActivity a, String title, String[] labels, int checked, java.util.function.IntConsumer picked) {
         new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(labels, checked, (x, w) -> { x.dismiss(); picked.accept(w); }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
@@ -1018,7 +1031,7 @@ final class GameSettings {
     }
 
     /** The window list's title: Window under a game's Advanced (it has presets), Resolution otherwise */
-    private static String windowTitle(Game g) { return ResPresets.presets(Profile.of(g.titleId)).isEmpty() ? Tx.s(R.string.render_res_title) : Tx.s(R.string.game_window); }
+    private static String windowTitle(Game g) { if (Profile.of(g.titleId).modes() != null) return Tx.s(R.string.game_console_mode); return ResPresets.presets(Profile.of(g.titleId)).isEmpty() ? Tx.s(R.string.render_res_title) : Tx.s(R.string.game_window); }
 
     private static void resolution(MainActivity a, Game g, Runnable done) {
         Profile mp = Profile.of(g.titleId);

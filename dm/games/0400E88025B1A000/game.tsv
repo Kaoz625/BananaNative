@@ -54,3 +54,4 @@ sys_resource	0x1000000
 # every shader is a member of /data.zip
 shader_groups	/data.zip=shader
 shader_note	Star Fox shaders
+ndsr_input	ddc729bcdb4c8df9	rgba_linear

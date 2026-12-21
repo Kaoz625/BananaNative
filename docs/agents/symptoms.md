@@ -107,6 +107,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - `nro_collect.py` stops in `smash_arc.files` with `ZstdError: Unable to decompress Zstandard data: Unknown frame descriptor` on `data.arc`. → [Launch-format Smash ARC file system tables](../reference/packing.md#launch-format-smash-arc-file-system-tables)
 - Add game reports that a recognized update has no `exefs/main.npdm` and offers a pack folder. The Python packer also fails to read the update's program ID. → [NUP update omits main.npdm](../reference/packing.md#nup-update-omits-mainnpdm)
 - After switching APKs, resuming a shared preparation job fails when writing the pack under another package's Android/data directory. → [Prepare resumes a job owned by another Android app](../reference/packing.md#prepare-resumes-a-job-owned-by-another-android-app)
+- An Edition fails to initialize its heap when launched from NX with a folder-prepared pack. → [Duplicate program trees in an NX archive](../reference/packing.md#duplicate-program-trees-in-an-nx-archive)
 
 ## Rewriter
 
@@ -1020,6 +1021,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - data a game builds in an integer target by combining draws comes out wrong; in Xenoblade Chronicles 2 indoor lighting has hard-edged dark boxes (world-space boxes in perspective, darker with the time of day) and lighter translucent rectangles elsewhere. A pass dump shows `lo=7` (or any value other than 3) on the `D` lines of the draws that write the target. → [Logic operations through a library of its own](../reference/rendering.md#logic-operations-through-a-library-of-its-own)
 - `nvnBlendStateSetAdvancedMode 8` (SRC_OVER) logged and blended with the state's own functions. → [Advanced blend modes as Porter-Duff factors](../reference/rendering.md#advanced-blend-modes-as-porter-duff-factors)
 - `nvnCommandBufferSetDepthBounds` was a no-op (`g_nops` in `hle_nvn.c`) and the Vulkan replay always turned the test off, so a draw meant to touch only the pixels whose stored depth lies in `[min, max]` (a light volume, a decal) would draw over all of them. No red line. → [Depth bounds](../reference/rendering.md#depth-bounds)
+- A pass with many full-screen draws spends almost as much time shading narrow depth ranges as it would shading the entire target. → [Early tests for read-only depth bounds](../reference/rendering.md#early-tests-for-read-only-depth-bounds)
 - striped lighting: black and white bands that follow depth on every lit surface, as if every pixel were in or out of shadow at random. → [Stencil-mode texture views read through `X32_Stencil8`](../reference/rendering.md#stencil-mode-texture-views-read-through-x32_stencil8)
 - a character drawn as a dithered silhouette inside a dithered square (DRAGON QUEST VII Reimagined's hero). → [Stencil-mode textures from the texture builder](../reference/rendering.md#stencil-mode-textures-from-the-texture-builder)
 - `[nvn] SetConservativeRasterEnable on: ignored by host for now`, followed by `[RED] NVN unimplemented function called: nvnCommandBufferSetConservativeRasterDilate`. → [Conservative rasterization remains unimplemented](../reference/rendering.md#conservative-rasterization-remains-unimplemented)
@@ -1216,6 +1218,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - CPU-heavy command recording on draws with many uniform-word binding lookups (`sets: walk` taking over half of the draw path, replay recording 35-36 ms a frame at 2,235 draws on Adreno 840). → [Pending-write lookups on every uniform-word read in Vulkan replay (Android)](../reference/rendering.md#pending-write-lookups-on-every-uniform-word-read-in-vulkan-replay-android)
 - CPU texture uploads lose throughput on large block-linear levels. → [Large texture copies revisit scattered GOB columns](../reference/rendering.md#large-texture-copies-revisit-scattered-gob-columns)
 - Compiling the multi-game host reports a redefinition of `dm_vk_compute_first` or `dm_vk_compute_builds`. → [Duplicate prewarm symbols in the Android catalog](../reference/rendering.md#duplicate-prewarm-symbols-in-the-android-catalog)
+- `FSR 3.1 depth flip: the shaders are not in this build` appears when FSR first runs. Calls with forward depth use the fallback upscaler. → [Android builds omit the FSR depth conversion shader](../reference/rendering.md#android-builds-omit-the-fsr-depth-conversion-shader)
+- A docked title spends most of its GPU time on one neural dispatch. The log says `not replaced (DM_VK_NDSR)` even with SGSR selected. Forcing one input encoding across games can darken or wash out the scene. → [Android NDSR output formats and input encoding](../reference/rendering.md#android-ndsr-output-formats-and-input-encoding)
 
 ## Shaders
 
@@ -1504,6 +1508,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - the split reports `[RED] N file(s) could not be read` with `BadZipFile: File name in directory 'config/CVarGroups/sys_spec_Full.cfg' and header b'config\\CVarGroups\\sys_spec_Full.cfg' differ`, for nearly every `.pak` in RomFS, and finds a few dozen shaders (`main`'s): Crysis 2 Remastered, 22. → [CryEngine's CPCK shader caches in backslash-named `.pak` archives](../reference/shaders.md#cryengines-cpck-shader-caches-in-backslash-named-pak-archives)
 - A generic ZIP scan misses shader records and can read multi-gigabyte media files during preparation. → [Visual Concepts archives and embedded shader ZIPs](../reference/shaders.md#visual-concepts-archives-and-embedded-shader-zips)
 - a shader that writes an output vector from registers that run into RZ left the components from RZ on as they were: in a geometry shader that emits in a loop, the previous emit's values, or undefined values on the first emit. Xenoblade Chronicles 3 - Nintendo Switch 2 Edition's particle spawn geometry shader writes its new particles this way: where its points are captured by transform feedback, new particles take garbage positions and parameters. → [Vector attribute stores from RZ kept the old components](../reference/shaders.md#vector-attribute-stores-from-rz-kept-the-old-components)
+- The GPU stalls on a compute dispatch early in startup. → [Workgroup barriers after lane exits](../reference/shaders.md#workgroup-barriers-after-lane-exits)
 
 ## Cheats on a Switch
 

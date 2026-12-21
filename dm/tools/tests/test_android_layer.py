@@ -82,7 +82,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('dump && !ShaderLibs.noShaderStep(g.titleId)', prompt)
         self.assertIn('"Prepare shaders", (d, w) -> prepareShaders(g)', prompt)
         self.assertEqual(prompt.count('Prefs.markLayerExplained'), 1)
-        self.assertRegex(prompt, r'OnClickListener play = .*?\{\s*Prefs.markLayerExplained\(this, g.titleId, revision\);\s*start\(g\);')
+        self.assertRegex(prompt, r'OnClickListener play = .*?\{\s*Prefs.markLayerExplained\(this, g.titleId, revision\);\s*start\(g, runSave\);')
         lw = (main / 'LayerWatch.java').read_text(encoding='utf-8')
         self.assertIn('RETRY_MS = 5000', lw); self.assertIn('MAX_EMPTY_RUNS = 5', lw)
         adv = [l.split('\t') for l in (REPO / 'docs/advanced_settings.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('DM_VK_LAYER\t')]

@@ -764,7 +764,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Cause:** nothing recorded the bounds. The Switch's GPU passes a fragment when the depth already stored at its sample lies in `[min, max]` (GL's `EXT_depth_bounds_test`, Vulkan's depth bounds test).
 - **Fix:** `SetDepthBounds` is recorded as `OP_DEPTH_BOUNDS` (`p_depth_bounds`: the enable and the bounds as passed; capture op 57) and kept in the replay's draw state, the mesh look-ahead and the prepass snapshot included. `dbnd_resolve` (`dm/gfx/nvn/nvn_dbnd.h`) turns it into off (the test off, or bounds that cover `[0, 1]`), bounds to test (clamped to `[0, 1]`), or bounds no stored depth meets (min above max, out of range, NaN). `vka_draw.c` sets `vkCmdSetDepthBoundsTestEnable` and the dynamic `vkCmdSetDepthBounds` from it, only with a depth attachment; bounds that pass nothing go to the GPU as `(1, 0)`, so every fragment is rejected as on the console (the pixel shader's side effects included) rather than the draw skipped. Pipelines take `VK_DYNAMIC_STATE_DEPTH_BOUNDS` on a device with `depthBounds`; a device without it ignores the bounds, as before, with one log line when a game asks for bounds that would reject something. `DM_VK_DEPTH_BOUNDS=0` turns it off. Upstream nxnative did the same for Metal on Apple10 GPUs ([PR #2866](https://github.com/seedds/nxnative/pull/2866), 5b7dad03b).
 - **Check:** `make -C dm/gfx/tests check_t_depth_bounds` (the resolver's cases: off, clamped, empty, NaN, -0), and `t_capture` (the record walks with no pointer).
-- **Found on:** no game seen so far asks for bounds that reject anything. Upstream measured [Breath of the Wild](../../dm/games/01007EF00011E000/README.md) (Great Plateau, 23 to 34.5 calls a frame), [Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) (opening cave, 23 to 25.8) and [Pokémon Scarlet](../../dm/games/0100A3D008C5C000/README.md) (outdoors, 65 to 66.7): every call with the test off and `(0, 1)`.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#depth-bounds-performance) uses selective bounds. Upstream measured [Breath of the Wild](../../dm/games/01007EF00011E000/README.md) (Great Plateau, 23 to 34.5 calls a frame), [Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) (opening cave, 23 to 25.8) and [Pokémon Scarlet](../../dm/games/0100A3D008C5C000/README.md) (outdoors, 65 to 66.7): every call with the test off and `(0, 1)`.
+
+### Early tests for read-only depth bounds
+
+- **Symptom:** A pass with many full-screen draws spends almost as much time shading narrow depth ranges as it would shading the entire target.
+- **Cause:** A fragment shader that can discard may run before the GPU rejects samples outside the depth bounds.
+- **Fix:** On eligible single-sample draws with read-only depth, no stencil, no alpha test and no alpha-to-coverage, a separate pipeline can request `EarlyFragmentTests`. The SPIR-V check excludes depth and coverage exports, memory writes and other unsafe operations. `DM_VK_EARLY_BOUNDS=1` (default) bypasses the optimization while counting occlusion samples. Experimental mode `2` allows it during counting, which can include samples later discarded by the shader. Use `0` for the original pipeline.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#depth-bounds-performance).
 
 ### Telling depth rejection from no rasterization
 
@@ -2397,3 +2404,17 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** The catalog renamed only the original prewarm arrays. Compute build gates and build-specific recipe arrays retained global names across profiles.
 - **Fix:** Give each seed its own symbols and select its counts, build gates, module list and recipe bytes together. Record array sizes before converting to pointers. Profiles without recipes select zero lengths.
 - **Found on:** The Android catalog containing [Ocarina of Time](../../dm/games/0400486024DEC000/README.md) and [Kirby Air Riders](../../dm/games/040077201BE50000/README.md).
+
+### Android builds omit the FSR depth conversion shader
+
+- **Symptom:** `FSR 3.1 depth flip: the shaders are not in this build` appears when FSR first runs. Calls with forward depth use the fallback upscaler.
+- **Cause:** The Android host compiled `vka_fsr3.c` without generating its optional depth conversion header. The warning also appears on reversed-depth calls that need no conversion.
+- **Fix:** Android CMake runs the existing generator and validator using the NDK tools. The generated header is a dependency of the host and the FSR translation unit, including incremental builds.
+- **Found on:** [Fire Emblem Fortune’s Weave](../../dm/games/04007EF01F8AE000/README.md#found-on-this-game)
+
+### Android NDSR output formats and input encoding
+
+- **Symptom:** A docked title spends most of its GPU time on one neural dispatch. The log says `not replaced (DM_VK_NDSR)` even with SGSR selected. Forcing one input encoding across games can darken or wash out the scene.
+- **Cause:** The old Android shader headers lacked rectangle and RGBA8 support. Storage formats alone cannot establish input encoding. Writing 10-bit output through an integer view also produced corrupt backgrounds on Turnip.
+- **Fix:** Build the SGSR and FSR headers together from source. Match the profile's compute key, texture formats and network interface before choosing an encoding. Store RGB10A2 through a typed storage view when the device supports it. Check blit support again when the image format pair changes.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#the-picture) and [Star Fox](../../dm/games/0400E88025B1A000/README.md#the-picture)

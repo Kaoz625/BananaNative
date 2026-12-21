@@ -37,6 +37,9 @@ Upstream measured 8.5 GB resident memory, 4 GB of which was allocated on the GPU
 
 ## The Picture
 
+- Docked NDSR (current, 2026-12-21, AYN Thor, RT off). Network `ddc729bcdb4c8df9` takes RGBA16F on the title and RGBA8 in the opening, both to RGBA8. Linear SGSR 1 preserved the picture. Squaring darkened the title. At 1536×864 to 3072×1728 the Turnip 27.0 R3 title rose from 17 FPS (about 51 ms in the network) to 56 FPS. The Qualcomm system driver went from 4.2 FPS with horizontal artifacts to 55.7 FPS. The opening cinematic still runs well below the title rate. The Turnip opening measured 13.7–19.8 FPS over three five-second windows. Sustained mission performance remains open.
+- Open (same device). With SGSR 1 on the Qualcomm system driver, the opening crashed with and without profiling in `vulkan.adreno.so+0x1fd56c` reading `0x100000000a` during `vkEndCommandBuffer` in `sub_commit`. A control run with the original network from launch reproduced the same driver PC and fault address. The responsible command is unknown.
+
 **Measured on Android, 1.2.0 (2026-12-19).** On a 12 GB AYN Thor with Turnip v27.0.0-R3, RAM saver Strong and the launcher's `nodynres` choice, the docked display tier affected the DLSS input. The game loads four width and height pairs at `main+0xb4485dc` through `main+0xb448608` (1280x720, 1920x1080, 2560x1440 and 3840x2160). It applies a component-wise minimum at `main+0xb4488c4` after the display query. WindowInitialize still allocated 3840x2160 buffers at all four tiers. The host defaults to 2160p in docked mode (`vi_max_tier` in `dm/gfx/hle_vi.c`). A 1080p panel does not limit that tier.
 
 | DM_DISPLAY_RES | DLSS input reported by the game | Result |
@@ -75,6 +78,7 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 
 ## Found on this game
 
+- [Android NDSR output formats and input encoding](../../../docs/reference/rendering.md#android-ndsr-output-formats-and-input-encoding)
 - [Large memory spike before the x18 scan](../../../docs/reference/rewriter.md#large-memory-spike-before-the-x18-scan) (1.2.0, Android). The main module has 0xbff3380 bytes of text. Android killed the first rewrite at 3.8 GiB RSS on a 12 GB AYN Thor. The automatic restart completed. After the scanner change, a fresh rewrite finished without interruption, peaked at 3.54 GiB sampled RSS and matched all 28 earlier binary and table checksums.
 
 - [GameShare HID feature query opens the service](../../../docs/reference/services.md#gameshare-hid-feature-query-opens-the-service): base v0 aborted at startup on the Mac (upstream nxnative); the host now answers `GetSupportedHidFeatureSet`.

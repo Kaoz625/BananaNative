@@ -1072,10 +1072,26 @@ public final class MainActivity extends Activity {
         String p = i.getStringExtra("pack");
         File pack = p != null ? new File(p) : Folders.packFor(this, dir, id);
         if (pack == null) { error(Tx.s(R.string.err_no_pack_found_next_to, id, game)); return; }
-        if (!addWithPack(dir, id, pack)) return;
         String save = i.getStringExtra("save");
-        if (save != null) Prefs.folder(this, "save_" + id, new File(save).getPath());
-        if (i.getBooleanExtra("run", false)) for (Game g : games) if (GameList.samePath(g.gameDir, dir.getPath())) { launch(g); break; }
+        // An adb test run can resolve to an edition whose save belongs to the
+        // base application. Carry the folder with the run across that choice.
+        boolean isolated = save != null && !BuildConfig.NX_PLAY && i.getBooleanExtra("run", false);
+        // A full catalog can offer both programs. An explicit test pack can
+        // select the installed edition without changing the saved card.
+        if (isolated && p != null) {
+            try {
+                Pack requested = Pack.read(pack);
+                if (!requested.titleId.equals(id) && requested.matchesEdition(id, Edition.program1(dir))) {
+                    String problem = addProblem(dir, requested.titleId, pack);
+                    if (problem != null) { error(problem); return; }
+                    launchGame(new Game(requested.titleId, requested.name, dir.getPath(), pack.getPath()), new File(save).getPath());
+                    return;
+                }
+            } catch (IOException e) { error(e.getMessage()); return; }
+        }
+        if (!addWithPack(dir, id, pack)) return;
+        if (save != null && !isolated) Prefs.folder(this, "save_" + id, new File(save).getPath());
+        if (i.getBooleanExtra("run", false)) for (Game g : games) if (GameList.samePath(g.gameDir, dir.getPath())) { launch(g, isolated ? new File(save).getPath() : null); break; }
     }
 
     /** The intent without its adb control extras (AdbControl) while Prefs.adbControl refuses them: MainActivity is exported, so any app may send them (a toast and a
@@ -2513,7 +2529,9 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
-    void launch(Game card) {
+    void launch(Game card) { launch(card, null); }
+
+    private void launch(Game card, String runSave) {
         if (needAccess(new File(card.gameDir))) return;
         if (Edition.on(this, card.titleId) && Edition.offered(card)) {   // the card's edition switch: program 1 of its set, as a game of its own (Edition.forPlay reads its packs: off the main thread)
             new Thread(() -> {
@@ -2521,20 +2539,20 @@ public final class MainActivity extends Activity {
                 String p1 = e == null ? Edition.program1(new File(card.gameDir)) : null;
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    if (e != null) { launchGame(e); return; }
+                    if (e != null) { launchGame(e, runSave); return; }
                     Ui.explain(this, Tx.s(R.string.home_no_pack_for_the_switch), Tx.s(R.string.home_edition_needs_pack, Edition.name(card), p1), "Game: " + card.gameDir)
                             .setPositiveButton(android.R.string.ok, null).show();
                 });
             }, "nx-edition-pack").start();
             return;
         }
-        launchGame(card);
+        launchGame(card, runSave);
     }
 
     /** Play for the game launch decided on (the card, or its edition's program 1) */
-    private void launchGame(Game card) {
+    private void launchGame(Game card, String runSave) {
         Game g = Folders.repack(this, card);   // a remembered pack folder that is gone: the usual search instead
-        File saveGone = Folders.goneSave(this, g);
+        File saveGone = runSave != null ? null : Folders.goneSave(this, g);
         if (saveGone != null) { Folders.saveGoneDialog(this, g, saveGone); return; }
         String gone = gone(g);
         if (gone != null) {
@@ -2574,7 +2592,7 @@ public final class MainActivity extends Activity {
             }
             if (!playAnyway.contains(g.gameDir)) {
                 Ui.explain(this, Tx.s(R.string.home_unsupported_game_version), b.message + "\n\n" + (b.kind == BuildCheck.Kind.UNSUPPORTED ? PrepareText.UNSUPPORTED_WARNING() : PrepareText.ANYWAY_WARNING()), b.detail + "\nPack: " + g.packDir)
-                        .setPositiveButton(Tx.s(R.string.home_play_anyway), (d, w) -> { playAnyway.add(g.gameDir); launch(g); })
+                        .setPositiveButton(Tx.s(R.string.home_play_anyway), (d, w) -> { playAnyway.add(g.gameDir); launch(g, runSave); })
                         .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
                 return;
             }
@@ -2606,7 +2624,7 @@ public final class MainActivity extends Activity {
                         .setNegativeButton(Tx.s(R.string.common_cancel), null);
                 android.content.DialogInterface.OnClickListener play = (d, w) -> {
                     Prefs.markLayerExplained(this, g.titleId, revision);
-                    start(g);
+                    start(g, runSave);
                 };
                 if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> prepareShaders(g))
                         .setNeutralButton(Tx.s(whilePlaying ? R.string.game_build_while_playing : R.string.common_play), play);
@@ -2615,14 +2633,14 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (legacy && !build) Toast.makeText(this, ShaderLibs.legacyWarning(dump), Toast.LENGTH_LONG).show();
-            start(g);
+            start(g, runSave);
             return;
         }
         if (lp != null && GameSettings.layerOff(this, new File(g.packDir), g.titleId) == ShaderState.Off.SWITCH
                 && Pack.libraryOf(new File(g.packDir)) == null) {   // only the player's switch keeps it from playing now: say so, and offer to turn it on
             AlertDialog.Builder b = new PadFocus.Builder(this).setTitle(Tx.s(R.string.home_shaders_missing))
                     .setMessage(GameSettings.neededText(new File(g.packDir), g.titleId, ShaderState.Off.SWITCH, dump))
-                    .setPositiveButton(Tx.s(R.string.home_turn_on_and_play), (d, w) -> { Prefs.layerBuild(this, g.titleId, true); refresh(); launch(g); })
+                    .setPositiveButton(Tx.s(R.string.home_turn_on_and_play), (d, w) -> { Prefs.layerBuild(this, g.titleId, true); refresh(); launch(g, runSave); })
                     .setNegativeButton(Tx.s(R.string.common_cancel), null);
             if (dump) b.setNeutralButton(Tx.s(R.string.common_prepare), (d, w) -> Ondevice.prepare(this, gd, false));
             else b.setNeutralButton(Tx.s(R.string.home_pick_pack_folder), (d, w) -> pickPack.run());
@@ -2635,11 +2653,11 @@ public final class MainActivity extends Activity {
                             + "\n\n" + lp)
                     .setNeutralButton(Tx.s(R.string.home_pick_pack_folder), (d, w) -> pickPack.run()).setNegativeButton(Tx.s(R.string.common_cancel), null);
             if (dump) b.setPositiveButton(Tx.s(R.string.common_prepare), (d, w) -> Ondevice.prepare(this, gd, false));
-            else b.setPositiveButton(Tx.s(R.string.home_start_anyway), (d, w) -> start(g));
+            else b.setPositiveButton(Tx.s(R.string.home_start_anyway), (d, w) -> start(g, runSave));
             b.show();
             return;
         }
-        start(g);
+        start(g, runSave);
     }
 
     /** The games Play anyway was chosen for in this process (an untested game version): asked once per launcher start, not at every Play */
@@ -2656,13 +2674,14 @@ public final class MainActivity extends Activity {
         b.show();
     }
 
-    private void start(Game g) {
+    private void start(Game g, String runSave) {
         Ondevice.playTakesLead(this);   // a running shader check stops and waits at the front of the line; the game does not wait for it
         Game.touch(this, g);   // the entry played last is the one kept if the list ever holds this game twice
         List<String> shownIds = new ArrayList<>();
         for (Game x : shownGames()) shownIds.add(x.orderId());
         Prefs.gameOrder(this, GameOrder.front(shownIds, g.orderId()));   // Home is a recency list: the game played last comes first
         Intent intent = new Intent(this, GameActivity.class).putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", g.packDir);
+        if (runSave != null) intent.putExtra("run_save", runSave);
         if (getIntent().getBooleanExtra("no_pause", false)) intent.putExtra("no_pause", true);
         if (getIntent().getBooleanExtra("show_when_locked", false)) intent.putExtra("show_when_locked", true);   // a test run over the lock screen (GameActivity)
         GameReturn.remember(this, g.titleId, g.name, g.gameDir, g.packDir);   // the app's icon goes back to this game while it runs

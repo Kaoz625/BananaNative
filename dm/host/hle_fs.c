@@ -266,6 +266,57 @@ static int img_path(const char *p, int *mi, int64_t *k) {
     }
     return 0;
 }
+// Some NX program snapshots contain a copy of program zero with one
+// program-specific file. Only a profile that declares this layout may
+// recover the separate tree. Check every path and block reference first.
+static int nx_program_tree(romfs_img *m, const romfs_img *base, const char *path) {
+    if (!nx_image_is(m) || !nx_image_is(base) || m->n != base->n) return 0;
+    const nx_aux *a = m->aux, *b = base->aux;
+    struct stat s, t;
+    if (a->generation != b->generation || fstat(m->fd, &s) || fstat(base->fd, &t) ||
+        s.st_dev != t.st_dev || s.st_ino != t.st_ino) return 0;
+    int64_t own = img_find(m, path);
+    if (own <= 0 || !m->e[own].type || a->nf < 2) return 0;
+    if (m->e[0].a != base->e[0].a || m->e[0].b != base->e[0].b) return 0;
+    for (uint64_t i = 1; i < m->n; i++) {
+        const img_ent *x = m->e+i, *y = base->e+i;
+        if (x->type != y->type || x->nlen != y->nlen ||
+            memcmp(m->names+x->name, base->names+y->name, x->nlen)) return 0;
+        if (!x->type) {
+            if (x->a != y->a || x->b != y->b) return 0;
+            continue;
+        }
+        if (x->flags != IMG_ENT_NX || y->flags != IMG_ENT_NX) return 0;
+        const nx_file *f = a->f+x->a, *g = b->f+y->a;
+        int same = f->size == g->size && f->nblk == g->nblk &&
+                   (!f->nblk || !memcmp(a->refs+f->ref, b->refs+g->ref, sizeof(uint32_t)*f->nblk));
+        if (i == (uint64_t)own ? same : !same) return 0;
+    }
+    // The verified image is breadth-first. Leave the file indices stable
+    // and narrow each ancestor's child range, for both lookup and listing.
+    uint64_t child = (uint64_t)own;
+    for (uint64_t i = child; i-- > 0;) {
+        img_ent *d = m->e+i;
+        if (!d->type && child >= d->a && child < d->a+d->b) {
+            d->a = child; d->b = 1; child = i;
+        }
+    }
+    return 1;
+}
+
+static void separate_program_tree(romfs_img *m, const char *dir) {
+    const char *own = DM_GAME_ROMFS_PROGRAM_FILE;
+    if (!*own || !nx_image_is(m) || m->n < 3) return;
+    const char *active = getenv("DM_ROMFS"), *base = getenv("DM_ROMFS_PROGRAM_0");
+    if (!active || strcmp(active, dir) || !nup_is_spec(base) || !strcmp(base, dir)) return;
+    char why[400] = "";
+    romfs_img *original = nup_image_open(base, why, sizeof why);
+    if (!original) return;
+    if (nx_program_tree(m, original, own))
+        LOG("fs NX: separate program RomFS (%s), duplicated program 0 files stay on their own mount", own);
+    romfs_image_close(original);
+}
+
 // soft: game files that cannot be opened answer "target not found" with a [RED] line instead of stopping the host (add-on content: the game runs without that DLC)
 // releasable: Unmount releases the name (add-on content, cache storage: mount_releasable)
 static Result mount_impl(const char *name, const char *dir, int ro, int txn, int soft, int save, int releasable, const char *overlay) {
@@ -353,6 +404,7 @@ static Result mount_impl(const char *name, const char *dir, int ro, int txn, int
         if (nup_is_spec(dir)) { if (!(g_mnt[s].img = img_open(dir))) bad = nx_named(dir) ? "cannot be used as an NX package (the log line above says why)" : "cannot be used as a NUP package (the log line above says why)"; }
         else if (stat(dir, &ist) || !(S_ISDIR(ist.st_mode) || S_ISREG(ist.st_mode))) bad = "are missing: neither a folder nor a RomFS image";
         else if (S_ISREG(ist.st_mode) && !(g_mnt[s].img = img_open(dir))) bad = "are not a complete RomFS image";
+        if (!bad && g_mnt[s].img) separate_program_tree(g_mnt[s].img, dir);
         if (bad && soft) {
             pthread_mutex_unlock(&g_lock);
             LOG("[RED] fs mount %s: the files %s %s: answered \"target not found\"", name, dir, bad);

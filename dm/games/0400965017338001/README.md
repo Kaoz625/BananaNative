@@ -20,7 +20,24 @@ The scene rendered at about 13 FPS on the system driver and 9 FPS on Turnip with
 
 **Resolved (2026-12-21)** The Qualcomm stall at frame 94 reproduced with the ordinary shader layer disabled. Of 31 position buffers, 22 contained nonfinite values and four were all zero. All 31 matched earlier rasterizer-discard draws by vertex count and the pointer at word 24 of vertex uniform buffer 6. With shaders ready, none showed either defect. After the fix both drivers completed the dispatch with the layer disabled (zero probe hits) and loaded (512 hits). The Qualcomm run also stalled during partial compilation until the host stopped passing empty structures and null references to the top-level build. Replaying the 64, 129 and 270 shader libraries in one process restored the stage and audience without a restart.
 
+## Depth bounds performance
+
+Experimental (2026-12-21). At the welcome dialog, shader `175ca93e4b734595` writes depth from a packed visibility value as `((uintBits(x) & 4095) + 1) * 0.0001`. Of the next 26 full-screen draws, 23 select a single depth and three select a narrow range. They use 19 fragment modules. Occlusion counting stays active here.
+
+AYN Thor, RT off. In one run per driver, switched live from default to experimental to disabled. FPS ranges cover steady five-second windows. Pass timings come from separate profiling runs at 512×288.
+
+| Driver | Default FPS | Experimental FPS | Disabled FPS | Pass time, original → experimental |
+|---|---:|---:|---:|---:|
+| Qualcomm system | 18.9–19.0 | 33.3–33.8 | 18.8–18.9 | 29.5–29.8 → 1.7 ms |
+| Turnip 27.0.0 R3 | 19.2–19.3 | 58.7–60.2 | 19.2–19.3 | 37.3–37.4 → 1.9 ms |
+
+The final four profiled frames at that resolution matched all 26 per-draw sample counts on each driver (147,456 samples per frame). Startup resolution varied. Counts elsewhere in the game remain unverified.
+
+A second run with handheld mode requested on the same device used default → experimental → disabled. The last five-second windows were 21.5 → 59.9 → 21.7 FPS on Turnip and 20.9 → 31.0 → 19.0 FPS on Qualcomm. About 432 samples-passed reports per frame with zero resets make cumulative results relevant. Retain the query guard outside experiments.
+
 ## Found on this game
+
+- [Early tests for read-only depth bounds](../../../docs/reference/rendering.md#early-tests-for-read-only-depth-bounds) (experimental).
 
 - [Missing vertex writes before an acceleration structure build](../../../docs/reference/nvn-objects.md#missing-vertex-writes-before-an-acceleration-structure-build) (resolved).
 

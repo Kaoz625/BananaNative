@@ -1589,4 +1589,6 @@
     <string name="res_preset_scene_own">la resolución dinámica del juego</string>
     <string name="res_preset_scene_floor">dinámica, al menos %1$s</string>
     <string name="res_preset_detail">ventana %1$s · 3D %2$s</string>
+    <string name="game_console_mode">Modo de consola</string>
+    <string name="game_console_mode_note">Se aplica al próximo inicio. El modo automático sigue el perfil y la resolución del juego. La selección manual conserva la resolución.</string>
 </resources>

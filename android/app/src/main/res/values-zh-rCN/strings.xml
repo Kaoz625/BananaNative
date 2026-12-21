@@ -1567,4 +1567,6 @@
     <string name="res_preset_scene_own">游戏自带的动态分辨率</string>
     <string name="res_preset_scene_floor">动态，至少 %1$s</string>
     <string name="res_preset_detail">窗口 %1$s · 3D %2$s</string>
+    <string name="game_console_mode">主机模式</string>
+    <string name="game_console_mode_note">下次启动时生效。自动模式跟随游戏配置和分辨率。手动选择会保留当前分辨率设置。</string>
 </resources>

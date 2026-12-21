@@ -24,6 +24,8 @@ A Switch 2 game: update v655360 (the title screen says Ver. 2.0.1) and update v7
 
 ## Rendering
 
+- **Open, [#1082](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1082).** On a Retroid Pocket 5 (Adreno 650, Turnip, 0.4.0 preview), the tree canopy shimmers while the HUD stays steady. The log reports version 0 but the main build ID starts with `24b7f2793553d9d2` (3.0.0). Around frame 2330, texture ID 20405 exhausted all eight texel buffer warnings. Earlier AYN Thor runs on December 11 also reported null texel buffers with different IDs. The warning alone does not identify a regression. Match the shader and binding from a new log to the affected draw before attributing the flicker to it.
+
 - Frames take about 16.7 ms. A cold file cache, as after a reboot, keeps the game on the loading icon for over a minute, and a clean run there says nothing: check that `[nvn] frame N: … calls` reached about 3,500.
 - The lit HDR target is RG11B10, exposure a 2x1 RGBA32F image, tone map `075fd7285c64b798` with a 32³ LUT, final `ed5f4c6386ca621d`, the luminance histogram compute `2118ab534fac88c6`.
 - `texraw` pads rows: an RG11B10 dump has a 16-byte stride with 4-byte pixels at the head of each row. It returns one slice of a 3D texture, and serials shift between runs.
