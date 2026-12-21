@@ -167,6 +167,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_android_fgpace
 	TMPDIR="$(abspath $(B))" $(B)/t_android_lsfg
 	$(B)/t_android_acqwait
+	$(B)/t_android_stage_budget
 	$(B)/t_lse_unaligned
 	$(B)/t_android_skipwarn
 	$(B)/t_android_array
@@ -867,6 +868,10 @@ $(B)/t_android_hold: t_android_hold.c $(VKA)/vka_hold.h | $(B)
 # The deferred acquire wait's state machine (nvn_acq.h; hle_nvn.c nvnWindowAcquireTexture / nvnSyncWait), with fake pacing and two threads
 $(B)/t_android_acqwait: t_android_acqwait.c ../../gfx/nvn/nvn_acq.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_acqwait.c -lpthread
+# The scratch blocks' idle budget (vka_stage_budget.h; vka_dev.c sblk_trim)
+run: $(B)/t_android_stage_budget
+$(B)/t_android_stage_budget: t_android_stage_budget.c $(VKA)/vka_stage_budget.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_stage_budget.c
 # Unaligned LSE atomics done in software for a core without FEAT_LSE2 (lse_unaligned.h, crash.c; issue #343)
 $(B)/t_lse_unaligned: t_lse_unaligned.c ../lse_unaligned.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_lse_unaligned.c
