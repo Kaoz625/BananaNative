@@ -225,4 +225,13 @@ class Run(unittest.TestCase):
                     for s in signals: p.send_signal(s); time.sleep(gap)
                     self.assertEqual((p.communicate(timeout=20)[1], p.returncode), ('', 75)); self.assertFalse([n for n in (h / 'job.pids').read_text().split() if Path('/proc', n).exists()])
 
+    def test_only_a_window_that_closed_well_lets_the_pack_in(self):
+        for window, rc in (('cat > /dev/null', 0), ('cat > /dev/null; exit 1', 75), ('cat > /dev/null; exit 5', 75), ('cat > /dev/null; exec sleep 60', 75), ('exec sleep 60', 75),
+                           ('trap "" TERM; cat > /dev/null; while :; do sleep 1; done', 75)):
+            with self.subTest(window=window), tempfile.TemporaryDirectory(prefix='nx test ') as t:
+                h = Path(t); put(h, {'bin/zenity': f'#!/bin/sh\n{window}\n'}); (h / 'bin/zenity').chmod(0o755); start = time.monotonic()
+                r = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pack_run as R; R.WINDOW_S = 1; sys.exit(R.run(sys.argv[2], "text", ["sh", "-c", "echo stage: done"]))',
+                                    REPO / 'linux/appimage', h / 'log'], env={'PATH': f'{h}/bin:/usr/bin:/bin'}, capture_output=True, text=True, timeout=30)
+                self.assertEqual((r.stderr, r.returncode), ('', rc)); self.assertLess(time.monotonic() - start, 8)
+
 if __name__ == '__main__': unittest.main()

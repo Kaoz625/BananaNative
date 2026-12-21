@@ -4,7 +4,7 @@
   pack_run.py <log> <text> <command> [argument...]
 
 The command's output goes to the log, its progress to the window. Cancel, closing the window or a signal to this process ends the command and everything it started, which has ended when
-this returns. Exit status: 0 the command ended well, 75 cancelled, 1 it failed"""
+this returns. Exit status: 0 the command ended well and the window closed by itself, 75 cancelled (or the window did not close well), 1 it failed"""
 import ctypes
 import glob
 import os
@@ -15,6 +15,7 @@ import sys
 import time
 
 CANCELLED = 75
+WINDOW_S = 10   # what the window gets to close by itself after the end of the output
 TERM_S = 3   # what the command gets to end by itself (a code rewrite whose workers got the signal too can wait for them for good)
 
 
@@ -82,9 +83,9 @@ def packing(log, text, command, stop):
             time.sleep(0.1)
         try: window.stdin.close()   # (the end of the output closes the window)
         except OSError: pass
-        end = time.monotonic() + 10
+        end = time.monotonic() + WINDOW_S
         while window.poll() is None and not stop and time.monotonic() < end: time.sleep(0.05)
-        if stop or window.poll(): return CANCELLED   # (Cancel at the last moment counts)
+        if stop or window.poll() != 0: return CANCELLED   # (Cancel at the last moment counts, and so does a window that never said the end was seen: still open, or failed)
         return 0 if rc == 0 else 1
 
 
