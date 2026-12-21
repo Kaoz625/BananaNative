@@ -1940,6 +1940,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Fix:** when constructing a combined descriptor with an integer view, use the registered sampler's nearest-filter variant with integer border colors. Keep its addressing and LOD range. Sampler pool slot zero uses the equivalent nearest clamp sampler for integer views. Cache the variants separately and invalidate both on re-registration.
 - **Found on:** [Stellar Blade Complete Edition](../../dm/games/0400341027E14000/README.md).
 
+### Non-filterable float views in combined samplers (Android)
+
+- **Symptom:** Validation reports `VUID-vkCmdDrawIndexed-magFilter-04553` for a float image view.
+- **Cause:** A float shader input does not guarantee that the selected view format supports linear filtering. A sampler ID may be shared across formats.
+- **Fix:** Cache the actual view's linear filtering support with the view. For ordinary weighted sampling without comparison, use nearest filtering when linear filtering is unavailable. Keep float border colors, addressing and LOD limits. This hardware limitation can change the appearance of filtered samples.
+- **Found on:** [Star Fox](../../dm/games/0400E88025B1A000/README.md#found-on-this-game).
+
 ### Reused completion-array addresses reported as duplicate effects (Android)
 
 - **Symptom:** `[RED] vk: fence N: its completion effects' ops ... are those of the record run just before`, without invalid-op diagnostics or a GPU hang.

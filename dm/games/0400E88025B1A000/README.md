@@ -78,6 +78,8 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 
 ## Found on this game
 
+- [Non-filterable float views in combined samplers](../../../docs/reference/rendering.md#non-filterable-float-views-in-combined-samplers-android) (resolved, 2026-12-21). Qualcomm validation flagged binding 260, `R32_SFLOAT`. The warning disappeared on retest. The opening still crashed.
+
 - [Android NDSR output formats and input encoding](../../../docs/reference/rendering.md#android-ndsr-output-formats-and-input-encoding)
 - [Large memory spike before the x18 scan](../../../docs/reference/rewriter.md#large-memory-spike-before-the-x18-scan) (1.2.0, Android). The main module has 0xbff3380 bytes of text. Android killed the first rewrite at 3.8 GiB RSS on a 12 GB AYN Thor. The automatic restart completed. After the scanner change, a fresh rewrite finished without interruption, peaked at 3.54 GiB sampled RSS and matched all 28 earlier binary and table checksums.
 
@@ -98,6 +100,8 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 - [Compute shaders missing in a run's first frames, and a black picture for the run (Linux)](../../../docs/reference/shaders.md#compute-shaders-missing-in-a-runs-first-frames-and-a-black-picture-for-the-run-linux): open; on Linux a Quick Prepare builds the starter list first.
 
 ## Open
+
+- AYN Thor, Qualcomm system driver, RT off (2026-12-21). The opening faulted in `vkEndCommandBuffer` with the encoder thread disabled and with allocation callbacks restricted to pipelines. One run using the driver allocator passed this point. The allocator's role remains unclear. Validation also reported event ordering and combined clip/cull distance limits.
 
 - Played start to finish by one player (no phone or driver recorded) and to the first scenes on both drivers by us; frame rate, memory use and online modes are open.
 - High memory footprint: 8.5 GB resident, 4 GB GPU; evaluate phone memory pressure and `tex_soft` applicability when run on hardware.
