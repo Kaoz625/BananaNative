@@ -17,6 +17,8 @@
 // The functions that call into the driver's compiler or wait run on the thread's big host stack (hle_bigstack.c): a game thread's stack may be small.
 // Switches: DM_VK_GUEST_LOG=1 logs object creation; DM_VK_GUEST_KEEP=0 leaves DONT_CARE attachments to the driver.
 #include "vka.h"
+#include "vka_rsrange.h"
+#include "vka_uaspace.h"
 #include "../../host/hle.h"
 #include <vulkan/vulkan_vi.h>
 #include <string.h>
@@ -28,6 +30,15 @@
 // DM_VK_GUEST_* switch that overrides the profile (read once)
 #ifndef DM_GAME_GVK_MAILBOX
 #define DM_GAME_GVK_MAILBOX 0
+#endif
+#ifndef DM_GAME_GVK_RESOLVE_AGAIN
+#define DM_GAME_GVK_RESOLVE_AGAIN 0
+#endif
+#ifndef DM_GAME_GVK_ALIGN_UPLOADS
+#define DM_GAME_GVK_ALIGN_UPLOADS 0
+#endif
+#ifndef DM_GAME_GVK_PCACHE
+#define DM_GAME_GVK_PCACHE 0
 #endif
 
 void mtl_present_progress(uint64_t *queued, uint64_t *done);
@@ -136,10 +147,16 @@ GV_PASS_D(GV_TRAMP)
     X(vkGetImageMemoryRequirements) X(vkGetImageMemoryRequirements2) X(vkCreateImage) X(vkDestroyImage) X(vkCreateRenderPass) X(vkCreateRenderPass2) \
     X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkResetDescriptorPool) X(vkAllocateDescriptorSets) X(vkFreeDescriptorSets) \
     X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreateGraphicsPipelines) X(vkCreateComputePipelines) X(vkWaitForFences) X(vkWaitSemaphores) \
-    X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCmdPipelineBarrier) X(vkMapMemory) X(vkUnmapMemory) X(vkFreeMemory) X(vkBindImageMemory) X(vkBindImageMemory2) X(vkGetImageSubresourceLayout) X(vkCreateImageView) X(vkDestroyRenderPass) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdNextSubpass) X(vkCmdCopyBuffer) X(vkCmdCopyImage) X(vkCmdBlitImage) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdUpdateBuffer) X(vkCmdFillBuffer) X(vkCmdClearColorImage) X(vkCmdClearDepthStencilImage) X(vkCmdResolveImage) X(vkResetCommandBuffer) X(vkCmdBeginQuery) X(vkCmdEndQuery) X(vkCmdResetQueryPool) X(vkResetQueryPool) X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdCopyQueryPoolResults) X(vkGetQueryPoolResults)
+    X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCmdPipelineBarrier) X(vkMapMemory) X(vkUnmapMemory) X(vkFreeMemory) X(vkBindImageMemory) X(vkBindImageMemory2) X(vkGetImageSubresourceLayout) X(vkCreateImageView) X(vkCreateFramebuffer) X(vkDestroyRenderPass) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdNextSubpass) X(vkCmdCopyBuffer) X(vkCmdCopyImage) X(vkCmdBlitImage) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdUpdateBuffer) X(vkCmdFillBuffer) X(vkCmdClearColorImage) X(vkCmdClearDepthStencilImage) X(vkCmdResolveImage) X(vkResetCommandBuffer) X(vkCmdBeginQuery) X(vkCmdEndQuery) X(vkCmdResetQueryPool) X(vkResetQueryPool) X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdCopyQueryPoolResults) X(vkGetQueryPoolResults)
 #define GV_DECL(f) PFN_##f f;
 static struct { GV_REAL_D(GV_DECL) } R;
 
+static void ua_slots(void);    // ("Buffer-to-image copies": the driver's functions that make the upload space, set before any command buffer is recorded)
+static void cbs_slots(void);   // ("Buffer-to-image copies": command buffers' upload space back when they are freed or their pool reset or destroyed)
+static void rs_slots(void);    // ("Render passes": the framebuffers' and views' slots through the functions that note and forget them)
+static int g_rs_on;   // the resolve after a render pass is on for this game (set once, in gv_up)
+static int g_ua_on;   // the aligned uploads are on for this game (set once, in gv_up)
+static int g_pc_on;   // the host's pipeline cache is on for this game (set once, in gv_up)
 static _Atomic int g_up;   // 1 the device is up and the slots are filled, -1 no device
 static pthread_mutex_t g_up_mu = PTHREAD_MUTEX_INITIALIZER;
 static int gv_up(void) {
@@ -157,6 +174,12 @@ static int gv_up(void) {
 #undef FILL_I
 #undef FILL_D
 #undef FILL_R
+            g_rs_on = VKA_ENV("DM_VK_GUEST_RESOLVE", DM_GAME_GVK_RESOLVE_AGAIN) != 0;
+            g_ua_on = VKA_ENV("DM_VK_GUEST_ALIGN_UPLOADS", DM_GAME_GVK_ALIGN_UPLOADS) != 0;
+            g_pc_on = VKA_ENV("DM_VK_GUEST_PCACHE", DM_GAME_GVK_PCACHE) != 0;
+            rs_slots();
+            ua_slots();
+            cbs_slots();
             dm_fault_hook_register(gv_fault);
             if (V.qf != 0) GRED("the device's graphics queue family is %u, not 0: the game's queue family indices (0) are not translated", V.qf);
         }
@@ -462,6 +485,20 @@ GV(vkGetImageMemoryRequirements2, void, VkDevice d, const VkImageMemoryRequireme
 // ---------- Images ----------
 static pthread_mutex_t g_obj_mu = PTHREAD_MUTEX_INITIALIZER;   // the tables below
 static gv_map g_swapimg;   // the images of the swapchains (value: 1)
+// What the resolve after a render pass needs (rs_after, "Render passes"): each image's usage, each view's image and subresource, each framebuffer's views, each render
+// pass's resolve pairs, kept only while the resolve is on (g_rs_on; each image's format while the aligned uploads are, g_ua_on). An entry goes when the game destroys its object, before the driver's destroy (a handle the driver
+// then hands out again is noted anew), so a game that makes and destroys views and framebuffers all the time does not grow the tables
+typedef struct { VkImage img; uint32_t mip, layer, layers; } rs_view;
+typedef struct { uint32_t n, layers; VkImageView v[16]; } rs_fb;   // (layers: the framebuffer's own layer count)
+typedef struct { uint32_t n, vmask; struct { uint32_t c, r; VkImageLayout cl, rl; } p[8]; } rs_rp;   // (vmask: the subpass's view mask, 0 without multiview)
+static gv_map g_imgu;   // image → its usage
+static gv_map g_imgf;   // image → its format (uploads: "Buffer-to-image copies")
+static gv_map g_rsview, g_rsfb, g_rsrp;   // view → rs_view, framebuffer → rs_fb, render pass → rs_rp (malloc'd)
+static void rs_put(gv_map *m, uint64_t k, void *p) {
+    pthread_mutex_lock(&g_obj_mu); int f = gv_map_find(m, k); void *old = f >= 0 ? (void *)(uintptr_t)m->v[f] : NULL;
+    if (p) gv_map_put(m, k, (uint64_t)(uintptr_t)p); else gv_map_del(m, k);
+    pthread_mutex_unlock(&g_obj_mu); free(old);
+}
 // Formats the Switch's driver takes and the phone's may not (optional in Vulkan: three-component and scaled vertex formats, packed 4- and 5-bit texture formats):
 // each format used in a way the device does not support is named once, with what it lacks
 static void fmt_check(VkFormat f, int vertex, VkImageTiling tiling, VkImageUsageFlags usage) {
@@ -547,7 +584,9 @@ GVB(vkCreateImage, VkResult, VkDevice d, const VkImageCreateInfo *ci, const VkAl
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16)
             GRED("vkCreateImage %ux%ux%u format %d type %d tiling %d usage %#x flags %#x levels %u layers %u samples %d: %d", ci->extent.width, ci->extent.height, ci->extent.depth,
                  ci->format, ci->imageType, ci->tiling, ci->usage, ci->flags, ci->mipLevels, ci->arrayLayers, ci->samples, r);
-    } else OLOG("image %#llx: %ux%ux%u format %d tiling %d usage %#x", (unsigned long long)(uintptr_t)*out, ci->extent.width, ci->extent.height, ci->extent.depth, ci->format, ci->tiling, ci->usage);
+    } else { OLOG("image %#llx: %ux%ux%u format %d tiling %d usage %#x", (unsigned long long)(uintptr_t)*out, ci->extent.width, ci->extent.height, ci->extent.depth, ci->format, ci->tiling, ci->usage);
+             if (g_rs_on || g_ua_on) { pthread_mutex_lock(&g_obj_mu); if (g_rs_on) gv_map_put(&g_imgu, (uint64_t)(uintptr_t)*out, ci->usage);
+                                       if (g_ua_on) gv_map_put(&g_imgf, (uint64_t)(uintptr_t)*out, (uint64_t)ci->format); pthread_mutex_unlock(&g_obj_mu); } }
     return r;
 }
 // A swapchain's images belong to it: a game that destroys them (Super Mario 64 on its way back to the launcher) is ignored, as the Switch's driver ignores it
@@ -555,6 +594,8 @@ GV(vkDestroyImage, void, VkDevice d, VkImage im, const VkAllocationCallbacks *a)
     (void)d; (void)a; if (!im) return;
     pthread_mutex_lock(&g_obj_mu); int swap = gv_map_find(&g_swapimg, (uint64_t)(uintptr_t)im) >= 0; pthread_mutex_unlock(&g_obj_mu);
     if (swap) { GRED_ONCE("the game destroys an image of its swapchain: left to the swapchain"); return; }
+    if (g_rs_on || g_ua_on) { pthread_mutex_lock(&g_obj_mu); if (g_rs_on) gv_map_del(&g_imgu, (uint64_t)(uintptr_t)im); if (g_ua_on) gv_map_del(&g_imgf, (uint64_t)(uintptr_t)im);
+                              pthread_mutex_unlock(&g_obj_mu); }
     pthread_mutex_lock(&g_twin_mu); twin **pp = &g_twins; while (*pp && (*pp)->img != im) pp = &(*pp)->next; twin *tw = *pp; if (tw) *pp = tw->next; pthread_mutex_unlock(&g_twin_mu);
     R.vkDestroyImage(V.dev, im, NULL);
     if (tw) { R.vkFreeMemory(V.dev, tw->own, NULL); free(tw); }
@@ -591,7 +632,12 @@ GV(vkCreateImageView, VkResult, VkDevice d, const VkImageViewCreateInfo *ci, con
         c.components.b = swz_of(ci->components.b, VK_COMPONENT_SWIZZLE_B, base); c.components.a = swz_of(ci->components.a, VK_COMPONENT_SWIZZLE_A, base);
         return R.vkCreateImageView(V.dev, &c, NULL, out);
     }
-    return R.vkCreateImageView(V.dev, ci, NULL, out);
+    if (!g_rs_on) return R.vkCreateImageView(V.dev, ci, NULL, out);
+    VkResult r = R.vkCreateImageView(V.dev, ci, NULL, out);
+    if (!r) { rs_view *v = malloc(sizeof *v);
+              if (v) { v->img = ci->image; v->mip = ci->subresourceRange.baseMipLevel; v->layer = ci->subresourceRange.baseArrayLayer;
+                       v->layers = ci->subresourceRange.layerCount == VK_REMAINING_ARRAY_LAYERS ? 1 : ci->subresourceRange.layerCount; rs_put(&g_rsview, (uint64_t)(uintptr_t)*out, v); } }
+    return r;
 }
 // Mapped memory: where the game mapped each allocation (the twins read their source through it)
 GV(vkMapMemory, VkResult, VkDevice d, VkDeviceMemory m, VkDeviceSize off, VkDeviceSize size, VkMemoryMapFlags f, void **pp) {
@@ -630,22 +676,41 @@ static void rp_resume_make(VkRenderPass rp, const VkRenderPassCreateInfo *ci, co
     VkRenderPass r = VK_NULL_HANDLE;
     if (!R.vkCreateRenderPass(V.dev, &c, NULL, &r)) { pthread_mutex_lock(&g_obj_mu); gv_map_put(&g_rp_resume, (uint64_t)(uintptr_t)rp, (uint64_t)(uintptr_t)r); pthread_mutex_unlock(&g_obj_mu); }
 }
-GVB(vkCreateRenderPass, VkResult, VkDevice d, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
+// The resolve pairs of a one-subpass render pass (a multisampled colour attachment and its resolve attachment), with the layouts the pass leaves them in
+static uint32_t rs_pairs(const VkRenderPassCreateInfo *ci, rs_rp *o) {
+    o->n = 0;
+    if (!g_rs_on || ci->subpassCount != 1 || !ci->pSubpasses[0].pResolveAttachments) return 0;   // (off: no pairs, the pass made exactly as before)
+    const VkSubpassDescription *sp = ci->pSubpasses;
+    o->vmask = 0;   // multiview: the views the subpass renders (VkRenderPassMultiviewCreateInfo), each at its own layer
+    for (const VkBaseInStructure *x = ci->pNext; x; x = x->pNext)
+        if (x->sType == VK_STRUCTURE_TYPE_RENDER_PASS_MULTIVIEW_CREATE_INFO) { const VkRenderPassMultiviewCreateInfo *mv = (const void *)x; if (mv->subpassCount && mv->pViewMasks) o->vmask = mv->pViewMasks[0]; }
+    for (uint32_t i = 0; i < sp->colorAttachmentCount && o->n < 8; i++) {
+        uint32_t c = sp->pColorAttachments[i].attachment, r = sp->pResolveAttachments[i].attachment;
+        if (c >= ci->attachmentCount || r >= ci->attachmentCount || ci->pAttachments[c].samples == VK_SAMPLE_COUNT_1_BIT) continue;   // (also VK_ATTACHMENT_UNUSED)
+        o->p[o->n].c = c; o->p[o->n].r = r; o->p[o->n].cl = ci->pAttachments[c].finalLayout; o->p[o->n].rl = ci->pAttachments[r].finalLayout; o->n++;
+    }
+    return o->n;
+}
+static void rs_note(VkRenderPass rp, const rs_rp *pr) { if (!g_rs_on) return; rs_rp *k = pr->n ? malloc(sizeof *k) : NULL; if (k) *k = *pr; rs_put(&g_rsrp, (uint64_t)(uintptr_t)rp, k); }
+static VkResult rp_create1(VkDevice d, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
     GV_IN("vkCreateRenderPass");
     (void)d; (void)a;
-    if (!keep_on() || !ci->attachmentCount) { VkResult r0 = R.vkCreateRenderPass(V.dev, ci, NULL, out); if (!r0) rp_resume_make(*out, ci, ci->pAttachments); return r0; }
+    rs_rp pr; uint32_t nres = rs_pairs(ci, &pr); int keep = keep_on();
+    if ((!keep && !nres) || !ci->attachmentCount) { VkResult r0 = R.vkCreateRenderPass(V.dev, ci, NULL, out); if (!r0) { rp_resume_make(*out, ci, ci->pAttachments); rs_note(*out, &pr); } return r0; }
     VkAttachmentDescription at[16], *p = ci->attachmentCount <= 16 ? at : malloc(ci->attachmentCount * sizeof *p);
     if (!p) return VK_ERROR_OUT_OF_HOST_MEMORY;
     for (uint32_t i = 0; i < ci->attachmentCount; i++) {
         p[i] = ci->pAttachments[i];
+        if (!keep) continue;
         if (p[i].loadOp == VK_ATTACHMENT_LOAD_OP_DONT_CARE) p[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         if (p[i].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_DONT_CARE) p[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         if (p[i].storeOp == VK_ATTACHMENT_STORE_OP_DONT_CARE) p[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         if (p[i].stencilStoreOp == VK_ATTACHMENT_STORE_OP_DONT_CARE) p[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
     }
+    for (uint32_t k = 0; k < nres; k++) p[pr.p[k].c].storeOp = VK_ATTACHMENT_STORE_OP_STORE;   // (the resolve after the pass reads the multisampled attachment)
     VkRenderPassCreateInfo c = *ci; c.pAttachments = p;
     VkResult r = R.vkCreateRenderPass(V.dev, &c, NULL, out);
-    if (!r) rp_resume_make(*out, &c, p);
+    if (!r) { rp_resume_make(*out, &c, p); rs_note(*out, &pr); }
     if (p != at) free(p);
     return r;
 }
@@ -671,11 +736,13 @@ GVB(vkCreateRenderPass2, VkResult, VkDevice d, const VkRenderPassCreateInfo2 *ci
 GV(vkDestroyRenderPass, void, VkDevice d, VkRenderPass rp, const VkAllocationCallbacks *a) {
     (void)d; (void)a; if (!rp) return;
     pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_rp_resume, (uint64_t)(uintptr_t)rp); VkRenderPass r = k >= 0 ? (VkRenderPass)(uintptr_t)g_rp_resume.v[k] : VK_NULL_HANDLE; if (k >= 0) gv_map_del(&g_rp_resume, (uint64_t)(uintptr_t)rp); pthread_mutex_unlock(&g_obj_mu);
+    if (g_rs_on) rs_put(&g_rsrp, (uint64_t)(uintptr_t)rp, NULL);
     if (r) R.vkDestroyRenderPass(V.dev, r, NULL);   // (a command buffer that used it may not be submitted again once its pass is gone: Vulkan's rule for the game's pass too)
     R.vkDestroyRenderPass(V.dev, rp, NULL);
 }
 // Per command buffer: the open pass, for the transfer commands inside one (a buffer is recorded by one thread at a time)
-typedef struct { VkRenderPass rp, resume; VkFramebuffer fb; VkRect2D area; VkSubpassContents contents; uint32_t subpass; int open, rec; uint64_t begins; VkCommandBuffer late; int late_open, late_ready; } cb_pass;
+typedef struct { VkRenderPass rp, resume; VkFramebuffer fb; VkRect2D area; VkSubpassContents contents; uint32_t subpass; int open, rec; uint64_t begins; VkCommandBuffer late; int late_open, late_ready;
+                 uas_chunk *ua; VkCommandPool pool; } cb_pass;   // (ua: the buffer's aligned upload space, "Buffer-to-image copies"; pool: the one it came from)
 static gv_map g_cbp;   // command buffer → cb_pass (malloc'd, kept for the buffer's life)
 static _Atomic uint64_t g_split_n;
 static cb_pass *cbp(VkCommandBuffer cb, int make) {
@@ -699,9 +766,10 @@ static VkCommandBuffer late_open(cb_pass *s) {   // with g_late_mu held
                          if (R.vkBeginCommandBuffer(s->late, &bi)) return VK_NULL_HANDLE; s->late_open = 1; }
     return s->late;
 }
+static void ua_release(cb_pass *s);   // ("Buffer-to-image copies")
 GV(vkBeginCommandBuffer, VkResult, VkCommandBuffer cb, const VkCommandBufferBeginInfo *bi) {
     cb_pass *s = cbp(cb, 1);
-    if (s) { s->open = 0; s->rec = 1; s->begins++;
+    if (s) { s->open = 0; s->rec = 1; s->begins++; if (s->ua) ua_release(s);
              if (s->late && (s->late_open || s->late_ready)) { pthread_mutex_lock(&g_late_mu); if (s->late_open) R.vkEndCommandBuffer(s->late); R.vkResetCommandBuffer(s->late, 0); s->late_open = s->late_ready = 0; pthread_mutex_unlock(&g_late_mu); } }
     return R.vkBeginCommandBuffer(cb, bi);
 }
@@ -713,7 +781,78 @@ GV(vkCmdBeginRenderPass, void, VkCommandBuffer cb, const VkRenderPassBeginInfo *
     R.vkCmdBeginRenderPass(cb, bi, c);
 }
 GV(vkCmdNextSubpass, void, VkCommandBuffer cb, VkSubpassContents c) { cb_pass *s = cbp(cb, 0); if (s) s->subpass++; R.vkCmdNextSubpass(cb, c); }
-GV(vkCmdEndRenderPass, void, VkCommandBuffer cb) { cb_pass *s = cbp(cb, 0); if (s) s->open = 0; R.vkCmdEndRenderPass(cb); }
+// Resolve attachments: Qualcomm's driver leaves a pass's resolve attachments as they were when the pass draws nothing. SDL's GPU layer resolves a multisampled target
+// with such a pass (colour LOAD, a resolve attachment, no draw): Mewgenics resolves its 4x scene that way, and every frame came out black but for the cursor drawn after
+// it. Once a pass with resolve attachments ends, each pair is resolved again with vkCmdResolveImage over the render area and the layers the pass rendered (where the driver
+// did resolve, the same result).
+// On where the profile says so (guest_vk resolve_again: Mewgenics); DM_VK_GUEST_RESOLVE=0/1 overrides (read once): off, render passes, views and framebuffers go to the
+// driver as the game made them and nothing is noted
+static _Atomic uint64_t g_rs_n;
+static VkResult rs_fb_create(VkDevice d, const VkFramebufferCreateInfo *ci, const VkAllocationCallbacks *a, VkFramebuffer *out) {
+    (void)d; (void)a; VkResult r = R.vkCreateFramebuffer(V.dev, ci, NULL, out);
+    if (!r) { rs_fb *f = NULL;
+              if (!(ci->flags & VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT) && ci->attachmentCount <= 16 && (f = malloc(sizeof *f))) { f->n = ci->attachmentCount; f->layers = ci->layers; memcpy(f->v, ci->pAttachments, f->n * sizeof f->v[0]); }
+              rs_put(&g_rsfb, (uint64_t)(uintptr_t)*out, f); }
+    return r;
+}
+// vkDestroyFramebuffer's and vkDestroyImageView's slots: the record goes, then the driver's own entry point (the trampoline has cleared the allocator)
+static PFN_vkDestroyFramebuffer rs_dfb; static PFN_vkDestroyImageView rs_dview;
+static void rs_fb_destroy(VkDevice d, VkFramebuffer f, const VkAllocationCallbacks *a) { if (f) rs_put(&g_rsfb, (uint64_t)(uintptr_t)f, NULL); rs_dfb(d, f, a); }
+static void rs_view_destroy(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) { if (v) rs_put(&g_rsview, (uint64_t)(uintptr_t)v, NULL); rs_dview(d, v, a); }
+static void rs_slots(void) {
+    if (!g_rs_on) return;
+    if (gvs_vkCreateFramebuffer) gvs_vkCreateFramebuffer = (void *)rs_fb_create;   // (its trampoline goes through the function that notes the views: same arguments)
+    if (gvs_vkDestroyFramebuffer) { rs_dfb = (PFN_vkDestroyFramebuffer)gvs_vkDestroyFramebuffer; gvs_vkDestroyFramebuffer = (void *)rs_fb_destroy; }
+    if (gvs_vkDestroyImageView) { rs_dview = (PFN_vkDestroyImageView)gvs_vkDestroyImageView; gvs_vkDestroyImageView = (void *)rs_view_destroy; }
+}
+static void rs_after(VkCommandBuffer cb, const cb_pass *s) {
+    rs_rp pr; rs_fb fb; pr.n = 0; pr.vmask = 0; fb.n = 0; fb.layers = 0;
+    pthread_mutex_lock(&g_obj_mu);
+    int k = gv_map_find(&g_rsrp, (uint64_t)(uintptr_t)s->rp), f = k >= 0 ? gv_map_find(&g_rsfb, (uint64_t)(uintptr_t)s->fb) : -1;
+    if (k >= 0 && f >= 0) { pr = *(const rs_rp *)(uintptr_t)g_rsrp.v[k]; fb = *(const rs_fb *)(uintptr_t)g_rsfb.v[f]; }
+    pthread_mutex_unlock(&g_obj_mu);
+    if (k >= 0 && f < 0) GRED_ONCE("a render pass with resolve attachments began with a framebuffer made without its views (imageless?): not resolved after it");
+    for (uint32_t i = 0; i < pr.n; i++) {
+        if (pr.p[i].c >= fb.n || pr.p[i].r >= fb.n) continue;
+        rs_view vc, vr; uint64_t uc = 0, ur = 0; int ok = 0;
+        pthread_mutex_lock(&g_obj_mu);
+        int a = gv_map_find(&g_rsview, (uint64_t)(uintptr_t)fb.v[pr.p[i].c]), b = gv_map_find(&g_rsview, (uint64_t)(uintptr_t)fb.v[pr.p[i].r]);
+        if (a >= 0 && b >= 0) { vc = *(const rs_view *)(uintptr_t)g_rsview.v[a]; vr = *(const rs_view *)(uintptr_t)g_rsview.v[b];
+                                int x = gv_map_find(&g_imgu, (uint64_t)(uintptr_t)vc.img), y = gv_map_find(&g_imgu, (uint64_t)(uintptr_t)vr.img);
+                                if (x >= 0 && y >= 0) { uc = g_imgu.v[x]; ur = g_imgu.v[y]; ok = 1; } }
+        pthread_mutex_unlock(&g_obj_mu);
+        if (!ok) { GRED_ONCE("a resolve attachment's view or image is not known here: not resolved after its pass"); continue; }
+        if (!(uc & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !(ur & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) { GRED_ONCE("a resolve pair without transfer usage (%#llx, %#llx): not resolved after its pass", (unsigned long long)uc, (unsigned long long)ur); continue; }
+        VkImageLayout cl = pr.p[i].cl, rl = pr.p[i].rl;
+        if (cl == VK_IMAGE_LAYOUT_UNDEFINED || rl == VK_IMAGE_LAYOUT_UNDEFINED || cl == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR || rl == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR) {
+            GRED_ONCE("a resolve pair left in layouts %d/%d: not resolved after its pass", cl, rl); continue; }
+        // the layers the pass rendered (vka_rsrange.h): the framebuffer's layer count, or with multiview the views of the mask, cut at the smaller view; the others are not touched
+        rsr_range rg_l[RSR_MAX]; uint32_t nr = rsr_ranges(fb.layers, pr.vmask, vc.layers, vr.layers, rg_l);
+        if (!nr) continue;
+        VkImageMemoryBarrier ib[2 * RSR_MAX]; VkImageResolve rg[RSR_MAX];
+        for (uint32_t j = 0; j < nr; j++) {
+            ib[2 * j] = (VkImageMemoryBarrier){VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT, .oldLayout = cl,
+                .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = vc.img,
+                .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, vc.mip, 1, vc.layer + rg_l[j].first, rg_l[j].count}};
+            ib[2 * j + 1] = (VkImageMemoryBarrier){VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = rl,
+                .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = vr.img,
+                .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, vr.mip, 1, vr.layer + rg_l[j].first, rg_l[j].count}};
+            rg[j] = (VkImageResolve){.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, vc.mip, vc.layer + rg_l[j].first, rg_l[j].count}, .srcOffset = {s->area.offset.x, s->area.offset.y, 0},
+                                     .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, vr.mip, vr.layer + rg_l[j].first, rg_l[j].count}, .dstOffset = {s->area.offset.x, s->area.offset.y, 0},
+                                     .extent = {s->area.extent.width, s->area.extent.height, 1}};
+        }
+        R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2 * nr, ib);
+        R.vkCmdResolveImage(cb, vc.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vr.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, nr, rg);
+        for (uint32_t j = 0; j < 2 * nr; j++) {
+            ib[j].srcAccessMask = j & 1 ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_TRANSFER_READ_BIT; ib[j].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+            ib[j].oldLayout = ib[j].newLayout; ib[j].newLayout = j & 1 ? rl : cl;
+        }
+        R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 2 * nr, ib);
+        uint64_t n = atomic_fetch_add(&g_rs_n, 1) + 1;
+        if (n == 1 || n == 1000 || n == 100000) GLOG("resolve attachments resolved again after their pass: %llu so far (%ux%u)", (unsigned long long)n, s->area.extent.width, s->area.extent.height);
+    }
+}
+GV(vkCmdEndRenderPass, void, VkCommandBuffer cb) { cb_pass *s = cbp(cb, 0); if (s) s->open = 0; R.vkCmdEndRenderPass(cb); if (g_rs_on && s && s->rp && s->fb) rs_after(cb, s); }
 static void full_barrier(VkCommandBuffer cb) {
     VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
     R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
@@ -737,7 +876,154 @@ static void split_after(VkCommandBuffer cb, cb_pass *s) {
 GV(vkCmdCopyBuffer, void, VkCommandBuffer cb, VkBuffer s, VkBuffer d, uint32_t n, const VkBufferCopy *r) { SPLIT(R.vkCmdCopyBuffer(cb, s, d, n, r)); }
 GV(vkCmdCopyImage, void, VkCommandBuffer cb, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl, uint32_t n, const VkImageCopy *r) { SPLIT(R.vkCmdCopyImage(cb, s, sl, d, dl, n, r)); }
 GV(vkCmdBlitImage, void, VkCommandBuffer cb, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl, uint32_t n, const VkImageBlit *r, VkFilter f) { SPLIT(R.vkCmdBlitImage(cb, s, sl, d, dl, n, r, f)); }
-GV(vkCmdCopyBufferToImage, void, VkCommandBuffer cb, VkBuffer s, VkImage d, VkImageLayout dl, uint32_t n, const VkBufferImageCopy *r) { SPLIT(R.vkCmdCopyBufferToImage(cb, s, d, dl, n, r)); }
+// Buffer-to-image copies: Vulkan requires a copy's bufferOffset to be a multiple of the format's texel block size (16 bytes for BC3). Mewgenics packs its uploads into
+// one staging buffer with no alignment, so a BC3 upload often starts 8 bytes off; NVIDIA's driver copies it as asked, Qualcomm's garbled the texture (backgrounds and
+// the battle board in noise). Such a region is first copied (vkCmdCopyBuffer, which has no alignment rule) into upload space of the host's on a 256-byte offset, its
+// pitches kept, and goes to the image from there. The space belongs to the command buffer and is reused once the game begins that buffer again (it has finished then:
+// Vulkan's rule for a vkBeginCommandBuffer). On where the profile says so (guest_vk align_uploads: Mewgenics);
+// DM_VK_GUEST_ALIGN_UPLOADS=0/1 overrides (read once): off, such copies go as the game made them
+// The space's chunks, free list and figures (vka_uaspace.h): every chunk made (live), the high-water mark of that, and the idle ones on the free list. Idle space beyond
+// UA_IDLE_MAX is given back to the driver at the next submission (a chunk is idle only once the buffer it served can no longer be pending: begun again, freed, or its
+// pool reset or destroyed, all of which Vulkan allows only then). DM_VK_GUEST_LOG=1 logs the figures every 60 s
+static uas_pool g_uas = UAS_POOL_INIT;
+static _Atomic uint64_t g_ua_n;
+#define UA_IDLE_MAX ((uint64_t)32 << 20)
+static _Atomic uint64_t g_cbs_n[3];   // buffers freed, pools reset, pools destroyed (the 60 s line)
+static void ua_release(cb_pass *s) { uas_release(&g_uas, &s->ua); }
+// The driver's functions that make a chunk: loaded all together in gv_up, before g_up lets any command buffer record (a recording thread that loaded them itself let
+// another see vkCreateBuffer set and vkBindBufferMemory not yet, and send its upload unaligned). Not all there: no upload space, uploads go as the game made them
+static PFN_vkCreateBuffer ua_cbuf; static PFN_vkBindBufferMemory ua_bind; static PFN_vkDestroyBuffer ua_dbuf;
+static int ua_make(void *ctx, uint64_t sz, uas_chunk *c) {   // big stack (the copy's trampoline)
+    (void)ctx; VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE;
+    VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = sz, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    VkMemoryRequirements mr; VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    if (ua_cbuf(V.dev, &bi, NULL, &b)) return 1;
+    R.vkGetBufferMemoryRequirements(V.dev, b, &mr); ai.allocationSize = mr.size; ai.memoryTypeIndex = g_gtype[0];
+    if (R.vkAllocateMemory(V.dev, &ai, NULL, &m)) { ua_dbuf(V.dev, b, NULL); GRED_ONCE("no memory for aligned upload space: a misaligned upload goes as the game made it"); return 1; }
+    if (ua_bind(V.dev, b, m, 0)) { ua_dbuf(V.dev, b, NULL); R.vkFreeMemory(V.dev, m, NULL); return 1; }
+    c->buf = (uint64_t)(uintptr_t)b; c->mem = (uint64_t)(uintptr_t)m; return 0;
+}
+static void ua_unmake(void *ctx, uas_chunk *c) { (void)ctx; ua_dbuf(V.dev, (VkBuffer)(uintptr_t)c->buf, NULL); R.vkFreeMemory(V.dev, (VkDeviceMemory)(uintptr_t)c->mem, NULL); }
+static void ua_slots(void) {   // gv_up, with g_ua_on set and g_up not yet published
+    if (!g_ua_on) return;
+    ua_cbuf = (PFN_vkCreateBuffer)vk.vkGetDeviceProcAddr(V.dev, "vkCreateBuffer"); ua_bind = (PFN_vkBindBufferMemory)vk.vkGetDeviceProcAddr(V.dev, "vkBindBufferMemory");
+    ua_dbuf = (PFN_vkDestroyBuffer)vk.vkGetDeviceProcAddr(V.dev, "vkDestroyBuffer");
+    if (ua_cbuf && ua_bind && ua_dbuf) uas_set(&g_uas, &(uas_fns){ua_make, ua_unmake, NULL});
+    else GRED("the driver's vkCreateBuffer, vkBindBufferMemory or vkDestroyBuffer is missing: no aligned upload space, uploads go as the game made them");
+}
+static void ua_trim(void) {   // big stack (vkQueueSubmit): idle chunks beyond UA_IDLE_MAX go back to the driver, largest first; and the 60 s log line
+    static uint64_t last; uint64_t now = now_ns();
+    uas_unmake(&g_uas, uas_trim(&g_uas, UA_IDLE_MAX));
+    pthread_mutex_lock(&g_uas.mu); uint64_t live = g_uas.live, hw = g_uas.hw, idle = g_uas.idle, trims = g_uas.trims; pthread_mutex_unlock(&g_uas.mu);
+    if (g_log && hw && now - last >= 60000000000ull) { last = now;
+        GLOG("aligned upload space: %llu KiB held (%llu KiB idle), high-water %llu KiB, %llu chunks given back, %llu uploads realigned so far; command buffers freed %llu, "
+             "pools reset %llu, destroyed %llu", (unsigned long long)(live >> 10), (unsigned long long)(idle >> 10), (unsigned long long)(hw >> 10), (unsigned long long)trims,
+             (unsigned long long)atomic_load(&g_ua_n), (unsigned long long)atomic_load(&g_cbs_n[0]), (unsigned long long)atomic_load(&g_cbs_n[1]), (unsigned long long)atomic_load(&g_cbs_n[2])); }
+}
+// A format's texel block: bytes, and its width and height in texels (1x1 for the uncompressed formats); bytes 0 for the formats not checked here (passed as they are)
+static uint32_t ua_block(VkFormat f, uint32_t *bw, uint32_t *bh) {
+    *bw = *bh = 1;
+    if ((f >= VK_FORMAT_R4G4B4A4_UNORM_PACK16 && f <= VK_FORMAT_A1R5G5B5_UNORM_PACK16) || (f >= VK_FORMAT_R8G8_UNORM && f <= VK_FORMAT_R8G8_SRGB) ||
+        (f >= VK_FORMAT_R16_UNORM && f <= VK_FORMAT_R16_SFLOAT)) return 2;
+    if ((f >= VK_FORMAT_R8G8B8A8_UNORM && f <= VK_FORMAT_A2B10G10R10_SINT_PACK32) || (f >= VK_FORMAT_R16G16_UNORM && f <= VK_FORMAT_R16G16_SFLOAT) ||
+        (f >= VK_FORMAT_R32_UINT && f <= VK_FORMAT_R32_SFLOAT) || f == VK_FORMAT_B10G11R11_UFLOAT_PACK32 || f == VK_FORMAT_E5B9G9R9_UFLOAT_PACK32) return 4;
+    if ((f >= VK_FORMAT_R16G16B16A16_UNORM && f <= VK_FORMAT_R16G16B16A16_SFLOAT) || (f >= VK_FORMAT_R32G32_UINT && f <= VK_FORMAT_R32G32_SFLOAT) ||
+        (f >= VK_FORMAT_R64_UINT && f <= VK_FORMAT_R64_SFLOAT)) return 8;
+    if ((f >= VK_FORMAT_R32G32B32A32_UINT && f <= VK_FORMAT_R32G32B32A32_SFLOAT) || (f >= VK_FORMAT_R64G64_UINT && f <= VK_FORMAT_R64G64_SFLOAT)) return 16;
+    if (f >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && f <= VK_FORMAT_EAC_R11G11_SNORM_BLOCK) {   // BC, ETC2 and EAC: 4x4 blocks of 8 or 16 bytes
+        *bw = *bh = 4;
+        return (f <= VK_FORMAT_BC1_RGBA_SRGB_BLOCK || f == VK_FORMAT_BC4_UNORM_BLOCK || f == VK_FORMAT_BC4_SNORM_BLOCK ||
+                (f >= VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK && f <= VK_FORMAT_ETC2_R8G8B8A1_SRGB_BLOCK) || f == VK_FORMAT_EAC_R11_UNORM_BLOCK || f == VK_FORMAT_EAC_R11_SNORM_BLOCK) ? 8 : 16;
+    }
+    if (f >= VK_FORMAT_ASTC_4x4_UNORM_BLOCK && f <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK) {   // ASTC: 16 bytes, the block's size by format (UNORM and SRGB pairs)
+        static const unsigned char d[14][2] = {{4, 4}, {5, 4}, {5, 5}, {6, 5}, {6, 6}, {8, 5}, {8, 6}, {8, 8}, {10, 5}, {10, 6}, {10, 8}, {10, 10}, {12, 10}, {12, 12}};
+        int i = (f - VK_FORMAT_ASTC_4x4_UNORM_BLOCK) / 2; *bw = d[i][0]; *bh = d[i][1]; return 16;
+    }
+    return 0;
+}
+static uas_chunk *ua_get(cb_pass *s, VkDeviceSize need) { return uas_get(&g_uas, &s->ua, need); }   // space for need bytes on a 256-byte offset, in one of the buffer's chunks (big stack: may make one)
+static int ua_copy(VkCommandBuffer cb, VkBuffer src, VkImage d, VkImageLayout dl, uint32_t n, const VkBufferImageCopy *r) {   // 1 when done here
+    if (!g_ua_on || !n) return 0;
+    pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_imgf, (uint64_t)(uintptr_t)d); VkFormat f = k >= 0 ? (VkFormat)g_imgf.v[k] : VK_FORMAT_UNDEFINED; pthread_mutex_unlock(&g_obj_mu);
+    uint32_t bw, bh, bs = ua_block(f, &bw, &bh), mis = 0;
+    if (!bs) return 0;
+    for (uint32_t i = 0; i < n; i++) mis |= (r[i].bufferOffset % bs) != 0;
+    if (!mis) return 0;
+    cb_pass *s = cbp(cb, 1); if (!s) return 0;
+    VkBufferImageCopy ro[8], *o = n <= 8 ? ro : malloc(n * sizeof *o); VkBufferCopy bo[8], *bc = n <= 8 ? bo : malloc(n * sizeof *bc);
+    VkDeviceSize need = 0; int done = 0;
+    if (o && bc) {
+        for (uint32_t i = 0; i < n; i++) {   // the region's bytes: whole pitches up to its last row of blocks, which ends at the region's own width
+            uint32_t w = r[i].imageExtent.width, h = r[i].imageExtent.height, L = r[i].imageSubresource.layerCount * r[i].imageExtent.depth;
+            uint32_t rl = r[i].bufferRowLength ? r[i].bufferRowLength : w, ih = r[i].bufferImageHeight ? r[i].bufferImageHeight : h;
+            VkDeviceSize pitch = (VkDeviceSize)((rl + bw - 1) / bw) * bs, rows = (VkDeviceSize)(L ? L - 1 : 0) * ((ih + bh - 1) / bh) + (h + bh - 1) / bh;
+            bc[i].srcOffset = r[i].bufferOffset; bc[i].size = rows ? (rows - 1) * pitch + (VkDeviceSize)((w + bw - 1) / bw) * bs : 0; need += 256 + bc[i].size;
+        }
+        uas_chunk *c = ua_get(s, need);
+        if (c) {
+            VkDeviceSize at = c->used;
+            for (uint32_t i = 0; i < n; i++) { at = (at + 255) & ~(VkDeviceSize)255; o[i] = r[i]; o[i].bufferOffset = at; bc[i].dstOffset = at; at += bc[i].size; }
+            c->used = at;
+            VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT};
+            R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+            R.vkCmdCopyBuffer(cb, src, (VkBuffer)(uintptr_t)c->buf, n, bc);
+            mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; mb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            R.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+            R.vkCmdCopyBufferToImage(cb, (VkBuffer)(uintptr_t)c->buf, d, dl, n, o);
+            uint64_t q = atomic_fetch_add(&g_ua_n, 1) + 1;
+            if (q == 1 || q == 1000 || q == 100000) GLOG("uploads whose buffer offset breaks Vulkan's alignment rule (format %d, offset %llu), copied to an aligned place first: %llu so far",
+                                                         f, (unsigned long long)r[0].bufferOffset, (unsigned long long)q);
+            done = 1;
+        }
+    }
+    if (o != ro) free(o);
+    if (bc != bo) free(bc);
+    return done;
+}
+GVB(vkCmdCopyBufferToImage, void, VkCommandBuffer cb, VkBuffer s, VkImage d, VkImageLayout dl, uint32_t n, const VkBufferImageCopy *r) { SPLIT(if (!ua_copy(cb, s, d, dl, n, r)) R.vkCmdCopyBufferToImage(cb, s, d, dl, n, r)); }
+// A command buffer's upload space also comes back when the game frees the buffer or resets or destroys its pool (none of its buffers may be pending then). The four
+// trampolines' slots point at these (same arguments; the trampoline has cleared the allocator), which call the driver's own entry point
+static PFN_vkAllocateCommandBuffers cbs_alloc; static PFN_vkFreeCommandBuffers cbs_free; static PFN_vkResetCommandPool cbs_reset; static PFN_vkDestroyCommandPool cbs_destroy;
+static VkResult cbs_alloc_w(VkDevice d, const VkCommandBufferAllocateInfo *ai, VkCommandBuffer *out) {
+    VkResult r = cbs_alloc(d, ai, out);
+    if (!r) for (uint32_t i = 0; i < ai->commandBufferCount; i++) { cb_pass *s = cbp(out[i], 1); if (s) s->pool = ai->commandPool; }
+    return r;
+}
+static void cbs_drop(cb_pass *s) { if (s->ua) ua_release(s); if (!s->late) free(s); }   // (a buffer with a side buffer keeps its record: the side buffer stays, as before)
+static void cbs_free_w(VkDevice d, VkCommandPool p, uint32_t n, const VkCommandBuffer *cb) {
+    atomic_fetch_add(&g_cbs_n[0], n);
+    for (uint32_t i = 0; i < n; i++) {
+        if (!cb[i]) continue;
+        pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_cbp, (uint64_t)(uintptr_t)cb[i]); cb_pass *s = k >= 0 ? (cb_pass *)(uintptr_t)g_cbp.v[k] : NULL;
+        if (s && !s->late) gv_map_del(&g_cbp, (uint64_t)(uintptr_t)cb[i]); pthread_mutex_unlock(&g_obj_mu);
+        if (s) cbs_drop(s);
+    }
+    cbs_free(d, p, n, cb);
+}
+static void cbs_pool(VkCommandPool p, int gone) {   // every buffer of pool p gives its space back (gone: and its record goes); the space goes back with the table's lock released
+    cb_pass *one[64], **v = one; uint32_t n = 0, cap = 64;
+    pthread_mutex_lock(&g_obj_mu);
+    for (uint32_t i = 0; i < g_cbp.cap; i++) {
+        uint64_t key = g_cbp.k[i]; if (!key || key == ~0ull) continue;
+        cb_pass *s = (cb_pass *)(uintptr_t)g_cbp.v[i]; if (!s || s->pool != p) continue;
+        if (n == cap) { cb_pass **w = malloc(2 * cap * sizeof *w); if (!w) break; memcpy(w, v, n * sizeof *w); if (v != one) free(v); v = w; cap *= 2; }
+        if (gone && !s->late) { g_cbp.k[i] = ~0ull; g_cbp.v[i] = 0; g_cbp.dead++; }
+        v[n++] = s;
+    }
+    pthread_mutex_unlock(&g_obj_mu);
+    for (uint32_t i = 0; i < n; i++) { if (gone) cbs_drop(v[i]); else if (v[i]->ua) ua_release(v[i]); }
+    if (v != one) free(v);
+}
+static VkResult cbs_reset_w(VkDevice d, VkCommandPool p, VkCommandPoolResetFlags f) { atomic_fetch_add(&g_cbs_n[1], 1); if (p) cbs_pool(p, 0); return cbs_reset(d, p, f); }
+static void cbs_destroy_w(VkDevice d, VkCommandPool p, const VkAllocationCallbacks *a) { atomic_fetch_add(&g_cbs_n[2], 1); if (p) cbs_pool(p, 1); cbs_destroy(d, p, a); }
+static void cbs_slots(void) {
+    if (!VKA_ENV("DM_VK_GUEST_CB_RECLAIM", g_ua_on)) return;   // (the space it gives back is the aligned uploads': on whenever they are, gv_up sets g_ua_on first)
+    if (!gvs_vkAllocateCommandBuffers || !gvs_vkFreeCommandBuffers || !gvs_vkResetCommandPool || !gvs_vkDestroyCommandPool) return;
+    cbs_alloc = (PFN_vkAllocateCommandBuffers)gvs_vkAllocateCommandBuffers; cbs_free = (PFN_vkFreeCommandBuffers)gvs_vkFreeCommandBuffers;
+    cbs_reset = (PFN_vkResetCommandPool)gvs_vkResetCommandPool; cbs_destroy = (PFN_vkDestroyCommandPool)gvs_vkDestroyCommandPool;
+    gvs_vkAllocateCommandBuffers = (void *)cbs_alloc_w; gvs_vkFreeCommandBuffers = (void *)cbs_free_w;
+    gvs_vkResetCommandPool = (void *)cbs_reset_w; gvs_vkDestroyCommandPool = (void *)cbs_destroy_w;
+}
 GV(vkCmdCopyImageToBuffer, void, VkCommandBuffer cb, VkImage s, VkImageLayout sl, VkBuffer d, uint32_t n, const VkBufferImageCopy *r) { SPLIT(R.vkCmdCopyImageToBuffer(cb, s, sl, d, n, r)); }
 GV(vkCmdUpdateBuffer, void, VkCommandBuffer cb, VkBuffer d, VkDeviceSize off, VkDeviceSize n, const void *data) { SPLIT(R.vkCmdUpdateBuffer(cb, d, off, n, data)); }
 GV(vkCmdFillBuffer, void, VkCommandBuffer cb, VkBuffer d, VkDeviceSize off, VkDeviceSize n, uint32_t v) { SPLIT(R.vkCmdFillBuffer(cb, d, off, n, v)); }
@@ -987,9 +1273,24 @@ static int pso_fix_logic(VkGraphicsPipelineCreateInfo *ci, VkPipelineColorBlendS
     GRED_ONCE("a pipeline with logic op %d: the device has no logic ops, drawn without", cb->logicOp);
     return 1;
 }
+// Pipelines made without a pipeline cache: Mewgenics (SDL's GPU layer, which passes none) makes the same few pipelines again every frame at some screens (about 3 a
+// frame at a battle prompt). The Switch's driver finds them again cheaply; Qualcomm's compiled each one anew, a whole core for the game's main thread (its shader
+// compiler 70 % of the thread). Such a call takes a pipeline cache of the host's (made once, kept for the process), from which the driver gives back a pipeline it
+// has made before. On where the profile says so (guest_vk pcache: Mewgenics); DM_VK_GUEST_PCACHE=0/1 overrides (read once): off, the calls go as the game made them
+static VkPipelineCache pso_cache(VkPipelineCache c) {
+    static int made; static VkPipelineCache g; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (c || !g_pc_on) return c;   // (off: the call as the game made it)
+    pthread_mutex_lock(&mu);   // (a pipeline costs far more than the lock)
+    if (!made) { made = 1;
+                 VkPipelineCacheCreateInfo pi = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+                 if (gvs_vkCreatePipelineCache && ((PFN_vkCreatePipelineCache)gvs_vkCreatePipelineCache)(V.dev, &pi, NULL, &g) == VK_SUCCESS) GLOG("pipelines made without a pipeline cache: they go through one of the host's");
+                 else { g = VK_NULL_HANDLE; GRED("no pipeline cache of the host's: pipelines made without one are made as the game asks"); } }
+    c = g; pthread_mutex_unlock(&mu);
+    return c;
+}
 GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     GV_IN("vkCreateGraphicsPipelines");
-    (void)d; (void)a;
+    (void)d; (void)a; c = pso_cache(c);
     VkGraphicsPipelineCreateInfo *cc = malloc(n * sizeof *cc); VkPipelineColorBlendStateCreateInfo *cbs = malloc(n * sizeof *cbs); vin_fix *fx = calloc(n, sizeof *fx);
     if (cc && cbs && fx) {
         memcpy(cc, ci, n * sizeof *cc);
@@ -1008,7 +1309,7 @@ GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t
 }
 GVB(vkCreateComputePipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     GV_IN("vkCreateComputePipelines");
-    (void)d; (void)a;
+    (void)d; (void)a; c = pso_cache(c);
     uint64_t f = vka_fp_host(NULL); VkResult r = R.vkCreateComputePipelines(V.dev, c, n, ci, NULL, out); vka_fp_back(f);
     if (r) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 16) GRED("vkCreateComputePipelines (%u): %d", n, r); }
     return r;
@@ -1039,7 +1340,7 @@ static int late_splice(uint32_t n, const VkSubmitInfo *si, VkSubmitInfo **sv, Vk
     *sv = c; *cbv = b; return 1;
 }
 GVB(vkQueueSubmit, VkResult, VkQueue q, uint32_t n, const VkSubmitInfo *si, VkFence f) {
-    GV_IN("vkQueueSubmit"); twin_sync();
+    GV_IN("vkQueueSubmit"); twin_sync(); if (g_ua_on) ua_trim();
     VkSubmitInfo *sv = NULL; VkCommandBuffer *cbv = NULL;
     if (late_any && late_splice(n, si, &sv, &cbv)) si = sv;
     (void)q; dm_gfx_enter();

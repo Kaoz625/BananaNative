@@ -706,11 +706,15 @@ DM_VK_GS_CLAIM	developer	Graphics			text			both
 DM_VK_GS_FILL	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both							
 DM_VK_GS_LINK	developer	Graphics			text			both							
 DM_VK_GS_SPV	internal	Diagnostics			text			both						test harness	
+DM_VK_GUEST_ALIGN_UPLOADS	developer	Diagnostics			text			both							
 DM_VK_GUEST_CAPTURE	developer	Diagnostics			text			both							
+DM_VK_GUEST_CB_RECLAIM	developer	Diagnostics			text			both							
 DM_VK_GUEST_FPCR	developer	Diagnostics			text			both							
 DM_VK_GUEST_KEEP	developer	Diagnostics			text			both							
 DM_VK_GUEST_LOG	developer	Diagnostics			text			both							
 DM_VK_GUEST_MAILBOX	developer	Diagnostics			text			both							
+DM_VK_GUEST_PCACHE	developer	Diagnostics			text			both							
+DM_VK_GUEST_RESOLVE	developer	Diagnostics			text			both							
 DM_VK_GUEST_SPLIT	developer	Diagnostics			text			both							
 DM_VK_GW_SORT_KEEP	developer	Graphics			text			both							
 DM_VK_HALF_BCAST	developer	Graphics			text		1 (half-subgroup shuffles to broadcast+select) with Turnip, 0 with other drivers	both							

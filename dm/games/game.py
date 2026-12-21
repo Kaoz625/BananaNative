@@ -129,7 +129,7 @@ def scene_args(g):
 
 # guest_vk words: fixes of the guest Vulkan layer (dm/gfx/vk_android/vka_guest.c) a game that renders with Vulkan itself gets only when its profile names them; each emits
 # DM_GAME_GVK_<WORD> 0 / 1, which a DM_VK_GUEST_* switch overrides
-GUEST_VK = ('mailbox',)
+GUEST_VK = ('mailbox', 'resolve_again', 'align_uploads', 'pcache')
 # nn::settings::LanguageCode of the console's 18 languages (hle_oe.c dm_lang_code; the launcher's GameLanguage.CODES)
 LANGUAGE_CODES = ('ja', 'en-US', 'en-GB', 'fr', 'fr-CA', 'de', 'it', 'es', 'es-419', 'nl', 'pt', 'pt-BR', 'ru', 'ko', 'zh-Hans', 'zh-Hant', 'pl', 'th')
 

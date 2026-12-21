@@ -10,8 +10,8 @@ SOURCE = REPO / 'dm/gfx/vk_android/vka_guest.c'
 sys.path.insert(0, str(REPO / 'dm/games'))
 import game  # noqa: E402
 
-WORDS = ('mailbox',)
-SWITCHES = (('MAILBOX', 'MAILBOX'),)   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
+WORDS = ('mailbox', 'resolve_again', 'align_uploads', 'pcache')
+SWITCHES = (('MAILBOX', 'MAILBOX'), ('RESOLVE', 'RESOLVE_AGAIN'), ('ALIGN_UPLOADS', 'ALIGN_UPLOADS'), ('PCACHE', 'PCACHE'))   # (switch DM_VK_GUEST_<name>, its default DM_GAME_GVK_<macro>)
 
 
 def between(text, start, end):
@@ -41,9 +41,9 @@ class GuestVkGates(unittest.TestCase):
         return g
 
     def test_words_on_a_made_up_profile(self):
-        h = game.header_one(self.with_words('mailbox'))
+        h = game.header_one(self.with_words('mailbox pcache'))
         for w in WORDS:
-            self.assertIn(f'#define DM_GAME_GVK_{w.upper()} {int(w in ("mailbox",))}', h)
+            self.assertIn(f'#define DM_GAME_GVK_{w.upper()} {int(w in ("mailbox", "pcache"))}', h)
 
     def test_unknown_or_repeated_word(self):
         for bad in ('mailbox resolve', 'mailbox mailbox'):
@@ -59,6 +59,67 @@ class GuestVkGates(unittest.TestCase):
 
     def test_mailbox_off(self):   # FIFO alone
         self.assertIn('const uint32_t k = mb ? 2 : 1;', between(self.src, 'GV(vkGetPhysicalDeviceSurfacePresentModesKHR', '\n}\n'))
+
+    def test_resolve_off(self):   # no pairs (the render pass as before), nothing noted, swapped or looked up
+        s = self.src
+        up = between(s, 'static int gv_up(void) {', '// ---------- Small tables')
+        self.assertLess(up.index('g_rs_on = VKA_ENV('), up.index('rs_slots();'))
+        self.assertNotIn('rs_fb_create', up)
+        self.assertIn('if (!g_rs_on) return;', between(s, 'static void rs_slots(void) {', '\n}\n'))
+        self.assertIn('if (!g_rs_on || ci->subpassCount != 1', between(s, 'static uint32_t rs_pairs(', '\n}\n'))
+        self.assertIn('static void rs_note(VkRenderPass rp, const rs_rp *pr) { if (!g_rs_on) return;', s)
+        self.assertIn('if (!g_rs_on) return R.vkCreateImageView(V.dev, ci, NULL, out);', s)
+        self.assertIn('if (g_rs_on && s && s->rp && s->fb) rs_after(cb, s);', s)
+        self.assertIn('if (g_rs_on) rs_put(&g_rsrp,', between(s, 'GV(vkDestroyRenderPass,', '\n}\n'))
+        self.assertIn('if (g_rs_on) gv_map_put(&g_imgu', between(s, 'GVB(vkCreateImage,', '\n}\n'))
+
+    def test_records_go_with_their_objects(self):   # an image's, a view's and a framebuffer's records go when the game destroys it, before the driver's destroy
+        s = self.src
+        di = between(s, 'GV(vkDestroyImage,', '\n}\n')
+        self.assertLess(di.index('if (g_rs_on) gv_map_del(&g_imgu, (uint64_t)(uintptr_t)im);'), di.index('R.vkDestroyImage('))
+        self.assertLess(di.index('gv_map_del(&g_imgf, (uint64_t)(uintptr_t)im);'), di.index('R.vkDestroyImage('))
+        self.assertLess(di.index('if (swap)'), di.index('gv_map_del(&g_imgu'))   # (a swapchain's image keeps everything)
+        self.assertIn('static void rs_fb_destroy(VkDevice d, VkFramebuffer f, const VkAllocationCallbacks *a) { if (f) rs_put(&g_rsfb, (uint64_t)(uintptr_t)f, NULL); rs_dfb(d, f, a); }', s)
+        self.assertIn('static void rs_view_destroy(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) { if (v) rs_put(&g_rsview, (uint64_t)(uintptr_t)v, NULL); rs_dview(d, v, a); }', s)
+        sl = between(s, 'static void rs_slots(void) {', '\n}\n')
+        self.assertLess(sl.index('if (!g_rs_on) return;'), sl.index('gvs_vkDestroyFramebuffer'))
+        self.assertIn('rs_dfb = (PFN_vkDestroyFramebuffer)gvs_vkDestroyFramebuffer; gvs_vkDestroyFramebuffer = (void *)rs_fb_destroy;', sl)
+        self.assertIn('rs_dview = (PFN_vkDestroyImageView)gvs_vkDestroyImageView; gvs_vkDestroyImageView = (void *)rs_view_destroy;', sl)
+        passd = between(s, '#define GV_PASS_D(X)', '#define GV_TRAMP')   # (trampolines whose slots these replace)
+        self.assertIn('X(vkDestroyImageView, GV_Z2)', passd)
+        self.assertIn('X(vkDestroyFramebuffer, GV_Z2)', passd)
+        dr = between(s, 'GV(vkDestroyRenderPass,', '\n}\n')
+        self.assertLess(dr.index('rs_put(&g_rsrp, (uint64_t)(uintptr_t)rp, NULL)'), dr.index('R.vkDestroyRenderPass(V.dev, rp, NULL)'))
+
+    def test_align_uploads_off(self):   # no format recorded, no copy looked at, no space trimmed, no command buffer wrapper
+        s = self.src
+        img = between(s, 'GVB(vkCreateImage,', '\n}\n')
+        self.assertIn('if (g_rs_on || g_ua_on) {', img)
+        self.assertIn('if (g_ua_on) gv_map_put(&g_imgf', img)
+        self.assertIn('if (g_ua_on) gv_map_del(&g_imgf', between(s, 'GV(vkDestroyImage,', '\n}\n'))
+        self.assertIn('if (!g_ua_on || !n) return 0;', between(s, 'static int ua_copy(', '\n}\n'))
+        self.assertIn('if (g_ua_on) ua_trim();', between(s, 'GVB(vkQueueSubmit,', '\n}\n'))
+        self.assertTrue(between(s, 'static void cbs_slots(void) {', '\n}\n').split('\n')[1].lstrip().startswith('if (!VKA_ENV("DM_VK_GUEST_CB_RECLAIM", g_ua_on)) return;'),
+                        'the reclaim follows the aligned uploads as they are, also when DM_VK_GUEST_ALIGN_UPLOADS turned them on')
+        up = s[s.index('g_ua_on = VKA_ENV("DM_VK_GUEST_ALIGN_UPLOADS"'):]
+        self.assertLess(up.index('g_ua_on = '), up.index('cbs_slots();'))
+        self.assertEqual(s.count('VKA_ENV("DM_VK_GUEST_CB_RECLAIM", '), 1)
+
+    def test_upload_space_functions_set_before_recording(self):   # the driver's functions for the upload space: all set in gv_up before g_up is published, none on the recording path
+        s = self.src
+        up = between(s, 'static int gv_up(void) {', '// ---------- Small tables')
+        self.assertLess(up.index('g_ua_on = VKA_ENV('), up.index('ua_slots();'))
+        self.assertLess(up.index('ua_slots();'), up.index('atomic_store_explicit(&g_up,'))
+        sl = between(s, 'static void ua_slots(void) {', '\n}\n')
+        self.assertLess(sl.index('if (!g_ua_on) return;'), sl.index('vkGetDeviceProcAddr'))
+        self.assertIn('if (ua_cbuf && ua_bind && ua_dbuf) uas_set(&g_uas,', sl)
+        self.assertEqual(s.count('"vkCreateBuffer"'), 1)   # loaded in ua_slots alone
+        for f in ('static uas_chunk *ua_get(', 'static int ua_copy(', 'static int ua_make(', 'static void ua_trim(void) {'):
+            self.assertNotIn('vkGetDeviceProcAddr', between(s, f, '\n}\n'), f)
+
+    def test_pcache_off(self):   # the game's cache (or none) before any lock
+        pc = between(self.src, 'static VkPipelineCache pso_cache(VkPipelineCache c) {', '\n}\n')
+        self.assertLess(pc.index('if (c || !g_pc_on) return c;'), pc.index('pthread_mutex_lock'))
 
 
 if __name__ == '__main__':
