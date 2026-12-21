@@ -322,10 +322,12 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Cause:** The Linux host built `dm/host/plat/movie_avc_android.c` against `linux/shim/shim_media.c`, whose
   `AMediaCodec_createDecoderByType` returns NULL. The game waits for a picture before it goes on.
 - **Fix:** `dm/host/plat/movie_avc_ffmpeg.c` implements `hle_movie_avc.h` on FFmpeg's libavcodec (software, slice
-  threads), built with the H.264 decoder alone by `linux/build-ffmpeg.sh` and linked statically. The log then has
+  threads), built by `linux/build-ffmpeg.sh` with the H.264 and AAC decoders alone and linked statically. The log then has
   `[movie] AVC: libavcodec <version> decoding, profile <n>`. `NX_NO_FFMPEG=1` builds the host as before.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1 on an AYN Odin 3
   (Snapdragon 8 Elite, Turnip).
+- **Note:** the movies' AAC sound was silent for the same reason (`[RED] movie: the phone has no AAC decoder (audio/mp4a-latm), outputting silence`);
+  `dm/host/plat/aac_ffmpeg.c` implements `android/aac_android.h` on the same libavcodec.
 
 ## The Switch 2's decoder API
 

@@ -76,7 +76,7 @@ endforeach()
 
 file(GLOB HOST_C CONFIGURE_DEPENDS ${HOST}/*.c)
 list(REMOVE_ITEM HOST_C ${HOST}/hle_movie_avc.c)
-# H.264: FFmpeg's libavcodec, built with that one decoder (linux/build-ffmpeg.sh), when NX_FFMPEG names its include/ and lib/. Without it the Android file is built
+# H.264: FFmpeg's libavcodec, built with that decoder and AAC's (linux/build-ffmpeg.sh), when NX_FFMPEG names its include/ and lib/. Without it the Android file is built
 # against linux/shim's AMediaCodec, which has no decoder: no pictures, and a game that waits for one of its movies' pictures stops there (Mario Kart 8 Deluxe's menus)
 set(NX_FFMPEG "" CACHE PATH "include/libavcodec and lib/libavcodec.a, lib/libavutil.a of FFmpeg for the target (linux/build-ffmpeg.sh)")
 if(NX_FFMPEG AND EXISTS "${NX_FFMPEG}/lib/libavcodec.a")
@@ -95,6 +95,10 @@ if(EXISTS "${NX_COOP_VENDOR_DIR}/coop.h")
 endif()
 file(GLOB HOST_ANDROID_C CONFIGURE_DEPENDS ${HOST}/android/*.c)
 list(REMOVE_ITEM HOST_ANDROID_C ${HOST}/android/jni_android.c)   # no Java launcher
+if(NX_FFMPEG AND EXISTS "${NX_FFMPEG}/lib/libavcodec.a")   # AAC: libavcodec too
+  list(REMOVE_ITEM HOST_ANDROID_C ${HOST}/android/aac_android.c)
+  list(APPEND HOST_ANDROID_C ${HOST}/plat/aac_ffmpeg.c)
+endif()
 list(APPEND HOST_C ${HOST_ANDROID_C})
 file(GLOB GFX_C CONFIGURE_DEPENDS ${GFX}/*.c ${GFX}/nvn/*.c ${GFX}/tex/*.c ${GFX}/vk_android/*.c)
 option(NX_LSFG "Lossless Scaling frame generation (GPL-3.0-or-later)" ON)
