@@ -304,12 +304,25 @@ final class Prefs {
     /** A saved cap as one of PACE_CAPS: the highest at or below it, 20 below that (the main screen's 15 for the other games). Since 20 was added a saved 20 or 15 (only the main
      *  screen's default can be one) is 20 fps here, where it was 30 */
     static int paceOf(int v) { return v <= 0 || v >= 60 ? 0 : v >= 45 ? 45 : v >= 40 ? 40 : v >= 30 ? 30 : 20; }
+    /** A game whose profile has guest_vk high_rate (a Vulkan game whose frame limit may go above 60: vka_guest.c hr_fps) */
+    static boolean highRate(String titleId) { Profile p = Profile.of(titleId); return p != null && p.highRate; }
+    /** paceOf for this game: a high_rate game keeps a saved 120 or 90 (Profile.HIGH_CAPS) */
+    static int paceOf(String titleId, int v) { for (int h : Profile.HIGH_CAPS) if (v == h && highRate(titleId)) return v; return paceOf(v); }
+    /** A limited game's frame limit choices (PACE_CAPS; a high_rate game's also 120 and 90 where this display's fastest mode reaches them: Profile.paceCaps) */
+    static int[] paceCaps(Context c, String titleId) { return Profile.paceCaps(PACE_CAPS, highRate(titleId), highRate(titleId) ? maxHz(c) : 0); }
+    /** The fastest refresh the main display runs a game at (Hz), 0 when it can't be read: its fastest mode held to Android's own peak refresh setting (Lsfg.maxHz,
+     *  PanelRates.maxHz, the rule frame generation's choices use). A display set to 60 Hz in Android's settings keeps its 120 Hz mode in its list, and a window
+     *  that asks for 120 then stays at 60; the current mode is not read, so a display resting at 60 Hz that would switch still offers 120 */
+    static float maxHz(Context c) { return Lsfg.maxHz(c); }
+    /** The frame limit that applies to a limited game now (Profile.effectiveCap): paceCap where this display's list offers it, else 0 (60). Launch, Game settings and the
+     *  in-game panel all use it; the saved value (paceCap) is not changed */
+    static int effectivePaceCap(Context c, String titleId) { return Profile.effectiveCap(paceCap(c, titleId), paceCaps(c, titleId)); }
     static String paceLabel(int v) { return Tx.s(R.string.game_n_fps, v <= 0 ? 60 : v); }   // 0 is 60: the game's own fastest rate, where the decoupling's rate is clamped
     /** A limited game's cap as saved, without capOf (which turns 45 and 40 into 30 for the other games): its own, else its profile's fps_limit, else the main screen's default, as one of PACE_CAPS */
     static int paceCap(Context c, String titleId) {
         int pl = profileLimit(titleId);
         Integer r = recCap(c, titleId);   // the recommended limit comes before the profile's and the main screen's (Recommend.effective)
-        return paceOf(of(c).getInt(gameKey("fps_cap", titleId), r != null ? r : pl > 0 ? pl : of(c).getInt("fps_cap", -1)));
+        return paceOf(titleId, of(c).getInt(gameKey("fps_cap", titleId), r != null ? r : pl > 0 ? pl : of(c).getInt("fps_cap", -1)));
     }
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }
@@ -396,7 +409,7 @@ final class Prefs {
                       dlss ? GameUpscaler.ownDlssMode(c, titleId) : GameUpscaler.ownMode(c, titleId), r));
         if (steps(titleId)) out.add(state(Recommend.HOLD60, Recommend.onOff(hold60(c, titleId)), own(c, "hold60", titleId), r));
         boolean lim = limited(titleId);
-        out.add(state(Recommend.FPS_CAP, Recommend.capName(lim ? paceCap(c, titleId) : fpsCap(c, titleId), lim), ownFpsCap(c, titleId), r));
+        out.add(state(Recommend.FPS_CAP, lim ? Profile.paceName(paceCap(c, titleId), paceCaps(c, titleId)) : Recommend.capName(fpsCap(c, titleId), false), ownFpsCap(c, titleId), r));
         if (drsGame(titleId)) out.add(state(Recommend.DRS, Recommend.DRS_VALUES[drs(c, titleId)], ownDrs(c, titleId), r));
         if (p.vegetationDetail) out.add(state(Recommend.VEGETATION, Recommend.onOff(fullVegetation(c, titleId)), own(c, "full_vegetation", titleId), r));
         if (skipLayersGame(titleId)) out.add(state(Recommend.SKIP_LAYERS, Recommend.onOff(skipLayers(c, titleId)), own(c, "vk_skip_layers", titleId), r));

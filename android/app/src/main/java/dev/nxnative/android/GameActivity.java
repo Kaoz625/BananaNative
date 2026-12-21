@@ -721,11 +721,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (Prefs.drsGame(id)) { int[] drs = Prefs.DRS[Prefs.drs(this, id)]; env.add("DM_DRS=" + drs[0] + "," + drs[1]); }   // dynamic resolution range (Prefs.DRS)
         int cap = Prefs.fpsCap(this, id);   // the game's own frame rate cap (its in-game panel, its Game settings), else the main screen's (unset: the profile's fps_target)
         if (Prefs.paced(id)) {   // speed follows the measured rate: presents on the host's own tick at the display's refresh rate, no interval locking, and a frame limit (Prefs.PACE_CAPS)
-            int pace = Prefs.paceCap(this, id);
+            int pace = Prefs.effectivePaceCap(this, id);
             env.add("DM_PRESENT_INTERVAL=display"); env.add("DM_PRESENT_HZ=" + displayHz()); env.add("DM_FPS_TARGET=0"); env.add("DM_FPS_LIMIT=" + (pace > 0 ? pace : 60));
             if (!Prefs.decouple(this, id)) env.add("DM_FPS_DECOUPLE=0");   // Full game speed at low frame rates off (the in-game panel changes it live)
         } else if (Prefs.limited(id)) {   // a profile's default frame limit (fps_limit), which the host applies itself: only the player's own choice is passed (60 fps = none: the game's own interval)
-            if (Prefs.chosenFpsCap(this, id)) { int pace = Prefs.paceCap(this, id); env.add("DM_FPS_LIMIT=" + Math.max(pace, 0)); }   // the player's or the recommended cap
+            if (Prefs.chosenFpsCap(this, id)) { int pace = Prefs.effectivePaceCap(this, id); env.add("DM_FPS_LIMIT=" + Math.max(pace, 0)); }   // the player's or the recommended cap (a saved 120 / 90 this display has no mode for: 60)
         } else if (cap >= 0) env.add("DM_FPS_TARGET=" + cap);
         if (Prefs.frameSkip(id) && !Prefs.decouple(this, id)) env.add("DM_FPS_DECOUPLE=0");   // Full game speed at low frame rates off for a frame-skip game (the in-game panel changes it live); its presentation stays the game's interval
         if (Prefs.steps(id) && Prefs.hold60(this, id)) env.add("DM_FPS_HOLD60=1");   // Hold 60 fps: one step a frame at the cap of 60 (the in-game panel changes it live)
@@ -1320,6 +1320,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (Prefs.ramSaverLevel(this, id) == 2) Native.note("RAM saver: Strong (DM_VK_RAM_SAVER=2); frame generation " + (Lsfg.on(this, titleId()) ? "on" : "off"));
             Native.note(gpuNote + " (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host's [vk] driver line says which ran)");
             Native.note(Recommend.logLine(Prefs.recStates(this, id)));   // each recommended setting with its value and source (yours / recommended / default); env.txt lines come later and win
+            if (Prefs.highRate(id) && Prefs.limited(id)) {   // what the frame limit list came from: the main display's modes and Android's peak refresh setting (Prefs.maxHz)
+                float[] modes = Lsfg.panelModes(this); float peak = Lsfg.peakHz(this); int eff = Prefs.effectivePaceCap(this, id), saved = Prefs.paceCap(this, id);
+                Native.note(String.format(Locale.ROOT, "[nxlaunch] frame limit %d fps (saved %d): the main display's fastest mode %d Hz, Android's peak refresh setting %.2f Hz (0: unset or not readable), so limits up to %d Hz",
+                        eff <= 0 ? 60 : eff, saved <= 0 ? 60 : saved, PanelRates.maxHz(modes, 0f), peak, PanelRates.maxHz(modes, peak)));
+            }
             if (resNote != null) Native.note(resNote);
             if (shapeNote != null) Native.note(shapeNote);
             for (String n : advNotes) Native.note(n);

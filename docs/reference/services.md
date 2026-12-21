@@ -485,8 +485,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Symptom:** a game that reads the Switch 2 mouse (the Joy-Con 2 mouse, `nn::hid` Nmouse) and draws its own pointer cannot be pointed at or clicked by touch when docked: touches reach a game only in handheld mode, and the Nmouse calls answer that no mouse is connected.
 - **Cause:** the host has no mouse device: the Nmouse calls were stubs that report no handle ([The Joy-Con mouse pointer](#the-joy-con-mouse-pointer)).
 - **Fix:** for a profile with `touch_mouse nmouse`, the Android launcher's Touch input setting (Game settings › Controls and the in-game panel) offers Mouse beside Virtual gamepad and Off; `DM_TOUCH_MOUSE=1` forces it. In Mouse mode every touch in the picture drives one emulated standard mouse (`hle_hid.c`, `hle_nmouse.h`): touch to point (the pointer jumps to the finger, with hover), a quick tap is a left click held for the double-tap window, tap then touch again and hold (or move) drags with the left button, a double tap is two clicks, a two-finger tap is a right click. Three Mouse settings of the game (Game settings and the in-game panel, shown while Touch input is Mouse; live, `nxhost_touch_mouse_config` → `dm_mouse_config`): Mouse position, Snap to touch (default) or Keep last position (the pointer stays at a touch down and moves by the finger's movement past the slop, clamped to the range; clicks go to the pointer); Drag and drop action, Double tap then drag (default) or Tap and hold (a still finger for the window presses the left button until the lift, lifting sooner clicks at once); Drag and drop window, 100 to 500 ms by 50, 150 ms by default (it was a fixed 250 ms before). Leaving Mouse mode releases a held button on the next read before the device goes away. Without the key or the switch the Nmouse answers are unchanged. Unit test: `t_hid`.
-- **Found on:** Mewgenics on the AYN Thor: pointing with hover, clicks, carrying a cat into the house, right click on a cat.
+- **Found on:** [Mewgenics](../../dm/games/04009B802881A000/README.md) (`04009B802881A000`) on the AYN Thor: pointing with hover, clicks, carrying a cat into the house, right click on a cat.
 
+### A touch screen of another size than 1280x720
+
+- **Symptom:** in handheld mode a game's touches land short of the finger, towards the top left (Mewgenics: at 2/3 of the finger's position).
+- **Cause:** the host reported touches on Switch 1's 1280x720 panel, and a Switch 2 game's own touch code may divide by its panel's 1920x1080 (Mewgenics' SDL: `main+0xc43f0c` / `+0xc43f10`).
+- **Fix:** a profile names the panel size with `touch_panel <width>x<height>`; game.py emits `DM_GAME_TOUCH_PANEL_W/H` and `hle_touch.c` scales and clamps the touch states and gesture points to it. Without the key every profile keeps 1280x720. The gesture thresholds (slop, swipe speed) stay in 1280x720 pixels. Unit tests: `t_touch`, `t_touch_panel`.
+- **Found on:** [Mewgenics](../../dm/games/04009B802881A000/README.md) (`04009B802881A000`) on the AYN Thor, handheld mode: a tap on a menu item lands under the finger.
 
 ### Controller disconnect between style and player lookup
 

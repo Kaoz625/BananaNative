@@ -19,11 +19,12 @@ BIGSTACK = ../hle_bigstack.c t_bigstack_stub.c
 $(addprefix $(B)/,t_server_environment t_mii t_swkbd t_font_work t_shared_font t_nfc t_language t_account t_hid t_hid_tsan): $(BIGSTACK)
 
 run: $(B)/t_err_code
-run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture $(B)/t_oe $(B)/t_fs $(B)/t_fs_commit_list $(B)/t_thread_leak $(B)/t_fs_case $(B)/t_audio $(B)/t_output_stream $(B)/t_opus_hw $(B)/t_audio_spsc $(B)/t_swkbd $(B)/t_altstack $(B)/t_condvar $(B)/t_condvar_old $(B)/t_pollwait $(B)/t_pause $(B)/t_pctl $(B)/t_sf $(B)/t_time $(B)/t_shared_font $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_hid $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_cheats $(B)/t_pad_hid
+run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_panel $(B)/t_gesture $(B)/t_oe $(B)/t_fs $(B)/t_fs_commit_list $(B)/t_thread_leak $(B)/t_fs_case $(B)/t_audio $(B)/t_output_stream $(B)/t_opus_hw $(B)/t_audio_spsc $(B)/t_swkbd $(B)/t_altstack $(B)/t_condvar $(B)/t_condvar_old $(B)/t_pollwait $(B)/t_pause $(B)/t_pctl $(B)/t_sf $(B)/t_time $(B)/t_shared_font $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_hid $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_cheats $(B)/t_pad_hid
 	$(B)/t_err_code
 	$(B)/t_language
 	$(B)/t_heap_size
 	$(B)/t_touch
+	$(B)/t_touch_panel
 	$(B)/t_gesture
 	$(B)/t_oe $(QUIET)
 	$(B)/t_friends
@@ -262,10 +263,13 @@ $(B)/t_heap_size: t_heap_size.c ../hle_svc.c ../dm.h $(GAME_H) | $(B)
 .PHONY: heap_size
 heap_size: $(B)/t_heap_size
 	$(B)/t_heap_size
+# the touch tests' values are on the 1280x720 panel whatever the GAME's touch_panel; t_touch_panel checks a Switch 2 game's 1920x1080 (touch_panel 1920x1080)
 $(B)/t_touch: t_touch.c ../hle_touch.c ../front.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_touch.c ../hle_touch.c
+	$(CLANG) -O1 -Wno-unused-function -DTOUCH_PANEL_W=1280 -DTOUCH_PANEL_H=720 -I.. $(GINC) -o $@ t_touch.c ../hle_touch.c
+$(B)/t_touch_panel: t_touch.c ../hle_touch.c ../front.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -Wno-unused-function -DTOUCH_PANEL_W=1920 -DTOUCH_PANEL_H=1080 -I.. $(GINC) -o $@ t_touch.c ../hle_touch.c
 $(B)/t_gesture: t_gesture.c ../hle_touch.c ../front.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -Wall -Wno-unused-function -I.. $(GINC) -o $@ t_gesture.c ../hle_touch.c
+	$(CLANG) -O1 -Wall -Wno-unused-function -DTOUCH_PANEL_W=1280 -DTOUCH_PANEL_H=720 -I.. $(GINC) -o $@ t_gesture.c ../hle_touch.c
 $(B)/t_thread_leak: t_thread_leak.c ../thread.c ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_thread_leak.c
 # zstd's decompressor for the NUP container and NX archive tests (nup_image.h, nx_image.h, built with DM_NUP_ZSTD as the Android host is; the Mac host is built without it)

@@ -273,6 +273,7 @@ SWITCH_BINDING = [
     ('guest_vk', '', {'what': "the guest Vulkan layer's fixes for a game that renders with Vulkan itself, on where the profile names them", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
      'why': "each makes the game's Vulkan valid on the phone's driver or saves driver work, but was run on one game only",
      'kept': 'per game until the other games that render with Vulkan themselves (Super Mario 3D All-Stars, Super Mario Galaxy 1 and 2, Hades) are run with them on the phone'}),
+    ('touch_panel', '', {'what': "the touch screen's coordinate size", 'now': 'game', 'goal': 'game', 'purpose': 'runtime', 'why': "the panel size the game's own touch code divides by (a Switch 2 game's 1920x1080)"}),
 ]
 
 

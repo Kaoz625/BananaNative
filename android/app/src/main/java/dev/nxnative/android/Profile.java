@@ -46,6 +46,7 @@ final class Profile {
     boolean mods;   // game.tsv mods 1: Game settings › Mods, folders of replacement files laid over the RomFS (Mods, ModsUi)
     boolean noShaderStep;   // build.gradle noShaderStepOf: the profile has no NVN shaders and nothing for shader_split.py to read, so Prepare has no shaders step (ShaderLibs.noShaderStep)
     boolean touchMouse;   // game.tsv touch_mouse nmouse: the game reads a mouse (Nmouse); Game settings and the in-game panel offer Touch input: Virtual gamepad / Mouse / Off (TouchControls.touchInput)
+    boolean highRate;   // game.tsv guest_vk high_rate (build.gradle highRateOf): a Vulkan game whose frame limit may go above 60; its list adds 120 and 90 (paceCaps)
     boolean timeOfDay;   // game.tsv time_of_day 1: a day/night cycle that follows the user clock; the Game tab gets the Time of day row (TimeOfDay)
     boolean linkPlay;   // game.tsv link_play 1: offer the opt-in phone-to-PC join settings (LinkPlay); absent means no row.
     String cameraAspects = "";   // game.tsv aspect rows (build.gradle aspectsOf): "21:9,4:3", ',' between them; picture shapes the host's own 3D camera patch follows, with no module variant (Game settings › Aspect ratio)
@@ -966,10 +967,29 @@ final class Profile {
             p.fpsOwn = c.length > 33 && !c[33].isEmpty() ? Integer.parseInt(c[33]) : 0;
             p.noShaderStep = c.length > 34 && c[34].equals("1");
             p.touchMouse = c.length > 35 && c[35].equals("1");
+            p.highRate = c.length > 36 && c[36].equals("1");
             out.add(p);
         }
         return Collections.unmodifiableList(out);
     }
+
+    /** The rates above 60 a high_rate game's frame limit list adds (Prefs.paceCaps), fastest first */
+    static final int[] HIGH_CAPS = {120, 90};
+    /** A limited game's frame limit choices: caps (Prefs.PACE_CAPS: 0 = 60, then the lower ones), and for a high_rate game first the HIGH_CAPS that the display's fastest
+     *  mode reaches (maxHz: held to Android's peak refresh setting, Prefs.maxHz; 0 = not known), so a 60 Hz display shows the same list as before and a 120 Hz one 120 and 90 too */
+    static int[] paceCaps(int[] caps, boolean high, float maxHz) {
+        int n = 0; int[] hi = new int[HIGH_CAPS.length];
+        if (high) for (int v : HIGH_CAPS) if (maxHz >= v - 1) hi[n++] = v;
+        int[] out = new int[n + caps.length];
+        System.arraycopy(hi, 0, out, 0, n); System.arraycopy(caps, 0, out, n, caps.length);
+        return out;
+    }
+    /** The frame limit that applies: the saved one (Prefs.paceCap) where the list (paceCaps) offers it, else 0 (60). A saved 120 or 90 on a display with no mode for it
+     *  is 60 at launch, in Game settings and in the in-game panel alike; the saved value stays, so it applies again on a display that has the mode */
+    static int effectiveCap(int saved, int[] offered) { for (int v : offered) if (v == saved) return saved; return 0; }
+    /** A limited game's frame limit as the Recommended settings row shows it (Prefs.recStates; the name Recommend stores, "60" for 0): the limit that applies (effectiveCap),
+     *  as at launch, in Game settings and in the in-game panel, not the saved one */
+    static String paceName(int saved, int[] offered) { int v = effectiveCap(saved, offered); return v <= 0 ? "60" : String.valueOf(v); }
 
     private static List<Profile> all;
 
