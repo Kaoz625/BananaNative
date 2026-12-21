@@ -2,7 +2,7 @@
 // kept, the others given back), reference-counted destruction (the driver's destroy once, at the last reference), module and layout handle reuse (a destroyed
 // handle that comes back finds no old entry), and the work of a module's or layout's destroy (only the entries that name it are looked at).
 // Also under ThreadSanitizer (t_android_pdtab_tsan, part of make tsan).
-#include <pthread.h>
+#include "test_start_gate.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -31,19 +31,19 @@ static int create(pdt *t, key k, uint64_t *out) {
 }
 static uint64_t indexed(const pdt *t, int kind) { return t->by[kind].n - t->by[kind].dead; }   // handles with entries
 
-typedef struct { pdt *t; key k; uint64_t out; int st; pthread_barrier_t *go; } rec;
-static void *thr(void *a) { rec *r = a; pthread_barrier_wait(r->go); r->st = create(r->t, r->k, &r->out); return NULL; }
+typedef struct { pdt *t; key k; uint64_t out; int st; test_start_gate *go; } rec;
+static void *thr(void *a) { rec *r = a; test_start_wait(r->go); r->st = create(r->t, r->k, &r->out); return NULL; }
 
 int main(void) {
     // concurrent identical creates: 8 threads, one key, all miss at once (the driver is slow); one entry, one driver pipeline kept, the others given back
     slow = 1;
     for (int round = 0; round < 20; round++) {
         pdt t; CHECK(!pdt_init(&t), "init");
-        enum { N = 8 }; rec r[N]; pthread_t th[N]; pthread_barrier_t go; pthread_barrier_init(&go, NULL, N);
+        enum { N = 8 }; rec r[N]; pthread_t th[N]; test_start_gate go = TEST_START_GATE(N);
         uint64_t m0 = atomic_load(&made), u0 = atomic_load(&unmade);
         for (int i = 0; i < N; i++) { r[i] = (rec){&t, {0x10, 0x20, 0x30, 7}, 0, -1, &go}; pthread_create(&th[i], NULL, thr, &r[i]); }
         for (int i = 0; i < N; i++) pthread_join(th[i], NULL);
-        pthread_barrier_destroy(&go);
+        test_start_destroy(&go);
         int news = 0, races = 0, hits = 0;
         for (int i = 0; i < N; i++) { news += r[i].st == PDT_NEW; races += r[i].st == PDT_RACE; hits += r[i].st == PDT_HIT;
                                       CHECK(r[i].out == r[0].out, "round %d: thread %d got %#llx, thread 0 %#llx", round, i, (unsigned long long)r[i].out, (unsigned long long)r[0].out); }

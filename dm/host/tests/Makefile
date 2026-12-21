@@ -829,15 +829,15 @@ $(B)/t_android_rsrange: t_android_rsrange.c $(VKA)/vka_rsrange.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rsrange.c
 # The aligned upload space: two first uploads on separate pools and threads both on the aligned path; reuse and give-back (vka_uaspace.h); also under ThreadSanitizer (make tsan)
 run: $(B)/t_android_uaspace
-$(B)/t_android_uaspace: t_android_uaspace.c $(VKA)/vka_uaspace.h | $(B)
+$(B)/t_android_uaspace: t_android_uaspace.c test_start_gate.h $(VKA)/vka_uaspace.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_uaspace.c -lpthread
-$(B)/t_android_uaspace_tsan: t_android_uaspace.c $(VKA)/vka_uaspace.h | $(B)
+$(B)/t_android_uaspace_tsan: t_android_uaspace.c test_start_gate.h $(VKA)/vka_uaspace.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=thread -I.. -o $@ t_android_uaspace.c -lpthread
 # The pipeline dedup table: concurrent identical creates, reference-counted destruction, module/layout/pipeline handle reuse, a destroy's work (vka_pdtab.h); also under ThreadSanitizer (make tsan)
 run: $(B)/t_android_pdtab
-$(B)/t_android_pdtab: t_android_pdtab.c $(VKA)/vka_pdtab.h | $(B)
+$(B)/t_android_pdtab: t_android_pdtab.c test_start_gate.h $(VKA)/vka_pdtab.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_pdtab.c -lpthread
-$(B)/t_android_pdtab_tsan: t_android_pdtab.c $(VKA)/vka_pdtab.h | $(B)
+$(B)/t_android_pdtab_tsan: t_android_pdtab.c test_start_gate.h $(VKA)/vka_pdtab.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=thread -I.. -o $@ t_android_pdtab.c -lpthread
 # Whether placed maps work at all (vka_placefail.h)
 $(B)/t_android_placefail: t_android_placefail.c $(VKA)/vka_placefail.h $(VKA)/vka_skipwarn.h | $(B)

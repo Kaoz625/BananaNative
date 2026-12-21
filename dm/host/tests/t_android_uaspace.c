@@ -2,7 +2,7 @@
 // upload at the same time, and both get upload space on a 256-byte offset (the aligned path), not NULL (the game's unaligned upload). The functions that make a chunk
 // are set once before the threads start, as vka_guest.c's gv_up sets them before any command buffer records. Also: unset functions give NULL with no call; idle
 // chunks are reused, and those beyond the limit are given back. Also under ThreadSanitizer (t_android_uaspace_tsan, part of make tsan).
-#include <pthread.h>
+#include "test_start_gate.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,10 +21,10 @@ static int fake_make(void *ctx, uint64_t sz, uas_chunk *c) {
 static void fake_unmake(void *ctx, uas_chunk *c) { (void)ctx; (void)c; atomic_fetch_add(&unmade, 1); }
 
 // One recording thread: its own command buffer (its own list of chunks, as each cb_pass has), from its own pool; waits for the other, then makes its first upload
-typedef struct { uas_pool *p; uas_chunk *own; uint64_t off; uas_chunk *got; pthread_barrier_t *go; } rec;
+typedef struct { uas_pool *p; uas_chunk *own; uint64_t off; uas_chunk *got; test_start_gate *go; } rec;
 static void *record(void *a) {
     rec *r = a;
-    pthread_barrier_wait(r->go);
+    test_start_wait(r->go);
     uas_chunk *c = uas_get(r->p, &r->own, 4096);   // vka_guest.c ua_copy: the region's bytes, at the next 256-byte offset
     if (c) { r->off = (c->used + 255) & ~(uint64_t)255; c->used = r->off + 4096; }
     r->got = c;
@@ -36,10 +36,10 @@ int main(void) {
     // two first uploads on separate pools and threads, the functions set before the threads start: both on the aligned path, each in a chunk of its own
     for (int round = 0; round < 50; round++) {
         uas_pool p = UAS_POOL_INIT; uas_set(&p, &fns);
-        pthread_barrier_t go; pthread_barrier_init(&go, NULL, 2);
+        test_start_gate go = TEST_START_GATE(2);
         rec a = {&p, NULL, 0, NULL, &go}, b = {&p, NULL, 0, NULL, &go};
         pthread_t ta, tb; pthread_create(&ta, NULL, record, &a); pthread_create(&tb, NULL, record, &b);
-        pthread_join(ta, NULL); pthread_join(tb, NULL); pthread_barrier_destroy(&go);
+        pthread_join(ta, NULL); pthread_join(tb, NULL); test_start_destroy(&go);
         CHECK(a.got && b.got, "round %d: an upload fell back to the unaligned path (%p, %p)", round, (void *)a.got, (void *)b.got);
         if (!a.got || !b.got) break;
         CHECK(a.got != b.got && a.got->buf && b.got->buf && a.got->buf != b.got->buf, "round %d: each buffer its own chunk", round);
