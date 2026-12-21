@@ -5,6 +5,7 @@
 # low_ram_app_pool_mb from 1024 MiB to below the profile's app_pool; rt_pool (a render target pool's movz, loader.c) takes a checked word and needs render_cfg and a low-RAM key
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -232,11 +233,20 @@ class WindowTable(unittest.TestCase):   # window_table (loader.c window_table_ap
     def test_none(self):
         self.assertEqual(self.macros(''), [])   # every other game's header is unchanged
 
-    def test_shipped(self):   # no in-tree profile has the row yet: every shipped game's header is unchanged
+    def test_shipped(self):   # the one profile with the row: Xenoblade Chronicles 3 - Nintendo Switch 2 Edition; every other shipped game's header is unchanged
         sys.path.insert(0, str(REPO / 'dm/games'))
         import game
-        for p in sorted((REPO / 'dm/games').glob('*/game.tsv')):
-            self.assertEqual(game.load(p.parent.name).values('window_table'), [], p.parent.name)
+        on = [p.parent.name for p in sorted((REPO / 'dm/games').glob('*/game.tsv')) if game.load(p.parent.name).values('window_table')]
+        self.assertEqual(on, ['040074F013262001'])
+        g = game.load('040074F013262001')
+        self.assertEqual(len(g.values('window_table')), 1)
+        self.assertEqual(g.get('graphics_scale', ''), '')
+        self.assertEqual(g.get('android_window', ''), '')   # the quality rows take no Game resolution default (Prefs.render: an unset Resolution is the row's default)
+        row = g.values('window_table')[0]
+        self.assertIn('res=720,864,1080,1440,1800', row)
+        self.assertEqual([x for x in row if x[:1] == 'q' and x[1:2].isdigit()], ['q7=6/12@67', 'q3=8/12@50', 'q0=10/12@40'])
+        self.assertEqual([x for x in row if x[:1] == 'r' and x[1:2].isdigit()], ['r100=7,3', 'r75=7,3', 'r67=3'])
+        self.assertNotIn('dlss', ' '.join(row))
 
     def test_slot_rows(self):   # the slot form: q<idx>=<num>/<den>@<slot>, r<slot>=<idx>,…[%<pct>] (window_table.h fr, wtab_slot_pick; Profile.wtPick)
         base = WT.replace('\tdlss=0xfbb4b0:7,3:0xfb8e84', '\tres=720,864,1080,1440,1800\tq7=6/12@67\tq3=8/12@50\tq0=10/12@40'
@@ -606,6 +616,12 @@ class DlssInputRange(unittest.TestCase):   # dlss_input_range (hle_nvn.c, nvn_dl
             self.assertNotEqual(rc, 0, rows)
             self.assertIn('dlss_input_range takes', out, rows)
 
+    def test_xc3(self):   # Xenoblade Chronicles 3 - Nintendo Switch 2 Edition: output/4 to output
+        on = sorted(p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv') if re.search(r'^dlss_input_range\t', p.read_text(encoding='utf-8'), re.M))
+        self.assertIn('040074F013262001', on)
+        sys.path.insert(0, str(REPO / 'dm/games')); import game
+        self.assertEqual(game.load('040074F013262001').words('dlss_input_range', ''), ['4', '1'])
+
 
 class PlacePartMb(unittest.TestCase):   # place_part_mb (vka_mem.c part_min, vka_lowram.h vklr_part_mb): MiB on any device, 0 when unset
     def test_rows(self):
@@ -648,11 +664,13 @@ class TiledWbTarget(unittest.TestCase):   # tiled_wb_target (vka_tex.c g_twb_tgt
             self.assertNotEqual(rc, 0, rows)
             self.assertIn('tiled_wb_target: one row', out, rows)
 
-    def test_shipped(self):   # no in-tree profile has the row yet: every shipped game's header is unchanged
+    def test_shipped(self):   # Xenoblade Chronicles 3 - Nintendo Switch 2 Edition: the save thumbnail (320x180, format 0x25, IMAGE only); every other shipped game none (its header unchanged)
         sys.path.insert(0, str(REPO / 'dm/games'))
         import game
+        self.assertEqual(game.twb_rows(game.load('040074F013262001')), ['#define DM_GAME_TWB_TARGET_W 320', '#define DM_GAME_TWB_TARGET_H 180',
+                                                                        '#define DM_GAME_TWB_TARGET_FORMAT 0x25', '#define DM_GAME_TWB_TARGET_FLAGS 0x4'])
         for p in sorted((REPO / 'dm/games').glob('*/game.tsv')):
-            self.assertEqual(game.twb_rows(game.load(p.parent.name)), [], p.parent.name)
+            if p.parent.name != '040074F013262001': self.assertEqual(game.twb_rows(game.load(p.parent.name)), [], p.parent.name)
         src = (REPO / 'dm/gfx/vk_android').glob('*.c')   # one read; its default is 1 only with the row
         reads = [l for p in src for l in p.read_text(encoding='utf-8').splitlines() if 'VKA_ENV("DM_VK_TILED_WB_TARGET"' in l]
         self.assertEqual(len(reads), 1)

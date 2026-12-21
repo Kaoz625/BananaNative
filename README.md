@@ -13,7 +13,7 @@ graphics to Vulkan. It is an Android port of [nxnative](https://github.com/seedd
 
 ## Games
 
-The APK includes **22 Switch 2 games** and **96 Switch games**. Select a title for its test results and known issues.
+The APK includes **23 Switch 2 games** and **96 Switch games**. Select a title for its test results and known issues.
 Supported games have reached gameplay. [Experimental games](docs/guides/experimental-games.md) may stop at startup or have graphics or performance problems.
 A version starting with `v` is a package revision. The app checks your dump against the listed builds.
 
@@ -42,6 +42,7 @@ A version starting with `v` is a package revision. The app checks your dump agai
 | [The Duskbloods Network Test](dm/games/0400D1D02399A000/README.md) | 0.900.0 | Experimental |  |
 | [The Legend of Zelda: Ocarina of Time](dm/games/0400486024DEC000/README.md) | 1.1.1 | Experimental | First launches can take several minutes while the pipeline cache fills. |
 | [The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition](dm/games/0400F2C0115B6001/README.md) | 1.4.3 | Experimental |  |
+| [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](dm/games/040074F013262001/README.md) | 3.0.0 | Experimental | Turnip recommended. |
 | [Yoshi and the Mysterious Book](dm/games/0400245021D2C000/README.md) | 1.0.2 | Experimental |  |
 
 <details>
