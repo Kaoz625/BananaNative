@@ -164,6 +164,21 @@ class Cards(unittest.TestCase):
         (self.conf / f'{GAME}.env').write_text('DM_VK_LAYER_DIR=in-pack\n'); same(self.pack / 'in-pack')
         os.environ['DM_VK_LAYER_DIR'] = str(self.home / 'exported'); same(self.home / 'exported')
 
+    def test_the_ram_saver_is_off_only_with_memory_and_zram(self):
+        self.pack_tsv(OLD); self.appimage(A, OLD); awk = self.home / 'bin/awk'   # (AppRun's reads of /proc, from files here)
+        awk.write_text(f'#!/bin/sh\nfor a; do shift; case "$a" in /proc/meminfo|/proc/swaps) a="{self.home}/${{a#/proc/}}" ;; esac; set -- "$@" "$a"; done; exec {shutil.which("awk")} "$@"\n'); awk.chmod(0o755)
+        host = self.app / f'usr/bin/nxhost_{GAME}'; host.write_text(f'#!/bin/sh\necho "$DM_MEM_FILEBACK" > "{self.home}/started"\n'); G = 1 << 20
+        big, zram = int(10.9 * G), ('/dev/zram0', 11 * G)
+        for mem, swaps, conf, env, value in ((big, [zram], '', None, '0'), (big, [('/dev/zram0', 2 * G), ('/dev/zram1', 2 * G)], '', None, '0'), (big, [], '', None, '1'), (big, [('/dev/zram0', 3 * G)], '', None, '1'),
+                                             (big, [('/home/zram.swap', 16 * G)], '', None, '1'), (int(7.4 * G), [zram], '', None, '1'), (big, [zram], 'DM_MEM_FILEBACK=1\n', None, '1'),
+                                             (big, [zram], '', '1', '1'), (big, [], 'DM_MEM_FILEBACK=0\n', None, '0'), (big, [], 'DM_MEM_FILEBACK=1\n', '0', '0')):
+            with self.subTest(mem=mem, swaps=swaps, conf=conf, env=env):
+                (self.home / 'meminfo').write_text(f'MemTotal:       {mem} kB\nSwapTotal:      {sum(k for _, k in swaps)} kB\n')
+                (self.home / 'swaps').write_text('Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n' + ''.join(f'{n}                              partition\t{k}\t\t0\t\t100\n' for n, k in swaps))
+                (self.conf / f'{GAME}.env').write_text(conf); os.environ.pop('DM_MEM_FILEBACK', None)
+                if env: os.environ['DM_MEM_FILEBACK'] = env
+                r = self.apprun(); self.assertEqual((self.home / 'started').read_text().strip(), value, r.stderr)
+
     def test_a_failed_build_is_on_the_card(self):
         self.appimage(A, OLD); self.tools(A, OLD); own = self.home / 'own'; own.mkdir(); os.environ['DM_VK_LAYER_DIR'] = str(own)
         (own / f'.failed-{OLD}').write_text('a build ended with exit 1: <x>\n'); self.ready(); self.assertIn('exit 1: &lt;x&gt;', self.details)
