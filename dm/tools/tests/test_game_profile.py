@@ -695,6 +695,10 @@ class XfbGs(unittest.TestCase):   # xfb_gs (vka_tf.c): on or off (the default); 
             self.assertNotEqual(rc, 0, rows)
             self.assertIn('xfb_gs must be', out, rows)
 
+    def test_xc3(self):   # the one profile with the key on (Xenoblade Chronicles 3 - Nintendo Switch 2 Edition)
+        on = sorted(p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv') if re.search(r'^xfb_gs\ton$', p.read_text(encoding='utf-8'), re.M))
+        self.assertEqual(on, ['040074F013262001'])
+
 
 class TurnipEnv(unittest.TestCase):   # turnip_env (vka_driver.c turnip_env): Mesa variables as NAME=value words, the header's string
     def macro(self, rows):
