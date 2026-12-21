@@ -812,6 +812,7 @@ DM_VK_PCACHE_SKIP_UNCHANGED	developer	Memory			text			both
 DM_VK_PFB_SPV_DIR	internal	Diagnostics			text			both						test harness	
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both							
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both							
+DM_VK_PIPE_FORGET_DS	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both							
 DM_VK_PLACED	developer	Diagnostics			text			both							
 DM_VK_PLACED_PROBE	developer	Graphics			text			both							
 DM_VK_PLACE_GRANULE_MB	developer	Diagnostics			text			both							
