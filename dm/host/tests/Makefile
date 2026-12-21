@@ -120,6 +120,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_dsplanes
 	$(B)/t_android_cubeview
 	$(B)/t_android_oq_first
+	$(B)/t_android_rp_area
 	$(B)/t_android_lowram
 	$(B)/t_android_livemap
 	$(B)/t_android_smap
@@ -622,6 +623,10 @@ $(B)/t_android_cubeview: t_android_cubeview.c $(VKA)/vka_cubeview.h | $(B)
 # Samples-passed counting: the first report with no reset before it starts counting and writes 0, the base for later paired reports (vka_oq_count.h; vka_exec.c oq_report)
 $(B)/t_android_oq_first: t_android_oq_first.c $(VKA)/vka_oq_count.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_oq_first.c
+# A render pass's renderArea bound to viewport 0 intersected with the scissor (vka_rp_area.h; vka_draw.c rp_begin, rp_area_fits; DM_VK_RP_AREA=2)
+run: $(B)/t_android_rp_area
+$(B)/t_android_rp_area: t_android_rp_area.c $(VKA)/vka_rp_area.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rp_area.c -lm
 # A profile's low-RAM keys: the predicate (profile keys, MemTotal at most 12 GiB, DM_VK_LOW_RAM) and the image cache's ceiling (vka_lowram.h; vka_tex.c vka_low_ram, img_limit_update)
 $(B)/t_android_lowram: t_android_lowram.c $(VKA)/vka_lowram.h $(VKA)/vka_texlimit.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_lowram.c
