@@ -61,6 +61,12 @@
     <string name="common_muted">음소거</string>
     <string name="common_not_in_this_app_version">이 앱 버전에는 없음</string>
     <string name="common_on_screen_controls">화면 컨트롤</string>
+    <string name="game_touch_input">터치 입력</string>
+    <string name="game_mouse_position">마우스 위치</string>
+    <string name="game_mouse_drag">드래그 앤 드롭 동작</string>
+    <string name="game_mouse_window">드래그 앤 드롭 시간</string>
+    <string name="game_mouse_window_ms">드래그 앤 드롭 시간 %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">설정 열기</string>
     <string name="common_open_the_in_game_panel">컨트롤러로 게임 내 패널 열기</string>
     <string name="common_play">플레이</string>
@@ -741,6 +747,19 @@
         <item>자동</item>
         <item>켬</item>
         <item>끔</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>가상 게임패드</item>
+        <item>마우스</item>
+        <item>끔</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>터치한 위치로 이동</item>
+        <item>마지막 위치 유지</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>두 번 탭한 후 드래그</item>
+        <item>길게 누르기</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>HOME 또는 − 와 + 길게 누르기(0.5초)</item>

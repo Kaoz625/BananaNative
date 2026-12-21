@@ -72,6 +72,12 @@
     <string name="common_muted">Muted</string>
     <string name="common_not_in_this_app_version">Not in this app version</string>
     <string name="common_on_screen_controls">On-screen controls</string>
+    <string name="game_touch_input">Touch input</string>
+    <string name="game_mouse_position">Mouse position</string>
+    <string name="game_mouse_drag">Drag and drop action</string>
+    <string name="game_mouse_window">Drag and drop window</string>
+    <string name="game_mouse_window_ms">Drag and drop window %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Open settings</string>
     <string name="common_open_the_in_game_panel">Open the in-game panel with a controller</string>
     <string name="common_play">Play</string>
@@ -792,6 +798,19 @@
         <item>Auto</item>
         <item>On</item>
         <item>Off</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Virtual gamepad</item>
+        <item>Mouse</item>
+        <item>Off</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Snap to touch</item>
+        <item>Keep last position</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Double tap then drag</item>
+        <item>Tap and hold</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home, or hold − and + (half a second)</item>

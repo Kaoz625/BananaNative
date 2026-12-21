@@ -61,6 +61,12 @@
     <string name="common_muted">静音</string>
     <string name="common_not_in_this_app_version">此应用版本不包含</string>
     <string name="common_on_screen_controls">屏幕控制</string>
+    <string name="game_touch_input">触摸输入</string>
+    <string name="game_mouse_position">鼠标位置</string>
+    <string name="game_mouse_drag">拖放操作</string>
+    <string name="game_mouse_window">拖放时间窗口</string>
+    <string name="game_mouse_window_ms">拖放时间窗口 %1$d 毫秒</string>
+    <string name="game_n_ms">%1$d 毫秒</string>
     <string name="common_open_settings">打开设置</string>
     <string name="common_open_the_in_game_panel">使用手柄打开游戏内面板</string>
     <string name="common_play">开始游戏</string>
@@ -741,6 +747,19 @@
         <item>自动</item>
         <item>开</item>
         <item>关</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>虚拟手柄</item>
+        <item>鼠标</item>
+        <item>关</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>跳到触摸点</item>
+        <item>保持上次位置</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>双击后拖动</item>
+        <item>长按</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home 键，或按住 − 和 +（半秒）</item>

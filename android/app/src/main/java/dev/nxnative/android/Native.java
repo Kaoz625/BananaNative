@@ -80,6 +80,11 @@ final class Native {
 
     static native void touchControlsEnable(boolean on);
 
+    /** The game's Touch input is Mouse (a profile with touch_mouse, TouchControls.touchInput): every touch in the picture drives the host's emulated mouse. At start and on each change */
+    static native void touchMouse(boolean on);
+    /** The game's Mouse settings (TouchControls.mouseKeep / mouseHold / mouseWindow): keep the pointer's position, tap and hold to drag, the drag and drop window in ms. At start and on each change */
+    static native void touchMouseConfig(boolean keep, boolean hold, int windowMs);
+
     /** The on-screen controls' layout, six floats per control: kind (0 button, 1 stick, 2 D-pad), buttons (DM_BTN_* bits), stick (0 left, 1 right), x, y (normalized
      *  to the view), r (in units of the view's height). The number the host kept; -1 when this host has no such entry point (no controls are drawn). */
     static native int touchControlsSet(float[] controls);

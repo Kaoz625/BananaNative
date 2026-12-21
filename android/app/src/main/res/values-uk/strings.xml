@@ -61,6 +61,12 @@
     <string name="common_muted">Вимкнено</string>
     <string name="common_not_in_this_app_version">Немає в цій версії додатка</string>
     <string name="common_on_screen_controls">Екранне керування</string>
+    <string name="game_touch_input">Сенсорне введення</string>
+    <string name="game_mouse_position">Положення миші</string>
+    <string name="game_mouse_drag">Дія перетягування</string>
+    <string name="game_mouse_window">Час перетягування</string>
+    <string name="game_mouse_window_ms">Час перетягування %1$d мс</string>
+    <string name="game_n_ms">%1$d мс</string>
     <string name="common_open_settings">Відкрити налаштування</string>
     <string name="common_open_the_in_game_panel">Відкриття внутрішньоігрової панелі геймпадом</string>
     <string name="common_play">Грати</string>
@@ -753,6 +759,19 @@
         <item>Авто</item>
         <item>Увімкнено</item>
         <item>Вимкнено</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Віртуальний геймпад</item>
+        <item>Миша</item>
+        <item>Вимкнено</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Переходити до дотику</item>
+        <item>Зберігати останнє положення</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Двічі торкнутися й перетягнути</item>
+        <item>Торкнутися й утримувати</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home або утримання − і + (пів секунди)</item>

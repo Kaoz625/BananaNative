@@ -19,6 +19,7 @@
 #include "vka.h"
 #include "vka_rsrange.h"
 #include "vka_uaspace.h"
+#include "vka_pdtab.h"
 #include "../../host/hle.h"
 #include <vulkan/vulkan_vi.h>
 #include <string.h>
@@ -39,6 +40,9 @@
 #endif
 #ifndef DM_GAME_GVK_PCACHE
 #define DM_GAME_GVK_PCACHE 0
+#endif
+#ifndef DM_GAME_GVK_PDEDUP
+#define DM_GAME_GVK_PDEDUP 0
 #endif
 
 void mtl_present_progress(uint64_t *queued, uint64_t *done);
@@ -153,6 +157,7 @@ static struct { GV_REAL_D(GV_DECL) } R;
 
 static void ua_slots(void);    // ("Buffer-to-image copies": the driver's functions that make the upload space, set before any command buffer is recorded)
 static void cbs_slots(void);   // ("Buffer-to-image copies": command buffers' upload space back when they are freed or their pool reset or destroyed)
+static void pd_slots(void);    // ("Pipelines made again": vkDestroyPipeline and vkDestroyPipelineLayout through the dedup table)
 static void rs_slots(void);    // ("Render passes": the framebuffers' and views' slots through the functions that note and forget them)
 static int g_rs_on;   // the resolve after a render pass is on for this game (set once, in gv_up)
 static int g_ua_on;   // the aligned uploads are on for this game (set once, in gv_up)
@@ -180,6 +185,7 @@ static int gv_up(void) {
             rs_slots();
             ua_slots();
             cbs_slots();
+            pd_slots();
             dm_fault_hook_register(gv_fault);
             if (V.qf != 0) GRED("the device's graphics queue family is %u, not 0: the game's queue family indices (0) are not translated", V.qf);
         }
@@ -216,6 +222,275 @@ static void gv_map_put(gv_map *m, uint64_t k, uint64_t v) {
         if (!m->k[i]) { m->k[i] = k; m->v[i] = v; m->n++; return; }
 }
 static void gv_map_del(gv_map *m, uint64_t k) { int f = gv_map_find(m, k); if (f >= 0) { m->k[f] = ~0ull; m->v[f] = 0; m->dead++; } }
+
+// ---------- Pipelines made again: one driver pipeline per content (dedup) ----------
+// Mewgenics (SDL's GPU layer under its OGLtoSDL draw path) looks its pipelines up by a key that hashes object addresses, misses at some screens every frame and makes the
+// same pipeline again (about 3 a frame at a battle prompt), never destroying one: with the host's pipeline cache each call no longer compiles, but it is still a driver
+// call and a new driver object each time (resident memory grew ~6 MB a minute). A vkCreateGraphicsPipelines whose create info is equal in content to one made before
+// gets that pipeline back; each handle counts the game's references and goes to the driver's vkDestroyPipeline at the last one. The key is the create info serialized
+// field by field (state Vulkan ignores is not read: tessellation without tessellation stages, viewport/multisample/depth/blend under rasterizer discard, dynamic
+// viewports/scissors, depth state without a depth attachment, blend state without colour attachments), with the render pass by its content (SDL makes a render pass
+// for each pipeline and destroys it: handles come back for other passes; a pipeline is valid with any compatible pass, and equal content is compatible), and the shader
+// modules and layout by handle (an entry goes from the lookup when one of them is destroyed). A hit is confirmed by comparing the whole key. A create this does not
+// understand (several at once, derivative or unknown flags, an unknown pNext structure, an unexpected shape) is made as the game asked and counted.
+// On where the profile says so (guest_vk pdedup: Mewgenics); DM_VK_GUEST_PDEDUP=0/1 overrides (read once, at device creation). DM_VK_GUEST_LOG=1 logs the counts every 60 s
+enum { PDR_COUNT, PDR_FLAGS, PDR_PNEXT, PDR_RP, PDR_SHAPE, PDR_CAP, PDR_MEM, PDR_N };
+static const char *const pd_rname[PDR_N] = {"several", "flags", "pNext", "render pass", "shape", "table full", "memory"};
+enum { PD_MAXSUB = 32 };
+typedef struct { uint8_t *p; size_t n, cap; int bad; } pd_buf;   // bad: 0 or PDR_* + 1
+static void pd_put(pd_buf *b, const void *v, size_t n) {
+    if (b->bad || !n) return;
+    if (b->n + n > b->cap) { size_t c = b->cap ? b->cap * 2 : 1024; while (c < b->n + n) c *= 2; uint8_t *q = realloc(b->p, c); if (!q) { b->bad = PDR_MEM + 1; return; } b->p = q; b->cap = c; }
+    memcpy(b->p + b->n, v, n); b->n += n;
+}
+static void pd_u32(pd_buf *b, uint32_t v) { pd_put(b, &v, 4); }
+static void pd_u64(pd_buf *b, uint64_t v) { pd_put(b, &v, 8); }
+#define PD_FAIL(b, r) do { if (!(b)->bad) (b)->bad = (r) + 1; return; } while (0)
+// A render pass's content (what was asked of vkCreateRenderPass / 2), and per subpass whether it has a depth/stencil attachment and how many colour attachments
+typedef struct { int nodedup; uint32_t nsub; uint8_t ds[PD_MAXSUB], nc[PD_MAXSUB], cu[PD_MAXSUB]; size_t n; uint8_t b[]; } pd_rp;
+static int g_pd_on;
+static pthread_mutex_t g_pd_mu = PTHREAD_MUTEX_INITIALIZER;   // the render passes
+static gv_map g_pd_rps;   // render pass → pd_rp (malloc'd)
+// The table (vka_pdtab.h, its own lock): entries by key, each pipeline's references, and the entries that name each module and layout, so a module's or layout's
+// destroy looks only at the entries that name it (not at every chain, under the lock, at each destroy)
+static pdt g_pdt; static int g_pdt_up;
+static _Atomic uint64_t g_pd_c[8], g_pd_pass[PDR_N];   // creates, hits, misses, races, dropped entries, driver destroys, modules made, modules destroyed
+static PFN_vkDestroyPipeline pd_real_destroy; static PFN_vkDestroyPipelineLayout pd_real_dlayout;
+static uint64_t pd_hash(const uint8_t *p, size_t n) {
+    uint64_t h = 0x9e3779b97f4a7c15ull ^ n; size_t i = 0;
+    for (; i + 8 <= n; i += 8) { uint64_t w; memcpy(&w, p + i, 8); h = (h ^ gv_hash(w ^ (uint64_t)i)) * 0xbf58476d1ce4e5b9ull; h ^= h >> 31; }
+    uint64_t w = 0; memcpy(&w, p + i, n - i); h = (h ^ gv_hash(w ^ 0x94d049bb133111ebull)) * 0xbf58476d1ce4e5b9ull;
+    return gv_hash(h ^ h >> 29);
+}
+static uint8_t pd_used(uint32_t n, const void *refs, size_t stride) {   // colour attachments in use (blend state is ignored without one); attachment is each ref's first member
+    uint32_t u = 0; for (uint32_t i = 0; refs && i < n && i < 64; i++) { uint32_t a; memcpy(&a, (const uint8_t *)refs + i * stride + (stride == sizeof(VkAttachmentReference) ? 0 : offsetof(VkAttachmentReference2, attachment)), 4); u += a != VK_ATTACHMENT_UNUSED; }
+    return (uint8_t)u;
+}
+static void pd_rp_att(pd_buf *b, uint32_t n, const VkAttachmentReference *r) {
+    pd_u32(b, n); if (n && !r) PD_FAIL(b, PDR_SHAPE);
+    if (n > 64) PD_FAIL(b, PDR_SHAPE);
+    pd_put(b, r, n * sizeof *r);
+}
+static void pd_rp_ser1(pd_buf *b, const VkRenderPassCreateInfo *ci, pd_rp *o) {
+    if (ci->pNext) PD_FAIL(b, PDR_PNEXT);
+    pd_u32(b, 1); pd_u32(b, ci->flags); pd_u32(b, ci->attachmentCount);
+    if (ci->attachmentCount > 64 || (ci->attachmentCount && !ci->pAttachments) || ci->subpassCount > PD_MAXSUB || !ci->subpassCount || !ci->pSubpasses || ci->dependencyCount > 256
+        || (ci->dependencyCount && !ci->pDependencies)) PD_FAIL(b, PDR_SHAPE);
+    pd_put(b, ci->pAttachments, ci->attachmentCount * sizeof *ci->pAttachments);
+    pd_u32(b, ci->subpassCount); o->nsub = ci->subpassCount;
+    for (uint32_t i = 0; i < ci->subpassCount; i++) {
+        const VkSubpassDescription *s = &ci->pSubpasses[i];
+        pd_u32(b, s->flags); pd_u32(b, s->pipelineBindPoint);
+        pd_rp_att(b, s->inputAttachmentCount, s->pInputAttachments);
+        pd_rp_att(b, s->colorAttachmentCount, s->pColorAttachments);
+        pd_u32(b, !!s->pResolveAttachments); if (s->pResolveAttachments) pd_rp_att(b, s->colorAttachmentCount, s->pResolveAttachments);
+        pd_u32(b, !!s->pDepthStencilAttachment); if (s->pDepthStencilAttachment) pd_put(b, s->pDepthStencilAttachment, sizeof *s->pDepthStencilAttachment);
+        pd_u32(b, s->preserveAttachmentCount); if (s->preserveAttachmentCount > 64 || (s->preserveAttachmentCount && !s->pPreserveAttachments)) PD_FAIL(b, PDR_SHAPE);
+        pd_put(b, s->pPreserveAttachments, s->preserveAttachmentCount * 4);
+        o->ds[i] = s->pDepthStencilAttachment && s->pDepthStencilAttachment->attachment != VK_ATTACHMENT_UNUSED; o->nc[i] = (uint8_t)s->colorAttachmentCount; o->cu[i] = pd_used(s->colorAttachmentCount, s->pColorAttachments, sizeof *s->pColorAttachments) != 0;
+    }
+    pd_u32(b, ci->dependencyCount); pd_put(b, ci->pDependencies, ci->dependencyCount * sizeof *ci->pDependencies);
+}
+static void pd_rp_ref2(pd_buf *b, uint32_t n, const VkAttachmentReference2 *r) {
+    pd_u32(b, n); if (n > 64 || (n && !r)) PD_FAIL(b, PDR_SHAPE);
+    for (uint32_t i = 0; i < n; i++) { if (r[i].pNext) PD_FAIL(b, PDR_PNEXT); pd_u32(b, r[i].attachment); pd_u32(b, r[i].layout); pd_u32(b, r[i].aspectMask); }
+}
+static void pd_rp_ser2(pd_buf *b, const VkRenderPassCreateInfo2 *ci, pd_rp *o) {
+    if (ci->pNext) PD_FAIL(b, PDR_PNEXT);
+    pd_u32(b, 2); pd_u32(b, ci->flags); pd_u32(b, ci->attachmentCount);
+    if (ci->attachmentCount > 64 || (ci->attachmentCount && !ci->pAttachments) || ci->subpassCount > PD_MAXSUB || !ci->subpassCount || !ci->pSubpasses || ci->dependencyCount > 256
+        || (ci->dependencyCount && !ci->pDependencies) || ci->correlatedViewMaskCount > 32 || (ci->correlatedViewMaskCount && !ci->pCorrelatedViewMasks)) PD_FAIL(b, PDR_SHAPE);
+    for (uint32_t i = 0; i < ci->attachmentCount; i++) {
+        const VkAttachmentDescription2 *a = &ci->pAttachments[i]; if (a->pNext) PD_FAIL(b, PDR_PNEXT);
+        uint32_t v[9] = {a->flags, a->format, a->samples, a->loadOp, a->storeOp, a->stencilLoadOp, a->stencilStoreOp, a->initialLayout, a->finalLayout}; pd_put(b, v, sizeof v);
+    }
+    pd_u32(b, ci->subpassCount); o->nsub = ci->subpassCount;
+    for (uint32_t i = 0; i < ci->subpassCount; i++) {
+        const VkSubpassDescription2 *s = &ci->pSubpasses[i]; if (s->pNext) PD_FAIL(b, PDR_PNEXT);
+        pd_u32(b, s->flags); pd_u32(b, s->pipelineBindPoint); pd_u32(b, s->viewMask);
+        pd_rp_ref2(b, s->inputAttachmentCount, s->pInputAttachments);
+        pd_rp_ref2(b, s->colorAttachmentCount, s->pColorAttachments);
+        pd_u32(b, !!s->pResolveAttachments); if (s->pResolveAttachments) pd_rp_ref2(b, s->colorAttachmentCount, s->pResolveAttachments);
+        pd_u32(b, !!s->pDepthStencilAttachment); if (s->pDepthStencilAttachment) pd_rp_ref2(b, 1, s->pDepthStencilAttachment);
+        pd_u32(b, s->preserveAttachmentCount); if (s->preserveAttachmentCount > 64 || (s->preserveAttachmentCount && !s->pPreserveAttachments)) PD_FAIL(b, PDR_SHAPE);
+        pd_put(b, s->pPreserveAttachments, s->preserveAttachmentCount * 4);
+        o->ds[i] = s->pDepthStencilAttachment && s->pDepthStencilAttachment->attachment != VK_ATTACHMENT_UNUSED; o->nc[i] = (uint8_t)s->colorAttachmentCount; o->cu[i] = pd_used(s->colorAttachmentCount, s->pColorAttachments, sizeof *s->pColorAttachments) != 0;
+    }
+    pd_u32(b, ci->dependencyCount);
+    for (uint32_t i = 0; i < ci->dependencyCount; i++) {
+        const VkSubpassDependency2 *d = &ci->pDependencies[i]; if (d->pNext) PD_FAIL(b, PDR_PNEXT);
+        uint32_t v[8] = {d->srcSubpass, d->dstSubpass, d->srcStageMask, d->dstStageMask, d->srcAccessMask, d->dstAccessMask, d->dependencyFlags, (uint32_t)d->viewOffset}; pd_put(b, v, sizeof v);
+    }
+    pd_u32(b, ci->correlatedViewMaskCount); pd_put(b, ci->pCorrelatedViewMasks, ci->correlatedViewMaskCount * 4);
+}
+static _Atomic uint64_t g_pd_rpn[3];   // render passes recorded, of them without dedup, forgotten
+static void pd_rp_note(VkRenderPass rp, const VkRenderPassCreateInfo *c1, const VkRenderPassCreateInfo2 *c2) {   // after the driver made rp
+    if (!g_pd_on || !rp) return;
+    pd_buf b = {0}; pd_rp tmp = {0};
+    if (c1) pd_rp_ser1(&b, c1, &tmp); else pd_rp_ser2(&b, c2, &tmp);
+    pd_rp *o = malloc(sizeof *o + (b.bad ? 0 : b.n));
+    if (o) { *o = tmp; o->nodedup = b.bad != 0; o->n = b.bad ? 0 : b.n; if (o->n) memcpy(o->b, b.p, o->n); }
+    free(b.p);
+    atomic_fetch_add(&g_pd_rpn[0], 1); if (!o || o->nodedup) atomic_fetch_add(&g_pd_rpn[1], 1);
+    pthread_mutex_lock(&g_pd_mu); int f = gv_map_find(&g_pd_rps, (uint64_t)(uintptr_t)rp); void *old = f >= 0 ? (void *)(uintptr_t)g_pd_rps.v[f] : NULL;
+    if (o) gv_map_put(&g_pd_rps, (uint64_t)(uintptr_t)rp, (uint64_t)(uintptr_t)o); else gv_map_del(&g_pd_rps, (uint64_t)(uintptr_t)rp);
+    pthread_mutex_unlock(&g_pd_mu); free(old);
+}
+static void pd_rp_forget(VkRenderPass rp) {   // vkDestroyRenderPass: the record only; the pipelines made with the pass stay in the table (keyed by its content)
+    if (!g_pd_on || !rp) return;
+    pthread_mutex_lock(&g_pd_mu); int f = gv_map_find(&g_pd_rps, (uint64_t)(uintptr_t)rp); void *old = f >= 0 ? (void *)(uintptr_t)g_pd_rps.v[f] : NULL;
+    if (f >= 0) gv_map_del(&g_pd_rps, (uint64_t)(uintptr_t)rp);
+    pthread_mutex_unlock(&g_pd_mu); free(old);
+    if (old) atomic_fetch_add(&g_pd_rpn[2], 1);
+}
+// A graphics pipeline's key (b), and the modules and layout it names (e); b->bad says why the create is not deduplicated
+static void pd_key(const VkGraphicsPipelineCreateInfo *ci, pd_buf *b, pdt_names *e) {
+    if (ci->sType != VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO) PD_FAIL(b, PDR_SHAPE);
+    if (ci->flags & ~(VkPipelineCreateFlags)VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT) PD_FAIL(b, PDR_FLAGS);   // derivatives and every other flag: made as asked
+    for (const VkBaseInStructure *s = ci->pNext; s; s = s->pNext)
+        if (!(s->sType == VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO && ci->renderPass)) PD_FAIL(b, PDR_PNEXT);   // (ignored with a render pass)
+    if (!ci->renderPass || !ci->layout) PD_FAIL(b, !ci->renderPass ? PDR_RP : PDR_SHAPE);
+    pd_u32(b, 0x50444b31); pd_u32(b, ci->flags);
+    // the render pass by content
+    pthread_mutex_lock(&g_pd_mu);
+    int f = gv_map_find(&g_pd_rps, (uint64_t)(uintptr_t)ci->renderPass); const pd_rp *rp = f >= 0 ? (const pd_rp *)(uintptr_t)g_pd_rps.v[f] : NULL;
+    int ok = rp && !rp->nodedup && ci->subpass < rp->nsub; int ds = ok && rp->ds[ci->subpass]; uint32_t nc = ok ? rp->nc[ci->subpass] : 0; int cu = ok && rp->cu[ci->subpass];
+    if (ok) { pd_u64(b, rp->n); pd_put(b, rp->b, rp->n); }
+    pthread_mutex_unlock(&g_pd_mu);
+    if (!ok) PD_FAIL(b, PDR_RP);
+    pd_u32(b, ci->subpass); pd_u64(b, (uint64_t)(uintptr_t)ci->layout); e->layout = (uint64_t)(uintptr_t)ci->layout;
+    pd_u64(b, (uint64_t)(uintptr_t)ci->basePipelineHandle); pd_u32(b, (uint32_t)ci->basePipelineIndex);
+    // stages
+    if (!ci->stageCount || ci->stageCount > 5 || !ci->pStages) PD_FAIL(b, PDR_SHAPE);
+    VkShaderStageFlags all = 0; pd_u32(b, ci->stageCount);
+    for (uint32_t i = 0; i < ci->stageCount; i++) {
+        const VkPipelineShaderStageCreateInfo *s = &ci->pStages[i];
+        if (s->pNext) PD_FAIL(b, PDR_PNEXT);
+        if (!s->module || !s->pName) PD_FAIL(b, PDR_SHAPE);
+        size_t ln = strnlen(s->pName, 257); if (ln > 256) PD_FAIL(b, PDR_SHAPE);
+        all |= s->stage; e->mod[e->nmod++] = (uint64_t)(uintptr_t)s->module;
+        pd_u32(b, s->flags); pd_u32(b, s->stage); pd_u64(b, (uint64_t)(uintptr_t)s->module); pd_u32(b, (uint32_t)ln); pd_put(b, s->pName, ln);
+        const VkSpecializationInfo *sp = s->pSpecializationInfo; pd_u32(b, !!sp);
+        if (sp) {
+            if (sp->mapEntryCount > 256 || sp->dataSize > 65536 || (sp->mapEntryCount && !sp->pMapEntries) || (sp->dataSize && !sp->pData)) PD_FAIL(b, PDR_SHAPE);
+            pd_u32(b, sp->mapEntryCount);
+            for (uint32_t k = 0; k < sp->mapEntryCount; k++) { pd_u32(b, sp->pMapEntries[k].constantID); pd_u32(b, sp->pMapEntries[k].offset); pd_u64(b, sp->pMapEntries[k].size); }
+            pd_u64(b, sp->dataSize); pd_put(b, sp->pData, sp->dataSize);
+        }
+    }
+    if (!(all & VK_SHADER_STAGE_VERTEX_BIT)) PD_FAIL(b, PDR_SHAPE);
+    int tess = (all & (VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT)) != 0;
+    // vertex input
+    const VkPipelineVertexInputStateCreateInfo *vi = ci->pVertexInputState;
+    if (!vi || vi->vertexBindingDescriptionCount > 32 || vi->vertexAttributeDescriptionCount > 64 || (vi->vertexBindingDescriptionCount && !vi->pVertexBindingDescriptions)
+        || (vi->vertexAttributeDescriptionCount && !vi->pVertexAttributeDescriptions)) PD_FAIL(b, PDR_SHAPE);
+    pd_u32(b, vi->flags); pd_u32(b, vi->vertexBindingDescriptionCount); pd_put(b, vi->pVertexBindingDescriptions, vi->vertexBindingDescriptionCount * sizeof *vi->pVertexBindingDescriptions);
+    pd_u32(b, vi->vertexAttributeDescriptionCount); pd_put(b, vi->pVertexAttributeDescriptions, vi->vertexAttributeDescriptionCount * sizeof *vi->pVertexAttributeDescriptions);
+    for (const VkBaseInStructure *s = vi->pNext; s; s = s->pNext) {
+        if (s->sType != VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_DIVISOR_STATE_CREATE_INFO_EXT) PD_FAIL(b, PDR_PNEXT);
+        const VkPipelineVertexInputDivisorStateCreateInfoEXT *dv = (const void *)s;
+        if (dv->vertexBindingDivisorCount > 32 || (dv->vertexBindingDivisorCount && !dv->pVertexBindingDivisors)) PD_FAIL(b, PDR_SHAPE);
+        pd_u32(b, s->sType); pd_u32(b, dv->vertexBindingDivisorCount); pd_put(b, dv->pVertexBindingDivisors, dv->vertexBindingDivisorCount * sizeof *dv->pVertexBindingDivisors);
+    }
+    // input assembly, tessellation (only with its stages)
+    const VkPipelineInputAssemblyStateCreateInfo *ia = ci->pInputAssemblyState;
+    if (!ia) PD_FAIL(b, PDR_SHAPE);
+    if (ia->pNext) PD_FAIL(b, PDR_PNEXT);
+    pd_u32(b, ia->flags); pd_u32(b, ia->topology); pd_u32(b, ia->primitiveRestartEnable);
+    if (tess) { const VkPipelineTessellationStateCreateInfo *ts = ci->pTessellationState;
+                if (!ts) PD_FAIL(b, PDR_SHAPE);
+                if (ts->pNext) PD_FAIL(b, PDR_PNEXT);
+                pd_u32(b, ts->flags); pd_u32(b, ts->patchControlPoints); }
+    // dynamic states (Vulkan 1.0's only)
+    uint32_t dyn = 0; const VkPipelineDynamicStateCreateInfo *dy = ci->pDynamicState;
+    if (dy) {
+        if (dy->pNext) PD_FAIL(b, PDR_PNEXT);
+        if (dy->dynamicStateCount > 32 || (dy->dynamicStateCount && !dy->pDynamicStates)) PD_FAIL(b, PDR_SHAPE);
+        pd_u32(b, dy->flags); pd_u32(b, dy->dynamicStateCount);
+        for (uint32_t i = 0; i < dy->dynamicStateCount; i++) { VkDynamicState v = dy->pDynamicStates[i]; if ((uint32_t)v > VK_DYNAMIC_STATE_STENCIL_REFERENCE) PD_FAIL(b, PDR_SHAPE); dyn |= 1u << v; pd_u32(b, v); }
+    } else pd_u32(b, ~0u);
+    // rasterization
+    const VkPipelineRasterizationStateCreateInfo *rs = ci->pRasterizationState;
+    if (!rs) PD_FAIL(b, PDR_SHAPE);
+    { uint32_t v[7] = {rs->flags, rs->depthClampEnable, rs->rasterizerDiscardEnable, rs->polygonMode, rs->cullMode, rs->frontFace, rs->depthBiasEnable}; pd_put(b, v, sizeof v);
+      float fl[4] = {rs->depthBiasConstantFactor, rs->depthBiasClamp, rs->depthBiasSlopeFactor, rs->lineWidth}; pd_put(b, fl, sizeof fl); }
+    for (const VkBaseInStructure *s = rs->pNext; s; s = s->pNext) {
+        if (s->sType != VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_DEPTH_CLIP_STATE_CREATE_INFO_EXT) PD_FAIL(b, PDR_PNEXT);
+        const VkPipelineRasterizationDepthClipStateCreateInfoEXT *dc = (const void *)s; pd_u32(b, s->sType); pd_u32(b, dc->flags); pd_u32(b, dc->depthClipEnable);
+    }
+    if (rs->rasterizerDiscardEnable) return;   // (the rest is ignored)
+    // viewport (the counts; viewports and scissors only when not dynamic)
+    const VkPipelineViewportStateCreateInfo *vp = ci->pViewportState;
+    if (!vp) PD_FAIL(b, PDR_SHAPE);
+    if (vp->pNext) PD_FAIL(b, PDR_PNEXT);
+    int dvp = (dyn >> VK_DYNAMIC_STATE_VIEWPORT) & 1, dsc = (dyn >> VK_DYNAMIC_STATE_SCISSOR) & 1;
+    if (vp->viewportCount > 16 || vp->scissorCount > 16 || (!dvp && vp->viewportCount && !vp->pViewports) || (!dsc && vp->scissorCount && !vp->pScissors)) PD_FAIL(b, PDR_SHAPE);
+    pd_u32(b, vp->flags); pd_u32(b, vp->viewportCount); pd_u32(b, vp->scissorCount);
+    if (!dvp) pd_put(b, vp->pViewports, vp->viewportCount * sizeof *vp->pViewports);
+    if (!dsc) pd_put(b, vp->pScissors, vp->scissorCount * sizeof *vp->pScissors);
+    // multisample (with the sample mask's words)
+    const VkPipelineMultisampleStateCreateInfo *ms = ci->pMultisampleState;
+    if (!ms) PD_FAIL(b, PDR_SHAPE);
+    if (ms->pNext) PD_FAIL(b, PDR_PNEXT);
+    uint32_t smp = ms->rasterizationSamples; if (!smp || smp > 64 || (smp & (smp - 1))) PD_FAIL(b, PDR_SHAPE);
+    { uint32_t v[5] = {ms->flags, smp, ms->sampleShadingEnable, ms->alphaToCoverageEnable, ms->alphaToOneEnable}; pd_put(b, v, sizeof v); pd_put(b, &ms->minSampleShading, 4); }
+    pd_u32(b, !!ms->pSampleMask); if (ms->pSampleMask) pd_put(b, ms->pSampleMask, (smp + 31) / 32 * 4);
+    // depth/stencil (only with a depth/stencil attachment in the subpass)
+    if (ds) {
+        const VkPipelineDepthStencilStateCreateInfo *dss = ci->pDepthStencilState;
+        if (!dss) PD_FAIL(b, PDR_SHAPE);
+        if (dss->pNext) PD_FAIL(b, PDR_PNEXT);
+        uint32_t v[6] = {dss->flags, dss->depthTestEnable, dss->depthWriteEnable, dss->depthCompareOp, dss->depthBoundsTestEnable, dss->stencilTestEnable}; pd_put(b, v, sizeof v);
+        pd_put(b, &dss->front, sizeof dss->front); pd_put(b, &dss->back, sizeof dss->back); pd_put(b, &dss->minDepthBounds, 4); pd_put(b, &dss->maxDepthBounds, 4);
+    }
+    // colour blend (only with colour attachments in use in the subpass)
+    if (cu) {
+        const VkPipelineColorBlendStateCreateInfo *cb = ci->pColorBlendState;
+        if (!cb) PD_FAIL(b, PDR_SHAPE);
+        if (cb->pNext) PD_FAIL(b, PDR_PNEXT);
+        if (cb->attachmentCount != nc || !cb->pAttachments) PD_FAIL(b, PDR_SHAPE);
+        pd_u32(b, cb->flags); pd_u32(b, cb->logicOpEnable); pd_u32(b, cb->logicOp); pd_u32(b, cb->attachmentCount); pd_put(b, cb->pAttachments, cb->attachmentCount * sizeof *cb->pAttachments);
+        if (!((dyn >> VK_DYNAMIC_STATE_BLEND_CONSTANTS) & 1)) pd_put(b, cb->blendConstants, sizeof cb->blendConstants);
+    }
+}
+// Entries that name a destroyed module (what = PDT_MOD) or layout (PDT_LAYOUT) leave the lookup, before the driver's destroy (the handle may come back for other code)
+static void pd_drop(uint64_t key, int what) {
+    if (!g_pd_on || !g_pdt_up) return;
+    uint64_t n = pdt_drop(&g_pdt, key, what);
+    if (n) atomic_fetch_add(&g_pd_c[4], n);
+}
+static void pd_destroy_w(VkDevice d, VkPipeline p, const VkAllocationCallbacks *a) {   // vkDestroyPipeline's slot: the driver's at the game's last reference
+    (void)a; if (!p) return;
+    int r = pdt_release(&g_pdt, (uint64_t)(uintptr_t)p);
+    if (!r) return;   // still referenced
+    if (r > 0) atomic_fetch_add(&g_pd_c[5], 1);   // (r < 0: not one of the table's)
+    pd_real_destroy(d, p, NULL);
+}
+static void pd_dlayout_w(VkDevice d, VkPipelineLayout l, const VkAllocationCallbacks *a) {   // vkDestroyPipelineLayout's slot
+    (void)a; if (l) pd_drop((uint64_t)(uintptr_t)l, PDT_LAYOUT);
+    pd_real_dlayout(d, l, NULL);
+}
+static void pd_slots(void) {
+    g_pd_on = VKA_ENV("DM_VK_GUEST_PDEDUP", DM_GAME_GVK_PDEDUP) != 0;
+    if (g_pd_on && gvs_vkDestroyPipeline && gvs_vkDestroyPipelineLayout && !pdt_init(&g_pdt)) { g_pdt_up = 1;
+        pd_real_destroy = (PFN_vkDestroyPipeline)gvs_vkDestroyPipeline; pd_real_dlayout = (PFN_vkDestroyPipelineLayout)gvs_vkDestroyPipelineLayout;
+        gvs_vkDestroyPipeline = (void *)pd_destroy_w; gvs_vkDestroyPipelineLayout = (void *)pd_dlayout_w;
+    } else g_pd_on = 0;
+    GLOG("graphics pipelines equal in content to one made before: %s (DM_VK_GUEST_PDEDUP)", g_pd_on ? "the game gets that one back" : "made again, as the game asks");
+}
+static void pd_log(void) {
+    static _Atomic uint64_t last; uint64_t now = now_ns(), l = atomic_load(&last);
+    if (!g_log || now - l < 60000000000ull || !atomic_compare_exchange_strong(&last, &l, now)) return;
+    pthread_mutex_lock(&g_pdt.mu); uint32_t ents = g_pdt.n; uint64_t live = g_pdt.live; pthread_mutex_unlock(&g_pdt.mu);
+    char why[160]; size_t o = 0; why[0] = 0;
+    for (int i = 0; i < PDR_N; i++) o += (size_t)snprintf(why + o, sizeof why - o, "%s%s %llu", i ? ", " : "", pd_rname[i], (unsigned long long)atomic_load(&g_pd_pass[i]));
+    GLOG("pipeline dedup: %llu creates, %llu hits, %llu misses, %llu races; made as asked: %s; %u entries, %llu pipelines held, %llu destroyed at the last reference, %llu entries dropped; "
+         "modules made %llu, destroyed %llu; render passes recorded %llu (%llu without dedup), forgotten %llu",
+         (unsigned long long)atomic_load(&g_pd_c[0]), (unsigned long long)atomic_load(&g_pd_c[1]), (unsigned long long)atomic_load(&g_pd_c[2]), (unsigned long long)atomic_load(&g_pd_c[3]),
+         why, ents, (unsigned long long)live, (unsigned long long)atomic_load(&g_pd_c[5]), (unsigned long long)atomic_load(&g_pd_c[4]),
+         (unsigned long long)atomic_load(&g_pd_c[6]), (unsigned long long)atomic_load(&g_pd_c[7]),
+         (unsigned long long)atomic_load(&g_pd_rpn[0]), (unsigned long long)atomic_load(&g_pd_rpn[1]), (unsigned long long)atomic_load(&g_pd_rpn[2]));
+}
 
 // ---------- Instance ----------
 static VkResult fill_names(const char *const *names, uint32_t n, uint32_t *count, VkExtensionProperties *p) {
@@ -445,7 +720,7 @@ GVB(vkCreateDevice, VkResult, VkPhysicalDevice pd, const VkDeviceCreateInfo *ci,
     GLOG("CreateDevice: %u queues; extensions %s; features the device lacks (VkPhysicalDeviceFeatures member index):%s", nq, ext, mn ? miss : " none");
     *out = V.dev; return VK_SUCCESS;
 }
-GV(vkDestroyDevice, void, VkDevice d, const VkAllocationCallbacks *a) { (void)d; (void)a; }   // the replay's device stays (the present keeps using it)
+GV(vkDestroyDevice, void, VkDevice d, const VkAllocationCallbacks *a) { (void)d; (void)a; if (g_pd_on && g_pdt_up) { uint64_t n = pdt_drop_all(&g_pdt); if (n) atomic_fetch_add(&g_pd_c[4], n); } }   // the replay's device stays (the present keeps using it)
 GV(vkGetDeviceQueue, void, VkDevice d, uint32_t fam, uint32_t idx, VkQueue *q) { (void)d; (void)fam; (void)idx; *q = V.q; }
 GV(vkGetDeviceQueue2, void, VkDevice d, const VkDeviceQueueInfo2 *i, VkQueue *q) { (void)d; *q = i->flags ? VK_NULL_HANDLE : V.q; }   // (no protected queues)
 
@@ -714,7 +989,7 @@ static VkResult rp_create1(VkDevice d, const VkRenderPassCreateInfo *ci, const V
     if (p != at) free(p);
     return r;
 }
-GVB(vkCreateRenderPass2, VkResult, VkDevice d, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
+static VkResult rp_create2(VkDevice d, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
     (void)d; (void)a;
     if (!R.vkCreateRenderPass2) return VK_ERROR_EXTENSION_NOT_PRESENT;
     if (!keep_on() || !ci->attachmentCount) return R.vkCreateRenderPass2(V.dev, ci, NULL, out);
@@ -733,8 +1008,16 @@ GVB(vkCreateRenderPass2, VkResult, VkDevice d, const VkRenderPassCreateInfo2 *ci
     return r;
 }
 
+// Each render pass's content as the game asked for it, for the pipeline dedup's key ("Pipelines made again")
+GVB(vkCreateRenderPass, VkResult, VkDevice d, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
+    VkResult r = rp_create1(d, ci, a, out); if (!r) pd_rp_note(*out, ci, NULL); return r;
+}
+GVB(vkCreateRenderPass2, VkResult, VkDevice d, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
+    VkResult r = rp_create2(d, ci, a, out); if (!r) pd_rp_note(*out, NULL, ci); return r;
+}
 GV(vkDestroyRenderPass, void, VkDevice d, VkRenderPass rp, const VkAllocationCallbacks *a) {
     (void)d; (void)a; if (!rp) return;
+    pd_rp_forget(rp);
     pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_rp_resume, (uint64_t)(uintptr_t)rp); VkRenderPass r = k >= 0 ? (VkRenderPass)(uintptr_t)g_rp_resume.v[k] : VK_NULL_HANDLE; if (k >= 0) gv_map_del(&g_rp_resume, (uint64_t)(uintptr_t)rp); pthread_mutex_unlock(&g_obj_mu);
     if (g_rs_on) rs_put(&g_rsrp, (uint64_t)(uintptr_t)rp, NULL);
     if (r) R.vkDestroyRenderPass(V.dev, r, NULL);   // (a command buffer that used it may not be submitted again once its pass is gone: Vulkan's rule for the game's pass too)
@@ -1162,7 +1445,7 @@ GVB(vkCreateShaderModule, VkResult, VkDevice d, const VkShaderModuleCreateInfo *
         if (keep) { keep[0] = c.codeSize / 4; memcpy(keep + 1, c.pCode, c.codeSize); pthread_mutex_lock(&g_obj_mu); gv_map_put(&g_vcode, (uint64_t)(uintptr_t)*out, (uint64_t)(uintptr_t)keep); pthread_mutex_unlock(&g_obj_mu); }
     }
     free(fixed);
-    static _Atomic uint64_t nmod; uint64_t k = atomic_fetch_add(&nmod, 1) + 1;
+    static _Atomic uint64_t nmod; uint64_t k = atomic_fetch_add(&nmod, 1) + 1; if (!r && g_pd_on) atomic_fetch_add(&g_pd_c[6], 1);
     if (r) GRED("vkCreateShaderModule (%zu bytes): %d", ci->codeSize, r);
     else if (k == 1 || !(k & (k - 1))) GLOG("shader modules so far: %llu", (unsigned long long)k);
     return r;
@@ -1170,7 +1453,8 @@ GVB(vkCreateShaderModule, VkResult, VkDevice d, const VkShaderModuleCreateInfo *
 GV(vkDestroyShaderModule, void, VkDevice d, VkShaderModule m, const VkAllocationCallbacks *a) {
     (void)d; (void)a; if (!m) return;
     pthread_mutex_lock(&g_obj_mu); int k = gv_map_find(&g_vcode, (uint64_t)(uintptr_t)m); void *keep = k >= 0 ? (void *)(uintptr_t)g_vcode.v[k] : NULL; if (k >= 0) gv_map_del(&g_vcode, (uint64_t)(uintptr_t)m); pthread_mutex_unlock(&g_obj_mu);
-    free(keep); R.vkDestroyShaderModule(V.dev, m, NULL);
+    free(keep); if (g_pd_on) atomic_fetch_add(&g_pd_c[7], 1); pd_drop((uint64_t)(uintptr_t)m, PDT_MOD);   // (entries that name it leave the lookup: the handle may come back for other code)
+    R.vkDestroyShaderModule(V.dev, m, NULL);
 }
 // A pipeline whose vertex input has a scaled format the device cannot fetch: the copies it is made from (its stage array, vertex input state, attributes) and the
 // rewritten vertex module, destroyed once the pipeline is made. 0 = nothing to change (or the rewrite failed: said once, the pipeline made as the game asked)
@@ -1288,9 +1572,9 @@ static VkPipelineCache pso_cache(VkPipelineCache c) {
     c = g; pthread_mutex_unlock(&mu);
     return c;
 }
-GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
+static VkResult pso_make(VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, VkPipeline *out) {
     GV_IN("vkCreateGraphicsPipelines");
-    (void)d; (void)a; c = pso_cache(c);
+    c = pso_cache(c);
     VkGraphicsPipelineCreateInfo *cc = malloc(n * sizeof *cc); VkPipelineColorBlendStateCreateInfo *cbs = malloc(n * sizeof *cbs); vin_fix *fx = calloc(n, sizeof *fx);
     if (cc && cbs && fx) {
         memcpy(cc, ci, n * sizeof *cc);
@@ -1306,6 +1590,34 @@ GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t
     if (r) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 16) GRED("vkCreateGraphicsPipelines (%u): %d", n, r); }
     else if (k <= n || !(k & (k - 1)) || (k & ~(k - 1)) < n) OLOG("graphics pipelines so far: %llu", (unsigned long long)k);
     return r;
+}
+// The driver's create of a miss (pdt_create, the table's lock released) and its destroy of one another thread made first
+typedef struct { VkPipelineCache c; const VkGraphicsPipelineCreateInfo *ci; uint64_t h; size_t n; const pdt_names *nm; } pd_mk;
+static int pd_make(void *ctx, uint64_t *p) {
+    const pd_mk *m = ctx; VkPipeline q = VK_NULL_HANDLE;
+    OLOG("pipeline dedup miss: key %016llx, %zu bytes, layout %#llx, modules %#llx %#llx", (unsigned long long)m->h, m->n, (unsigned long long)m->nm->layout,
+         (unsigned long long)m->nm->mod[0], (unsigned long long)m->nm->mod[1]);
+    VkResult r = pso_make(m->c, 1, m->ci, &q); *p = (uint64_t)(uintptr_t)q; return (int)r;
+}
+static void pd_unmake(void *ctx, uint64_t p) { (void)ctx; pd_real_destroy(V.dev, (VkPipeline)(uintptr_t)p, NULL); }
+// The game's call: through the dedup table when it is on and the create is one it understands ("Pipelines made again"), else made as asked
+GVB(vkCreateGraphicsPipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
+    (void)d; (void)a;
+    if (!g_pd_on) return pso_make(c, n, ci, out);
+    atomic_fetch_add(&g_pd_c[0], n);
+    pd_buf b = {0}; pdt_names tmp = {0};
+    if (n != 1) b.bad = PDR_COUNT + 1; else pd_key(ci, &b, &tmp);
+    if (b.bad) { atomic_fetch_add(&g_pd_pass[b.bad - 1], n); free(b.p); VkResult r = pso_make(c, n, ci, out); pd_log(); return r; }
+    uint64_t h = pd_hash(b.p, b.n);
+    // the table's entry, else made with the lock released and put in the table (another thread may have put the same key meanwhile: that one is kept, this one destroyed)
+    pd_mk m = {c, ci, h, b.n, &tmp}; uint64_t p = 0; int r = 0;
+    int st = pdt_create(&g_pdt, h, b.p, b.n, &tmp, pd_make, pd_unmake, &m, &p, &r);
+    free(b.p); *out = (VkPipeline)(uintptr_t)p;
+    atomic_fetch_add(&g_pd_c[st == PDT_HIT ? 1 : 2], 1);   // (a miss also when the driver failed it)
+    if (st == PDT_FAIL) { pd_log(); return (VkResult)r; }
+    if (st == PDT_RACE) atomic_fetch_add(&g_pd_c[3], 1);
+    if (st == PDT_FULL || st == PDT_NOMEM) atomic_fetch_add(&g_pd_pass[st == PDT_FULL ? PDR_CAP : PDR_MEM], 1);   // full: made as asked from now on, the entries there kept
+    pd_log(); return VK_SUCCESS;
 }
 GVB(vkCreateComputePipelines, VkResult, VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     GV_IN("vkCreateComputePipelines");

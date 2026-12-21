@@ -61,6 +61,12 @@
     <string name="common_muted">Muet</string>
     <string name="common_not_in_this_app_version">Absent de cette version de l\'app</string>
     <string name="common_on_screen_controls">Commandes à l\'écran</string>
+    <string name="game_touch_input">Saisie tactile</string>
+    <string name="game_mouse_position">Position de la souris</string>
+    <string name="game_mouse_drag">Action de glisser-déposer</string>
+    <string name="game_mouse_window">Délai du glisser-déposer</string>
+    <string name="game_mouse_window_ms">Délai du glisser-déposer %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Ouvrir les paramètres</string>
     <string name="common_open_the_in_game_panel">Ouvrir le panneau du jeu avec une manette</string>
     <string name="common_play">Jouer</string>
@@ -749,6 +755,19 @@
         <item>Auto</item>
         <item>Activé</item>
         <item>Désactivé</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Manette virtuelle</item>
+        <item>Souris</item>
+        <item>Désactivé</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Aller au point touché</item>
+        <item>Garder la dernière position</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Toucher deux fois puis glisser</item>
+        <item>Toucher et maintenir</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Accueil, ou maintenir − et + (une demi-seconde)</item>

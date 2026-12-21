@@ -61,6 +61,12 @@
     <string name="common_muted">Stumm</string>
     <string name="common_not_in_this_app_version">Nicht in dieser App-Version</string>
     <string name="common_on_screen_controls">Bildschirmsteuerung</string>
+    <string name="game_touch_input">Toucheingabe</string>
+    <string name="game_mouse_position">Mausposition</string>
+    <string name="game_mouse_drag">Drag-and-drop-Aktion</string>
+    <string name="game_mouse_window">Drag-and-drop-Zeitfenster</string>
+    <string name="game_mouse_window_ms">Drag-and-drop-Zeitfenster %1$d ms</string>
+    <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Einstellungen öffnen</string>
     <string name="common_open_the_in_game_panel">Ingame-Panel mit dem Controller öffnen</string>
     <string name="common_play">Spielen</string>
@@ -745,6 +751,19 @@
         <item>Auto</item>
         <item>An</item>
         <item>Aus</item>
+    </string-array>
+    <string-array name="arr_touch_input">
+        <item>Virtuelles Gamepad</item>
+        <item>Maus</item>
+        <item>Aus</item>
+    </string-array>
+    <string-array name="arr_mouse_position">
+        <item>Zur Berührung springen</item>
+        <item>Letzte Position behalten</item>
+    </string-array>
+    <string-array name="arr_mouse_drag">
+        <item>Doppeltippen, dann ziehen</item>
+        <item>Tippen und halten</item>
     </string-array>
     <string-array name="arr_pad_open">
         <item>Home oder − und + halten (eine halbe Sekunde)</item>

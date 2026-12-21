@@ -515,6 +515,17 @@ final class GameSettings {
         controls.add(new Ui.Setting(a, "🎮", Tx.s(R.string.common_on_screen_controls), v -> ownChoice(a, g, Tx.s(R.string.common_on_screen_controls), Tx.arr(R.array.arr_touch_mode), TouchControls.ownMode(a, id) ? TouchControls.mode(a, id) : -1,
                 Tx.arr(R.array.arr_touch_mode)[TouchControls.mode(a)], w -> TouchControls.mode(a, id, w < 0 ? null : w), again))
                 .value(ownLabel(TouchControls.ownMode(a, id), Tx.arr(R.array.arr_touch_mode)[TouchControls.mode(a, id)])).chevron(a));
+        if (TouchControls.touchMouseGame(id))   // game.tsv touch_mouse: the game reads a mouse; Mouse drives it by touch and hides the on-screen controls, Off leaves the touchscreen (also in the in-game panel)
+            controls.add(new Ui.Setting(a, "🖱️", Tx.s(R.string.game_touch_input), v -> touchInput(a, g, again))   // a setting of the game alone (Settings has no row): the value, as Screen scaling
+                    .value(dflt(TouchControls.ownTouchInput(a, id), Tx.arr(R.array.arr_touch_input)[TouchControls.touchInput(a, id)])).chevron(a));
+        if (TouchControls.touchMouseGame(id) && TouchControls.touchInput(a, id) == TouchControls.INPUT_MOUSE) {   // the Mouse settings, only while Touch input is Mouse (also in the in-game panel)
+            controls.add(new Ui.Setting(a, "📍", Tx.s(R.string.game_mouse_position), v -> mouseChoice(a, g, TouchControls.MOUSE_POS, R.string.game_mouse_position, Tx.arr(R.array.arr_mouse_position), again))
+                    .value(Tx.arr(R.array.arr_mouse_position)[TouchControls.mouseSetting(a, id, TouchControls.MOUSE_POS)]).chevron(a));
+            controls.add(new Ui.Setting(a, "✋", Tx.s(R.string.game_mouse_drag), v -> mouseChoice(a, g, TouchControls.MOUSE_DRAG, R.string.game_mouse_drag, Tx.arr(R.array.arr_mouse_drag), again))
+                    .value(Tx.arr(R.array.arr_mouse_drag)[TouchControls.mouseSetting(a, id, TouchControls.MOUSE_DRAG)]).chevron(a));
+            controls.add(new Ui.Setting(a, "⏱️", Tx.s(R.string.game_mouse_window), v -> mouseChoice(a, g, TouchControls.MOUSE_WINDOW, R.string.game_mouse_window, mouseWindows(), again))
+                    .value(Tx.s(R.string.game_n_ms, TouchControls.mouseSetting(a, id, TouchControls.MOUSE_WINDOW))).chevron(a));
+        }
         controls.add(new Ui.Setting(a, "🔄", Tx.s(R.string.common_screen_rotation), v -> ownChoice(a, g, Tx.s(R.string.common_screen_rotation), Tx.arr(R.array.arr_rotation), Prefs.ownRotationAuto(a, id) ? (Prefs.rotationAuto(a, id) ? 1 : 0) : -1,
                 Tx.arr(R.array.arr_rotation)[Prefs.rotationAuto(a) ? 1 : 0], w -> Prefs.rotationAuto(a, id, w < 0 ? null : w == 1), again))
                 .value(ownLabel(Prefs.ownRotationAuto(a, id), Tx.arr(R.array.arr_rotation)[Prefs.rotationAuto(a, id) ? 1 : 0])).chevron(a));
@@ -1200,6 +1211,28 @@ final class GameSettings {
     private static void sharpness(MainActivity a, Game g, Runnable done) {   // FSR's RCAS sharpening (GameUpscaler, DM_VK_NDSR_SHARP)
         choose(a, Tx.s(R.string.game_title_for, Tx.s(R.string.common_fsr_sharpness), g.name), Tx.arr(R.array.arr_fsr_sharp), firstLabel(null, GameUpscaler.sharpName(GameUpscaler.sharp(a))), GameUpscaler.ownSharp(a, g.titleId),
                GameUpscaler.sharpIndex(GameUpscaler.sharp(a, g.titleId)), v -> GameUpscaler.sharp(a, g.titleId, v == null ? null : GameUpscaler.SHARPS[v]), done);
+    }
+
+    private static void touchInput(MainActivity a, Game g, Runnable done) {   // Touch input (game.tsv touch_mouse): the list's first choice is the default, Virtual gamepad
+        choose(a, Tx.s(R.string.game_title_for, Tx.s(R.string.game_touch_input), g.name), Tx.arr(R.array.arr_touch_input),
+               Tx.s(R.string.game_default_value, Tx.arr(R.array.arr_touch_input)[TouchControls.touchInput(a)]), TouchControls.ownTouchInput(a, g.titleId),
+               TouchControls.touchInput(a, g.titleId), v -> TouchControls.touchInput(a, g.titleId, v), done);
+    }
+
+    /** The Drag and drop window's choices: 100..500 ms by 50 */
+    private static String[] mouseWindows() {
+        int n = (TouchControls.MOUSE_WINDOW_MAX - TouchControls.MOUSE_WINDOW_MIN) / TouchControls.MOUSE_WINDOW_STEP + 1;
+        String[] r = new String[n];
+        for (int i = 0; i < n; i++) r[i] = Tx.s(R.string.game_n_ms, TouchControls.MOUSE_WINDOW_MIN + i * TouchControls.MOUSE_WINDOW_STEP);
+        return r;
+    }
+    /** One Mouse setting of a game (TouchControls.mouseSetting): the list's first choice is the default (Snap to touch, Double tap then drag, 150 ms) */
+    private static void mouseChoice(MainActivity a, Game g, String key, int title, String[] items, Runnable done) {
+        boolean w = key.equals(TouchControls.MOUSE_WINDOW);
+        int dflt = w ? (TouchControls.MOUSE_WINDOW_DEFAULT - TouchControls.MOUSE_WINDOW_MIN) / TouchControls.MOUSE_WINDOW_STEP : 0, v = TouchControls.mouseSetting(a, g.titleId, key);
+        choose(a, Tx.s(R.string.game_title_for, Tx.s(title), g.name), items, Tx.s(R.string.game_default_value, items[dflt]), TouchControls.ownMouseSetting(a, g.titleId, key),
+               w ? (v - TouchControls.MOUSE_WINDOW_MIN) / TouchControls.MOUSE_WINDOW_STEP : v,
+               x -> TouchControls.mouseSetting(a, g.titleId, key, x == null ? null : w ? TouchControls.MOUSE_WINDOW_MIN + x * TouchControls.MOUSE_WINDOW_STEP : x), done);
     }
 
     private static void screenScale(MainActivity a, Game g, Runnable done) {   // a game on the DLSS stand-in: the present's scaling (GameUpscaler.screen, DM_VK_PRESENT_SCALE); the in-game panel changes it live
