@@ -167,9 +167,10 @@ class Cards(unittest.TestCase):
     def test_the_ram_saver_is_off_only_with_memory_and_zram(self):
         self.pack_tsv(OLD); self.appimage(A, OLD); awk = self.home / 'bin/awk'   # (AppRun's reads of /proc, from files here)
         awk.write_text(f'#!/bin/sh\nfor a; do shift; case "$a" in /proc/meminfo|/proc/swaps) a="{self.home}/${{a#/proc/}}" ;; esac; set -- "$@" "$a"; done; exec {shutil.which("awk")} "$@"\n'); awk.chmod(0o755)
-        host = self.app / f'usr/bin/nxhost_{GAME}'; host.write_text(f'#!/bin/sh\necho "$DM_MEM_FILEBACK" > "{self.home}/started"\n'); G = 1 << 20
-        big, zram = int(10.9 * G), ('/dev/zram0', 11 * G)
-        for mem, swaps, conf, env, value in ((big, [zram], '', None, '0'), (big, [('/dev/zram0', 2 * G), ('/dev/zram1', 2 * G)], '', None, '0'), (big, [], '', None, '1'), (big, [('/dev/zram0', 3 * G)], '', None, '1'),
+        host = self.app / f'usr/bin/nxhost_{GAME}'; host.write_text(f'#!/bin/sh\necho "$DM_MEM_FILEBACK" > "{self.home}/started"\n'); G, page = 1 << 20, os.sysconf('SC_PAGESIZE') // 1024
+        big, zram = int(10.9 * G), ('/dev/zram0', 11 * G - page)   # (/proc/swaps: a device's size less the page of its swap header)
+        for mem, swaps, conf, env, value in ((big, [zram], '', None, '0'), (big, [('/dev/zram0', 4 * G - page)], '', None, '0'), (big, [('/dev/zram0', 2 * G - page), ('/dev/zram1', 2 * G - page)], '', None, '0'),
+                                             (big, [('/dev/zram0', 4 * G - 2 * page)], '', None, '1'), (big, [], '', None, '1'), (big, [('/dev/zram0', 3 * G - page)], '', None, '1'),
                                              (big, [('/home/zram.swap', 16 * G)], '', None, '1'), (int(7.4 * G), [zram], '', None, '1'), (big, [zram], 'DM_MEM_FILEBACK=1\n', None, '1'),
                                              (big, [zram], '', '1', '1'), (big, [], 'DM_MEM_FILEBACK=0\n', None, '0'), (big, [], 'DM_MEM_FILEBACK=1\n', '0', '0')):
             with self.subTest(mem=mem, swaps=swaps, conf=conf, env=env):

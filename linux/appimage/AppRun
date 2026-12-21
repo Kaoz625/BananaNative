@@ -302,9 +302,10 @@ setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at o
 setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK_KINDS shader,texture
 # The RAM saver, when no setting names it: off with 12 GB of memory (MemTotal 10 GiB or more: the kernel and firmware keep a part) and 4 GiB of zram, which
 # takes what does not fit. With it on, Mario Kart World docked on a microSD froze for up to 2 s again and again, every thread idle: 20 and 24 frames over
-# 100 ms in 100 s, with it off 6 and 4 (Snapdragon 8 Gen 3). Swap on the storage does not count
+# 100 ms in 100 s, with it off 6 and 4 (Snapdragon 8 Gen 3). Swap on the storage does not count.
+# /proc/swaps leaves out the page of each device that holds its swap header: added back, or 4 GiB of zram would count as less
 if [ -z "${DM_MEM_FILEBACK+x}" ]; then
-  if [ "$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)" -ge 10 ] && [ "$(awk '$1 ~ /^\/dev\/zram/{z+=$3} END{print int(z/1048576)}' /proc/swaps)" -ge 4 ]; then
+  if [ "$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)" -ge 10 ] && [ "$(awk -v page="$(getconf PAGESIZE 2>/dev/null || echo 4096)" '$1 ~ /^\/dev\/zram/{z+=$3+page/1024} END{print int(z/1048576)}' /proc/swaps)" -ge 4 ]; then
     setdef DM_MEM_FILEBACK 0; note "RAM saver: off (enough memory and zram; DM_MEM_FILEBACK=1 turns it on)"
   else setdef DM_MEM_FILEBACK 1; fi
 fi
