@@ -749,7 +749,11 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     _Static_assert(VKFL_RGB9E5 == VK_FORMAT_E5B9G9R9_UFLOAT_PACK32 && VKFL_R32_UINT == VK_FORMAT_R32_UINT, "vka_fmtlist.h packed views");
     VkImageCompressionControlEXT compression = {VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_CONTROL_EXT,
         .pNext = (void *)ci.pNext, .flags = VK_IMAGE_COMPRESSION_DISABLED_EXT};
-    if (V.image_compression_control && vkfl_rgb9e5_storage(&im->fl, f->vk, u)) ci.pNext = &compression;
+    // Driver workaround: the Turnip-only feature also covers sampled D16 depth arrays (docs/reference/rendering.md).
+    _Static_assert(VKFL_D16 == VK_FORMAT_D16_UNORM && VKFL_USAGE_SAMPLED == VK_IMAGE_USAGE_SAMPLED_BIT &&
+                   VKFL_USAGE_DEPTH == VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, "vka_fmtlist.h depth arrays");
+    if (V.image_compression_control && (vkfl_rgb9e5_storage(&im->fl, f->vk, u) ||
+        vkfl_turnip_depth_array(V.props.deviceID, f->vk, im->layers, u))) ci.pNext = &compression;
     VkResult r = vk.vkCreateImage(V.dev, &ci, NULL, &im->img);
     if (r && res) { VRED_ONCE("sparse residency image of serial %llu: vkCreateImage %d: dense images instead", (unsigned long long)t->serial, r); *why = 2; free(im); return NULL; }
     if (r) { VRED("texture serial %llu %ux%ux%u format %#x (VkFormat %d) levels %u layers %u samples %u: vkCreateImage %d", (unsigned long long)t->serial, im->w, im->h, im->depth, d->format, f->vk, im->levels, im->layers, im->samples, r); free(im); return NULL; }
