@@ -10,14 +10,27 @@ The Android host compiled and the code packer rewrote six modules and the 110 NR
 
 The split found 49,525 distinct shader keys, including 23,697 first seen in the add-on. The control sections identify 24,078 NVN2 keys and 25,447 original Switch keys.
 
-The [upstream port](https://github.com/seedds/nxnative/commit/77c6b875b1cc80837d0b0037dfac2903ef96f58a) identifies the 12 stage-8 entries in the add-on as ray tracing. The profile reserves a 64 GiB alias region for the 63 GiB allocation at `main+0x8fd850`. The add-on archive yielded 878 graphics keys plus two linked groups of 3 and 9 ray tracing modules. With the separate [upstream translator update](https://github.com/seedds/nxnative/commit/80f970a1a1bf1d33c6aec5ceb87fbb941aa67823), both translated on Android in a standalone run and passed Vulkan 1.3 SPIR-V validation. Vulkan traversal and dispatch remain open.
+The [upstream port](https://github.com/seedds/nxnative/commit/77c6b875b1cc80837d0b0037dfac2903ef96f58a) identifies the 12 stage-8 entries in the add-on as ray tracing. The profile reserves a 64 GiB alias region for the 63 GiB allocation at `main+0x8fd850`. The add-on archive yielded 878 graphics keys plus two linked groups of 3 and 9 ray tracing modules. With the [closest-hit carry fix](../../../docs/reference/shaders.md#closest-hit-address-carries), both translated on Android in a standalone run and passed Vulkan 1.3 SPIR-V validation.
+
+## Experimental ray tracing
+
+Tested on an AYN Thor (Adreno 740, Android 13) with the system driver and Turnip. The generic nine-module program exhausted memory during Turnip compilation. Preparing three-module variants produced 28 validated kernels. The welcome scene registered 52 programs using two variants. Both drivers completed a 512×288 direct game dispatch with 31 instances and no reported shader fault. A separate 1,024-ray diagnostic hit 512 triangles on each driver.
+
+The scene rendered at about 13 FPS on the system driver and 9 FPS on Turnip with RT enabled. On the 2026-12-21 retest, the system driver also reached the Local / With Friends / Worldwide menu. Performance and gameplay beyond that menu remain open.
+
+**Resolved (2026-12-21)** The Qualcomm stall at frame 94 reproduced with the ordinary shader layer disabled. Of 31 position buffers, 22 contained nonfinite values and four were all zero. All 31 matched earlier rasterizer-discard draws by vertex count and the pointer at word 24 of vertex uniform buffer 6. With shaders ready, none showed either defect. After the fix both drivers completed the dispatch with the layer disabled (zero probe hits) and loaded (512 hits). The Qualcomm run also stalled during partial compilation until the host stopped passing empty structures and null references to the top-level build. Replaying the 64, 129 and 270 shader libraries in one process restored the stage and audience without a restart.
 
 ## Found on this game
 
+- [Missing vertex writes before an acceleration structure build](../../../docs/reference/nvn-objects.md#missing-vertex-writes-before-an-acceleration-structure-build) (resolved).
+
+- [Direct ray dispatch on Vulkan](../../../docs/reference/nvn-objects.md#nvn2-direct-ray-dispatch-on-vulkan) (experimental).
+
 - [Welcome screen background](../../../docs/reference/shaders.md#starter-shaders-in-add-ons-and-main) (resolved after compilation). The first 87 shaders drew a dialog on black. At 152 the audience appeared, at 229 the curtain and stage appeared, and at 268 the dialog rendered correctly. The starter set covers 242 add-on shaders and 26 embedded in `main`, with 185 pairs.
 
-- [RTCore extraction and translation dependency](../../../docs/reference/shaders.md#a-ray-tracing-shader-in-nvn2-bnsh-program-slot-6-drops-its-whole-archive) (extraction resolved, translation needs the separate update).
+- [RTCore extraction](../../../docs/reference/shaders.md#a-ray-tracing-shader-in-nvn2-bnsh-program-slot-6-drops-its-whole-archive) (resolved).
+- [Closest-hit address carries](../../../docs/reference/shaders.md#closest-hit-address-carries) (resolved).
 - [TensorRT and camera event queries](../../../docs/reference/services.md#tensorrt-and-gamechat-camera-queries-during-startup) (resolved).
-- [Compacted size reports](../../../docs/reference/nvn-objects.md#acceleration-structure-sizes-left-unwritten-nvn2-ray-tracing) (allocation crash resolved, GPU builds open).
+- [Compacted size reports](../../../docs/reference/nvn-objects.md#acceleration-structure-sizes-left-unwritten-nvn2-ray-tracing) (allocation crash resolved, GPU builds verified on Android).
 
 - [Flat pixel inputs at unwritten mesh locations](../../../docs/reference/shaders.md#flat-pixel-inputs-at-unwritten-mesh-locations) (resolved). Five mesh programs use default inputs at locations 8 and 9. Replaying all seven programs with their 14 pixel shaders preserved every layout.

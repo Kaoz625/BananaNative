@@ -11,6 +11,7 @@
 #include "vka_prim_restart.h"
 #include "vka_skipwarn.h"
 #include "vka_gmem.h"
+#include "vka_rt_inputs.h"
 #include "../nvn/nvn_mtl.h"
 #include "../nvn/nvn_dbnd.h"
 #include "../../host/plat/plat.h"
@@ -105,6 +106,7 @@ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
         break; }
     case OP_BIND_PROGRAM: { const p_bind_program *b = a; int stages = b->stages;
         if (stages & 0x20) d->cprog = b->prog;
+        if ((stages & 0x100) && V.ray_query) d->rt.program = b->prog ? b->prog->serial : 0;
         // A graphics program bound with the vertex bit that has another graphics stage but neither a vertex nor a mesh shader leaves the vertex stage as it was, as the hardware does:
         // Little Busters! Converted Edition makes one program per shader and binds each with every graphics bit (BindProgram(vs, 0x1f), then BindProgram(ps, 0x1f)); the pixel bind
         // replaced the vertex stage and every draw lacked a vertex shader (a black screen). A stage the program lacks is still unbound otherwise (Xenoblade Chronicles 2 binds
@@ -134,8 +136,11 @@ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
         break; }
     case OP_BIND_VSTREAM: { const p_bind_vstream *b = a; d->s_vfmt = vka_stamp(); if (b->first >= 0 && b->first + b->n <= 16) { memcpy(&d->stream[b->first], b->st, 8 * (size_t)b->n); if (b->first + b->n > d->nstream) d->nstream = b->first + b->n; } break; }
     case OP_BIND_VBUF: case OP_BIND_VBUF1: { p_bind_vbuf tmp; const p_bind_vbuf *b = vbuf_rec(op, a, &tmp); d->s_vbuf = vka_stamp(); if (b->first >= 0 && b->first + b->n <= 16) memcpy(&d->vbuf[b->first], b->r, sizeof *b->r * (size_t)b->n); break; }
-    case OP_BIND_UBO: case OP_BIND_UBO_SMALL: { p_bind_buf tmp; const p_bind_buf *b = bind_buf_rec(op, a, &tmp); if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->index >= 0 && b->index < 16) { d->ubo_dirty[b->stage] |= 1u << b->index; d->b.ubo[b->stage][b->index] = (vka_range){b->addr, b->size}; } break; }
-    case OP_BIND_SSBO: { const p_bind_buf *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->index >= 0 && b->index < 16) { d->b.ssbo[b->stage][b->index] = (vka_range){b->addr, b->size}; d->s_ssbo[b->stage] = vka_stamp(); } break; }
+    case OP_BIND_UBO: case OP_BIND_UBO_SMALL: { p_bind_buf tmp; const p_bind_buf *b = bind_buf_rec(op, a, &tmp); if (b->stage == 8 && (unsigned)b->index < 16) { d->rt.uniform[b->index][0] = b->addr; d->rt.uniform[b->index][1] = b->size; break; }
+        if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->index >= 0 && b->index < 16) { d->ubo_dirty[b->stage] |= 1u << b->index; d->b.ubo[b->stage][b->index] = (vka_range){b->addr, b->size}; } break; }
+    case OP_BIND_SSBO: { const p_bind_buf *b = a;
+        if (b->stage == 8 && (unsigned)b->index < 16) { d->rt.storage[b->index][0] = b->addr; d->rt.storage[b->index][1] = b->size; break; }
+        if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->index >= 0 && b->index < 16) { d->b.ssbo[b->stage][b->index] = (vka_range){b->addr, b->size}; d->s_ssbo[b->stage] = vka_stamp(); } break; }
     case OP_BIND_TEX: case OP_BIND_TEX1: { p_bind_handles t1; const p_bind_handles *b = bind_rec(op, a, &t1);
         if (b->n < 0 || b->n > 32) { VRED_ONCE("texture bind record with count %d: overwritten after recording", b->n); break; }
         uint64_t h[32]; memcpy(h, b->h, 8 * (size_t)b->n);
@@ -147,10 +152,21 @@ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
             else if (!plat_mem_read(b->src, w, 8 * (size_t)b->n)) for (int k = 0; k < b->n; k++) h[k] = (uint32_t)w[k];   // one read for the run (they are in the game's heap; profile p2: 3.4 % in process_vm_readv)
             else for (int k = 0; k < b->n; k++) { uint32_t lo; if (!plat_mem_read(b->src + 8u * k, &lo, 4)) h[k] = lo; }   // a run across an unreadable page: handle by handle (its low half)
         }
+        if (b->stage == 8 && (unsigned)b->first <= 256u - b->n) memcpy(d->rt.tex + b->first, h, 8u * b->n);
         if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->first + b->n <= VKA_NTEX) { memcpy(&d->b.tex[b->stage][b->first], h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); }
         break; }
-    case OP_BIND_SAMP: { const p_bind_handles *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 128) { memcpy(&d->b.samp[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } break; }
-    case OP_BIND_IMG: { const p_bind_handles *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 32) { memcpy(&d->b.img[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } break; }
+    case OP_BIND_SAMP: { const p_bind_handles *b = a;
+        if (b->stage == 8 && (unsigned)b->n <= 32 && (unsigned)b->first < 128) {
+            unsigned count = b->n < 128 - b->first ? b->n : 128 - b->first;
+            memcpy(d->rt.samp + b->first, b->h, 8u * count); break;
+        }
+        if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 128) { memcpy(&d->b.samp[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } break; }
+    case OP_BIND_IMG: { const p_bind_handles *b = a;
+        if (b->stage == 8 && (unsigned)b->n <= 32 && (unsigned)b->first < 8) {
+            unsigned count = b->n < 8 - b->first ? b->n : 8 - b->first;
+            memcpy(d->rt.img + b->first, b->h, 8u * count); break;
+        }
+        if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 32) { memcpy(&d->b.img[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } break; }
     case OP_STENCIL: { const p_stencil *b = a;
         for (int f = 0; f < 2; f++) if (b->face & (1 << f)) { if (b->which == 0) d->st_vmask[f] = (uint32_t)b->value_mask; else if (b->which == 1) d->st_wmask[f] = (uint32_t)b->mask; else d->st_ref[f] = (uint32_t)b->ref; }
         break; }
@@ -1600,7 +1616,11 @@ static int gmem_log(VkDescriptorBufferInfo *bi) {
     *bi = (VkDescriptorBufferInfo){s.buf, s.off, n}; return 1;
 }
 
-// Placeholders for unbound images when the device has no null descriptors: 1x1 images of the shapes a shader may declare, zero (float, sint and uint views)
+int vka_rt_memory(VkDescriptorBufferInfo *map, VkDescriptorBufferInfo *log) {
+    return gmem_map(map) && gmem_log(log);
+}
+
+// Unbound images on devices without null descriptors use zero views of the requested type.
 VkImageView placeholder(uint8_t dim, int storage) {
     static vka_img *images[3][3]; static VkImageView cache[3][7][3];   // shape and numeric class each own their image
     int cls = dim & DMSH_VK_DIM_SINT ? 1 : dim & DMSH_VK_DIM_UINT ? 2 : 0, d = dim & DMSH_VK_DIM_MASK, a = (dim & DMSH_VK_DIM_ARRAY) != 0;
@@ -2589,13 +2609,49 @@ static int ind_peek(vka_shader *const *sh, uint64_t ind, uint64_t mdi, uint32_t 
     }
     return big && mode == 2;
 }
+// A rasterizer-discard vertex shader can write positions through raw addresses
+// in its uniforms. With no module yet there is no reflection for those stores.
+// Snapshot the possible destinations at the missed draw, before updates reuse
+// the uniforms. Only an exact address and vertex count identify a dependency.
+static rt_inputs rt_missing;
+
+static void rt_vertex_outputs(const vka_dstate *d, unsigned count, int missed) {
+    if (!missed) {
+        size_t k = 0;
+        while (k < rt_missing.n && rt_missing.entries[k].count != count) k++;
+        if (k == rt_missing.n) return;
+    }
+    static uint32_t words[65536 / 4];   // one NVN uniform buffer, replay thread only
+    for (unsigned i = 0; i < 16; ++i) {
+        vka_range u = d->b.ubo[0][i];
+        size_t bytes = u.size < sizeof words ? u.size : sizeof words;
+        if (!u.addr || bytes < 8 || !rd_cb(NULL, u.addr, words, bytes)) continue;
+        for (size_t j = 0; j + 2 <= bytes / 4; ++j) {
+            uint64_t address;
+            memcpy(&address, words + j, sizeof address);
+            if (!address || (address & 1) || !vka_addr(address, 1, NULL, NULL, NULL)) continue;
+            rt_note_input(&rt_missing, address, count, missed);
+        }
+    }
+}
+
+int vka_rt_missing_vertices(uint64_t address, unsigned count) {
+    return rt_missing.failed || rt_find_input(&rt_missing, address, count) < rt_missing.n;
+}
+
 void vka_draw(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
     static int tick;
-    if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) { draw_body(d, rt, has_rt, sc, has_sc, dw, di); return; }
-    tick = 0; g_prof = 1; g_pt_ph = -1;
-    uint64_t t0 = cntvct();
-    draw_body(d, rt, has_rt, sc, has_sc, dw, di);
-    g_pt_tot += cntvct() - t0; g_pt_n++; g_prof = g_prof_all;
+    int producer = V.ray_query && d->rast_discard && dw && !dw->ind && dw->count > 0;
+    uint64_t before = g_skipped;
+    if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) {
+        draw_body(d, rt, has_rt, sc, has_sc, dw, di);
+    } else {
+        tick = 0; g_prof = 1; g_pt_ph = -1;
+        uint64_t t0 = cntvct();
+        draw_body(d, rt, has_rt, sc, has_sc, dw, di);
+        g_pt_tot += cntvct() - t0; g_pt_n++; g_prof = g_prof_all;
+    }
+    if (producer && (before != g_skipped || rt_missing.n)) rt_vertex_outputs(d, dw->count, before != g_skipped);
 }
 // Lower vegetation detail removes only the profile's reviewed mesh draws.
 static int vegetation_cut(const vka_dstate *d, vka_shader *const *sh) {

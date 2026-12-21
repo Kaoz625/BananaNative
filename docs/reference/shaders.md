@@ -2264,11 +2264,18 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** when the starter list needs those sources, `shader_seed.py` indexes the archive's add-on RomFS trees under the split prefix and scans the main image for BNSH. Each request must match the runtime key. Seeding supplies inputs for compilation, so a cold library can still show incomplete frames.
 - **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#found-on-this-game).
 
+### Closest-hit address carries
+
+- **Symptom:** The translator rejects a linked ray program with `AS-derived boundary slot 256 is live in a successor`.
+- **Cause:** A closest-hit shader passes the carry from an acceleration structure address addition to the next block in a predicate register. The translator treated that bit like the address itself. Its liveness analysis could also drop the operands of a retained store during a terminal fault flush.
+- **Fix:** The [pinned translator](../../dm/third_party/ryujinx/README.md) records carries of actual address additions with one root and no loaded delta. It keeps those bits and their predicates as computed. Only successor analysis ignores terminal fault flushes. Live addresses and unrelated comparisons still fail translation. Run `dotnet run --project dm/gfx/tests/rt_hit_context -c Release` for the synthetic checks.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#experimental-ray-tracing).
+
 ### A ray tracing shader in NVN2 BNSH program slot 6 drops its whole archive
 
 - **Symptom:** the split logs `[RED] … BNSH @0x0 variation 0: NVN2 stage slot 6 holds a None shader, not a task or mesh shader`, then `[RED] 1 file(s) could not be read, their shaders are left out`, and the pack stops with `[RED] the dump's shaders lack 1006 of the 6766 in the profile's shader_map.tsv`.
 - **Cause:** `bnsh_shaders` (`shader_split.py`) stopped with `red()` on any shader in the NVN2 slots past the six NVN stages that was not a task or mesh shader, and a stop inside a RomFS file leaves the whole file out: Welcome Tour's `libexgfx_resident.ounce.bea` holds `gfxshaderrt/multi_bounce_opaque.bnsh`, a ray tracing shader by its folder, in slot 6, and the archive's other 1,006 shaders went with it.
-- **Fix:** isolate slot 6 stage 8 in `rt_modules.bin` and `rt_modules.tsv`. Link modules by RTCore fingerprint with `dmsh_rt_build.py` and emit relative-path translation jobs (`rt_*.json`, `.code`, `.manifest`). The upstream hit-context update handles the live AS-derived boundary slot 256 in successor blocks that previously stopped both Jamboree jobs. The Android renderer still lacks ray dispatch.
+- **Fix:** isolate slot 6 stage 8 in `rt_modules.bin` and `rt_modules.tsv`. Link modules by RTCore fingerprint with `dmsh_rt_build.py` and emit relative-path translation jobs (`rt_*.json`, `.code`, `.manifest`). See [closest-hit address carries](#closest-hit-address-carries) for the linked translation step. Android can use [direct ray queries](nvn-objects.md#nvn2-direct-ray-dispatch-on-vulkan) with the separate prepared library.
 - **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#found-on-this-game).
 - **Found on:** [Nintendo Switch 2 Welcome Tour](../../dm/games/040057C02159A000/README.md#found-on-this-game).
 
