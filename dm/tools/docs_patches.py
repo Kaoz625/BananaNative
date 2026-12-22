@@ -486,6 +486,12 @@ def page():
                              + (f'; launcher capabilities: {", ".join(fs_caps)}' if fs_caps else ''))
         for module, rules in mst.items():
             for i, r in enumerate(rules):
+                if 'locate' in r:
+                    sites, _, extra, _ = frame_step_sites(r['stub'], others=r['others'], found=r['reviewed'][0])
+                    count = len(sites) + sum(map(len, extra.values()))
+                    n_fs += count
+                    lines.append(f'- **anchored stub** (`{module}` build `{r["build_id"]}`) for {r["name"]} checks {count} sites via {r["anchor"]}.')
+                    continue
                 if 'calls' in r:
                     got = [frame_step_sites(r['stub'], found=f) for f in r['reviewed']]
                     n_fs += len(got[0][0]) * (i == 0)
