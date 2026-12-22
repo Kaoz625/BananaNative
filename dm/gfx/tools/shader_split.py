@@ -3354,13 +3354,13 @@ def fb_refs(unpack, t, i):   # the tables / strings a vector of offsets points a
 
 def fb_root(unpack, at=0): return at + unpack('<I', at)[0]
 
-def trpfs_jobs(files, parts=64, targeted=False):
+def trpfs_jobs(files, parts=64, targeted=False, version=None):
     """Game Freak's Trinity engine (Pokémon Legends: Z-A): almost everything is in arc/data.trpfs, packs of files, with arc/data.trpfd as their index, both FlatBuffers. The descriptor's root table:
     0 file hashes [u64], 1 pack names [string], 2 file infos [{0 pack index u64}] (in file hash order), 3 pack infos [{0 pack size u64, 1 file count u64}]. The file system: 'ONEPACK\\0', u64 offset of its
     root table {0 pack name hashes [u64], 1 pack offsets [u64]}, each pack a table of its own at its offset. A pack is named through its first file's hash (its own name hash is not a plain FNV-1a of the
     descriptor's name). → ([(path, rel, ((pack offset, pack name), …)), …] in about equal sizes, the paths taken)"""
     jobs, taken = [], set()
-    sources = map_sources() if targeted else ()
+    sources = None
     for p, r in files:
         if not p.endswith('.trpfs') or not os.path.exists(p[:-1] + 'd'): continue
         with open(p, 'rb') as f:
@@ -3385,20 +3385,29 @@ def trpfs_jobs(files, parts=64, targeted=False):
                 h = unpack('<Q', st)[0] if n else None
                 if h not in pack_of: red(f'{r}: the pack at {off:#x} has no file the descriptor lists')
                 i = pack_of[h]; packs.append((off, names[i], sizes[i]))
+        selected = None
         if targeted:
             # Use the pack names recorded in the map. Other packs of the same resource types can supply variation pairs.
+            if sources is None: sources = version_sources(version) if version else map_sources()
             prefix = r + '#'
             wanted = {source[len(prefix):].split('#', 1)[0] for source in sources if source.startswith(prefix)}
-            if wanted and wanted.issubset(name for _, name, _ in packs):
+            # A union profile can name packs removed in this update. Keep its resource types
+            # and let the normal table comparison detect any missing keys or pairs.
+            if wanted and (version or wanted.issubset(name for _, name, _ in packs)):
                 count = len(packs)
                 suffixes = tuple({'.' + '.'.join(name.rsplit('.', 2)[-2:]) for name in wanted
                                   if name.count('.') >= 2 and name.endswith('.trpak')})
-                packs = [pack for pack in packs if pack[1] in wanted or pack[1].endswith(suffixes)]
-                print(f'targeted Trinity: /{r}: reading {len(packs):,} of {count:,} packs', flush=True)
+                selected = {off for off, name, _ in packs if name in wanted or name.endswith(suffixes)}
+                print(f'targeted Trinity: /{r}: reading {len(selected):,} of {count:,} packs', flush=True)
+        # Preserve full-scan boundaries. Each job keeps only its first source for a key
+        # before merge_results chooses among jobs using the registered sources.
         cur, size, step = [], 0, sum(s for _, _, s in packs) / parts
         for off, name, s in sorted(packs):
-            cur.append((off, name)); size += s
-            if size >= step: jobs.append((p, r, tuple(cur))); cur, size = [], 0
+            if selected is None or off in selected: cur.append((off, name))
+            size += s
+            if size >= step:
+                if cur: jobs.append((p, r, tuple(cur)))
+                cur, size = [], 0
         if cur: jobs.append((p, r, tuple(cur)))
         taken |= {p, p[:-1] + 'd'}
     return jobs, taken
@@ -4049,17 +4058,25 @@ def ue_inline_shaders(d, label, out):
         why = check(label, st, ctl, code) if st else 'no stage'
         if why: red(f'{label}: shader at {at:#x} ({st}): {why}')
         out.append((f'{label}#UE{at:x}', st, bytes(ctl), bytes(code)))
+        emitted.add(at)
 
     # Some UE4 packages frame Oodle shaders individually (Dispatch and Borderlands 3).
     # A plausible header only nominates a candidate. Skip known table records and
     # reject short raw sizes before involving a game decoder.
     if _OODLE is not None or os.environ.get('DM_OODLE_ANDROID_FD') or (os.environ.get('DM_OODLE_HOST') and os.environ.get('DM_OODLE_MODULES')):
-        known = {loc for loc, _, _, _ in out}
         for match in uepak.OODLE_BLOCK.finditer(d):
             at = match.start()
-            if at < 12 or f'{label}#UE{at:x}' in known: continue
+            if at < 12 or at in emitted: continue
             raw, stored = struct.unpack_from('<QI', d, at - 12)
             if not uepak.LSLG_MIN_SIZE <= raw <= 1 << 26 or not 8 <= stored < raw or stored > len(d) - at: continue
+            # A blind match in material data can abort the game's decoder. Check the first
+            # Kraken-family quantum before probing. A single quantum must fill the frame.
+            if d[at + 1] in (6, 10, 12):
+                header = int.from_bytes(d[at + 2:at + 5], 'big')
+                size = header & 0x3ffff
+                if size == 0x3ffff and header != 0x7ffff: continue  # only a byte fill is valid
+                end = 6 if size == 0x3ffff else 2 + 3 + size + 1
+                if (end != stored if raw <= 0x40000 else end >= stored): continue
             decoded = oodle_supposed(d[at:at + stored], raw)
             if decoded is not None and decoded[:4] == b'LSLG': take(decoded, at, probe=True)
 
@@ -6318,7 +6335,7 @@ def split_main():
             for f in os.listdir(rd):
                 if f not in ('targeted', 'full', 'targeted.failed'): _remove(os.path.join(rd, f))   # an older split's results, kept in the folder itself
         if want is not None:
-            big, todo = scan_jobs(files, want, main_v, nros)
+            big, todo = scan_jobs(files, want, main_v, nros, version)
             target_jobs = big + todo
             dg = scan_digest(inputs, target_jobs + mains)
             target_cache = ScanCache(os.path.join(rd, 'targeted') if rd else None, dg)
@@ -6332,7 +6349,9 @@ def split_main():
                     stage('comparing the shaders found with the app\'s list')
                     why = profile_differs(out, pairsout, psopairsout, version)
                 except Fallback as e: why = str(e)
-                if why:
+                if why and out is not None and matches_full_split(out, main_v):
+                    print('targeted split: all four tables match the recorded full split for this build', flush=True)
+                elif why:
                     out = None; why = 'the targeted scan ' + why
                     if failed:
                         with open(failed, 'w') as f: f.write(dg + '\n')
@@ -6478,6 +6497,27 @@ def matches_legacy_pairs(expected, current, mesh_pairs):
     extra = [f'{a}\t{b}' for a, b, kind in mesh_pairs if kind == 'mesh']
     return bool(extra) and expected == sorted(current + extra)
 
+def split_digest(tables):
+    """SHA-256 of four fixed-size SHA-256 digests, in map, facts, pairs, PSO order."""
+    return hashlib.sha256(b''.join(hashlib.sha256(data).digest() for data in tables)).hexdigest()
+
+
+def matches_full_split(t, mains):
+    """A full scan may discover more than a historical profile. Bind its exact output to that profile and one main."""
+    path = GAME.table('shader_full.tsv')
+    if len(mains) != 1 or not os.path.isfile(path) or t['bad']: return False
+    build = build_id(mains[0])
+    with open(path, encoding='utf-8') as f:
+        rows = [line.rstrip().split('\t')[1:] for line in f if line.startswith(build + '\t')]
+    if len(rows) != 1: return False
+    names = ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')
+    def profile():
+        for name in names:
+            with open(GAME.table(name), 'rb') as f: yield f.read()
+    if not all(os.path.isfile(GAME.table(name)) for name in names): return False
+    return rows[0] == [split_digest(profile()), split_digest(t[k].encode() for k in ('map', 'facts', 'pairs', 'pso'))]
+
+
 def profile_differs(t, pairsout, psopairsout, version=None):
     """None when each table the targeted scan made is the profile's byte for byte (the profile's tables are a full scan's of the same build), else which is not.
     A file that holds only shaders found earlier is named in no row's source, but its variations can still pair them (var_pairs, mesh_facts): unless the profile's
@@ -6538,14 +6578,14 @@ def absent_tables(name, text, absent):
         elif not absent.intersection(c): out.append(ln)
     return ''.join(out)
 
-def scan_jobs(files, want=None, mains=(), nros=()):
+def scan_jobs(files, want=None, mains=(), nros=(), version=None):
     """The scan's jobs: (archive ranges, the other files). Each archive kind's index sees every file (a PAK's newest copy of a path, an index beside its data); with
     want, only the jobs of those files are kept, in the full scan's order. nros: the game's runtime NROs (runtime_nros), where Camelot's archive keeps its file table"""
     vc_jobs, claimed = vc2k.jobs(sys.modules[__name__], files)
     if claimed: files = [(p, r) for p, r in files if p not in claimed]
     big = vc_jobs + [j for p, r in files for j in (linkdata_jobs(p, r) or [])]   # Three Houses' 6.9 GB DATA1.bin: one job per range of entries, not one read of the whole file
     pak_jobs, paks = kpka_jobs(files)   # Monster Hunter Rise's PAKs: the newest copy of each path, in ranges of entries
-    tr_jobs, trp = trpfs_jobs(files, targeted=want is not None)   # Pokémon Legends: Z-A's Trinity packs (data.trpfs and its index data.trpfd), decoded by the game's own Oodle in the Mac host
+    tr_jobs, trp = trpfs_jobs(files, targeted=want is not None, version=version)
     ue_jobs, uep = ue_legacy_jobs(files, mains=mains)   # Unreal paks with inline shaders: DRAGON QUEST XI S's legacy ones (the game's own LZ5 in the Mac host), OCTOPATH TRAVELER II's (Zlib)
     bd_jobs, bdts = bdt_jobs(files)   # Dark Souls Remastered's dvdbnd archives: the entries of each .bdt by its .bhd5 index, in ranges
     arc_jobs, arcs = smash_arc_jobs(files)   # Super Smash Bros. Ultimate's data.arc: its current files, in ranges

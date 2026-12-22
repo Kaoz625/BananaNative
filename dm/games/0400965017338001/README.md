@@ -51,3 +51,9 @@ A second run with handheld mode requested on the same device used default → ex
 - [Compacted size reports](../../../docs/reference/nvn-objects.md#acceleration-structure-sizes-left-unwritten-nvn2-ray-tracing) (allocation crash resolved, GPU builds verified on Android).
 
 - [Flat pixel inputs at unwritten mesh locations](../../../docs/reference/shaders.md#flat-pixel-inputs-at-unwritten-mesh-locations) (resolved). Five mesh programs use default inputs at locations 8 and 9. Replaying all seven programs with their 14 pixel shaders preserved every layout.
+
+## Fast Prepare
+
+A full split of the 2.3.0 NX dump found [566 shader archives](shader_files.tsv), 284 in the base and 282 in the add-on. The map alone names 532. Those 532 already reproduced the profile on this build. The other 34 archives contributed no new pairs.
+
+On the AYN Thor, a single-threaded full split of 6,508 files took 394.91 s. The targeted split took 307.05 s. Both produced identical maps, facts and pair tables for 49,525 shader keys and 40,801 variation pairs. These timings cover the split only.

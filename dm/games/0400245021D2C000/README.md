@@ -76,7 +76,14 @@ From `save_ref`: at 72 s `A`, 8 s later `A`, 14 s later the book is open at Chap
 - The second level on the 5 GB block (see [Memory](#memory)), later chapters, the picture against a Switch 2, listening to the sound (audio opens and starts with no red line), the `.webm` staff roll, Nanite.
 - An IPA: the 5 GB block suits iOS, but no iOS shader build or iPhone run has been done.
 
+## Fast Prepare
+
+The v131072 Thor scan found 133,154 shaders in the [pak and IoStore container](shader_files.tsv). The current scanner reports 5,041 mesh facts absent from the older profile. The targeted scan matched all four [full split tables](shader_full.tsv) with no decoder failures.
+
 ## Found on this game
+
+- [An inline shader probe aborts the game decoder](../../../docs/reference/packing.md#an-inline-shader-probe-aborts-the-game-decoder) (resolved). In the SunaAnko VDB cloud material at offset 3600, a 256-byte candidate declared one payload byte. Rejecting that candidate preserved the four table records in the package. WorldGridMaterial also contained an invalid fill marker. Rejecting that candidate preserved its 451 records.
+- [Unreal packages report that Shaders is not iterable](../../../docs/reference/packing.md#unreal-packages-report-that-shaders-is-not-iterable) (resolved).
 
 - [Fixed Unreal scene sizes on Android](../../../docs/reference/frame-rate.md#fixed-unreal-scene-sizes-on-android) (#1100).
 

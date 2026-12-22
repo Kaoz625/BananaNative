@@ -77,6 +77,10 @@ These calculations assume a 1080p tier. See the phone measurements above for the
 
 **Phone verification (open):** with a choice set, the log should show `game arguments added: -render_resolution_scale_console=0.75 -render_resolution_scale_handheld=0.75`, the engine's `Command line overriding value of 'render.resolution_scale_console'.` (and `_handheld`), and `DLSS network resized to 1440x810` or `1152x648` for 75%.
 
+## Fast Prepare
+
+The v131072 full scan on the AYN Thor matched the profile and found [one shader source file](shader_files.tsv).
+
 ## Found on this game
 
 - [The automatic docked tier rendered for a 4K screen on a 1080p phone](../../../docs/reference/services.md#the-automatic-docked-tier-rendered-for-a-4k-screen-on-a-1080p-phone-android) (2026-12-21): the opening at 1536x864 for a 3072x1728 output on the Thor's 1080p panel; now 768x432.
