@@ -32,7 +32,7 @@ There is no game-specific patch, and only v458752's build row: the base game, v0
 ## The picture
 
 - Android profiling (current, 2026-12-21, AYN Thor, Turnip 27.0 R3, RT off). With graphics scale 1 in both runs, Docked gave 17.7–18.1 game FPS and Handheld settled at 60. The Docked NDSR dispatch `8e1f2bfeed153d12` took 50.38–52.56 ms (11 samples, median 51.38 ms, 864 workgroups). Both textures use `VK_FORMAT_A2B10G10R10_UNORM_PACK32`. Typed RGB10A2 SGSR 1 with the result squared matched the Lessons prompt and ran near 60 FPS on the title. Linear output washed out the background. FSR 1 with RCAS also rendered the prompt.
-- Open (2026-12-21, AYN Thor, RT off). On the system driver the last pipeline trace was compute `cd8d33894e50ac08` even with optimization disabled. Frame reports stopped while the compilation thread remained busy. Turnip 27.0 R3 traced the same shader and advanced to frame 1964. This shader is separate from the neural upscaler.
+- Resolved (2026-12-22, AYN Thor, RT off). On the system driver (512.676) frame reports stopped at compute `cd8d33894e50ac08` while the compilation thread stayed busy, even with optimization disabled; Turnip 27.0 R3 compiled it and advanced to frame 1964. The shader has 6,283 if-blocks that each assign one value; flattening them into selects on Qualcomm drivers before 512.800 gets the game past it on the system driver. This shader is separate from the neural upscaler.
 - Turning lesson (current, same device). The network changes to `c57885ca6ff0327e` at 640×360 to 1920×1080. The first run with this network left native hung on Turnip. SGSR reached the moving demonstration at 35–37 FPS. The center panel went black near the end of the demonstration and stayed black across mode changes. The system driver rendered the first SGSR frames but stopped progressing on the loading screen. Both issues remain open.
 
 The 3D renders at 1536x864, with the swap chain 2560x1440 and the window crop 1920x1080: shots of the swap chain hold the picture in their top-left three quarters. Lessons play a short movie of the real game, which is a reference for how a scene should look.
@@ -49,6 +49,7 @@ Moving objects get their ambient light from eight values per object in a storage
 
 - [Android NDSR output formats and input encoding](../../../docs/reference/rendering.md#android-ndsr-output-formats-and-input-encoding)
 - [Duplicate prewarm symbols in the Android catalog](../../../docs/reference/rendering.md#duplicate-prewarm-symbols-in-the-android-catalog) (resolved).
+- [A compute shader with thousands of single-value selections stalls Qualcomm's compiler](../../../docs/reference/shaders.md#a-compute-shader-with-thousands-of-single-value-selections-stalls-qualcomms-compiler-android): the system driver stopped at compute `cd8d33894e50ac08`.
 
 - Compute dispatches that wait for each other: its particle systems.
 - PMAP records in phx's PDAT archives: its shaders, and a loose NDSR file.
