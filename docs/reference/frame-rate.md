@@ -855,3 +855,10 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Cause:** A frame step state page also changes engine pacing and rounds the selected cap to whole vsyncs.
 - **Fix:** A build-specific stub can set `ctx.limit_only`. The loader validates `FPS_LIMIT_STATE_OFF` immediately after the key page. The host writes the integer cap at startup and on live changes. Zero means uncapped.
 - **Found on:** [Hyrule Warriors](../../dm/games/0100AE00096EA000/README.md#android-menu-timing)
+
+### Texture eviction scans the entire serial map
+
+- **Symptom:** Evicting a batch holds the texture lock for time proportional to the map capacity per texture.
+- **Cause:** A single remaining mapping can belong to an alias, so a count alone cannot identify the entry.
+- **Fix:** Verify the original serial still points to the image before taking the direct path. Keep the general scan for aliases and remaps.
+- **Found on:** Synthetic single and aliased registrations in `t_android_smap`.
