@@ -13,7 +13,6 @@ if [ ! -f "$ROOT/$SYS/include/SDL3/SDL.h" ]; then
 fi
 FF=
 if [ "${NX_NO_FFMPEG:-0}" != 1 ]; then
-  [ -f "$ROOT/linux/build/ffmpeg/out/lib/libavcodec.a" ] || "$ROOT/linux/build-ffmpeg.sh" >/dev/null
-  FF=/src/linux/build/ffmpeg/out
+  FF=$("$ROOT/linux/build-ffmpeg.sh"); FF=/src/$FF   # (its folder is named by the pinned version and checksum: another pin is another build)
 fi
 nx_run "cmake -S linux/host -B linux/build/$GAME -G Ninja -DCMAKE_TOOLCHAIN_FILE=/src/linux/host/aarch64-clang.cmake -DGAME=$GAME -DNX_SYSROOT=/src/$SYS -DNX_FFMPEG=$FF >/dev/null && ninja -C linux/build/$GAME $*"

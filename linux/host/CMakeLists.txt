@@ -145,5 +145,7 @@ target_link_options(nxhost PRIVATE -rdynamic -Wl,--allow-shlib-undefined)
 if(NX_FFMPEG AND EXISTS "${NX_FFMPEG}/lib/libavcodec.a")
   target_include_directories(nxhost PRIVATE ${NX_FFMPEG}/include)
   target_link_libraries(nxhost PRIVATE ${NX_FFMPEG}/lib/libavcodec.a ${NX_FFMPEG}/lib/libavutil.a)
+  # -rdynamic below would export FFmpeg's symbols too, and another libavcodec loaded into the process could bind to them
+  target_link_options(nxhost PRIVATE -Wl,--exclude-libs,libavcodec.a:libavutil.a)
 endif()
 target_link_libraries(nxhost PRIVATE vpx dav1d zstddec SDL3 xcb m dl z pthread)   # libvulkan is opened at run time (vka_dev.c)
