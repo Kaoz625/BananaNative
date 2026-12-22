@@ -840,6 +840,15 @@
         <item quantity="other">%1$d linii: %2$s</item>
     </plurals>
     <string name="game_experimental">Eksperymentalne</string>
+    <string name="experimental_warning">Gra może się zawiesić, wyświetlać błędy graficzne lub uniemożliwić dalszą rozgrywkę. Przed grą wykonaj kopię zapisów.</string>
+    <string name="experimental_remember">Nie ostrzegaj ponownie dla tej gry</string>
+    <string name="experimental_show">Pokaż gry eksperymentalne</string>
+    <string name="experimental_hidden">Gry eksperymentalne są ukryte. Możesz je wyświetlić w ustawieniach.</string>
+    <string name="compat_report">Zgłoś zgodność</string>
+    <string name="compat_invite">Napisz w repozytorium projektu, jak działa gra, nawet jeśli działa dobrze. W razie problemów dołącz dziennik gry.</string>
+    <string name="compat_copy_open">Kopiuj i otwórz</string>
+    <string name="compat_instructions">Wklej raport do nowego zgłoszenia. Sprawdź raport i dziennik przed publikacją. Dziennik udostępnia się osobno.</string>
+    <string name="compat_template">Gra · %1$s · %2$s\nBanana Native · %3$s\nUrządzenie · %4$s · Android %5$s\nOstatni test GPU · %6$s\n\nCzy gra się uruchamia? Jak daleko udało się dotrzeć? Co działa, a co zawodzi?</string>
     <string name="game_never_drops_to_30_less">Nie spada do 30; poniżej 60 mniej płynnie</string>
     <string name="game_drops_to_30_when_60">Spada do 30, gdy 60 się nie utrzymuje</string>
     <string name="game_keep_gpu_clock_up">Utrzymuj wysokie taktowanie GPU</string>

@@ -824,6 +824,15 @@
         <item quantity="other">%1$d 行：%2$s</item>
     </plurals>
     <string name="game_experimental">實驗性</string>
+    <string name="experimental_warning">此遊戲可能會當機、出現畫面錯誤或無法繼續進行。請在遊玩前備份存檔。</string>
+    <string name="experimental_remember">不再提醒此遊戲</string>
+    <string name="experimental_show">顯示實驗性遊戲</string>
+    <string name="experimental_hidden">實驗性遊戲已隱藏。可在設定中顯示。</string>
+    <string name="compat_report">回報相容性</string>
+    <string name="compat_invite">即使遊戲運作順暢，也歡迎在專案儲存庫分享體驗。若有問題，請附上遊戲記錄。</string>
+    <string name="compat_copy_open">複製並開啟</string>
+    <string name="compat_instructions">將報告貼到新議題中。公開發佈前請檢查報告和記錄。記錄需另外分享。</string>
+    <string name="compat_template">遊戲 · %1$s · %2$s\nBanana Native · %3$s\n裝置 · %4$s · Android %5$s\n上次 GPU 檢測 · %6$s\n\n能否啟動？玩到哪裡？哪些部分正常，哪些有問題？</string>
     <string name="game_never_drops_to_30_less">不會降到 30；60 以下時更不均勻</string>
     <string name="game_drops_to_30_when_60">無法穩定 60 時降到 30</string>
     <string name="game_keep_gpu_clock_up">保持 GPU 高頻</string>

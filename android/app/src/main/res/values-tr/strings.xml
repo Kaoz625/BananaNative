@@ -830,6 +830,15 @@
         <item quantity="other">%1$d satır: %2$s</item>
     </plurals>
     <string name="game_experimental">Deneysel</string>
+    <string name="experimental_warning">Bu oyun çökebilir, grafik hataları gösterebilir veya ilerlemenizi engelleyebilir. Oynamadan önce kayıtlarınızı yedekleyin.</string>
+    <string name="experimental_remember">Bu oyun için tekrar uyarma</string>
+    <string name="experimental_show">Deneysel oyunları göster</string>
+    <string name="experimental_hidden">Deneysel oyunlar gizli. Ayarlardan gösterebilirsiniz.</string>
+    <string name="compat_report">Uyumluluğu bildir</string>
+    <string name="compat_invite">Sorunsuz çalışsa bile oyunun nasıl çalıştığını proje sayfasında paylaşın. Sorun varsa oyun günlüğünü ekleyin.</string>
+    <string name="compat_copy_open">Kopyala ve aç</string>
+    <string name="compat_instructions">Raporu yeni bir bildirime yapıştırın. Herkese açık paylaşmadan önce raporu ve günlüğü inceleyin. Günlük ayrı paylaşılır.</string>
+    <string name="compat_template">Oyun · %1$s · %2$s\nBanana Native · %3$s\nCihaz · %4$s · Android %5$s\nSon GPU testi · %6$s\n\nOyun açılıyor mu? Nereye kadar ilerlediniz? Ne çalıştı, ne ters gitti?</string>
     <string name="game_never_drops_to_30_less">30\'a düşmez; 60 altında daha az düzgün</string>
     <string name="game_drops_to_30_when_60">60 tutmazsa 30\'a düşer</string>
     <string name="game_keep_gpu_clock_up">GPU saat hızını yüksek tut</string>

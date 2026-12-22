@@ -2,7 +2,6 @@ package dev.nxnative.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -398,6 +397,7 @@ public final class MainActivity extends Activity {
         android.widget.ProgressBar pb;   // its moving bar
         ProgressRing badge, ring;   // the small corner ring (something checked or updated in the background), the big ring (the game is being prepared)
         boolean work;   // the game is being prepared (workTile): the ring shows the job's progress
+        boolean experimental;
         TextView sub;   // the grid's and the list's second line (HomeLayout.caption)
         String version, workLine;   // the game's version once read; the step of the job being prepared
         TileInfo(String name, TextView st, View.OnClickListener open) { this.name = name; this.st = st; this.open = open; }
@@ -808,6 +808,9 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
         lay.value(Tx.arr(R.array.arr_home_layout)[HomeLayout.mode(this)]);
         look.addView(lay.view);
+        if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available()) look.addView(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
+                .toggle(this, Prefs.of(this).getBoolean("show_experimental", true),
+                        (b, on) -> Prefs.of(this).edit().putBoolean("show_experimental", on).apply()).view);
         look.addView(new Ui.Setting(this, "🔊", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); })
                 .value(Tx.s(R.string.settings_a_tick_when_the_focus)).view);
         Ui.Setting vol = new Ui.Setting(this, "🔉", Tx.s(R.string.common_volume), null).chevron(this);
@@ -1233,7 +1236,13 @@ public final class MainActivity extends Activity {
         gameBox.removeAllViews();
         selectedTile = null;
         if (addFab != null) addFab.setVisibility(View.VISIBLE);   // Add game is always there: with no game it is the only way in (#381: it was hidden and the welcome card had no button)
-        boolean empty = games.isEmpty() && !Ondevice.showing();
+        List<Game> visible = shownGames();
+        // Hidden cards have no tile to request metadata. A switched edition may make one visible.
+        if (visible.size() < games.size()) for (Game g : games) {
+            if (!visible.contains(g) && Edition.on(this, g.titleId))
+                GameMeta.load(this, g, ignored -> {}, id -> editionResolved(g, id));
+        }
+        boolean empty = visible.isEmpty() && !Ondevice.showing();
         if (addFab != null) addFab.setFocusedByDefault(empty);   // where a controller's first press lands (startSelection): Add game only when there is no game
         if (empty) {   // no game: one line, the button has the focus
             gameBox.addView(emptyHint(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1248,10 +1257,10 @@ public final class MainActivity extends Activity {
         workTiles.clear();
         ViewGroup row = homeBox();
         boolean prep = Ondevice.showing(), placed = false;
-        if (prep) for (Game g : games) placed |= Ondevice.shows(g);
+        if (prep) for (Game g : visible) placed |= Ondevice.shows(g);
         if (prep && !placed) { View t = prepTile(); addTile(row, t); workTile(t); }   // a game not listed yet: its tile first
         View keep = null;
-        for (Game g : shownGames()) {
+        for (Game g : visible) {
             View t = gameCard(g);
             addTile(row, t);
             if (prep && Ondevice.shows(g)) workTile(t);
@@ -1273,7 +1282,29 @@ public final class MainActivity extends Activity {
     private String keepSelected;
 
     /** Home's games in the player's order; a game not in it goes last */
-    private List<Game> shownGames() { return GameOrder.sort(games, Prefs.gameOrder(this), Game::orderId); }
+    private List<Game> orderedGames() { return GameOrder.sort(games, Prefs.gameOrder(this), Game::orderId); }
+
+    // Never open a game archive to lay out Home. The icon worker resolves the edition for us.
+    private final java.util.Map<String, String> homeEditions = new java.util.HashMap<>();
+
+    private boolean experimentalCard(Game g) {
+        String id = Edition.on(this, g.titleId) ? homeEditions.get(g.gameDir) : null;
+        return ExperimentalGames.contains(id != null ? id : g.titleId);
+    }
+
+    private void editionResolved(Game g, String id) {
+        if (isFinishing() || isDestroyed() || !games.contains(g) || !Edition.on(this, g.titleId)) return;
+        boolean before = experimentalCard(g);
+        homeEditions.put(g.gameDir, id);
+        if (before != ExperimentalGames.contains(id)) refresh();
+    }
+
+    private List<Game> shownGames() {
+        List<Game> ordered = orderedGames();
+        if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available() && !Prefs.of(this).getBoolean("show_experimental", true))
+            ordered.removeIf(this::experimentalCard);
+        return ordered;
+    }
 
     /**
      * Home is a recency list (GameOrder.recent, .front): a game played (start) or added goes first, newest first. The games already on Home keep their places:
@@ -1285,7 +1316,7 @@ public final class MainActivity extends Activity {
         if (ids.isEmpty()) return;
         if (!Prefs.orderRecent(this)) {
             List<String> shown = new ArrayList<>();
-            for (Game g : shownGames()) shown.add(g.orderId());
+            for (Game g : orderedGames()) shown.add(g.orderId());
             Prefs.gameOrder(this, GameOrder.write(shown));
             Prefs.orderRecent(this, true);
             return;
@@ -1330,7 +1361,7 @@ public final class MainActivity extends Activity {
     private void startMove(Game g) {
         moveId = g.orderId();
         moveOrig = new ArrayList<>();
-        for (Game x : shownGames()) moveOrig.add(x.orderId());
+        for (Game x : orderedGames()) moveOrig.add(x.orderId());
         keepSelected = moveId;
         refresh();
         hintUpdate();
@@ -1342,7 +1373,10 @@ public final class MainActivity extends Activity {
         for (Game x : shownGames()) ids.add(x.orderId());
         List<String> now = GameOrder.move(ids, moveId, delta);
         if (now.equals(ids)) return;
-        Prefs.gameOrder(this, GameOrder.write(now));
+        // Keep filtered cards in their slots when moving a visible game.
+        List<String> all = new ArrayList<>();
+        for (Game x : orderedGames()) all.add(x.orderId());
+        Prefs.gameOrder(this, GameOrder.withVisibleOrder(all, now));
         keepSelected = moveId;
         refresh();
     }
@@ -1639,13 +1673,23 @@ public final class MainActivity extends Activity {
         FrameLayout c = artTile(g.name, st, meta, v -> { if (moveId != null) tapMove(g); else manage(g); });   // in move mode a tap places the lifted game
         c.setOnLongClickListener(v -> { optionsMenu(g); return true; });   // the game's options (workTile puts the job's sheet back on the tile being prepared)
         TextView tile = (TextView) c.getChildAt(0);
+        if (ExperimentalGames.available() && experimentalCard(g)) {
+            ((TileInfo) c.getTag()).experimental = true;
+            c.setContentDescription(g.name + ", " + Tx.s(R.string.game_experimental));
+            if (layoutNow != HomeLayout.LIST) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                lp.setMargins(dp(6), 0, dp(6), dp(10));
+                c.addView(ExperimentalGames.badge(this), lp);
+            }
+        }
         boolean ownCover = Covers.show(tile, g);   // the player's own cover wins over the game's icon
         GameMeta.load(this, g, m -> {
             if (m.icon != null && !ownCover) Ui.tileIcon(tile, m.icon);
             TileInfo ti = (TileInfo) c.getTag();
             ti.version = m.version;
             HomeLayout.caption(ti);   // the grid's and the list's second line
-        });   // with the edition switch on, program 1's icon
+        }, id -> editionResolved(g, id));   // with the edition switch on, program 1's icon
         if (Profile.of(g.titleId) == null) {   // no profile in this APK: it cannot run here (Profile.missing says why); the page still has its folders, saves and Remove
             state(st, Tx.s(R.string.common_not_in_this_app_version), R.color.bn_danger, 0);
             return c;
@@ -1658,7 +1702,7 @@ public final class MainActivity extends Activity {
 
     /** No game yet: one line over the plain page; the round Add game button (always on Home) is how a game comes in */
     private View emptyHint() {
-        TextView t = Ui.small(this, Tx.s(R.string.home_add_a_game_to_start));
+        TextView t = Ui.small(this, Tx.s(games.isEmpty() ? R.string.home_add_a_game_to_start : R.string.experimental_hidden));
         t.setGravity(Gravity.CENTER);
         t.setTextSize(15);
         return t;
@@ -2626,7 +2670,10 @@ public final class MainActivity extends Activity {
                     Prefs.markLayerExplained(this, g.titleId, revision);
                     start(g, runSave);
                 };
-                if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> prepareShaders(g))
+                if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> {
+                    page(false);
+                    Ondevice.prepareConfirmedShaders(this, g);
+                })
                         .setNeutralButton(Tx.s(whilePlaying ? R.string.game_build_while_playing : R.string.common_play), play);
                 else choice.setPositiveButton(Tx.s(R.string.common_play), play);
                 choice.show();
@@ -2675,10 +2722,14 @@ public final class MainActivity extends Activity {
     }
 
     private void start(Game g, String runSave) {
+        ExperimentalGames.confirm(this, g, () -> startConfirmed(g, runSave), () -> {});
+    }
+
+    private void startConfirmed(Game g, String runSave) {
         Ondevice.playTakesLead(this);   // a running shader check stops and waits at the front of the line; the game does not wait for it
         Game.touch(this, g);   // the entry played last is the one kept if the list ever holds this game twice
         List<String> shownIds = new ArrayList<>();
-        for (Game x : shownGames()) shownIds.add(x.orderId());
+        for (Game x : orderedGames()) shownIds.add(x.orderId());
         Prefs.gameOrder(this, GameOrder.front(shownIds, g.orderId()));   // Home is a recency list: the game played last comes first
         Intent intent = new Intent(this, GameActivity.class).putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", g.packDir);
         if (runSave != null) intent.putExtra("run_save", runSave);
@@ -2752,21 +2803,7 @@ public final class MainActivity extends Activity {
     void shareLog(File log) { shareLog(log, null); }
 
     /** One log file, with its digest beside it when there is one (ExitWatch's notice: the log of the run that ended and LogDigest's text of it) */
-    void shareLog(File log, File digest) {
-        Uri uri = LogProvider.uri(log);
-        Intent send;
-        if (digest == null) send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri);
-        else {
-            Uri du = LogProvider.uri(digest);
-            send = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/plain").putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(List.of(uri, du)));
-        }
-        send.putExtra(Intent.EXTRA_SUBJECT, "nxnative log " + log.getName());
-        ClipData clip = ClipData.newRawUri(log.getName(), uri);
-        if (digest != null) clip.addItem(new ClipData.Item(LogProvider.uri(digest)));
-        send.setClipData(clip);
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(Intent.createChooser(send, "Share " + log.getName()));
-    }
+    void shareLog(File log, File digest) { LogProvider.share(this, log, digest); }
 
     /** A web page (a rule's doc from ExitWatch's notice) in the phone's browser */
     void openLink(String url) {

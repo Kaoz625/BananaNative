@@ -850,6 +850,15 @@
         <item quantity="other">%1$d سطر: %2$s</item>
     </plurals>
     <string name="game_experimental">تجريبي</string>
+    <string name="experimental_warning">قد تتوقف هذه اللعبة أو تظهر أخطاء في الرسومات أو يتعذر عليك التقدم. احتفظ بنسخة احتياطية من بيانات الحفظ قبل اللعب.</string>
+    <string name="experimental_remember">لا تحذرني مجددًا لهذه اللعبة</string>
+    <string name="experimental_show">عرض الألعاب التجريبية</string>
+    <string name="experimental_hidden">الألعاب التجريبية مخفية. يمكنك إظهارها من الإعدادات.</string>
+    <string name="compat_report">الإبلاغ عن التوافق</string>
+    <string name="compat_invite">أخبرنا في صفحة البلاغات كيف تعمل اللعبة حتى لو كانت تعمل جيدًا. أرفق سجل اللعبة عند وجود مشكلة.</string>
+    <string name="compat_copy_open">نسخ وفتح</string>
+    <string name="compat_instructions">الصق التقرير في بلاغ جديد. راجع التقرير والسجل قبل النشر العام. تتم مشاركة السجل بشكل منفصل.</string>
+    <string name="compat_template">اللعبة · %1$s · %2$s\nBanana Native · %3$s\nالجهاز · %4$s · Android %5$s\nآخر فحص للمعالج الرسومي · %6$s\n\nهل تبدأ اللعبة؟ إلى أين وصلت؟ ما الذي نجح أو تعطل؟</string>
     <string name="game_never_drops_to_30_less">لا يهبط إلى 30؛ وأقل انتظامًا تحت 60</string>
     <string name="game_drops_to_30_when_60">يهبط إلى 30 عندما لا يثبت 60</string>
     <string name="game_keep_gpu_clock_up">إبقاء تردد GPU مرتفعًا</string>
