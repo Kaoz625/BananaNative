@@ -1924,8 +1924,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 
 - **Symptom:** a subsequent launch can find a truncated Vulkan pipeline cache and have to compile pipelines again.
 - **Cause:** closing the temporary file flushes stdio but can leave its data pending when the rename replaces the last good cache.
-- **Fix:** `vkpg_write_atomic` flushes and syncs the temporary file before renaming it. Either failure removes the temporary file. The directory entry still depends on filesystem recovery.
-- **Found on:** [Peanuts Native’s cache audit](https://github.com/igawa6/peanuts-native/commit/06df3c3d0ebdda12308558333d56a9ca56df2ff6). The host test `t_android_psogate` injects a sync failure.
+- **Fix:** general (`dm/gfx/vk_android/vka_pcfile.h`, `vka_pso.c` `pc_open_once` and `save_now`, `vka_pwlist.h` `vka_pw_sum`). What is read is checked, instead of waiting for the storage at each save (`fsync`, the fix from 2026-12-20: on a microSD card it held a save for up to 10 s). The stamp `<file>.lib` names the cache file's size and XXH64 hash and ends with a hash of its own text; the prewarm list `.keys` carries a 32-bit checksum in its header. Each file is still written beside the old one and renamed over it.
+  - **Order:** the stamp is written first and names two files, the new one and the good one it replaces, so a process that ends between the two renames leaves a pair that matches. A file this run refused is never named.
+  - **At the next start:** a cache its stamp does not name, or a damaged stamp, is not read (`pipeline cache … is not read: …; started empty, the next save replaces it`), and a damaged list is refused (`damaged (its contents do not match its checksum)`) and the profile's seed used. A complete stamp of an older host is read as before; the save that replaces it still syncs, as an older stamp accepts any file.
+  - `DM_VK_PCACHE_SYNC=1` syncs every save again. The save's log line gives the time in parts: `extract`, `hash`, `write` (close and rename included) and `sync`.
+- **Check:** `dm/host/tests/t_android_pcfile.c` (every cut and every flipped bit of a stamp; cut, zeroed and swapped files; saves ended at each file operation, from a good file and from refused ones), `t_android_psogate.c` (no sync by default, a failed sync keeps the old file), `t_android_pwlist.c` (the list's checksum).
+- **Open:** a real power loss was not tried. The directory entry still depends on the filesystem's recovery. A new stamp cut at exactly 17 bytes looks like the oldest form and is accepted. An older host does not check the new lines.
+- **Found on:** [Peanuts Native’s cache audit](https://github.com/igawa6/peanuts-native/commit/06df3c3d0ebdda12308558333d56a9ca56df2ff6); the slow saves on a Konkr Pocket Fit with the game on a microSD card (Linux, Turnip).
 
 ### Pipelines made on the frame path on the Vulkan replay
 
