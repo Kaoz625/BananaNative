@@ -917,7 +917,7 @@ run: $(B)/t_android_spv_kill_demote
 $(B)/t_android_spv_kill_demote: t_android_spv_kill_demote.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_spv_kill_demote.c $(VKA)/vka_spvpatch.c
 # The replay's SPIR-V rewrite of integer-fed vertex inputs (vka_spvpatch.c): the selftest's vertex shader, validated by spirv-val when it is on the PATH; DM_VK_SPV_DIR=<.spv folder> adds those modules
-$(B)/t_android_spvpatch: t_android_spvpatch.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h $(VKA)/vka_selftest_spv.h | $(B)
+$(B)/t_android_spvpatch: t_android_spvpatch.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h $(VKA)/vka_selftest_spv.h $(VKA)/vka_depthcopy_spv.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_spvpatch.c $(VKA)/vka_spvpatch.c
 
 # Optional local-wireless host checks. COOP_DIR is the separately pinned module;

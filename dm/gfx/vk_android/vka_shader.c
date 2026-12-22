@@ -616,12 +616,24 @@ static uint32_t *lib_words(const vka_shlib *L, const dmsh_vk_entry *e, const dms
     return w;
 }
 static void resolve_uniform_images(vka_shader *s, uint32_t *w, size_t nw, int only_lower);
-static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, vka_shader *compute) {
+static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, vka_shader *compute, VkShaderModule *depth_color) {
     size_t nb = 0; uint32_t *w = lib_words(L, e, m, &nb, err, errn);
     if (!w) { *why = err; return VK_NULL_HANDLE; }
     if (compute) resolve_uniform_images(compute, w, nb / 4, 0);
     if (fcomp && vka_spv_fout_comps(w, nb / 4, fcomp)) memset(fcomp, 0xf, 8);   // a pixel shader's output components (the colour write mask: vka_draw.c)
     prep_words(e, key, &w, &nb);
+    if (depth_color) {
+        size_t count;
+        uint32_t *aux = vka_spv_depth_color(w, nb / 4, &count);
+        if (aux) {
+            VkShaderModuleCreateInfo info = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = count * 4, .pCode = aux};
+            if (vk.vkCreateShaderModule(V.dev, &info, NULL, depth_color)) {
+                *depth_color = VK_NULL_HANDLE;
+                VRED_ONCE("could not create the depth-only colour variant");
+            }
+            free(aux);
+        }
+    }
     if (compute && e->mod_count == 1) compute->empty_compute = vka_spv_compute_empty(w, nb / 4);
     VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nb, .pCode = w};
     VkShaderModule mod = VK_NULL_HANDLE; VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod);
@@ -629,7 +641,7 @@ static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, co
     if (r) { snprintf(err, errn, "vkCreateShaderModule %d (variant %u of %016llx)", r, m->variant, (unsigned long long)key); *why = err; return VK_NULL_HANDLE; }
     return mod;
 }
-static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn) { return spv_module_(L, e, m, key, why, err, errn, NULL, NULL); }
+static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn) { return spv_module_(L, e, m, key, why, err, errn, NULL, NULL, NULL); }
 // An instanced variant (vka_draw.c's instanced runs): the base module with the uniform block at `binding` read at data[i + d] (vka_spv_instance), made from the
 // library's SPIR-V; the caller caches it. VK_NULL_HANDLE (the reason logged a few times) when the shader cannot take it
 VkShaderModule vka_shader_inst_module(vka_shader *s, uint32_t binding, uint32_t loc) {
@@ -1054,7 +1066,8 @@ static vka_shader *make_new(const vka_shlib *L, uint64_t key) {
         vka_shader *compute = e->stage == DMSH_VK_STAGE_CS && !vka_shlib_module(L, e, DMSH_VK_MOD_SHUFFLE_LDS) ? s : NULL;
         memset(s->fcomp, 0xf, sizeof s->fcomp);
         if (m && V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) {}   // drawn through compute: its converted modules are made at its first draw (vka_memu.c)
-        else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module_(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, compute);
+        else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module_(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, compute,
+                V.qcom_old && e->stage == DMSH_VK_STAGE_FS && !e->fout_mask && !vka_depth_copy_module(L, e) ? &s->depth_color : NULL);
         if (!why && e->stage == DMSH_VK_STAGE_GS && VKA_ENV("DM_VK_GS_CLAIM", 1)) {   // memory writes: made once per primitive (vka_spv_gs_claim)
             char e2[256] = ""; s->gs_fx = gs_words(s, NULL, NULL, e2, sizeof e2);
             if (s->gs_fx < 0) VRED("geometry shader %016llx: memory writes not put under a claim (%s): drawn as it is, its writes repeated by the device's runs of each primitive", (unsigned long long)key, e2);
@@ -1075,6 +1088,7 @@ static vka_shader *sh_settle(uint64_t key, const vka_shlib *tag, uint64_t ch, vk
         vka_shader *existing = h ? h->sh : NULL;
         pthread_mutex_unlock(&g_mu);
         if (s->mods[0]) vk.vkDestroyShaderModule(V.dev, s->mods[0], NULL);
+        if (s->depth_color) vk.vkDestroyShaderModule(V.dev, s->depth_color, NULL);
         free(s->resolved_binds);
         free(s);
         if (own) { vka_shlib_close(own); free(own); }
@@ -1088,6 +1102,7 @@ static vka_shader *sh_settle(uint64_t key, const vka_shlib *tag, uint64_t ch, vk
             memcpy(s->c1.ptr, vka_shlib_c1(s->lib, s->e), s->c1_len);
         } else {
             s->bad = 1;
+            if (s->depth_color) { vk.vkDestroyShaderModule(V.dev, s->depth_color, NULL); s->depth_color = VK_NULL_HANDLE; }
             if (s->mods[0]) { vk.vkDestroyShaderModule(V.dev, s->mods[0], NULL); s->mods[0] = VK_NULL_HANDLE; }
         }
     }
