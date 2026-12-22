@@ -137,6 +137,10 @@ The first boot shows the language list: `A`, `LUp`, `A` picks English. The chara
 - An IPA has not been built. A full iOS shader build would be needed first.
 - Android (2026-11-05, the test app at `f9b4b6f1`, the selected library `v-31b81e5c07ac`): plays at about 60 fps on the Qualcomm driver and Turnip; the user's run got past the Poké Ball and through a text prompt (the keyboard dialog). Resolved (2026-11-07): **the sky was black** on Android, because the Android replay had no CPU texel read (`android_stub.c` left the game's buffer of `nvnTextureReadTexels` unwritten) and the game builds its sky from textures it reads back. PR #60 (b1b45d3b) reads them in `vka_tex.c` from guest storage, or from the Vulkan image when the GPU wrote them, as the Mac does (`DM_VK_READTEXELS=0` turns it off). Checked on an AYN Thor (Adreno 740, Turnip) by the PR's author and on the user's phone (2026-11-07): the sky is correct and the Pokédex has its images. (The shader forms another emulator's report named, a guarded ULEA and a UISETP with OR, were not the cause: this translator decodes both.)
 
+## Fast Prepare
+
+The v720896 full scan found 131,505 shader keys. All [13 absent keys](shader_optional.tsv) have v655360 sources in the combined map. The targeted split of [five files](shader_files.tsv) out of 45 reproduced all four tables.
+
 ## Found on this game
 
 - [NUP update omits main.npdm](../../../docs/reference/packing.md#nup-update-omits-mainnpdm) (3.0.0 preparation report, open pending confirmation).

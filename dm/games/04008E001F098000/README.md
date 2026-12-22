@@ -67,6 +67,10 @@ The work folder `04008E001F098000-work` beside the dump has `run/boot.sh <log> <
 - The 6 refused mesh shaders, above.
 - iPhone and iPad: no IPA built.
 
+## Fast Prepare
+
+On the Thor, the v65536 full scan found 11,057 keys and 4,277 pairs. The profile includes another 49 pairs. The targeted scan read [513 files](shader_files.tsv) out of 48,577 and matched the four [full scan tables](shader_full.tsv) exactly.
+
 ## Found on this game
 
 - [A control section's words read as a BAHS entry](../../../docs/reference/shaders.md#a-control-sections-words-read-as-a-bahs-entry): payload outside the binary record slots (upstream PR #2943). Vertex `16d1e80284e796bd` at `Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs/agl_technique_pfx.sharcb#BAHS@0x1c78d4` was removed from the map on 2026-11-19 (rows renumbered; no facts, pairs, pipeline pairs or other table named it), because the same key, the same control and code bytes, is the false entry the fixed split drops in [Wonder - Nintendo Switch 2 Edition](../040015100B514001/README.md#found-on-this-game)'s add-on (`agl_technique_pfx.sharcb#BAHS@0x10eda4`) and in [Splatoon Raiders](../0400380020056000/README.md#found-on-this-game) (debug `agl_technique_pfx.sharcb#BAHS@0x10eda4`). A second one, vertex `1c90215ef8a46302` at `agl_technique_pfx.sharcb#BAHS@0x23a21c`, inside compute shader 190's record (`@0x23a0b0`..`0x23a298`), was removed on 2026-11-25, with the 86 `vs_agl.bin` rows after it renumbered (no other table named it): with it in the map a fresh pack stopped with "the dump's shaders lack 1 of the 11058 in the profile's shader_map.tsv (e.g. 1c90215ef8a46302)". Both are checked against this tree's split of update 65536 (2026-11-25): it finds neither, and its keys are exactly the map's remaining 11,057, with the same `vs_agl.bin` numbering. Earlier libraries were built from a split package made without that check, so they lacked the phantom too.

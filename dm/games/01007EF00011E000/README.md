@@ -195,6 +195,10 @@ Before publishing, the fixes were integrated with main's pipeline archive and GP
 - For the copied outdoor save with the downloaded-DLC notices: `DM_KEYS=f300:A,f500:A,f700:A,f900:A,f1100:B,f1300:A,f1500:A,f1700:A`; gameplay is visible by frame 2,600. The measured route adds `f4100:RRight~0.15,f4250:LUp~0.4,f4400:X~0.15,f4600:LDown~0.4`.
 - The frame step under load: `DM_TEST_PRESENT_LAG=1,12` (12 ms added to every frame: 30 fps at 1.000 of real time).
 
+## Fast Prepare
+
+The v1114112 NX and NUP scans returned identical tables for 19,592 shaders. The [1,185 absent keys](shader_optional.tsv) all have v786432 sources in the combined map. The targeted NX scan of [978 files](shader_files.tsv) out of 41,062 reproduced all four tables.
+
 ## Found on this game
 
 - [An early display-link wake logs zero lateness](../../../docs/reference/frame-rate.md#an-early-display-link-wake-logs-zero-lateness) (resolved in the host, from PR #1041).
