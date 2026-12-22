@@ -78,7 +78,8 @@ Game settings are the host's `DM_*` variables (`docs/env_switches.tsv`); what th
 on a device with 12 GB of memory and 4 GB or more of zram: on a microSD it froze the game for up to 2 s at a time). Linux-only switches: `NX_WINDOW=<w>x<h>` (a window instead of
 full screen), `NX_HEADLESS=1` (no window), `NX_NO_WINDOW_OK=1` (go on when no window can be made; by default the host
 ends with a `[RED]` line naming the display variables), `NX_VK_DISPLAY_TIMING=1` (below). Quit: close the window, Shift+Esc, or hold Select + Start on a pad for 2 seconds (a handheld's desktop has no keyboard, and a
-full-screen window no close button).
+full-screen window no close button). While the host compiles the saved shaders at a start (`DM_VK_PREPARE`), the window shows
+**Compiling shaders** with the count and the time left (`linux/host/prepare_screen.c`, shown by `vka_present.c` `hold_show`); Start, Enter or a tap on the button skips it.
 
 ## Device notes (docs/reference)
 
