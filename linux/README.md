@@ -85,6 +85,8 @@ full screen), `NX_HEADLESS=1` (no window), `NX_NO_WINDOW_OK=1` (go on when no wi
 ends with a `[RED]` line naming the display variables), `NX_VK_DISPLAY_TIMING=1` (below). Quit: close the window, Shift+Esc, or hold Select + Start on a pad for 2 seconds (a handheld's desktop has no keyboard, and a
 full-screen window no close button). While the host compiles the saved shaders at a start (`DM_VK_PREPARE`), the window shows
 **Compiling shaders** with the count and the time left (`linux/host/prepare_screen.c`, shown by `vka_present.c` `hold_show`); Start, Enter or a tap on the button skips it.
+The AppImage waits for all of them (`DM_VK_PREPARE_MAX_S=0`): minutes when most are missing, a few seconds once they are saved. `DM_VK_PREPARE_MAX_S=5`
+in `settings.env` starts the game after 5 seconds instead.
 
 ## Device notes (docs/reference)
 
