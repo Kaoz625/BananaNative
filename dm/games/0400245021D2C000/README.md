@@ -4,7 +4,7 @@ A Switch 2 game: update v131072 (Ver. 1.0.2 on its title screen), SDK 20.5.15 bu
 
 **Android (current).** Update v131072 is in bring-up. On an AYN Thor (Adreno 740, Android 13), Turnip v27.0.0-R3 rendered the opening dialogue and Chapter 1. Yoshi could walk, jump and discover the flower in the first habitat. Ending the exploration wrote a save, and reloading showed the discovery on the book page. The book page ran at about 15–18 fps on the first run and roaming in the habitat at about 55–60 fps. A GPU fence wait timed out during the transition into the habitat and the game recovered. The run used a compatible older Vulkan library and built the missing pixel shader `7411a52ffdcb517b` in the shader layer. The selected shader set now includes that key.
 
-**Open on Android.** On the same device, the Qualcomm system driver (512.676.53, Vulkan 1.3.128) intermittently crashed during title playback. Faults included `main+0x10e063c` reading a null vtable and `main+0x10935c0` trying to decrement a reference count through an invalid pointer. A diagnostic run with draws and dispatches disabled passed the title crash point. A later run at default settings passed the title, then showed a white screen after the opening movie and crashed at `main+0x18ae540`. Its log reports buffer texture offsets rejected by the driver's 64-byte alignment requirement. The writer of the invalid pointers and any connection between the texture errors and the crashes are unknown.
+**Open on Android.** On the same device, the Qualcomm system driver (512.676.53, Vulkan 1.3.128) intermittently crashed during title playback. Faults included `main+0x10e063c` reading a null vtable and `main+0x10935c0` trying to decrement a reference count through an invalid pointer. A diagnostic run with draws and dispatches disabled passed the title crash point. A later run at default settings passed the title, then showed a white screen after the opening movie and crashed at `main+0x18ae540`. Its log reports buffer texture offsets rejected by the driver's 64-byte alignment requirement. A 540p test on December 22 showed a 960×540 scene on the title screen, then crashed at `main+0x22f7c` during user selection. The writer of the invalid pointers and any connection between the texture errors and the crashes are unknown.
 
 ## What it needs
 
@@ -31,6 +31,10 @@ A Switch 2 game: update v131072 (Ver. 1.0.2 on its title screen), SDK 20.5.15 bu
 - Resolved: 3 pixel shaders of the playtests lost 5 texture reads, handles built under a guard, 130 reads in 78 shaders of the whole map. `6f91c450371a880c` (`MM_Masked_SingleLayerWater`) and `c132ee1a17f37080` (`M_HoneyPoolB`) each lost a gather through a register (0x364) of the depth behind the water, c3 +0x18 | +0x68. Both draw on Chapter 1's page, and with the gather's result 0 the pool's water surface there is darker and has no foam. `cbd80cb96ad38a61`, a global lighting pass that draws at the title, lost 3 reads, with no difference in the title's picture. `03be149072c3a673` (`MI_SingleLayerWater_PansySanA`), which draws in the first habitat, read c3 +0x18 with no sampler word; that change was not compared in a picture. Across the map, 189 reads in 152 shaders had that form.
 - Resolved: the uniform vote 0x886 writes UP, not P: VOTEU writes the uniform predicate. The handles above do not depend on it, and which pictures it reaches is still unknown.
 - Open: SURED.MAX.U64 (33,550 uses in the map, Nanite's visibility buffer) is refused at translation, so those shaders are left out. The first chapter does not ask for them. `SageEngine.ini` sets `r.Nanite.*`, so another level might.
+
+## Game resolution
+
+Current, [#1100](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1100), 1.0.2 on AYN Thor with Turnip v27.0.0-R3. In the default console mode the initial 1280×720 window gives way to 1920×1080. The main geometry pass at 75% measured 1152×648, giving a 1536×864 scene before scaling. Game resolution offers Original (the game chooses), 720p (83.3333%) and 540p (62.5%) on the next launch. The book page's main pass and viewport measured 1280×720 and 960×540 respectively. The first habitat also drew its main pass at both selected sizes. The interface still uses the full output. The game can request 50% on entering the first habitat, so a fixed size can cost more than Original.
 
 ## Frame rate
 
@@ -63,6 +67,8 @@ From `save_ref`: at 72 s `A`, 8 s later `A`, 14 s later the book is open at Chap
 - An IPA: the 5 GB block suits iOS, but no iOS shader build or iPhone run has been done.
 
 ## Found on this game
+
+- [Fixed Unreal scene sizes on Android](../../../docs/reference/frame-rate.md#fixed-unreal-scene-sizes-on-android) (#1100).
 
 - [Desktop Oodle decoding](../../../docs/reference/packing.md#an-oodle-game-packed-on-windows-every-pak-is-unreadable-and-the-dump-is-blamed) (#1018, verification open). The Windows report contains only the final empty split error. The Android failure has no decoder log.
 

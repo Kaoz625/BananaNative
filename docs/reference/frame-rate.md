@@ -287,6 +287,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Variables the profile holds (`ue_set`):** a profile's `ue_set <variable> <value> [<ENV>]` rows hold any variable `ue_cvar.py` finds (NAMES, or REFS: `game.py` marks the row, the host then writes the global itself) at a value, every row on each present (`hle_uecvar.c` `dm_ue_set_tick`, which replaced the translucent volume's own code); a row with an environment variable only while it is `1`, so an `option` row of that name makes it a Game options toggle. Orbitals' toggles: the translucent lighting volume off or at 16 cells a side (`r.TranslucencyLightingVolumeDim`), the lights' draw distance halved (`r.LightMaxDrawDistanceScale` 0.5), coarser mesh LODs (`r.StaticMeshLODDistanceScale` 3) and the dynamic resolution's floor at 67 or 50 %. Checked on the AYN Thor: both kinds held and set again when the game resets them (`main: Unreal … held at …` in the log); `t_uecvar`.
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md#found-on-this-game) on the Thor: at 1.5 / 2 / 3, 7.06 → 6.16 / 5.54 / 5.23 M primitives a frame and GPU 71.8 → 71.3 / 68.7 / 68.2 ms; screenshots at 2 differ from those at 1 no more than two at 1 do. The profile takes 2: 14.4 fps, GPU 69 ms.
 
+### Fixed Unreal scene sizes on Android
+
+- **Symptom:** an Unreal game has no Game resolution choices, or changes the internal resolution again when a level loads.
+- **Cause:** the swapchain size can differ from the scene size before upscaling. Unreal can change the screen percentage and dynamic bounds independently. Older packs may record only the lower bound.
+- **Fix:** measure the scene at a known percentage using the main geometry pass and viewport. Use [profile switches](../../dm/games/README.md) to hold `r.ScreenPercentage` and both `r.DynamicRes.MinScreenPercentage` and `r.DynamicRes.MaxScreenPercentage` at the corresponding percentage. The rewriter finds the objects by registered name. The host checks every variable sharing a switch before applying any of them. Run Prepare again for a pack missing those fixups.
+- **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#game-resolution).
+
 ### Frostbite's simulation rate, found by name
 
 - **Symptom:** a Frostbite game holds 30 fps with spare CPU and GPU time. Raising only the frame limit and the present interval gives 60 frames a second with the game at half speed (the match clock at 3.6 game seconds a second instead of 7.5).
