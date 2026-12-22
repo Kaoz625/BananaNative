@@ -14,7 +14,7 @@ OUT = os.path.join(HERE, "..", "vka_fgui_spv.h")
 PREFIX = "vka_fgui_"
 # (array name, source, defines); this order keeps the header as it was
 SHADERS = [("thumb", "thumb.comp", []), ("tile", "tile.comp", []), ("decide", "decide.comp", []), ("out", "out.comp", []), ("thumb2", "thumb2.comp", []),
-           ("tile16", "tile.comp", ["-DMV_RGBA16F"])]
+           ("tile16", "tile.comp", ["-DMV_RGBA16F"]), ("uidiff", "uidiff.comp", [])]
 WHAT = "the frame generation UI / cut compute shaders (vka_fgui.c)"
 
 def tool(env, name):

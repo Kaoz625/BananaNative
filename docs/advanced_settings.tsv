@@ -140,9 +140,11 @@ DM_FG_MV_UISPLIT	developer	Performance			text			both			fg_feature
 DM_FG_MV_UISR	developer	Performance			text			both			fg_tune				
 DM_FG_MV_UISSUPR	developer	Performance			text			both			fg_tune				
 DM_FG_UI	developer	Performance			text			both							
+DM_FG_UI_ALPHA	developer	Game			text			both							
 DM_FG_UI_COMP	developer	Performance			text			both			fg_ui_layer				
 DM_FG_UI_PRE	developer	Performance			text			both			fg_ui_pre				
 DM_FG_UI_SNAP	developer	Diagnostics			text			both							
+DM_FG_UI_SRC	developer	Performance			text			both							
 DM_FG_UI_T2T_LOG	developer	Diagnostics			text			both							
 DM_FIXED_TIME	developer	Game			text			both							
 DM_FONT_DIR	developer	Diagnostics			text			both							

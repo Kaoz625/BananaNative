@@ -476,6 +476,16 @@ class FrameGen(unittest.TestCase):   # the fg_* rows (the motion-vector frame ge
         self.assertEqual((rc, out), (0, ''))
         self.assertIn('#define DM_GAME_FG_FEATURES 0x10', h)
 
+    def test_ui_src_ndsr(self):   # fg_ui_src ndsr / fg_ui_alpha 1: their lines only with their rows (no line for keys / 0, so other headers are unchanged)
+        rc, out, h = self.text('dlss_standin\t1\nfg_mv\ton\nfg_ui_src\tndsr\nfg_ui_alpha\t1\n')
+        self.assertEqual((rc, out), (0, ''))
+        for line in ('#define DM_GAME_FG_MV 1', '#define DM_GAME_FG_UI_PRE 0x0ull', '#define DM_GAME_FG_UI_SRC 1', '#define DM_GAME_FG_UI_ALPHA 1'):
+            self.assertIn(line, h)
+        rc, out, h = self.text('dlss_standin\t1\nfg_mv\ton\nfg_ui_src\tkeys\nfg_ui_alpha\t0\n')
+        self.assertEqual((rc, out), (0, ''))
+        self.assertNotIn('DM_GAME_FG_UI_SRC', h)
+        self.assertNotIn('DM_GAME_FG_UI_ALPHA', h)
+
     def test_fefw_profile(self):   # the game's rows are what the engine ran on before they moved out of the code
         sys.path.insert(0, str(REPO / 'dm/games'))
         import game
@@ -492,6 +502,8 @@ class FrameGen(unittest.TestCase):   # the fg_* rows (the motion-vector frame ge
                           (self.PRE + self.LAY + 'fg_feature\tuiflow\nfg_feature\tuismall\n', 'uismall is a rule of uigate'),
                           ('fg_feature\tstaticz\n', 'staticz is a rule of static'), ('fg_feature\tstfix\n', 'stfix is a rule of static'), ('fg_feature\tonespill\n', 'onespill is a rule of bothu'), ('fg_feature\tcut\nfg_feature\tcut\n', 'cut twice'),
                           ('fg_tune\tratio=0.05\n', 'fg_tune takes <name> <value>'), ('fg_tune\tfill\t7\n', 'fg_tune fill takes a whole number from 0 to 6'),
+                          ('fg_ui_src\twindow\n', 'fg_ui_src must be keys or ndsr'), ('fg_ui_src\tndsr\n' + self.PRE + self.LAY, 'no fg_ui_pre / fg_ui_layer rows'),
+                          ('fg_ui_alpha\t2\nfg_ui_src\tndsr\n', 'fg_ui_alpha must be 0 or 1'), ('fg_ui_alpha\t1\n', 'needs fg_ui_src ndsr'), ('fg_ui_src\tndsr\nfg_ui_src\tkeys\n', 'one row at most'),
                           ('fg_tune\tuisinteg\t1\n', '(0 or 2)'), ('fg_tune\ttol\t40\nfg_tune\ttol\t41\n', 'fg_tune tol twice'), ('fg_mv\ton\nfg_mv\toff\n', 'one row at most')):
             rc, out, _ = self.text(rows)
             self.assertNotEqual(rc, 0, rows)
