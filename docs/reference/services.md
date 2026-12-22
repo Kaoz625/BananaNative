@@ -187,8 +187,15 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Symptom:** `game called nn::diag abort: Result 0x7802` (`MountNameAlreadyExists`) when a game mounts a RAM disk under a name it has just unmounted.
 - **Cause:** the host's mount table is permanent and `nn::fs::Unmount` did nothing. `nn::fs::MountRamDisk` has no host version, so it runs in `sdk` and registers in the SDK's own table, and the no-op left that entry there while the game freed the disk's buffer.
 - **Fix:** `h_fs_Unmount` leaves a host mount alone and sends any other name to the SDK: its `IsMounted`, then its `Unmount` if it holds the name (the SDK's `Unmount` aborts on a name it does not hold). `guest_sym` gives the module's own definitions, not the host's take-overs. A name in neither table stays a no-op. `t_fs.c` covers each case.
-- **Note:** this makes such a mount releasable, not usable. The host's file calls and `IsMounted` answer from the host's table only, so a file path on a RAM disk is "path not found". A game that needs the files back would need those calls routed to the SDK as well; none is known.
+- **Note:** the file calls on such a mount now reach the SDK too: [File calls on a mount in the SDK's own table](#file-calls-on-a-mount-in-the-sdks-own-table).
 - **Found on:** [Paper Mario: The Thousand-Year Door](../../dm/games/0100ECD018EBE000/README.md) ([GitHub issue #1012](https://github.com/seedds/nxnative/issues/1012)).
+
+### File calls on a mount in the SDK's own table
+
+- **Symptom:** the game reports `game called nn::diag abort: Result 0x202` after `DM_FS=1` logs missing files on a mount absent from the host table.
+- **Cause:** `nn::fs::MountRamDisk` runs in the SDK. It registers the disk in [the SDK's own mount table](#a-mount-in-the-sdks-own-table-stays-until-the-sdk-releases-it). Host file operations consulted only the host table.
+- **Fix:** `sdk_path_call` in `hle_fs.c` checks the host first. When only the SDK owns a mount, the host calls the SDK definition through `guest_sym` after releasing the host lock. It tracks up to 256 SDK file and directory handles and routes operations back to their owner until close. If the table fills, it closes the new handle and fails the open. The existing cross-mount rename check runs before dispatch. The regression tests in `t_fs.c` cover both tables.
+- **Found on:** [Nintendo Switch Sports Resort](../../dm/games/04008E001F098000/README.md#found-on-this-game).
 
 ### File handles with low bits set, and backslash paths
 
