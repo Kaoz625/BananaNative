@@ -201,6 +201,8 @@ The v1114112 NX and NUP scans returned identical tables for 19,592 shaders. The 
 
 ## Found on this game
 
+- [Vulkan texture scans overcount pixels](../../../docs/reference/rendering.md#vulkan-texture-scans-overcount-pixels). In the shrine on Qualcomm, 225 of 2,232 attachment scans exceeded the image size with aligned offsets alone. Separate descriptor sets brought this to zero in 1,395 scans.
+
 - [Duplicate colour attachments](../../../docs/reference/rendering.md#duplicate-colour-views-lose-the-written-tile) in Maka Rah and Kaya Wan. Open for Android verification on both driver families. Upstream still saw a dark scene on the system driver.
 
 - [An early display-link wake logs zero lateness](../../../docs/reference/frame-rate.md#an-early-display-link-wake-logs-zero-lateness) (resolved in the host, from PR #1041).
