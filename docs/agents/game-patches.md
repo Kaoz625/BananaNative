@@ -1187,7 +1187,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - gate 57389 at `+0x1175100`: ml::LayoutRenderer::bindTarget exit #5 (str wzr,[x19,#0x77c]): clears screen-target bind flag
   - gate 73773 at `+0x1175b60`: ml::LayoutRenderer::bindMainTarget tail-call (ldr x9,[x0,#0x438]): one-shot screen-target bind flag when [x0,#0x438]==0
   - gate 65581 at `+0xfbbabc`: SetViewport (ldp s0,s1,[x0]): centers the {x,y,w,h} viewport/scissor at [x0] while inside LayoutRenderer target bind
-  - host [xc3_wide.c:20](../../dm/host/android/xc3_wide.c#L20): build check
+  - host [xc3_wide.c:24](../../dm/host/android/xc3_wide.c#L24): build check
   - host [docked_sr.h:33](../../dm/host/docked_sr.h#L33): build check
 
 ### Xenoblade Chronicles X: Definitive Edition

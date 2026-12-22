@@ -4,15 +4,19 @@
 // The game draws a 16:9 frame whatever the screen; Game settings > Aspect ratio / Screen shape fit that frame into DM_VK_PICTURE_ASPECT=<w>:<h> (vka_present.c). See wide_shape.h.
 // Gate frame (entry.S dm_gate): x0..x30 at r[0..30], q0..q31 at r[32 + 2 * n]; a write to a register takes effect when the gate returns.
 //
-// Nine observation gates use OBS_XC3_WIDE (site kind in parameter bits 5 up):
+// Ten site kinds across 17 observation gates use OBS_XC3_WIDE (site kind in parameter bits 5 up):
 //   kind 0  ml::ScnRenderCam::update (main+0xfccfb4, ldr s31,[x19]): s4 holds freshly computed aspect = w / h, s6 holds freshly computed fovy in radians (from fw::Camera +0x1f8).
 //           Wider than 16:9 (Hor+): s4 becomes A; vertical FOV stays. Narrower (Vert+): s4 becomes A and s6 becomes 2 * ws_vertplus_half(tan(s6 / 2), A), keeping horizontal reach.
 //           Everything downstream in the 3D renderer (gProj, gInvProj, gViewProj, gScreenToViewPos, gViewFovTan, frustum culling 0xfcb6c0) derives from s4 and s6.
 //   kind 1  Secondary render camera snapshot (main+0xfdaf18, str s0,[x0,#0x3cc]): s8 holds aspect (already stored at [x0,#0x3c8]) and s0 holds fovy in radians.
 //   kind 2/3  ml::ScnObjCam setup (main+0x127a780 / main+0x127a7a8): hardcoded 16:9 aspect in w8 -> A, and fovy_rad in s0 -> Vert+ when narrower.
 //   kind 4/5  ml::LayoutRenderer SetViewport sites (five `stp s0,s1,[sp,#0x10]` before `bl #0xfbbaa0`, which calls SetViewport and SetScissor with x0 = sp+8 = {x, y, w, h}):
-//             keeps the 1920x1080 2D UI layer centered in the middle 16:9 of the screen target (offscreen UI targets where [x19,#0x784] != 0 are untouched). Leaving fw::Camera at
-//             16:9 means world-to-screen markers projected by fw::Camera into the 16:9 UI canvas map back through the squeezed viewport to the exact 3D world positions.
+//             keeps the 1920x1080 2D UI layer centered in the middle 16:9 of the screen target. [x19,#0x784] is the pass slot set by ml::LayoutRenderer::begin (main+0x1174e20):
+//             slot 0 is the final display framebuffer pass (main+0x1149960, no depth) and slot 1 is the scene colour+depth framebuffer pass (main+0x11498b0), both full-screen targets
+//             indexing scr_w/scr_h at +0x7b8/+0x7c4; slots > 1 and offscreen UI render targets ([x19,#0x438] != 0) are untouched. Leaving fw::Camera at 16:9 means world-to-screen
+//             markers projected by fw::Camera into the 16:9 UI canvas map back through the squeezed viewport to the exact 3D world positions.
+//   kind 6/7/8/9  ml::LayoutRenderer::bindTarget (main+0x1175060..0x1175100) and bindMainTarget (main+0x1175b60) -> SetViewport (main+0xfbbabc): keeps the centered 16:9 viewport
+//             when SetRenderTargets resets viewport/scissor on a screen target (offscreen UI targets where [x0,#0x438] != 0 and MRT-only binds are untouched).
 //
 // The picture shape is read once at start (restart to change it, as the launcher does). Not set, invalid, or within 0.02 of 16:9: the game stays as it made it.
 #include "wide_shape.h"
@@ -89,6 +93,9 @@ static void ui_viewport(uint64_t *r, int has_lr) {
     if (has_lr) {
         uint64_t lr = r[19];
         if (!lr || (lr & 3)) return;
+        uint64_t off_rt = 0;
+        memcpy(&off_rt, (const void *)(uintptr_t)(lr + LR_OFF_RT), 8);
+        if (off_rt) return;
         uint8_t sub = *(const uint8_t *)(uintptr_t)(lr + LR_SUBRT);
         if (sub > 1) return;
         sw = ws_rdf(lr + LR_SCR_W + 4u * sub);
