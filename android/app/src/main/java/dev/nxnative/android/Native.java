@@ -110,6 +110,8 @@ final class Native {
 
     /** Whether the host is paused (4 until 5; nxhost_paused): 1 or 0, -1 when this host has no such entry point. */
     static native int paused();
+    /** Blocking Stop request. Returns 0 unlocked, 1 released, 2 timed out, or -1 without host support. */
+    static native int requestExit(int timeoutMs);
 
     static native void audioInterrupt(boolean on);
 

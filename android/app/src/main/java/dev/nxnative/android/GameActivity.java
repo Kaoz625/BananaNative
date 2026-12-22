@@ -1478,9 +1478,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     void end() {
         ExitWatch.stopped();   // first, as before: the launcher never takes this end for an unexpected one
-        backToFrontend();
-        finishAndRemoveTask();   // the game's own task (taskAffinity <application ID>.game) leaves Recents with it
-        endProcess();   // now, not at onDestroy: Android may hold a finishing screen's destroy until the next one is idle
+        if (switching) return;
+        ExitRequest.then(() -> {
+            backToFrontend();
+            finishAndRemoveTask();
+            endProcess();
+        });
     }
 
     // ---- Programs of one game (ProgramSwitch): DM_EXEC_OUT for every game, and for a start the game's own oe::ExecuteProgram asked for, the program, its parameters and the one before ----
@@ -1551,7 +1554,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * other finish, such as its task removed from Recents or a system finish). The process ends as Stop always ended it, so no host runs on without a screen
      * (holding the save's lock and its memory, and catching the next Play of another game: Native.load refuses it). Saves are as safe as at Stop: each commit is
      * journaled by the host (plat_android.c) and recovered at the next start (SaveStore.recover). Home's card comes back to Recents (GameReturn.homeInRecents)
-     * for a frontend's game, whose end shows no Home to do it. Twice (end(), then its onDestroy) is harmless
+     * for a frontend's game, whose end shows no Home to do it. ExitRequest coalesces end() and onDestroy
      */
     private void endProcess() {
         ExitWatch.stopped();   // once per process: the player's end, not one to tell as unexpected
@@ -1589,7 +1592,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         boolean ends = RunGuard.endsProcess(isFinishing(), isChangingConfigurations()) && !switching;   // a program switch: the host ends the process with its graceful exit
         super.onDestroy();
-        if (ends) endProcess();
+        if (ends) ExitRequest.then(this::endProcess);
     }
 
     /**
