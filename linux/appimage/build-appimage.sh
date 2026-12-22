@@ -66,5 +66,10 @@ AIT="$TOOLS/appimagetool-$APPIMAGETOOL_VERSION"; RT="$TOOLS/runtime-aarch64-$RUN
 fetch "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage" "$AIT" "$APPIMAGETOOL_SHA256"; chmod +x "$AIT"
 fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-aarch64" "$RT" "$RUNTIME_SHA256"
 IMG="$OUT/BananaNative-$VER-aarch64.AppImage"
-ARCH=aarch64 "$AIT" --appimage-extract-and-run --no-appstream --runtime-file "$RT" "$APPDIR" "$IMG" 2>&1 | tail -3
+# (not piped, as the host build above: with appimagetool's status lost, a failure went on to list the image an earlier run of this version had left, and ended well.
+# The image is written beside its name and renamed when it is whole, so that earlier one stays as it was until then)
+ARCH=aarch64 "$AIT" --appimage-extract-and-run --no-appstream --runtime-file "$RT" "$APPDIR" "$IMG.part" > "$OUT/appimagetool.log" 2>&1 ||
+  { tail -20 "$OUT/appimagetool.log"; rm -f "$IMG.part"; echo "[RED] appimagetool failed: no AppImage made"; exit 1; }
+tail -3 "$OUT/appimagetool.log"
+mv "$IMG.part" "$IMG"
 ls -la "$IMG"
