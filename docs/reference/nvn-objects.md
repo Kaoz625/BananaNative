@@ -990,3 +990,10 @@ Games read this count as a position in their own command memory and size their h
 - **Cause:** Adding signed indices can overflow. Guest command memory can also change after recording, before compact expansion or replay.
 - **Fix:** Check the first slot and remaining capacity without signed addition. Skip empty ranges, check compact payload length before expansion, and validate ranges again in the shared Vulkan and Metal replay helpers.
 - **Found on:** [Peanuts Native #3485](https://github.com/igawa6/peanuts-native/commit/fae237efa3cb97aee4daa86ea53d29e32aad9878) and the synthetic command tests in `t_nvn.c`.
+
+### CPU flush registrations outlive reinitialized textures
+
+- **Symptom:** Repeated initialization grows the registration list, and finalizing a copy can prevent upload of a live texture.
+- **Cause:** The flush registry followed Finalize calls while Vulkan tracks the lifetime of the original serial.
+- **Fix:** Share one release path, check the ownership result and remove the serial after dropping the backend lock. Keep the range index and linear fallback consistent.
+- **Found on:** Dragon Ball Sparking! ZERO upstream. Tested with copied objects and repeated initialization.
