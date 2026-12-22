@@ -2550,3 +2550,54 @@ fail:
     free(out.w);
     return NULL;
 }
+
+// A translated table of coefficients can contain thousands of single-store
+// selections. Flatten only private scalar temporaries immediately read back.
+// Keep the store for subsequent users. Neither arm has any observable access.
+uint32_t *vka_spv_local_selects(const uint32_t *w, size_t nw, size_t *out_nw) {
+    *out_nw = 0;
+    if (nw < 25 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff) return NULL;
+    uint32_t bound = w[3], next = bound;
+    typedef struct { unsigned refs; unsigned char local, scalar, decorated; } info;
+    info *id = calloc(bound, sizeof *id);
+    if (!id) return NULL;
+    vec_t out = {0};
+    size_t from = 0;
+    for (size_t i = 5, n; i < nw; i += n) {
+        n = w[i] >> 16;
+        unsigned op = w[i] & 65535;
+        if (!n || n > nw-i || op == OpPhi || op == 74 /* OpGroupDecorate */) goto fail;
+        // Count definitions too. A coincident literal can only prevent a fold.
+        for (size_t j = 1; j < n; j++)
+            if (w[i+j] < bound) id[w[i+j]].refs++;
+        if (op == OpVariable && n >= 4 && w[i+3] == 7 && w[i+2] < bound) id[w[i+2]].local = 1;
+        if ((op == OpTypeFloat || op == OpTypeInt) && n >= 3 && w[i+1] < bound) id[w[i+1]].scalar = 1;
+        if (op == OpDecorate && n >= 3 && w[i+1] < bound) id[w[i+1]].decorated = 1;
+    }
+    for (size_t i = 5; i + 20 <= nw; i += w[i] >> 16) {
+        const uint32_t *p = w+i;
+        if (p[0] != (3u<<16 | OpSelectionMerge) || p[2] ||
+            p[3] != (4u<<16 | OpBranchConditional) || p[6] != p[1] ||
+            p[7] != (2u<<16 | OpLabel) || p[8] != p[5] ||
+            p[9] != (3u<<16 | OpStore) || p[12] != (2u<<16 | OpBranch) || p[13] != p[1] ||
+            p[14] != (2u<<16 | OpLabel) || p[15] != p[1] ||
+            p[16] != (4u<<16 | OpLoad) || p[19] != p[10]) continue;
+        uint32_t var = p[10], type = p[17];
+        if (p[1] >= bound || p[5] >= bound || var >= bound || type >= bound ||
+            id[p[1]].refs != 4 || id[p[5]].refs != 2 || !id[var].local ||
+            id[var].decorated || !id[type].scalar || next >= 0x3fffff) continue;
+        uint32_t repl[] = {4u<<16 | OpLoad, type, next, var,
+                           6u<<16 | OpSelect, type, p[18], p[4], p[11], next,
+                           3u<<16 | OpStore, var, p[18]};
+        if (!put_n(&out, w+from, i-from) || !put_n(&out, repl, 13)) goto fail;
+        next++;
+        from = i+20;
+    }
+    if (!from || !put_n(&out, w+from, nw-from)) goto fail;
+    out.w[3] = next;
+    *out_nw = out.n;
+    free(id);
+    return out.w;
+fail:
+    free(id); free(out.w); return NULL;
+}

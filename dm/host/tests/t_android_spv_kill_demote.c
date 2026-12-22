@@ -310,8 +310,34 @@ static void reduction(void) {
     CHECK(!r && !on, "cannot hoist next predicate"); free(r);
 }
 
+static void local_selects(void) {
+    uint32_t w[128]; size_t n = 0, on;
+    ADD(0x07230203,V13,0,BOUND,0, OP(17,2),1, OP(14,3),0,1);
+    ADD(OP(15,5),5,MAIN,0x6e69616d,0, OP(16,6),MAIN,17,1,1,1);
+    ADD(OP(19,2),1, OP(33,3),2,1, OP(20,2),3, OP(21,4),4,32,0);
+    ADD(OP(32,4),5,7,4, OP(43,4),4,6,2, OP(43,4),4,7,9, OP(41,3),3,8);
+    ADD(OP(54,5),1,MAIN,0,2, OP(248,2),ENTRY, OP(59,4),5,20,7, OP(62,3),20,6);
+    size_t i = n;
+    ADD(OP(247,3),36,0, OP(250,4),8,35,36, OP(248,2),35, OP(62,3),20,7);
+    ADD(OP(249,2),36, OP(248,2),36, OP(61,4),4,37,20, OP(253,1), OP(56,1));
+    validate(w,n);
+    uint32_t *r = vka_spv_local_selects(w,n,&on);
+    CHECK(r && on == n-7, "flatten local assignment");
+    if (r) {
+        validate(r,on);
+        CHECK(r[i+4] == OP(169,6) && r[i+7] == 8 && r[i+8] == 7 &&
+              r[i+9] == BOUND && r[i+12] == 37, "select new value on true and keep the store");
+        free(r);
+    }
+    w[i+19] = 21;
+    CHECK(!vka_spv_local_selects(w,n,&on), "different load");
+    w[i+19] = 20; w[i-4] = 4;
+    CHECK(!vka_spv_local_selects(w,n,&on), "never speculate workgroup accesses");
+}
+
 int main(void) {
     have_val = system("spirv-val --version >/dev/null 2>&1") == 0;
+    local_selects();
     reduction();
     {   // The read-only depth-bounds variant keeps discard and adds exactly one execution mode.
         uint32_t w[512]; size_t nw = shape_a(w, V13, 0), on = 0;

@@ -597,6 +597,14 @@ static uint32_t *lib_words(const vka_shlib *L, const dmsh_vk_entry *e, const dms
             static _Atomic int n; if (!atomic_fetch_add(&n, 1)) VLOG("shaderInt64: none on this device: modules that use 64-bit integers only for buffer addresses are made without them, as SPIR-V 1.5 (the first: %016llx)", key);
         } else { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("shader %016llx: uses 64-bit integers %s and the device has no shaderInt64: its pipelines are refused", key, e2[0] ? e2 : "beyond buffer addresses"); }
     }
+    if (w && e && e->stage == DMSH_VK_STAGE_CS && V.qcom_old && *nb >= 256*1024) {
+        size_t on = 0;
+        uint32_t *flat = vka_spv_local_selects(w, *nb / 4, &on);
+        if (flat) {
+            VLOG("compute %016llx: flattened local selections (%zu to %zu words)", (unsigned long long)e->key, *nb / 4, on);
+            free(w); w = flat; *nb = on * 4;
+        }
+    }
     if (w && e && e->stage == DMSH_VK_STAGE_CS && e->shared) {
         size_t on = 0;
         uint32_t *fixed = vka_spv_reduction_barriers(w, *nb / 4, &on);
