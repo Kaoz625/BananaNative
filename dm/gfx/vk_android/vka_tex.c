@@ -339,7 +339,7 @@ static vka_img *g_lrz_prev;   // the depth image of the last pass that had one (
 // finalizes and makes again its half- and quarter-resolution targets' texture objects: one 960x540 target was made 118 times in 30 s, and 1.5-3 GiB of images were made
 // per 30 s, most of them made before. Only the Finalize path parks (g_park_ok); an eviction, a pool's drop or the expiry lets the image go at once
 enum { PARK_N = 256 };
-static struct { vka_img *im; uint64_t frame; } g_park[PARK_N];
+static struct { vka_img *im; uint64_t frame; int frame_only; } g_park[PARK_N];
 static int g_npark, g_park_ok; static uint64_t g_park_n, g_park_revived, g_park_expired;   // (under g_tmu)
 static uint64_t g_sup_n, g_sup_ev;   // DM_VK_IMG_SUPERSEDE: GPU-written images marked superseded, and evicted so (under g_tmu)
 static int park_frames(const vka_img *im, int configured) {
@@ -348,9 +348,16 @@ static int park_frames(const vka_img *im, int configured) {
 }
 static int park_add(vka_img *im) {
     int configured = VKA_ENV("DM_VK_IMG_PARK", -1);
-    if (!park_frames(im, configured) || g_npark >= (configured < 0 ? 32 : PARK_N)) return 0;
+    if (!park_frames(im, configured) || g_npark >= PARK_N) return 0;
+    uint64_t frame = vka_frame();
+    // A resolution change can retire a full set of targets while the replay still reads this frame's draws.
+    // Keep the 32-entry reuse budget across frames. Beyond it, retain only GPU storage touched in the current
+    // frame, until the next frame's first prune. Otherwise a later sample can recreate the same target empty.
+    int frame_only = configured < 0 && g_npark >= 32;
+    if (frame_only && (!frame || im->last_frame != frame)) return 0;
+    g_park[g_npark].frame_only = frame_only;
     // The parking list takes the texture reference as it stands. A concurrent view keeps its own reference.
-    g_park[g_npark].im = im; g_park[g_npark].frame = vka_frame(); g_npark++; g_park_n++; return 1;
+    g_park[g_npark].im = im; g_park[g_npark].frame = frame; g_npark++; g_park_n++; return 1;
 }
 static int park_del(vka_img *im) { for (int i = 0; i < g_npark; i++) if (g_park[i].im == im) { g_park[i] = g_park[--g_npark]; return 1; } return 0; }
 static void unref_locked(vka_img *im) {
@@ -377,7 +384,7 @@ static void park_expire(uint64_t cur) {   // caller holds g_tmu: parked images p
     int configured = VKA_ENV("DM_VK_IMG_PARK", -1);
     for (int i = 0; i < g_npark; ) {
         vka_img *im = g_park[i].im;
-        if (cur - g_park[i].frame >= (uint64_t)park_frames(im, configured)) { g_park[i] = g_park[--g_npark]; g_park_expired++; unref_locked(im); }
+        if ((g_park[i].frame_only && cur != g_park[i].frame) || cur - g_park[i].frame >= (uint64_t)park_frames(im, configured)) { g_park[i] = g_park[--g_npark]; g_park_expired++; unref_locked(im); }
         else i++;
     }
 }

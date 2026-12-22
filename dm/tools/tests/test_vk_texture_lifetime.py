@@ -25,7 +25,7 @@ class TextureLifetime(unittest.TestCase):
 #include <stddef.h>
 typedef struct vka_img {
     int refs, holds, gpu_owned, mem, is_video, soft, nkids, smap_n;
-    uint64_t bytes, soft_saved, last_fence;
+    uint64_t bytes, soft_saved, last_fence, last_frame;
     struct vka_img *par, *zold;
 } vka_img;
 static int g_nbig, g_soft_n, destroyed, keep = -1;
@@ -79,6 +79,24 @@ int main(void) {
     assert(!g_npark && shared.refs == 1);
     release_view_locked(&shared);
     assert(destroyed == 2 && retired == 25);
+
+    // A burst of Finalize calls fills the reuse list during a change of render resolution.
+    keep = -1;
+    vka_img targets[35];
+    for (int i = 0; i < 35; i++) {
+        targets[i] = (vka_img){.refs=1, .smap_n=1, .gpu_owned=1, .mem=1, .last_frame=i == 34 ? 9 : 10};
+        finalize(&targets[i]);
+    }
+    assert(g_npark == 34 && destroyed == 3);  // the older target did not displace a current one
+    park_expire(10);
+    assert(g_npark == 34 && park_del(&targets[32]));
+    assert(targets[32].refs == 1);  // reuse for sampling in the same frame
+    park_expire(11);
+    assert(g_npark == 32 && destroyed == 4 && !targets[33].refs);
+    park_expire(12);
+    assert(!g_npark && destroyed == 36);
+    unref_locked(&targets[32]);
+    assert(destroyed == 37);
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
