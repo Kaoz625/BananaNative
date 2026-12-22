@@ -262,6 +262,7 @@ typedef struct { uint64_t id; uint8_t has_v; view_t v; } rt_att;
 typedef struct { uint8_t n; int has; rt_att c[8], d; } rt_key;
 static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut;   // classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: the DM_VK_RP_AREA mode that narrowed the area (rp_area_fits checks by it)
+    int depth_color;   // slot zero is private to the depth-only driver workaround
     uint8_t omitted;   // duplicate slots left empty until a later draw needs them
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
     vka_img *cim[8]; uint32_t clv[8], cl0[8]; int nci;   // the colour attachments (DM_VK_NANSCAN)
@@ -784,6 +785,28 @@ static uint8_t draw_rast_colors(const vka_shader *fs, const vka_dstate *d) {
     return writes;
 }
 
+// On Qualcomm 512.676 a D16 pass writing only FragDepth can lose its interpolants.
+// Both a live colour output and a writable attachment are needed. Reuse an R8 image
+// by size class so changing dynamic resolution does not allocate a new image each frame.
+// The replay thread records these passes in order. The image is never sampled.
+static vka_img *depth_color_image(uint32_t w, uint32_t h) {
+    static tex_t targets[16];
+    unsigned i = 0;
+    while ((1u << i) < w || (1u << i) < h) {
+        if (++i == 16) return NULL;
+    }
+    tex_t *t = &targets[i];
+    if (!t->serial) {
+        t->d.target = NVN_TEXTURE_TARGET_2D; t->d.format = 0x01;   // R8_UNORM
+        t->d.width = t->d.height = 1u << i; t->d.depth = t->d.levels = 1;
+        t->d.gob_order = vka_gob_order();
+        nvn_tex_layout(&t->d, &t->L);
+        t->serial = nvn_new_serial();
+    }
+    vka_img *im = vka_tex_get(t, g_cb);
+    return im && (im->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) && vka_tex_own(im, g_cb) ? im : NULL;
+}
+
 static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const vka_dstate *d, int vp_unbound, const vka_shader *fs) {
     if (R.on) { if (rp_area_fits(sc, has_sc, d, rt, has_rt, vp_unbound)) return 1; vka_rp_end(); }   // a draw outside a narrowed area ends it (a SET_RT of other targets did already: draw_body)
     if (vka_ind_split()) { void vka_part_split(void); vka_part_split(); }   // DM_VK_IND_PEEK=4: the work before this pass in a part of its own (ind_peek)
@@ -794,6 +817,29 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     memset(&R, 0, sizeof R);
     R.rt = rt_key_of(rt, has_rt);
     int n = has_rt ? (rt->n < 8 ? rt->n : 8) : 0;
+    // Even with guest colour targets bound, zero write masks trigger the same
+    // driver path. Finish their clears and keep only their bounds for this draw.
+    int depth_color = has_rt && rt->depth && fs && fs->depth_color && d->ds.dt && d->ds.dw && !d->rast_discard;
+    if (depth_color && n) {
+        vka_img *z = vka_tex_get(rt->depth, g_cb);
+        if (z && z->f.vk == VK_FORMAT_D16_UNORM && z->samples == 1) {
+            uint32_t lv, l0, nl;
+            rt_range(z, &rt->dview, rt->has_dview, &lv, &l0, &nl);
+            if (nl == 1) {
+                if (PC.n) pc_flush();
+                for (int i = 0; i < n; i++) if (rt->color[i]) {
+                    vka_img *im = vka_tex_get(rt->color[i], g_cb);
+                    if (!im) continue;
+                    rt_range(im, &rt->cview[i], rt->has_cview[i], &lv, &l0, &nl);
+                    if (!nl) continue;
+                    uint32_t cw = im->w >> lv, ch = im->h >> lv;
+                    if (cw < w) w = cw ? cw : 1;
+                    if (ch < h) h = ch ? ch : 1;
+                }
+                n = 0;
+            }
+        }
+    }
     for (int i = 0; i < n; i++) {
         ca[i] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
         R.cf[i] = VK_FORMAT_UNDEFINED;
@@ -912,6 +958,17 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     if ((dp || sp) && VKA_ENV("DM_VK_LRZ_TOUCH", 0)) vka_lrz_touch(g_cb, s_im[8], dp && da.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD);   // Adreno LRZ (vka_tex.c), outside the pass
     #undef INAREA
     #undef WHOLE
+    if (depth_color && !n && R.df == VK_FORMAT_D16_UNORM && layers == 1 && samples == 1) {
+        R.depth_color = 1;   // restore guest targets on the next colour draw even if allocation fails
+        vka_img *im = depth_color_image(w, h);
+        VkImageView view = im ? vka_view(im, im->f.view, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1, NULL) : VK_NULL_HANDLE;
+        if (view) {
+            ca[0] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = view,
+                .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE};
+            R.ncolor = n = 1; R.cf[0] = im->f.view;
+            s_im[0] = im; s_nl[0] = 1;
+        } else VRED_ONCE("no colour attachment for the D16 depth-only driver workaround");
+    }
     vka_tex_feedback(fb_im, fb_lv, nfb);
     VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = R.area, .layerCount = layers, .colorAttachmentCount = (uint32_t)n, .pColorAttachments = ca,
                           .pDepthAttachment = dp, .pStencilAttachment = sp};
@@ -1982,7 +2039,7 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
         if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 16) VRED("shader %016llx: %s; skipped", (unsigned long long)s->key, g_wk.why[st]); return 0; }
         any_pool |= g_wk.pool[st];
         int depth_copy = st == 1 && V.qcom_old && s->key == DM_GAME_DEPTH_COPY_FS &&
-                         sh[0] && sh[0]->key == DM_GAME_DEPTH_COPY_VS && !sh[2] && !sh[3] && !sh[4] && !R.ncolor && R.df &&
+                         sh[0] && sh[0]->key == DM_GAME_DEPTH_COPY_VS && !sh[2] && !sh[3] && !sh[4] && (!R.ncolor || R.depth_color) && R.df &&
                          vka_depth_copy_module(s->lib, s->e);
         if (!stage_writes(d, st, s, g_wk.r[st], n, g_wk.pool[st], st == 5 ? c0 : NULL, depth_copy)) return 0;
     }
@@ -3109,6 +3166,11 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         vka_nan_inputs(g_cb, ims, bs, ts, m, tstats);
     }
     int vp_unbound = mesh || sh[2] || sh[4] || d->poly.mode != NVN_POLYGON_MODE_FILL || topo_class(topo) != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST || vka_vertex_hook != NULL;   // (the scissor still bounds it)
+    // Switch back to the guest attachments before any later colour draw.
+    if (R.on && R.df == VK_FORMAT_D16_UNORM && R.layers == 1 && R.samples == 1) {
+        int need = sh[1] && sh[1]->depth_color && d->ds.dt && d->ds.dw && !d->rast_discard;
+        if (need != R.depth_color) vka_rp_end();
+    }
     int fresh = !R.on;
     if (!rp_begin(rt, has_rt, sc, has_sc, d, vp_unbound, sh[1])) { g_skipped++; return; }
     if (fresh && R.rt_cont && (R.df || R.sf)) {   // it opened with clears a SET_RT of these targets came after: a draw sampling a cleared plane reads them stored, from a pass begun again
@@ -3169,6 +3231,10 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     int src1_used = 0;
     for (uint32_t i = 0; i < R.ncolor; i++) {
         k.cfmt[i] = R.cf[i];
+        if (R.depth_color) {
+            if (fs && fs->depth_color) k.att[i].mask = VK_COLOR_COMPONENT_R_BIT;
+            continue;
+        }
         if (!R.cf[i]) continue;
         uint32_t m = d->chmask.mask >> (4 * i) & 0xf;
         // In a dual-source module output 1 feeds target 0's blend, so target 1 keeps its contents.

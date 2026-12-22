@@ -487,6 +487,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** driver workaround in `vka_draw.c`. For depth writes with no colour writes, a float fragment output with alpha at location zero and an R11G11B10 float target there, select just alpha in the pipeline write mask. That format has no alpha storage, so RGB stays untouched. The depth test, shader discards and pipeline wait policy stay unchanged.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on Adreno 740.
 
+### Depth-only material masks read back as zero on Adreno
+
+- **Symptom:** lights and the HUD remain visible over an almost black scene. A D16 mask is zero and subsequent EQUAL draws fail.
+- **Cause:** on Qualcomm 512.676, a fragment shader writing only FragDepth produced incorrect depth values from interpolated inputs. The same calculation worked on Turnip and with a live colour write on Qualcomm. An unused output or an attachment alone did not help. The internal driver cause remains open.
+- **Fix:** on older Qualcomm drivers, mirror direct FragDepth stores to a private R8 image for single-layer, single-sample D16 draws with no other shader output. Finish pending clears and retain the bounds of any guest colour targets. Restore them for subsequent colour draws. Reuse the image by size class and discard its contents. Guest depth calculations and comparisons stay intact.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) on Adreno 740.
+
 ### Depth copy interpolation on older Qualcomm drivers (Android)
 
 - **Symptom:** a full-screen depth copy writes a grid of near and far values over smooth sky. Lights tested against it disappear in square patches.
