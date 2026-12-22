@@ -27,6 +27,18 @@ add_custom_command(OUTPUT ${GEN}/depth_copy_words.h
   COMMAND ${NX_GLSLC} -O --target-env=vulkan1.1 -mfmt=c ${DEPTH_COPY} -o ${GEN}/depth_copy_words.h
   DEPENDS ${DEPTH_COPY} VERBATIM)
 add_custom_target(nx_depth_copy DEPENDS ${GEN}/depth_copy_words.h)
+# Generate both halves of the NDSR interface together, outside the source tree.
+set(NDSR_DIR ${GFX}/vk_android)
+set(NDSR_HEADERS ${GEN}/ndsr/vka_ndsr_fsr.h ${GEN}/ndsr/vka_ndsr_sgsr.h)
+add_custom_command(OUTPUT ${NDSR_HEADERS}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}/ndsr
+  COMMAND ${CMAKE_COMMAND} -E env "GLSLC=${NX_GLSLC}"
+          ${Python3_EXECUTABLE} ${NDSR_DIR}/ndsr_spv.py --out-dir ${GEN}/ndsr
+  DEPENDS ${NDSR_DIR}/ndsr_spv.py ${NDSR_DIR}/fsr/ndsr_out.h ${NDSR_DIR}/fsr/ndsr_crop.h
+          ${NDSR_DIR}/fsr/ndsr_easu.comp ${NDSR_DIR}/fsr/ndsr_rcas.comp
+          ${NDSR_DIR}/sgsr/ndsr_sgsr.comp ${NDSR_DIR}/sgsr/sgsr1.h ${NDSR_DIR}/sgsr/sgsr1_body.h
+          ${TP}/fidelityfx-fsr1/ffx_a.h ${TP}/fidelityfx-fsr1/ffx_fsr1.h VERBATIM)
+add_custom_target(nx_ndsr DEPENDS ${NDSR_HEADERS})
 set(RT_WORDS)
 foreach(kernel instances probe)
   set(src ${GFX}/vk_android/rt_${kernel}.comp)
@@ -94,7 +106,7 @@ add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/gam
 
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
 add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_depth_copy nx_rt_words)
+add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_depth_copy nx_ndsr nx_rt_words)
 set_target_properties(nxhost PROPERTIES OUTPUT_NAME nxhost_${GAME})
 target_include_directories(nxhost BEFORE PRIVATE ${SHIM}/include)
 # SDL3 (window, gamepads, audio): headers and library of the target system copied into linux/sysroot, else SDL3 built from source (linux/build.sh)
