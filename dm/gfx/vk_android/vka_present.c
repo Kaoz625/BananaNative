@@ -1178,17 +1178,17 @@ static int present_one(const pq_item *it) {
 // which has nothing to show meanwhile, clears a swapchain image to black and copies the picture into its middle. Buffer, command buffer, fence and semaphore are its own
 // and go at the game's first frame after it (hold_free). Present thread only
 int nx_linux_hold_over(void); int nx_linux_hold_picture(void *dst, size_t cap, int *w, int *h, uint64_t *gen);   // linux/host/front_sdl.c
-static struct { VkCommandPool pool; VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer buf; VkDeviceMemory mem; uint8_t *map; VkDeviceSize cap; uint64_t gen; int up, bad, game; } g_hold;   // game: a frame of the game was shown since the last picture
+static struct { VkCommandPool pool; VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer buf; VkDeviceMemory mem; uint8_t *map; VkDeviceSize cap; uint64_t gen; int up, bad, game, sent; } g_hold;   // game: a frame of the game was shown since the last picture; sent: its fence is in an accepted submission
 static void hold_buf_free(void) {
     if (g_hold.buf) vk.vkDestroyBuffer(V.dev, g_hold.buf, NULL);
     if (g_hold.mem) vk.vkFreeMemory(V.dev, g_hold.mem, NULL);   // unmapped with it
     g_hold.buf = VK_NULL_HANDLE; g_hold.mem = VK_NULL_HANDLE; g_hold.map = NULL; g_hold.cap = 0;
 }
 static int hold_wait(void) {   // 1: its last copy is done (VK_SUCCESS), so the buffer and the command buffer can be used again. Bounded as in present_one
-    if (!g_hold.fence) return 1;
+    if (!g_hold.sent) return 1;   // a fence that was reset and not submitted is never signalled
     while (!vka_hung()) {
         VkResult w = vk.vkWaitForFences(V.dev, 1, &g_hold.fence, VK_TRUE, 100000000ull);
-        if (w == VK_SUCCESS) return 1;
+        if (w == VK_SUCCESS) { g_hold.sent = 0; return 1; }
         if (w == VK_TIMEOUT) continue;
         // A wait error does not establish completion: nothing more is shown, and the objects stay until hold_free has seen the queue idle
         if (w == VK_ERROR_DEVICE_LOST) vka_device_lost("waiting for the compiling-shaders screen's fence");
@@ -1229,6 +1229,7 @@ static int hold_make(VkDeviceSize size) {
         if (!r) r = vk.vkMapMemory(V.dev, g_hold.mem, 0, VK_WHOLE_SIZE, 0, (void **)&g_hold.map);
         if (!r) g_hold.cap = size;
     }
+    if (r == VK_ERROR_DEVICE_LOST) vka_device_lost("making the compiling-shaders screen");
     if (r) { VRED("compiling-shaders screen: %d; the window stays black until the game draws", r); hold_free(); return 0; }
     return 1;
 }
@@ -1248,27 +1249,33 @@ static void hold_show(void) {
     if (r && r != VK_SUBOPTIMAL_KHR) return;   // (a hidden window gives no image: the next turn)
     if (r == VK_SUBOPTIMAL_KHR) suboptimal();
     g_hold.gen = gen; g_hold.game = 0;
-    vk.vkResetFences(V.dev, 1, &g_hold.fence); vk.vkResetCommandBuffer(g_hold.cb, 0);
+    // From here the image is acquired: a step that fails skips the rest, submission included
+    r = vk.vkResetFences(V.dev, 1, &g_hold.fence); if (!r) r = vk.vkResetCommandBuffer(g_hold.cb, 0);
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vk.vkBeginCommandBuffer(g_hold.cb, &bi);
-    VkClearColorValue black = {{0, 0, 0, 1}}; VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    vka_img_barrier(g_hold.cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    vk.vkCmdClearColorImage(g_hold.cb, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
-    vka_img_barrier(g_hold.cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);   // the clear before the copy
-    VkBufferImageCopy rg = {0, (uint32_t)w, (uint32_t)h, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {((int)g_ext.width - w) / 2, ((int)g_ext.height - h) / 2, 0}, {(uint32_t)w, (uint32_t)h, 1}};
-    vk.vkCmdCopyBufferToImage(g_hold.cb, g_hold.buf, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &rg);
-    vka_img_barrier(g_hold.cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-    vk.vkEndCommandBuffer(g_hold.cb);
+    if (!r) r = vk.vkBeginCommandBuffer(g_hold.cb, &bi);
+    if (!r) {
+        VkClearColorValue black = {{0, 0, 0, 1}}; VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vka_img_barrier(g_hold.cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        vk.vkCmdClearColorImage(g_hold.cb, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+        vka_img_barrier(g_hold.cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);   // the clear before the copy
+        VkBufferImageCopy rg = {0, (uint32_t)w, (uint32_t)h, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {((int)g_ext.width - w) / 2, ((int)g_ext.height - h) / 2, 0}, {(uint32_t)w, (uint32_t)h, 1}};
+        vk.vkCmdCopyBufferToImage(g_hold.cb, g_hold.buf, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &rg);
+        vka_img_barrier(g_hold.cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        r = vk.vkEndCommandBuffer(g_hold.cb);
+    }
     VkPipelineStageFlags st = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_hold.acq, .pWaitDstStageMask = &st, .commandBufferCount = 1, .pCommandBuffers = &g_hold.cb,
         .signalSemaphoreCount = 1, .pSignalSemaphores = &g_sdone[idx]};
     VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_sdone[idx], .swapchainCount = 1, .pSwapchains = &g_swap, .pImageIndices = &idx};
-    pthread_mutex_lock(&V.qmu);
-    r = vk.vkQueueSubmit(V.q, 1, &si, g_hold.fence); VkResult pr = r ? r : vk.vkQueuePresentKHR(V.q, &pi);
-    pthread_mutex_unlock(&V.qmu);
+    VkResult pr = r;
+    if (!r) {
+        pthread_mutex_lock(&V.qmu);
+        r = vk.vkQueueSubmit(V.q, 1, &si, g_hold.fence); g_hold.sent = !r; pr = r ? r : vk.vkQueuePresentKHR(V.q, &pi);
+        pthread_mutex_unlock(&V.qmu);
+    }
     if (r == VK_ERROR_DEVICE_LOST || pr == VK_ERROR_DEVICE_LOST) vka_device_lost("the compiling-shaders screen");
-    // bad: its fence, never signalled now, is not waited for again. The acquired image never reached present: a new swapchain before the game's first frame, as in present_one
-    if (r) { VRED("compiling-shaders screen: submission %d", r); g_hold.bad = 1; g_recreate = 1; }
+    // The acquired image never reached present: nothing more is shown, and the game's first frame makes a new swapchain, as in present_one
+    if (r) { VRED("compiling-shaders screen: recording or submission %d", r); g_hold.bad = 1; g_recreate = 1; }
     else if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_recreate = 1;
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
 }
