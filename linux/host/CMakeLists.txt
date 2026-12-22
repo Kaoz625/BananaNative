@@ -27,6 +27,18 @@ add_custom_command(OUTPUT ${GEN}/depth_copy_words.h
   COMMAND ${NX_GLSLC} -O --target-env=vulkan1.1 -mfmt=c ${DEPTH_COPY} -o ${GEN}/depth_copy_words.h
   DEPENDS ${DEPTH_COPY} VERBATIM)
 add_custom_target(nx_depth_copy DEPENDS ${GEN}/depth_copy_words.h)
+# The depth flip before the FSR 3.1 passes, as android/host/CMakeLists.txt builds it: vka_fsr3.c takes the header when it is there (__has_include), so the
+# host builds without this rule but then has no depth flip for a game whose depth is forward Z
+find_program(NX_SPIRV_VAL spirv-val NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+set(FSR_ZFLIP ${GFX}/vk_android/fsr/fsr3_zflip)
+set(FSR_ZFLIP_HEADER ${GEN}/vka_fsr3_zflip_spv.h)
+add_custom_command(OUTPUT ${FSR_ZFLIP_HEADER}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+  COMMAND ${CMAKE_COMMAND} -E env "GLSLC=${NX_GLSLC}" "SPIRV_VAL=${NX_SPIRV_VAL}"
+          ${Python3_EXECUTABLE} ${FSR_ZFLIP}_spv.py -o ${FSR_ZFLIP_HEADER}
+  DEPENDS ${FSR_ZFLIP}.comp ${FSR_ZFLIP}_spv.py VERBATIM)
+add_custom_target(nx_fsr_zflip DEPENDS ${FSR_ZFLIP_HEADER})
+set_property(SOURCE ${GFX}/vk_android/vka_fsr3.c APPEND PROPERTY OBJECT_DEPENDS ${FSR_ZFLIP_HEADER})
 # Generate both halves of the NDSR interface together, outside the source tree.
 set(NDSR_DIR ${GFX}/vk_android)
 set(NDSR_HEADERS ${GEN}/ndsr/vka_ndsr_fsr.h ${GEN}/ndsr/vka_ndsr_sgsr.h)
@@ -106,7 +118,7 @@ add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/gam
 
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
 add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
-add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_depth_copy nx_ndsr nx_rt_words)
+add_dependencies(nxhost nxhost_seed nx_gsr2_convert nx_depth_copy nx_fsr_zflip nx_ndsr nx_rt_words)
 set_target_properties(nxhost PROPERTIES OUTPUT_NAME nxhost_${GAME})
 target_include_directories(nxhost BEFORE PRIVATE ${SHIM}/include)
 # SDL3 (window, gamepads, audio): headers and library of the target system copied into linux/sysroot, else SDL3 built from source (linux/build.sh)
