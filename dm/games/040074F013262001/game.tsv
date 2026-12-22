@@ -91,6 +91,12 @@ fps_limit	60
 # the menu opens (NVN format 0x25, texture flags 0x4 IMAGE only, untracked, a pool the CPU can read); without a write-back the CPU read zeros and the slot showed black.
 # Only that signature is written back (one 320x180 copy when it is drawn); the 320x180 textures with flags 0xc are the save list's slot pictures, filled from the files
 tiled_wb_target	320x180	0x25	0x4
+# Android: arbitrary picture shapes (Game settings > Aspect ratio / Screen shape; DM_VK_PICTURE_ASPECT=<w>:<h>). dm/host/android/xc3_wide.c + patches.py (OBS_XC3_WIDE)
+# adapt ml::ScnRenderCam, secondary camera snapshot and ml::ScnObjCam (Hor+ wider, Vert+ narrower) and center ml::LayoutRenderer's 2D UI viewport in the middle 16:9
+aspect	21:9
+aspect	4:3
+aspect	10:9
+aspect	1:1
 
 # ---- Recommended settings (the launcher, Recommend.java; dm/games/README.md recommend) ----
 # The phone's own Qualcomm driver (driverID 8) -> an installed Turnip (driverID 18). README.md "Recommended settings", one phone (Adreno 830, Turnip Gen8 V39): the first

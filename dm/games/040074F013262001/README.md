@@ -19,6 +19,7 @@ Program 1 of `010074F013262000`, update v786432 (3.0.0). SDK 21.4.4 built for th
 | NDSR stand-ins (no row) | `vka_draw.c` | [V] the game's NDSR network writes an R8G8B8A8_UNORM output, a crop of its 3840x2160 window texture (the rectangles in its push constants). The stand-ins (SGSR 1, FSR 1, the stretch) take that output and the rectangles only with NDSR shader headers of interface 2 (`dm/gfx/vk_android/ndsr_spv.py`); test builds with them drew the full frame on a 12 GB handheld (Adreno 740). With headers of interface 1 the stand-ins work on whole textures, so the picture would show the zoom of its top-left corner again unless the Upscaler is the game's own network [I, read from the source, not run] |
 | `tiled_wb_target 320x180 0x25 0x4` | `game.tsv` | [V] on a phone: the game reads a save's thumbnail with the CPU from a 320x180 render target it draws as the menu opens (format 0x25, texture flags 0x4, untracked, in a pool the CPU can read). Without a write-back the CPU read zeros and a new save slot showed a black thumbnail; with the key that one texture is written back (`twb target: first write-back`), at no measurable cost. `DM_VK_TILED_WB_TARGET=0` turns it off |
 | `window_table` (Resolution rows) | `game.tsv` | [V] the game picks its window crop from a table in main and sizes its DLSS output by a fixed docked ratio; the row writes the crop for the launcher's Resolution, Upscaling quality and Graphics quality ([Resolution](#resolution)) |
+| `aspect` rows (`21:9`, `4:3`, `10:9`, `1:1`) | `game.tsv`, `patches.py`, `xc3_wide.c` | [V] Game settings > Aspect ratio / Screen shape (`DM_VK_PICTURE_ASPECT`): adapts 3D cameras (Hor+ wider, Vert+ narrower) and centers the 2D UI viewport in the middle 16:9 ([Aspect ratio](#aspect-ratio)) |
 | `fps_limit 60` | `game.tsv` | the launcher's frame rate cap ([Frame rate](#frame-rate)) |
 | `recommend driver.id=8 driver=18` | `game.tsv` | [V] Turnip over the phone's own Qualcomm driver ([Recommended settings](#recommended-settings)) |
 | `recommend any upscaler=fsr3` | `game.tsv` | FSR 3.1 as the Upscaler on every phone: the play tests ran with it ([Recommended settings](#recommended-settings)) |
@@ -49,6 +50,14 @@ The launcher shows three rows, as for a `render_cfg` game, in Game settings and 
 - **Default**: a new install (no Resolution and no Upscaling quality stored for the game) starts at 1080p, Performance, Quality graphics. A stored choice is kept.
 - The launcher sends `DM_WINDOW_SIZE`, `DM_GFX_QUALITY`, `DM_OPMODE` and, docked, `DM_DOCKED_SR_IDX` (plus `DM_DOCKED_RENDER_PCT` for a factor row), and `DM_WINDOW_DISPLAY`. An older stored Game resolution value is reset once to Original / Balanced / Quality. `DM_WINDOW_TABLE=0` gives the game's own sizes.
 - The docked index sites and the render factor words (`docked_sr.h` `DSR_ROWS`) are specific to main d93b70bc; each word is checked before any write.
+
+## Aspect ratio
+
+Game settings › **Aspect ratio** (`game.tsv` `aspect` rows: `21:9`, `4:3`, `10:9`, `1:1`, plus the launcher's automatic **Screen shape** option matching the device display via `DM_VK_PICTURE_ASPECT=<w>:<h>`) is implemented in `dm/host/android/xc3_wide.c` using 17 observation gates (`OBS_XC3_WIDE = 45`) in [`patches.py`](patches.py) for `main` v786432 (`d93b70bcb9347c11c815f29b6f18bda0`):
+
+- **3D cameras:** `ml::ScnRenderCam::update` (`main+0xfccfb4`, after computing `aspect = w/h` into `s4` and `fovy_rad` into `s6` before the dirty check and projection/frustum/shader-uniform build), secondary render camera snapshot (`main+0xfdaf18`), and `ml::ScnObjCam` (`main+0x127a780` / `0x127a7a8`). Wider pictures use **Hor+** (vertical FOV kept); narrower pictures use **Vert+** (horizontal reach kept via `ws_vertplus_half`).
+- **2D UI layer:** `ml::LayoutRenderer`'s five `SetViewport` call sites (`main+0x1174f40`, `0x1174fb0`, `0x117502c`, `0x117523c`, `0x1175468`) plus its target-bind wrappers (`main+0x1175060..0x1175100`, `main+0x1175b60` → `SetViewport` `main+0xfbbabc`) center the 1920×1080 2D UI viewport and scissor in the middle 16:9 of the screen target (keeping 1:1 proportions and preserving 3D-to-HUD marker alignment with the unchanged 16:9 `fw::Camera`).
+- Phone-checked on `NX809J` (`2688×1216`, Turnip v27.0.0-R4-patched) at `22:10` (Hor+, title screen, main menu, and Everblight Plain in-game at ~60 fps) and `4:3` (Vert+, `40.00° → 51.77°`).
 
 ## Frame rate
 

@@ -96,6 +96,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | camera aspect and 2D layer: the 3D camera follows the picture shape and the layout perspective stays in the middle 16:9 (Game settings > Aspect ratio / Screen shape) | rendering | blocked: one build on hand; the projection update, the aspect and lens setters and the matrix copy are plain code a function fingerprint could find | checked: v458752 by disassembly, 2026-11-13: every original word read from the main image; the prior art's sites (dkbwide set) match the same words; the layout uniform block seen on the phone (DM_VK_UB_PEEK). 2026-11-16: the aspect setter's next word read, x0 the view. 2026-11-17: the lens store, its five callers (45 degrees) | 1 | [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) | sead::PerspectiveProjection and the draw info's projection copy are engine code, but the five gate sites (the scene camera updater's projection update, the aspect setter after its store, the lens setter's store, and the two layout projection setups after their copies) are fixed addresses of this build |
 | `build` → `game` | camera aspect and 2D layer: the 3D cameras and the UI follow the picture shape (Game settings > Aspect ratio) | rendering | blocked: the aspect stores and the projection getter calls could be found by function fingerprint | judgement | 1 | [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | the five sites are fixed addresses for each build of sead and nn::ui2d |
 | `build` → `game` | camera aspect and 2D layer: the gameplay camera and the layouts follow the picture shape (Game settings > Aspect ratio) | rendering | blocked: one build on hand; the setter could be found by function fingerprint (two ucvtf, ucvtf, fdiv, str s0 blocks from the layout's +0x2c and +0x34 into the camera array at +0x40 and +0x370) | judgement | 1 | [Mario Tennis Fever](../../dm/games/0400D4201C6EA000/README.md) | the display layout setter, the camera's projection builders and the layout setup are the game's own code at fixed addresses of this build; the two nn::ui2d sites are SDK code a fingerprint finds (the same as Mario Kart World 1.8.0's) |
+| `build` → `game` | camera aspect and 2D layout viewports: 3D scene cameras follow the picture shape (Hor+ wider, Vert+ narrower) and 2D UI stays centered in the middle 16:9 (Game settings > Aspect ratio / Screen shape) | rendering | blocked: one build on hand (v786432 / 3.0.0); the camera update and LayoutRenderer SetViewport sites are plain code a function fingerprint could find | checked: v786432 by disassembly and phone runs, 2026-12-21: every original word read from main (d93b70bc); ml::ScnRenderCam::update (main+0xfccf00) recomputes aspect from viewport w/h and feeds gProj/gScreenToViewPos/culling, and ml::LayoutRenderer sets its GPU viewport and scissor through five bl #0xfbbaa0 sites | 1 | [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](../../dm/games/040074F013262001/README.md) | Monolith engine ml::ScnRenderCam, ml::ScnObjCam and ml::LayoutRenderer are game-linked code at fixed offsets of this build |
 | `build` → `game` | camera aspect: the 3D cameras follow the picture shape (Game settings > Aspect ratio) | rendering | blocked: one build on hand; the projection reads are plain sead code and could be found by function fingerprint | judgement | 1 | [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) | sead::PerspectiveProjection is the same in every title of this engine, but the five read sites are fixed addresses of this build |
 | `build` → `game` | cutscene fade scheduling uses the sequence frame rate | frame rate | blocked: the scheduler has no unwind entry in 1.1.1, which the function matcher needs | checked: 1.1.1 disassembly and post-Porquillon runtime trace of the fade trigger, sequence rate and opacity | 1 | [Pikmin 4](../../dm/games/0100B7C00933A000/README.md) | the title's fade scheduler compares sequence-frame positions after converting seconds with the engine frame rate |
 | `build` → `game` | Donkey Kong Bananza camera and layout aspect callback in main v458752 | rendering | blocked: one build on hand | judgement | 1 | [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) | the callback reads the scene camera updater's aspect and fovy and the layout draw info's projection at fixed offsets, and the gates sit at fixed addresses of this build; the projection update and the layout setup are plain code a function fingerprint could find |
@@ -198,7 +199,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Ocarina of Time](#the-legend-of-zelda-ocarina-of-time) | 2 | 18 | 4 | 0 | 4 | `build` → `game` ×13 |
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 18 | 0 | 0 | `game` ×2 |
 | [Xenoblade Chronicles 3](#xenoblade-chronicles-3) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
-| [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](#xenoblade-chronicles-3---nintendo-switch-2-edition) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
+| [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](#xenoblade-chronicles-3---nintendo-switch-2-edition) | 0 | 17 | 0 | 0 | 2 | `build` → `game` ×2 |
 | [Xenoblade Chronicles X: Definitive Edition](#xenoblade-chronicles-x-definitive-edition) | 6 | 0 | 1 | 1 | 0 | `game` ×2 |
 | [Xenoblade Chronicles X: Definitive Edition - Nintendo Switch 2 Edition](#xenoblade-chronicles-x-definitive-edition---nintendo-switch-2-edition) | 0 | 2 | 0 | 0 | 0 | `build` → `game` ×2 |
 
@@ -1163,11 +1164,30 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 ### Xenoblade Chronicles 3 - Nintendo Switch 2 Edition
 
-[Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](../../dm/games/040074F013262001/README.md), `040074F013262001`.
+[Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](../../dm/games/040074F013262001/README.md), `040074F013262001`, [patches.py](../../dm/games/040074F013262001/patches.py).
 
+- **`build` → `game`**, rendering, blocked: one build on hand (v786432 / 3.0.0); the camera update and LayoutRenderer SetViewport sites are plain code a function fingerprint could find, checked: v786432 by disassembly and phone runs, 2026-12-21: every original word read from main (d93b70bc); ml::ScnRenderCam::update (main+0xfccf00) recomputes aspect from viewport w/h and feeds gProj/gScreenToViewPos/culling, and ml::LayoutRenderer sets its GPU viewport and scissor through five bl #0xfbbaa0 sites: camera aspect and 2D layout viewports: 3D scene cameras follow the picture shape (Hor+ wider, Vert+ narrower) and 2D UI stays centered in the middle 16:9 (Game settings > Aspect ratio / Screen shape). Monolith engine ml::ScnRenderCam, ml::ScnObjCam and ml::LayoutRenderer are game-linked code at fixed offsets of this build
 - **`build` → `game`**, rendering, blocked: one build on hand, judgement: Xenoblade Chronicles 3 - Nintendo Switch 2 Edition docked spatial-ratio index and render factor (DM_DOCKED_SR_IDX, DM_DOCKED_RENDER_PCT; the window_table quality rows send them) in main v786432. The game's fixed docked index 7 sits in three movz words and a DRS-level table, and its render factor 1/3 in two words before its store, at addresses of this build (docked_sr.h DSR_ROWS), checked word by word before any write
 
-- **3.0.0 `main`** `d93b70bc…`
+- **3.0.0 `main`** `d93b70bc…` ([patches.py:33](../../dm/games/040074F013262001/patches.py#L33))
+  - gate 45 at `+0xfccfb4`: ml::ScnRenderCam::update (ldr s31,[x19]): s4 freshly computed aspect (w/h), s6 freshly computed fovy in radians
+  - gate 8237 at `+0xfdaf18`: secondary render camera snapshot (str s0,[x0,#0x3cc]): s8 aspect (already at [x0,#0x3c8]), s0 fovy in radians
+  - gate 16429 at `+0x127a780`: ml::ScnObjCam setup (str w8,[sp,#0x28]): w8 hardcoded 16:9 (0x3fe38e39)
+  - gate 24621 at `+0x127a7a8`: ml::ScnObjCam setup (str s0,[sp,#0x24]): s0 fovy_rad for Vert+
+  - gate 32813 at `+0x1174f40`: ml::LayoutRenderer SetViewport #1 (stp s0,s1,[sp,#0x10]): x0=sp+8 viewport rect, x19=LayoutRenderer
+  - gate 41005 at `+0x1174fb0`: ml::LayoutRenderer SetViewport #2 (stp s0,s1,[sp,#0x10]): x0=sp+8 viewport rect
+  - gate 32813 at `+0x117502c`: ml::LayoutRenderer SetViewport #3 (stp s0,s1,[sp,#0x10]): x0=sp+8 viewport rect, x19=LayoutRenderer
+  - gate 32813 at `+0x117523c`: ml::LayoutRenderer SetViewport #4 sub-viewport (stp s0,s1,[sp,#0x10]): x0=sp+8 viewport rect, x19=LayoutRenderer
+  - gate 32813 at `+0x1175468`: ml::LayoutRenderer SetViewport #5 (stp s0,s1,[sp,#0x10]): x0=sp+8 viewport rect, x19=LayoutRenderer
+  - gate 49197 at `+0x1175060`: ml::LayoutRenderer::bindTarget entry (ldr x8,[x0,#0x540]): marks screen-target bind on this thread
+  - gate 57389 at `+0x117508c`: ml::LayoutRenderer::bindTarget exit #1 (str wzr,[x19,#0x77c]): clears screen-target bind flag
+  - gate 57389 at `+0x11750b0`: ml::LayoutRenderer::bindTarget exit #2 (str wzr,[x19,#0x77c]): clears screen-target bind flag
+  - gate 57389 at `+0x11750d4`: ml::LayoutRenderer::bindTarget exit #3 (str wzr,[x19,#0x77c]): clears screen-target bind flag
+  - gate 57389 at `+0x11750e8`: ml::LayoutRenderer::bindTarget exit #4 (str wzr,[x19,#0x77c]): clears screen-target bind flag
+  - gate 57389 at `+0x1175100`: ml::LayoutRenderer::bindTarget exit #5 (str wzr,[x19,#0x77c]): clears screen-target bind flag
+  - gate 73773 at `+0x1175b60`: ml::LayoutRenderer::bindMainTarget tail-call (ldr x9,[x0,#0x438]): one-shot screen-target bind flag when [x0,#0x438]==0
+  - gate 65581 at `+0xfbbabc`: SetViewport (ldp s0,s1,[x0]): centers the {x,y,w,h} viewport/scissor at [x0] while inside LayoutRenderer target bind
+  - host [xc3_wide.c:20](../../dm/host/android/xc3_wide.c#L20): build check
   - host [docked_sr.h:33](../../dm/host/docked_sr.h#L33): build check
 
 ### Xenoblade Chronicles X: Definitive Edition
