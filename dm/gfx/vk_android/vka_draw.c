@@ -12,6 +12,7 @@
 #include "vka_skipwarn.h"
 #include "vka_gmem.h"
 #include "vka_rt_inputs.h"
+#include "vka_color_alias.h"
 #include "../nvn/nvn_mtl.h"
 #include "../nvn/nvn_dbnd.h"
 #include "../../host/plat/plat.h"
@@ -261,6 +262,7 @@ typedef struct { uint64_t id; uint8_t has_v; view_t v; } rt_att;
 typedef struct { uint8_t n; int has; rt_att c[8], d; } rt_key;
 static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut;   // classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: the DM_VK_RP_AREA mode that narrowed the area (rp_area_fits checks by it)
+    uint8_t omitted;   // duplicate slots left empty until a later draw needs them
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
     vka_img *cim[8]; uint32_t clv[8], cl0[8]; int nci;   // the colour attachments (DM_VK_NANSCAN)
     VkFormat cwf[8]; uint64_t cts[8];                     // each one's format as the pass writes it (its view's) and its texture's serial (vka_rp_att_fmt)
@@ -773,7 +775,16 @@ void vka_vrs_stats(char *b, size_t n, double frames) {   // with the replay stat
     n0 = g_vrs_n; c0 = g_vrs_coarse;
 }
 // Opens the pass over the bound targets: 0 = it cannot (no target can be an attachment), logged
-static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const vka_dstate *d, int vp_unbound) {
+static uint8_t draw_rast_colors(const vka_shader *fs, const vka_dstate *d) {
+    if (d->rast_discard || !fs || !fs->e) return 0;
+    uint8_t writes = 0;
+    for (unsigned i = 0; i < 8; i++)
+        if ((fs->e->fout_mask >> i & 1) && ((d->chmask.mask >> (4 * i)) & fs->fcomp[i] & 15))
+            writes |= 1u << i;
+    return writes;
+}
+
+static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const vka_dstate *d, int vp_unbound, const vka_shader *fs) {
     if (R.on) { if (rp_area_fits(sc, has_sc, d, rt, has_rt, vp_unbound)) return 1; vka_rp_end(); }   // a draw outside a narrowed area ends it (a SET_RT of other targets did already: draw_body)
     if (vka_ind_split()) { void vka_part_split(void); vka_part_split(); }   // DM_VK_IND_PEEK=4: the work before this pass in a part of its own (ind_peek)
     if (PC.n && !rt_same(rt, has_rt, &PC.rt)) pc_flush();                                 // clears of other targets: done before
@@ -815,6 +826,23 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         R.cnl[i] = nl; R.cext[i] = (VkExtent2D){lw, lh};
         if (lw < w) w = lw; if (lh < h) h = lh; if (nl < layers) layers = nl;
         vka_img_color_written(im, lv);   // (the level: a block-linear texture's rendered mips are written back into its storage, vka_tex.c)
+    }
+    // Breath of the Wild binds duplicate pairs in shrine passes. Forward clears in
+    // their original order before deciding which can become load operations.
+    uint8_t grouped = 0;
+    for (int i = 0; i + 1 < n; i++) if (ca[i].imageView && !(grouped & (1u << i))) {
+        uint8_t views = 1u << i;
+        for (int j = i + 1; j < n; j++) if (ca[j].imageView == ca[i].imageView) views |= 1u << j;
+        if (views == (1u << i)) continue;
+        grouped |= views;
+        int owner = vka_rp_color_owner(views, draw_rast_colors(fs, d));
+        if (owner < 0) continue;
+        for (int j = i; j < n; j++) if (j != owner && (views & (1u << j))) {
+            for (int k = 0; k < PC.n; k++) if (PC.c[k].ci == j) PC.c[k].ci = owner;
+            ca[j].imageView = VK_NULL_HANDLE;
+            R.cf[j] = VK_FORMAT_UNDEFINED;
+            R.omitted |= 1u << j;
+        }
     }
     R.ncolor = (uint32_t)n;
     VkRenderingAttachmentInfo *dp = NULL, *sp = NULL;
@@ -3061,6 +3089,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
                      x->binding, x->elem, x->what, x->desc, x->dim, x->flags, x->tid, x->sid, (unsigned long long)x->addr, (unsigned long long)x->size, why); }
     }
     if (make_images(d, sh, 1)) { vka_rp_end(); make_images(d, sh, 0); }
+    if (R.on && R.omitted && (R.omitted & draw_rast_colors(sh[1], d))) vka_rp_end();
     int same = R.on && rt_same(rt, has_rt, &R.rt);
     if (R.on && g_pass_keep && !same) vka_rp_end();   // a SET_RT of other targets ends the pass here, before the checks below (its end is no late barrier)
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
@@ -3081,9 +3110,9 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     }
     int vp_unbound = mesh || sh[2] || sh[4] || d->poly.mode != NVN_POLYGON_MODE_FILL || topo_class(topo) != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST || vka_vertex_hook != NULL;   // (the scissor still bounds it)
     int fresh = !R.on;
-    if (!rp_begin(rt, has_rt, sc, has_sc, d, vp_unbound)) { g_skipped++; return; }
+    if (!rp_begin(rt, has_rt, sc, has_sc, d, vp_unbound, sh[1])) { g_skipped++; return; }
     if (fresh && R.rt_cont && (R.df || R.sf)) {   // it opened with clears a SET_RT of these targets came after: a draw sampling a cleared plane reads them stored, from a pass begun again
-        unsigned ds; if (ds_feedback(sh, d, &ds)) { vka_rp_end(); if (!rp_begin(rt, has_rt, sc, has_sc, d, vp_unbound)) { g_skipped++; return; } }
+        unsigned ds; if (ds_feedback(sh, d, &ds)) { vka_rp_end(); if (!rp_begin(rt, has_rt, sc, has_sc, d, vp_unbound, sh[1])) { g_skipped++; return; } }
     }
     if ((R.df || R.sf) && R.dread != VKDS_BOTH) R.dread |= (int)depth_sampled(sh, d);
     if (!R.zwrote && !d->rast_discard && R.df && d->ds.dt && d->ds.dw) R.zwrote = 1;

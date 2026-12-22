@@ -2432,3 +2432,10 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** The old Android shader headers lacked rectangle and RGBA8 support. Storage formats alone cannot establish input encoding. Writing 10-bit output through an integer view also produced corrupt backgrounds on Turnip.
 - **Fix:** Build the SGSR and FSR headers together from source. Match the profile's compute key, texture formats and network interface before choosing an encoding. Store RGB10A2 through a typed storage view when the device supports it. Check blit support again when the image format pair changes.
 - **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#the-picture) and [Star Fox](../../dm/games/0400E88025B1A000/README.md#the-picture)
+
+### Duplicate colour views lose the written tile
+
+- **Symptom:** Shrine passes lose colour data when multiple attachment slots name one view.
+- **Cause:** A tiler stores each attachment independently and an unmodified tile can overwrite a written one.
+- **Fix:** Keep the single writer at its shader location, route pending clears in order and reopen the pass if a later draw writes an omitted slot.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) upstream.

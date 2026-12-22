@@ -201,6 +201,8 @@ The v1114112 NX and NUP scans returned identical tables for 19,592 shaders. The 
 
 ## Found on this game
 
+- [Duplicate colour attachments](../../../docs/reference/rendering.md#duplicate-colour-views-lose-the-written-tile) in Maka Rah and Kaya Wan. Open for Android verification on both driver families. Upstream still saw a dark scene on the system driver.
+
 - [An early display-link wake logs zero lateness](../../../docs/reference/frame-rate.md#an-early-display-link-wake-logs-zero-lateness) (resolved in the host, from PR #1041).
 - Android: [Upsample pass reading the level above the one it renders (Android)](../../../docs/reference/rendering.md#upsample-pass-reading-the-level-above-the-one-it-renders-android): the Sheikah glow (the pedestal in the Shrine of Resurrection) low-resolution and blocky on 1.6.0, Peanuts Native GitHub issue #170.
 - [Main's copies of a shader taken last, unchecked](../../../docs/reference/packing.md#mains-copies-of-a-shader-taken-last-unchecked): 1.9.0's map, resolved under [Files and shaders](#files-and-shaders).
