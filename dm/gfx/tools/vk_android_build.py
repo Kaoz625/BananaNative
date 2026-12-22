@@ -298,21 +298,37 @@ if argv == ['--version']: print(vk_version()); sys.exit(0)
 if argv == ['--digest']: print(tools_digest()); sys.exit(0)
 if argv == ['--header']: open(HEADER_VK, 'w').write(header_text(vk_version(), delta.abi_digest())); print(vk_version()); sys.exit(0)
 if argv == ['--abi']: print(delta.abi_digest()); sys.exit(0)
+
+
+class _Tables:
+    """Use the split's tables beside <split>/pkg only where the profile has none."""
+    def __init__(self, game, package):
+        self.game, self.rows = game, game.rows
+        split = Path(package).absolute().parent
+        self.generated = {name: split / name for name in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')
+                          if not game.table(name).is_file() and (split / name).is_file()}
+
+    def table(self, name):
+        return self.generated.get(name, self.game.table(name))
+
+
 if argv[:1] == ['--publish-delta'] and len(argv) >= 2:
     # The manifest a full build wrote beside its library (<v-V folder>/vk_delta.tsv) into the profile (dm/games/<id>/vk_delta.tsv, which the APK carries): checked to be of
     # this tree's version, the profile's game, inputs and keys (the keys the phone builds, vk_android_delta.py phone_keys: the whole map, or a selected set with its paired
     # pixel shaders: a selected profile's full build is the key-list build of that set), and to hold nothing but keys and hashes (manifest_problems: a home path once leaked
     # through translator binaries). "from" rows: how many shaders a phone with an older library translates, for the profile's previous manifest and each older library named;
     # "stamp" rows: an older library named that differs from this build's library only in the header's version and abi (vk_android_delta.py stamp_only), with both SHA-256s
-    # For profiles without pso_pairs.tsv, use the same split package as the full build.
+    # For profiles without shader tables, --package names the split's package directory so the generated tables beside it are used.
     _d, _olds = argv[1], [a for a in argv[2:] if not a.startswith('--package=')]
     _pkg = next((a[len('--package='):] for a in argv[2:] if a.startswith('--package=')), None)
-    _g = dmsh_chain.load_game()
+    _g = dmsh_chain.load_game(); _pkg = _pkg or str(_g.dir / 'pkg'); _t = _Tables(_g, _pkg)
     try: _m = delta.parse_manifest(open(os.path.join(_d, delta.MANIFEST)).read())
     except (OSError, ValueError) as _e: sys.exit(f'[RED] {_d}: no manifest a full build wrote: {_e}')
-    _mapk = {c[3] for c in (l.rstrip('\n').split('\t') for l in open(_g.table('shader_map.tsv'))) if len(c) > 4 and c[0].endswith('.bin')}
+    _map = _t.table('shader_map.tsv')
+    if not _map.is_file(): sys.exit(f'[RED] {_g.id}: no shader_map.tsv in the profile or beside {_pkg}: pass --package=<split package directory>')
+    _mapk = {c[3] for c in (l.rstrip('\n').split('\t') for l in open(_map)) if len(c) > 4 and c[0].endswith('.bin')}
     _seen = _g.table(delta.SELECTED); _ns = borrow({'os': os, 'collections': collections})
-    try: _keys = delta.phone_keys(_mapk, _seen.read_text() if _seen.exists() else None, _ns['load_pairs'](_g, _pkg or str(_g.dir / 'pkg')), _ns['build_keys'])
+    try: _keys = delta.phone_keys(_mapk, _seen.read_text() if _seen.exists() else None, _ns['load_pairs'](_t, _pkg), _ns['build_keys'])
     except ValueError as _e: sys.exit(f'[RED] {_e}')
     _what = (f'the {len(_keys)} keys of the profile\'s {delta.SELECTED} with their paired pixel shaders' if _seen.exists() else 'the keys of the profile\'s shader_map.tsv')
     _why = [w for w, bad in ((f'version {_m["version"]}, this tree makes {vk_version()}', _m['version'] != vk_version()), (f'game {_m["game"]}', _m['game'] != _g.id),
@@ -356,17 +372,6 @@ XLATE_LIB = XlateLib(XLATE) if is_lib(XLATE) else None
 WORKER = globals().get("VK_BUILD_WORKER")   # set when this run is one of the build's worker interpreters (DMSH_VK_PROCS, Pool below)
 _bad = [] if WORKER else check_translator(XLATE_LIB)   # (the parent checked the same translator)
 if _bad: sys.exit('\n'.join('[RED] translator does not match the lock file: ' + b for b in _bad))
-
-class _Tables:
-    """Use the split's tables beside <split>/pkg only where the profile has none."""
-    def __init__(self, game, package):
-        self.game, self.rows = game, game.rows
-        split = Path(package).absolute().parent
-        self.generated = {name: split / name for name in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')
-                          if not game.table(name).is_file() and (split / name).is_file()}
-
-    def table(self, name):
-        return self.generated.get(name, self.game.table(name))
 
 GAME = dmsh_chain.load_game(); INPUTS = dmsh_chain.inputs(GAME)
 TABLES = _Tables(GAME, dm_dir)
