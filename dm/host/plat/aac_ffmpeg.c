@@ -5,27 +5,28 @@
 #include "../dm.h"
 #include "../android/aac_android.h"
 #include "../android/av_android.h"
+#include "../aac_asc.h"
 #include <libavcodec/avcodec.h>
 #include <libavutil/mem.h>
 #include <math.h>
 
-struct maac { AVCodecContext *c; AVPacket *pkt; AVFrame *fr; int ch, rate, och; int16_t *fifo; size_t fn, fcap; uint8_t *in; size_t incap; int red, red_rate, red_fmt; };
+struct maac { AVCodecContext *c; AVPacket *pkt; AVFrame *fr; int ch, rate, och; int16_t *fifo; size_t fn, fcap; uint8_t *in; size_t incap; int red, red_rate, red_fmt, per; };   // per: the most samples per channel a packet may give
 
 maac *maac_new(int *rate, int *ch, const uint8_t *asc_in, int an) {
-    static const int rates[] = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
     uint8_t asc[64]; if (an < 0 || an > (int)sizeof asc) an = 0;
     if (an) memcpy(asc, asc_in, (size_t)an);
     if (an >= 2) {   // sampling frequency index and channel configuration, as aac_android.c reads them
         int fi = (asc[0] & 7) << 1 | asc[1] >> 7, cc = asc[1] >> 3 & 15;
-        if (fi < 13 && *rate <= 0) *rate = rates[fi];
+        if (fi < 13 && *rate <= 0) *rate = aac_rates[fi];
         if (cc && cc < 8 && *ch <= 0) *ch = cc == 7 ? 8 : cc;
     }
     if (*rate <= 0) *rate = 48000;
     if (*ch <= 0) *ch = 2;
     if (!an) {
-        int fi = 3, cc = *ch == 8 ? 7 : *ch; for (int i = 0; i < 13; i++) if (rates[i] == *rate) fi = i;
+        int fi = aac_rate_index(*rate), cc = *ch == 8 ? 7 : *ch; if (fi < 0) fi = 3;
         asc[0] = (uint8_t)(2 << 3 | fi >> 1); asc[1] = (uint8_t)((fi & 1) << 7 | (cc & 15) << 3); an = 2;
     }
+    int per = aac_packet_samples(*rate, asc, an); an = aac_asc_name_sbr(asc, an, *rate);
     const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_AAC);
     if (!codec) { LOG("[RED] movie: this libavcodec has no AAC decoder, outputting silence"); return NULL; }
     maac *m = calloc(1, sizeof *m); if (!m) return NULL;
@@ -34,8 +35,8 @@ maac *maac_new(int *rate, int *ch, const uint8_t *asc_in, int an) {
     memcpy(m->c->extradata, asc, (size_t)an); m->c->extradata_size = an; m->c->sample_rate = *rate;
     int e = avcodec_open2(m->c, codec, NULL);
     if (e < 0) { LOG("[RED] movie: libavcodec refuses the AAC configuration (%d; %d channels %d Hz), outputting silence", e, *ch, *rate); maac_free(m); return NULL; }
-    m->ch = m->och = *ch; m->rate = *rate;
-    LOG("[movie] AAC: libavcodec %s, %d channels %d Hz, AudioSpecificConfig %d bytes (object type %d)", av_version_info(), *ch, *rate, an, asc[0] >> 3);
+    m->ch = m->och = *ch; m->rate = *rate; m->per = per;
+    LOG("[movie] AAC: libavcodec %s, %d channels %d Hz, AudioSpecificConfig %d bytes (object type %d), %d samples a packet", av_version_info(), *ch, *rate, an, asc[0] >> 3, per);
     return m;
 }
 void maac_free(maac *m) { if (!m) return; avcodec_free_context(&m->c); av_packet_free(&m->pkt); av_frame_free(&m->fr); free(m->fifo); free(m->in); free(m); }
@@ -44,6 +45,8 @@ static void keep(maac *m, const AVFrame *f) {   // one decoded frame into the FI
     int och = f->ch_layout.nb_channels; size_t frames = f->nb_samples > 0 ? (size_t)f->nb_samples : 0;
     if (!frames || och <= 0) return;
     if (f->format != AV_SAMPLE_FMT_FLTP || och > RS_MAXCH) { if (!m->red_fmt++) LOG("[RED] movie: AAC samples of format %d, %d channels, which the host cannot read: silence", f->format, och); return; }
+    // More than the caller takes per packet would pile up in the FIFO and play ever later (SBR in a stream whose configuration aac_asc.h cannot name it in)
+    if (frames > (size_t)m->per) { if (!m->red_rate++) LOG("[RED] movie: an AAC packet gives %zu samples at %d Hz, %d expected (%d Hz track): this stream is not supported, silence", frames, f->sample_rate, m->per, m->rate); return; }
     if (f->sample_rate != m->rate && !m->red_rate++) LOG("[RED] movie: the AAC decoder outputs %d Hz for a %d Hz track (SBR); played as it comes", f->sample_rate, m->rate);
     if (och != m->och) { m->och = och; if (och != m->ch) LOG("[movie] AAC: the decoder outputs %d channels for a %d-channel track: mapped", och, m->ch); }
     size_t need = m->fn + frames * (size_t)(och > m->ch ? och : m->ch);

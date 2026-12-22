@@ -210,7 +210,7 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 
 - **Symptom:** the movie then froze on its first second, its sound decoder full and the game taking no more audio.
 - **Cause:** the player opens an AudioOut of its own (`main+0xe92c2c`), sizes its buffers by the audio decoder's `GetOutputBufferSize`, decodes straight into them (`SetDataAndCapacity` with that size) and appends each whole, advancing its audio clock by size / 4 samples (`main+0xe92a74`). The host answered 128 KB, a bound for any Vorbis packet, so every 4 KB AAC frame played as 0.68 s and the clock crawled (a temporary log of `AppendAudioOutBuffer` showed 131,072-byte buffers).
-- **Fix:** an AAC decoder now reports one frame: 1024 samples per channel, 2048 with SBR (object type 5 or 29 in the AudioSpecificConfig), which is what each output holds; Vorbis keeps the bound, its packets vary in length.
+- **Fix:** an AAC decoder now reports one frame: 1024 samples per channel, 2048 with SBR (object type 5 or 29 in the AudioSpecificConfig; except on the Mac also a track rate twice the configuration's, `aac_asc.h`), which is what each output holds; Vorbis keeps the bound, its packets vary in length.
 - **Found on:** [Mario vs. Donkey Kong](../../dm/games/0100B99019412000/README.md) (1.0.1, the same movie as in [AAC decoders offer at most 32 outputs](#aac-decoders-offer-at-most-32-outputs)).
 
 ## Native-texture output
@@ -328,6 +328,10 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
   (Snapdragon 8 Elite, Turnip).
 - **Note:** the movies' AAC sound was silent for the same reason (`[RED] movie: the phone has no AAC decoder (audio/mp4a-latm), outputting silence`);
   `dm/host/plat/aac_ffmpeg.c` implements `android/aac_android.h` on the same libavcodec.
+- **Note:** SBR that the AudioSpecificConfig does not name (implicit HE-AAC: object type 2 with the core's rate) made libavcodec give 2048 samples a packet
+  while the player took 1024: half the sound stayed in the FIFO, which grew. `dm/host/aac_asc.h` now decides from the track's rate: twice the core's is
+  2048 samples with SBR, the core's own rate is 1024 of the core alone, and `aac_ffmpeg.c` names the choice in the configuration it hands over. A packet
+  that still gives more is refused (`[RED] movie: an AAC packet gives … this stream is not supported, silence`). `dm/tools/tests/test_linux_aac.py` checks it.
 
 ## The Switch 2's decoder API
 
