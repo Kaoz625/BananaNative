@@ -1787,6 +1787,13 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Fix:** Use the same tier for both Switch 2 queries and allow `DM_DISPLAY_RES` to select the docked limit. A title’s `render_cfg` remains authoritative and Switch 1 enumeration remains 1080p.
 - **Found on:** Android host and tool checks.
 
+### The automatic docked tier rendered for a 4K screen on a 1080p phone (Android)
+
+- **Symptom:** A docked Switch 2 game that sizes its render target from the display renders far more pixels than the phone shows and runs GPU-bound: Star Fox's opening at 9–21 FPS on an AYN Thor, 40–105 ms of GPU time a frame, rendering 1536x864 and upscaling to 3072x1728 for a 1080p panel.
+- **Cause:** `DM_DISPLAY_RES=auto` always answered the 2160p tier (`hle_vi.c` `vi_max_tier`), the size of a 4K TV, whatever screen the phone has.
+- **Fix:** `auto` now answers the smallest tier that covers a 16:9 picture on the phone's screen (`vi_panel_tier`), from the display size the launcher passes (`DM_PANEL_SIZE`, `GameActivity.panelSize`); 2160p when no size is given. A chosen tier and a title's `render_cfg` still win. Games that render a fixed size are unchanged.
+- **Found on:** [Star Fox](../../dm/games/0400E88025B1A000/README.md) (AYN Thor, 1080p panel): the 1080p tier renders 768x432; the opening ran at 17–28 FPS on the system driver and 18–29 FPS on Turnip 27.0 R3, against 9–21 and 9–26 FPS at 2160p. Shadow maps and dense geometry that do not shrink with the resolution keep it below 30 FPS (open).
+
 ### Paired games cannot discover a shared local-wireless session
 
 - **Symptom:** Cross-version local-wireless scans can miss a partner game.

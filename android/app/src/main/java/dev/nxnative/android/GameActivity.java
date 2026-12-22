@@ -667,6 +667,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * Returns the GPU driver's line for the log
      */
     /** The display's refresh rate in whole Hz (60, 90, 120...), 60 when it can't be read */
+    /** The display's full size in pixels, {long side, short side}; null when unknown */
+    private int[] panelSize() {
+        android.view.Display d = getDisplay();
+        if (d == null) return null;
+        android.view.Display.Mode m = d.getMode();
+        int w = m.getPhysicalWidth(), h = m.getPhysicalHeight();
+        return w > 0 && h > 0 ? new int[] {Math.max(w, h), Math.min(w, h)} : null;
+    }
+
     private int displayHz() {
         android.view.Display d = getDisplay();
         int hz = d == null ? 60 : Math.round(d.getRefreshRate());
@@ -709,6 +718,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Profile prof = Profile.of(id);
         startMode = prof != null && prof.consoleChoice() ? Prefs.consoleMode(this, id) : -1;
         if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id), startMode));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
+        int[] panel = panelSize(); if (panel != null) env.add("DM_PANEL_SIZE=" + panel[0] + "x" + panel[1]);   // the screen's pixels: DM_DISPLAY_RES=auto picks the docked tier that covers it (hle_vi.c)
         // Resolution, Upscaling quality and Graphics quality (a render_cfg row: Profile.renderCfg), kept as the setting this run starts with: the loader sizes the render target
         // pool for it, and the in-game panel compares a pick with it (Profile.renderRestartNote)
         android.graphics.Rect wb = getWindowManager().getMaximumWindowMetrics().getBounds();
