@@ -104,6 +104,14 @@ static void test_saves(void) {
     size_t ll; char *l = list(LIB, 2, &ll); put(lib, l, ll); put(path, blob(0), BLOB); free(l);
     CHECK(load(&d) == 0 && d.unchecked, "an older host's pair is read"); syncs = 0;
     CHECK(save(&d, 1, 2, 0, 0) && syncs == 2 && !d.unchecked, "it is replaced with syncs (%d)", syncs); CHECK(save(&d, 2, 2, 0, 0) && syncs == 2, "once");
+    // the same with a cache that does not change: the first new stamp waits, the next ones and the next cache do not
+    l = list(LIB, 2, &ll); put(lib, l, ll); put(path, blob(0), BLOB); free(l); CHECK(load(&d) == 0 && d.unchecked, "an older host's pair again"); syncs = 0;
+    for (int k = 3; k < 7; k++) CHECK(save(&d, 0, k, 0, 0) == (VKA_PCF_UNCHANGED | VKA_PCF_WROTE_STAMP) && syncs == 1, "stamp alone, %d shaders: %d syncs", k, syncs);
+    CHECK(save(&d, 1, 6, 0, 0) & VKA_PCF_WROTE && syncs == 1 && load(&d) == 1, "then a new cache (%d syncs)", syncs);
+    // a stamp that cannot be written leaves the older one, so the next save still waits
+    l = list(LIB, 2, &ll); put(lib, l, ll); put(path, blob(0), BLOB); free(l); load(&d); syncs = 0;
+    refuse = ltmp; CHECK(save(&d, 0, 3, 0, 0) == VKA_PCF_FAILED && d.unchecked, "the upgrade fails"); refuse = NULL;
+    CHECK(save(&d, 0, 3, 0, 0) & VKA_PCF_WROTE_STAMP && syncs == 1 && !d.unchecked, "and is made by the next save (%d syncs)", syncs);
 }
 
 static void test_damage(void) {

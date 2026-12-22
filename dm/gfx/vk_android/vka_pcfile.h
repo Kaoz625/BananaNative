@@ -94,6 +94,7 @@ static inline int vka_pcf_save(vka_pcf_disk *d, const char *list, size_t len, co
     int named = txt != NULL, s = named ? vkpg_lib_sync(&d->lib, sp, st, txt, n, sync, t) : 0;
     free(txt);
     if (s < 0) return VKA_PCF_FAILED;   // the pair on disk still matches: it stays, and the next save tries again
+    if (named) d->unchecked = 0;         // the stamp there is ours now, also when the cache is not written below: later saves need no sync
     if (s > 0) res |= VKA_PCF_WROTE_STAMP;
     if (same && !always) return res | VKA_PCF_UNCHANGED;
     if (!vkpg_write_atomic(d->path, bt, data, dev->size, sync, t)) return res | VKA_PCF_FAILED;   // the stamp names the kept file too
