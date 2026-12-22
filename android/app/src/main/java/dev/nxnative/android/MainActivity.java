@@ -2654,7 +2654,10 @@ public final class MainActivity extends Activity {
                     Prefs.markLayerExplained(this, g.titleId, revision);
                     start(g, runSave);
                 };
-                if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> prepareShaders(g))
+                if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> {
+                    page(false);
+                    Ondevice.prepareConfirmedShaders(this, g);
+                })
                         .setNeutralButton(Tx.s(whilePlaying ? R.string.game_build_while_playing : R.string.common_play), play);
                 else choice.setPositiveButton(Tx.s(R.string.common_play), play);
                 choice.show();
