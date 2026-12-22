@@ -670,6 +670,12 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Also found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) and [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#found-on-this-game): two false keys each from payload outside the entry slots, dropped from their maps. [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md#found-on-this-game): one (`16d1e80284e796bd`, the add-on's `agl_technique_pfx`), dropped from its map. [Splatoon Raiders](../../dm/games/0400380020056000/README.md#found-on-this-game): two (`22fff9012db5acaa`, `16d1e80284e796bd`), dropped from its map. [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game): one (`ce0eba6c3584814d`, `AglShader.sharcb`), dropped from its map. [Nintendo Switch Sports Resort](../../dm/games/04008E001F098000/README.md#found-on-this-game): `16d1e80284e796bd` dropped from its map as the same false entry as in Wonder and Splatoon Raiders, not confirmed against a dump of the game (open).
 - **Check:** `python3 dm/tools/tests/test_split_bahs_entries.py` (synthetic fixtures for control words, payload outside entry slots, and scan fallback for inconsistent arrays, including empty arrays and arrays overlapping code).
 
+### Stripped Unity Shader objects without a matching layout
+
+- **Symptom:** Extraction cannot read class 48 from a stripped Unity player.
+- **Cause:** The serialized pass and subprogram fields changed between minor versions. Early 2021.3 also lacks stageCounts.
+- **Fix:** Match each layout by its serialized type hash in `unityfs.py`.
+- **Found on:** Fe, Boomerang Fu and Richman 4 Fun upstream. Checked with synthetic serialized objects.
 
 ## Control sections and code
 
