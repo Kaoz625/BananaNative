@@ -4,7 +4,7 @@
 # android/app/gradle.properties) → linux/build/catalog/nxhost, one host with all those profiles, as the APK's libnxhost.so; it runs the game named by NX_GAME=<title ID>
 # or by its own name (a link nxhost_<title ID>). The image (linux/Dockerfile, NX_CROSS_IMAGE to use another) is built on first use. SDL3: linux/sysroot
 # (include/SDL3 and lib/libSDL3.so copied from the target system) when it is there, else SDL3 built from source (linux/build-sdl3.sh).
-# FFmpeg's H.264 decoder is built from source too (linux/build-ffmpeg.sh) and linked in; NX_NO_FFMPEG=1 builds the host without it (no H.264 pictures)
+# FFmpeg's H.264 and AAC decoders are built from source too (linux/build-ffmpeg.sh) and linked in; NX_NO_FFMPEG=1 builds the host without them (no H.264 pictures, no AAC sound)
 set -e
 GAME=${1:?usage: linux/build.sh <base game title ID>}; shift
 ROOT=$(cd "$(dirname "$0")/.." && pwd); . "$ROOT/linux/common.sh"
@@ -15,7 +15,7 @@ if [ ! -f "$ROOT/$SYS/include/SDL3/SDL.h" ]; then
 fi
 FF=
 if [ "${NX_NO_FFMPEG:-0}" != 1 ]; then
-  FF=$("$ROOT/linux/build-ffmpeg.sh"); FF=/src/$FF   # (its folder is named by the pinned version and checksum: another pin is another build)
+  FF=$("$ROOT/linux/build-ffmpeg.sh"); FF=/src/$FF   # (its folder is named by the pinned version, checksum and decoders: another of them is another build)
 fi
 [ "$GAME" != all ] || GAME=$(sed -n 's/^nxGames=//p' "$ROOT/android/app/gradle.properties")
 SEL="-DGAME=$GAME -UNX_GAMES"

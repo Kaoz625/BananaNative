@@ -19,12 +19,12 @@ stay open for a while.
 ## What works and what is missing
 
 Works: the Vulkan replay on Turnip, sound (SDL3 audio, PipeWire), gamepads, touch and rumble (SDL3), saves, `.nup` game
-files and their add-ons, the replay's selftest (`--vk-selftest`), H.264 movies (FFmpeg's libavcodec, software:
-`dm/host/plat/movie_avc_ffmpeg.c` instead of the Android file; Mario Kart 8 Deluxe's menus wait for their previews'
+files and their add-ons, the replay's selftest (`--vk-selftest`), H.264 movies and their AAC sound (FFmpeg's libavcodec, software:
+`dm/host/plat/movie_avc_ffmpeg.c` and `aac_ffmpeg.c` instead of the Android files; Mario Kart 8 Deluxe's menus wait for their previews'
 pictures and stopped at "Single Player" without it).
 
-Missing: AAC (no AMediaCodec: `linux/shim/shim_media.c` is a stub, so the hardware VP9 / AV1 paths give way to libvpx
-and dav1d and AAC sound stays off), motion sensors (SDL3 can read a pad's own gyro, but the Odin 2 Pro's built-in pad exposes none on this image), host
+Missing: hardware video decoding (no AMediaCodec: `linux/shim/shim_media.c` is a stub, so the hardware VP9 / AV1 paths give
+way to libvpx and dav1d), motion sensors (SDL3 can read a pad's own gyro, but the Odin 2 Pro's built-in pad exposes none on this image), host
 unit tests run on Linux.
 
 ## How it works
@@ -62,7 +62,7 @@ Docker the container runs as root, which is the caller there: run as the caller'
 repository (`CMake Error: Unable to (re)create the private pkgRedirects directory`). SDL3:
 `linux/sysroot/{include/SDL3,lib/libSDL3.so}` when there is one (copied from the target system), else SDL3 built from
 source by `linux/build-sdl3.sh` (git tag `release-3.4.2`). FFmpeg's libavcodec is built from its release archive (pinned
-by sha256) by `linux/build-ffmpeg.sh`, with the H.264 decoder alone, and linked statically: LGPL-2.1-or-later as
+by sha256) by `linux/build-ffmpeg.sh`, with the H.264 and AAC decoders alone, and linked statically: LGPL-2.1-or-later as
 configured, its licence text goes into the AppImage; `NX_NO_FFMPEG=1` builds without it. The first build takes some
 minutes. With one title ID the game profile is compiled in. With a list, or `all` (the Android app's games: `nxGames` in
 `android/app/gradle.properties`), the host holds a table of those profiles, as the APK's `libnxhost.so` does
