@@ -1184,10 +1184,17 @@ static void hold_buf_free(void) {
     if (g_hold.mem) vk.vkFreeMemory(V.dev, g_hold.mem, NULL);   // unmapped with it
     g_hold.buf = VK_NULL_HANDLE; g_hold.mem = VK_NULL_HANDLE; g_hold.map = NULL; g_hold.cap = 0;
 }
-static int hold_wait(void) {   // its last copy done, bounded as in present_one
+static int hold_wait(void) {   // 1: its last copy is done (VK_SUCCESS), so the buffer and the command buffer can be used again. Bounded as in present_one
     if (!g_hold.fence) return 1;
-    for (VkResult w; !vka_hung() && (w = vk.vkWaitForFences(V.dev, 1, &g_hold.fence, VK_TRUE, 100000000ull)) == VK_TIMEOUT;) {}
-    return !vka_hung();
+    while (!vka_hung()) {
+        VkResult w = vk.vkWaitForFences(V.dev, 1, &g_hold.fence, VK_TRUE, 100000000ull);
+        if (w == VK_SUCCESS) return 1;
+        if (w == VK_TIMEOUT) continue;
+        // A wait error does not establish completion: nothing more is shown, and the objects stay until hold_free has seen the queue idle
+        if (w == VK_ERROR_DEVICE_LOST) vka_device_lost("waiting for the compiling-shaders screen's fence");
+        VRED("compiling-shaders screen: fence wait %d", w); g_hold.bad = 1; return 0;
+    }
+    return 0;
 }
 static void hold_free(void) {
     if (!g_hold.up) return;
@@ -1229,7 +1236,7 @@ static void hold_show(void) {
     int w, h; uint64_t gen = g_hold.gen;
     if (g_hold.bad || !g_surf || vka_hung() || (g_hold.game && nx_linux_hold_over())) return;   // (never over the game once the hold is over)
     nx_linux_hold_picture(NULL, 0, &w, &h, &gen); if (!w) return;   // nothing new
-    if (!g_swap || g_recreate) { if (g_swap) swap_destroy(0); if (!swap_create()) return; }
+    if (!g_swap || g_recreate) { if (g_swap && !swap_destroy(0)) return; if (!swap_create()) return; }
     if (rot_rotates(g_pre)) { g_hold.bad = 1; VLOG("compiling-shaders screen: not shown on a pre-rotated swapchain"); return; }
     if (!hold_wait() || !hold_make((VkDeviceSize)w * h * 4)) return;
     if (!nx_linux_hold_picture(g_hold.map, g_hold.cap, &w, &h, &gen)) return;   // (drawn larger since: the next turn)
@@ -1237,6 +1244,7 @@ static void hold_show(void) {
     if (g_swap_fmt == VK_FORMAT_B8G8R8A8_UNORM || g_swap_fmt == VK_FORMAT_B8G8R8A8_SRGB) for (size_t i = 0; i < (size_t)w * h * 4; i += 4) { uint8_t t = g_hold.map[i]; g_hold.map[i] = g_hold.map[i + 2]; g_hold.map[i + 2] = t; }
     uint32_t idx; VkResult r = vk.vkAcquireNextImageKHR(V.dev, g_swap, 1000000000ull, g_hold.acq, VK_NULL_HANDLE, &idx);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { g_recreate = 1; return; }
+    if (r == VK_ERROR_DEVICE_LOST) vka_device_lost("the compiling-shaders screen's vkAcquireNextImageKHR");
     if (r && r != VK_SUBOPTIMAL_KHR) return;   // (a hidden window gives no image: the next turn)
     if (r == VK_SUBOPTIMAL_KHR) suboptimal();
     g_hold.gen = gen; g_hold.game = 0;
@@ -1259,7 +1267,8 @@ static void hold_show(void) {
     r = vk.vkQueueSubmit(V.q, 1, &si, g_hold.fence); VkResult pr = r ? r : vk.vkQueuePresentKHR(V.q, &pi);
     pthread_mutex_unlock(&V.qmu);
     if (r == VK_ERROR_DEVICE_LOST || pr == VK_ERROR_DEVICE_LOST) vka_device_lost("the compiling-shaders screen");
-    if (r) { VRED("compiling-shaders screen: submission %d", r); g_hold.bad = 1; }   // (bad: its fence, never signalled now, is not waited for again)
+    // bad: its fence, never signalled now, is not waited for again. The acquired image never reached present: a new swapchain before the game's first frame, as in present_one
+    if (r) { VRED("compiling-shaders screen: submission %d", r); g_hold.bad = 1; g_recreate = 1; }
     else if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_recreate = 1;
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
 }
