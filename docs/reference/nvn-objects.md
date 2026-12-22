@@ -219,6 +219,14 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 - **Fix:** it grows in blocks of 1,024 (`nvn_dirty.c`, up to 262,144).
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md): the phone reached 4,006 pools (found while fixing GitHub issue #9: [Deferred-release drain without an autorelease pool](memory.md#deferred-release-drain-without-an-autorelease-pool)).
 
+### A texture finalized while recording a descriptor (Vulkan replay)
+
+- **Symptom:** A rendered scene loses its lighting for one frame while the HUD stays intact. A sampled texture can log `has no view of shape` and `image not made`, or be recreated empty without a warning.
+- **Cause:** The recording thread looked up an image, unlocked the serial map and then looked it up again to take a temporary reference. A concurrent texture Finalize could remove the serial in between. If Finalize ran during the hold, the temporary reference kept the image alive but prevented the texture reference from passing to the parking list. Releasing the view then discarded the only copy of the GPU writes. A burst of Finalize calls during a resolution change could also exhaust the 32 reuse entries before a later draw in the same frame sampled that storage. In either case the next draw could recreate the target empty.
+- **Fix:** In `vka_tex.c`, take the view reference and stamp its fence while resolving the image under `g_tmu`. When the last texture is finalized, transfer its reference to the existing parking list even if a view still holds the image. Each holder keeps its own reference. Once the default cross-frame budget fills, use spare slots in the bounded list only for GPU-written images touched this frame. Those additional references expire on the next frame’s first prune. Explicit parking settings and pool teardown still apply.
+- **Check:** `test_vk_texture_lifetime.py` exercises reuse, multiple holders, expiry, an alias, disabled parking and same-frame reuse after the cross-frame budget fills.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game).
+
 ### Finalizing a copy of a texture object (Vulkan replay)
 
 - **Symptom:** Android: textures that do not change are made and uploaded again and again (the `[longframe]` line's texture uploads stay high in a still scene), and textures the GPU drew once (a terrain tile's normal map, a render target sampled later) come back as zeros or as the stale bytes of their storage. No red line.
