@@ -37,7 +37,7 @@ class Formats(unittest.TestCase):
         self.assertEqual(vk_prewarm.HDR2.size, 24)
         h = (REPO / 'dm/gfx/vk_android/vka_pwlist.h').read_text()
         self.assertIn('typedef struct { uint8_t kind, bad, inst[2]; uint32_t klen; uint64_t key[5]; } pwrec;', h)
-        self.assertIn('typedef struct { char magic[8]; uint32_t gkey_size, n, layout, pad; } pwhdr2;', h)
+        self.assertIn('typedef struct { char magic[8]; uint32_t gkey_size, n, layout, sum; } pwhdr2;', h)
         kinds = dict((int(v), k) for k, v in re.findall(r'VKA_PW_(GFX|CS|MESH) = (\d)', h))
         self.assertEqual(kinds, {0: 'GFX', 1: 'CS', 2: 'MESH'})
 
