@@ -696,6 +696,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - abort at boot in SDK 22's audio input subsystem when listing virtual audio input devices. → [No virtual audio input devices (SDK 22)](../reference/audio.md#no-virtual-audio-input-devices-sdk-22)
 - AudioOut can accept buffers it cannot later return. → [Bound in-flight AudioOut buffers and start release workers on demand](../reference/audio.md#bound-in-flight-audioout-buffers-and-start-release-workers-on-demand)
 - An empty stream waits indefinitely for permission to write its first block. → [OutputStream startup event](../reference/audio.md#outputstream-startup-event)
+- Audio repeatedly falls silent even with a small reported burst. → [Short AAudio callbacks drain a normal mixer period](../reference/audio.md#short-aaudio-callbacks-drain-a-normal-mixer-period)
 
 ## Frame rate
 
