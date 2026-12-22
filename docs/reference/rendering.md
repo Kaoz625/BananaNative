@@ -1004,6 +1004,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** `t_android_memu` (`dm/host/tests`): hand-written task, triangle, points and per-primitive fixtures converted and passed by `spirv-val`; with `DM_VK_MEMU_LIB=<dmsh_vk.lib>` every task and mesh module of a library (OoT: 20 task and 500 mesh modules at both GL depth values, 15 pixel shaders, all valid). The compute forms were also run against the original modules in a SPIR-V interpreter (one workgroup, random inputs, mesh-only and task configurations): 490 of the 500 mesh modules (10 too large for the interpreter) and all 20 task modules give bit-identical outputs. Not yet on the phone.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on Turnip V39 (no mesh shading).
 
+### Whole-screen flashes during Android composition on Adreno 740
+
+- **Symptom:** The entire picture flashes black, white or a white grid, including the performance overlay. An Android screen recording catches the flashes. The game and Vulkan swapchain images can still contain the right pixels.
+- **Cause:** Turnip and Android's compositor share the texture unit's UBWC flag hint. On an Adreno 740 with system driver V@0676 the host requests the hint off through `FD_DEV_FEATURES` before loading Turnip. The [R3 build script](https://github.com/StevenMXZ/Adreno-Tools-Drivers/blob/v40/build_turnip.sh) applies a [driver patch](https://github.com/StevenMXZ/Adreno-Tools-Drivers/blob/v40/patches/a7xx/0001-oneui-ubwc-hint.patch) that sets it back on for FD740 after reading the environment. The host can log the request but cannot read back that choice through Vulkan.
+- **Fix:** Use a driver that honors Mesa's device settings. In [Turnip v27.0.0 R4](https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/tag/v27-r4) choose the standard package for this device. The OneUI variant forces the hint on. Game settings → GPU driver scopes the choice to one title. Leave `DM_VK_TU_UBWC_HINT` at its default and remove any manual hint override for this test.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game).
+
 ### White grid when sampling layered D16 depth on Turnip
 
 - **Symptom:** A repeating grid of white blocks flashes over the 3D scene while the UI remains legible. The grid can disappear for seconds at a time. It can persist with the [packed RGB9E5 safeguard](#flickering-black-and-white-blocks-when-a-packed-rgb9e5-image-is-sampled-on-turnip).
