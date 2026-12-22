@@ -450,3 +450,10 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Cause:** The early movie SDK exports Data, Capacity and Size without the const qualifier. Later SDKs use the const forms.
 - **Fix:** Resolve the const signature first, then the matching older symbol.
 - **Found on:** [LEGO CITY UNDERCOVER](../../dm/games/010085500130A000/README.md).
+
+### Movie startup exhausts a small guest stack
+
+- **Symptom:** A movie thread can fail inside Start before decoding a frame.
+- **Cause:** Dispatching decoding to a worker still leaves setup and logging on a guest stack as small as 4 KiB.
+- **Fix:** Route the external movie hooks through HLE_FORCE_BIG.
+- **Found on:** The Binding of Isaac ending movies upstream.
