@@ -153,6 +153,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_retire
 	$(B)/t_android_gwindex
 	$(B)/t_android_fgpace
+	TMPDIR="$(abspath $(B))" $(B)/t_android_lsfg
 	$(B)/t_android_acqwait
 	$(B)/t_lse_unaligned
 	$(B)/t_android_skipwarn
@@ -777,6 +778,11 @@ run: $(B)/t_android_gwindex
 
 $(B)/t_android_fgpace: t_android_fgpace.c $(VKA)/vka_fg_pace.h $(VKA)/lsfg/lsfg.h $(VKA)/lsfg/lsfg_pacer.c | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ $< $(VKA)/lsfg/lsfg_pacer.c -lm
+
+# LSFG DLL loader (lsfg_dll.c) with a stubbed DXBC translator: native SPIR-V path stays untouched, DXBC quality failure keeps the performance set, perf failure cleans up
+run: $(B)/t_android_lsfg
+$(B)/t_android_lsfg: t_android_lsfg.c $(VKA)/lsfg/lsfg.h $(VKA)/lsfg/lsfg_dxbc.h $(VKA)/lsfg/lsfg_dll.c | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -o $@ t_android_lsfg.c $(VKA)/lsfg/lsfg_dll.c
 
 $(B)/t_android_pace: t_android_pace.c $(VKA)/vka_pace.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_pace.c -lm

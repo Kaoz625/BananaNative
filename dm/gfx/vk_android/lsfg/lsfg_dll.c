@@ -186,6 +186,21 @@ static int take_shader(lsfg_modules *out, const res_t *hit, uint32_t id) {   // 
     return LSFG_OK;
 }
 
+static int load_optional_quality(lsfg_modules *out, const res_t *res, int nres) {
+    int perf_n = out->n;
+    for (uint32_t id = QUALITY_FIRST; id <= QUALITY_LAST; id++) {
+        if (take_shader(out, res_shader(res, nres, id), id)) {
+            for (int i = perf_n; i < out->n; i++) {
+                free(out->m[i].words);
+                out->m[i] = (lsfg_module){0};
+            }
+            out->n = perf_n;
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int lsfg_dll_load(const char *path, lsfg_modules *out) {
     memset(out, 0, sizeof *out);
     uint8_t *b; size_t n; int r = read_file(path, &b, &n);
@@ -196,10 +211,7 @@ int lsfg_dll_load(const char *path, lsfg_modules *out) {
     if (!r) {
         int nid; const uint32_t *ids = ids_all(&nid);
         for (int i = 0; i < nid && !r; i++) r = take_shader(out, res_shader(res, nres, ids[i]), ids[i]);
-        if (!r && has_quality(res, nres)) {
-            for (uint32_t id = QUALITY_FIRST; id <= QUALITY_LAST && !r; id++) r = take_shader(out, res_shader(res, nres, id), id);
-            out->quality = !r;
-        }
+        if (!r && has_quality(res, nres)) out->quality = load_optional_quality(out, res, nres);
     }
     free(b);
     if (r) lsfg_modules_free(out);
