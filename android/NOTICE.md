@@ -48,6 +48,7 @@ atomics in `AstOptimizer.cs`, of else-ifs for SPIR-V and of TMML's negative LOD,
 [nx2android](https://github.com/shirai91/nx2android) by Tung Pham (MIT, as nxnative: "Copyright (c) 2026 seedds" and the MIT permission notice in
 [LICENSE](../LICENSE)), with the TMML finding from yuzu #10234 (no yuzu code); the changes are listed in
 [dm/third_party/ryujinx/README.md](../dm/third_party/ryujinx/README.md). Thanks to them.
+Mewgenics' RAM saver (`dm/host/android/mewg_ram.c`) follows [Ounce2NX](https://github.com/traumzip/Ounce2NX) by traumzip (MIT) in two ideas, with none of its code: the load buffer is dead after the unpack, and cold data can leave RAM. Thanks to them.
 
 The Legend of Zelda: Ocarina of Time's cheat file (`dm/games/0400486024DEC000/cheats/E0F3CCFAF50065AE.txt`) takes its list of game-data keys (which records hold the
 rupees, the ammunition and the tokens) from [NX2navi-Trainer](https://github.com/Miragui/NX2navi-Trainer) by Miragui (MIT); no code of it is used: the pointer chain,

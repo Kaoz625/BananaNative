@@ -239,6 +239,7 @@ DM_METAL_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only
 DM_METAL_HUD	internal	Game			text			both						Mac or iOS only	
 DM_MEWG_CLOCK	developer	Performance			text			both				04009B802881A000			
 DM_MEWG_CLOCK_LOG	developer	Performance			text			both				04009B802881A000			
+DM_MEWG_RAM	internal	Memory			text			both						the RAM saver row is the control	
 DM_MODULE_ARENA	developer	Memory			text			both							
 DM_MOTION	developer	Input			text			both							
 DM_MOTION_ACC_SIGN	developer	Input			text			both							
