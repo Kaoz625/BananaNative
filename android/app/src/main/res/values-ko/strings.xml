@@ -829,6 +829,11 @@
     <string name="experimental_remember">이 게임에 대해 다시 경고하지 않기</string>
     <string name="experimental_show">실험적 게임 표시</string>
     <string name="experimental_hidden">실험적 게임이 숨겨져 있습니다. 설정에서 표시할 수 있습니다.</string>
+    <string name="compat_report">호환성 보고</string>
+    <string name="compat_invite">게임이 잘 실행되더라도 프로젝트 이슈에 경험을 알려 주세요. 문제가 있다면 게임 로그를 첨부해 주세요.</string>
+    <string name="compat_copy_open">복사 후 열기</string>
+    <string name="compat_instructions">새 이슈에 보고서를 붙여 넣으세요. 공개하기 전에 보고서와 로그를 검토하세요. 로그는 별도로 공유됩니다.</string>
+    <string name="compat_template">게임 · %1$s · %2$s\nBanana Native · %3$s\n기기 · %4$s · Android %5$s\n최근 GPU 검사 · %6$s\n\n실행되나요? 어디까지 진행했나요? 잘된 점과 문제점은 무엇인가요?</string>
     <string name="game_never_drops_to_30_less">30으로 떨어지지 않음. 60 미만에서는 덜 균일함</string>
     <string name="game_drops_to_30_when_60">60을 유지하지 못하면 30으로 떨어짐</string>
     <string name="game_keep_gpu_clock_up">GPU 클럭 높게 유지</string>

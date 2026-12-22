@@ -838,6 +838,11 @@
     <string name="experimental_remember">Não avisar novamente para este jogo</string>
     <string name="experimental_show">Mostrar jogos experimentais</string>
     <string name="experimental_hidden">Os jogos experimentais estão ocultos. Você pode exibi-los nas configurações.</string>
+    <string name="compat_report">Informar compatibilidade</string>
+    <string name="compat_invite">Conte no repositório como o jogo roda, mesmo se tudo funcionar bem. Se houver problemas, anexe o log do jogo.</string>
+    <string name="compat_copy_open">Copiar e abrir</string>
+    <string name="compat_instructions">Cole o relatório em uma nova issue. Revise o relatório e o log antes de publicá-los. O log é compartilhado separadamente.</string>
+    <string name="compat_template">Jogo · %1$s · %2$s\nBanana Native · %3$s\nDispositivo · %4$s · Android %5$s\nÚltimo teste da GPU · %6$s\n\nO jogo inicia? Até onde você chegou? O que funcionou ou deu errado?</string>
     <string name="game_never_drops_to_30_less">Nunca cai para 30; menos estável abaixo de 60</string>
     <string name="game_drops_to_30_when_60">Cai para 30 quando não sustenta 60</string>
     <string name="game_keep_gpu_clock_up">Manter clock da GPU alto</string>

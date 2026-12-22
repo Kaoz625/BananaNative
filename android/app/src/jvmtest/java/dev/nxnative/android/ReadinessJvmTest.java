@@ -117,6 +117,11 @@ public final class ReadinessJvmTest {
         check(!lc.contains("CANARY") && !lc.contains("Alice") && !lc.contains("\n") && lc.contains("(<source>, entry 1)"), "unknownLogLine canary: " + lc);
 
         // The report: header, GPU, the checks, every fact
+        String last = Readiness.report("private header", java.util.Map.of("gpu.name", "Adreno", "driver.name", "Turnip",
+                "driver.info", "Mesa", "driver.version", "27", "driver.custom", "private folder", "other", "private fact"), List.of());
+        check(Readiness.compatibilityGpu(last).equals("Adreno / Turnip (Mesa) / 27"), "only public GPU fields in compatibility draft");
+        check(Readiness.compatibilityGpu("gpu.name=old").isEmpty() && Readiness.compatibilityGpu("head\n-- facts --\nerror=private").isEmpty(),
+                "missing or incomplete GPU check");
         String rep = Readiness.report("head", f, Readiness.evaluate(f, game));
         check(rep.startsWith("head\nGPU: Test GPU") && rep.contains("[FAIL] Compute shared memory") && rep.contains("-- facts --\n") && rep.contains("limit.maxComputeSharedMemorySize=32768"), "report");
 

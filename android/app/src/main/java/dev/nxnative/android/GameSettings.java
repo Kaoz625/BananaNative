@@ -309,6 +309,14 @@ final class GameSettings {
                     .toggle(a, on, (b, x) -> { Edition.set(a, id, x); again.run(); });
             ed.addView(s.view);
         }
+        if (tab.equals(GAME) && ExperimentalGames.available()) {
+            String selected = ExperimentalGames.selectedId(a, g);
+            if (ExperimentalGames.contains(selected)) {
+                LinearLayout feedback = Ui.add(content, Ui.listCard(a), 12);
+                feedback.addView(new Ui.Setting(a, "📨", Tx.s(R.string.compat_report),
+                        v -> CompatibilityReport.show(a, g, selected)).chevron(a).view);
+            }
+        }
         shaderUpdateCard(a, content, g, again);
         if (!tab.equals(PERFORMANCE) && !tab.equals(GAME)) { a.gameTab(content, g, tab.equals(SAVES)); return; }
         boolean perf = tab.equals(PERFORMANCE);

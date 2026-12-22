@@ -885,6 +885,11 @@
     <string name="experimental_remember">Do not warn me again for this game</string>
     <string name="experimental_show">Show experimental games</string>
     <string name="experimental_hidden">Experimental games are hidden. Show them in Settings.</string>
+    <string name="compat_report">Report compatibility</string>
+    <string name="compat_invite">Tell us on the project’s issue tracker how the game runs, even if it works well. Please attach a game log for problems.</string>
+    <string name="compat_copy_open">Copy and open</string>
+    <string name="compat_instructions">Paste the report into a new issue. Review it and any log before posting publicly. Logs are shared separately.</string>
+    <string name="compat_template">Game · %1$s · %2$s\nBanana Native · %3$s\nDevice · %4$s · Android %5$s\nLast GPU check · %6$s\n\nDoes it start? How far did you get? What worked or went wrong?</string>
     <string name="game_never_drops_to_30_less">Never drops to 30; less even under 60</string>
     <string name="game_drops_to_30_when_60">Drops to 30 when 60 does not hold</string>
     <string name="game_keep_gpu_clock_up">Keep GPU clock up</string>

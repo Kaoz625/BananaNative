@@ -333,6 +333,19 @@ final class Readiness {
         return s.toString();
     }
 
+    /** Only the GPU and driver fields from this title's last check. Never copy the report header, paths or driver folder. */
+    static String compatibilityGpu(String report) {
+        String marker = "\n-- facts --\n";
+        int pos = report.indexOf(marker);
+        if (pos < 0) return "";
+        Map<String, String> f = facts(report.substring(pos + marker.length()));
+        if (!f.containsKey("gpu.name")) return "";
+        String driver = f.getOrDefault("driver.name", "?");
+        String info = f.getOrDefault("driver.info", "");
+        return f.get("gpu.name") + " / " + driver + (info.isEmpty() ? "" : " (" + info + ")")
+                + " / " + f.getOrDefault("driver.version", "?");
+    }
+
     /** The report a player copies or shares: the device, the GPU and driver, the checks, then every fact */
     static String report(String header, Map<String, String> f, List<Check> l) {
         StringBuilder s = new StringBuilder(header).append('\n');

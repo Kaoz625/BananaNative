@@ -127,6 +127,8 @@ A game whose profile is not in the APK is refused with one sentence (`Profile.mi
 
 Home marks these games **Experimental**. Turn off **Show experimental games** in Settings to hide their cards without removing games or saves. Play and frontend launches ask for confirmation. You can remember the choice per title. The warning goes away automatically when a profile gains a readiness status. Device requirements and the existing warnings for bring-up games and untested versions still apply.
 
+Choose **Report compatibility** in the warning or under **Game settings → Game** to report a successful run or a problem. The preview uses the selected edition, game version, app version, phone model, Android version and the last GPU check for that title. A question mark means a detail is unavailable. **Copy and open** copies the draft and opens a new repository issue with the public game title and ID. Paste the draft, describe your experience and check it before posting. **Share log** opens the Android share sheet for the latest log of that title. Review it before attaching it to a public issue. Nothing is submitted automatically.
+
 Test and play builds keep the supported roster by default. Use `-PnxExperimentalGames=all` to test the release roster, optionally with `-PnxExcludeExperimentalGames=<title ID>,...` to omit experimental titles from automatic discovery. In any build, `-PnxExperimentalGames=<title ID>,...` selects specific extra profiles and `-PnxExperimentalGames=` disables automatic additions.
 
 ## The launcher
