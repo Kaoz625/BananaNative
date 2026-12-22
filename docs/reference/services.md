@@ -1794,6 +1794,13 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Fix:** Use the same tier for both Switch 2 queries and allow `DM_DISPLAY_RES` to select the docked limit. A title’s `render_cfg` remains authoritative and Switch 1 enumeration remains 1080p.
 - **Found on:** Android host and tool checks.
 
+### Android display selection
+
+- **Symptom:** A built-in display can show a downscaled docked picture, and moving the game to another display leaves the original screen size in effect.
+- **Cause:** The launcher passed the panel size once. The console mode followed the profile even when the game chose its own image size by operation mode.
+- **Fix:** Auto uses the display hosting the game. The launcher selects Handheld on a built-in panel and Docked on an external screen. It chooses the largest supported standard size that fits the 16:9 area. Explicit resolution settings, mode-specific scale rows, required profile modes and specialized render settings keep precedence. The host updates the VI tier before signalling a mode or resolution change. A window patched at load keeps its size until restart. A game's own dynamic resolution controller still governs its scene.
+- **Found on:** [Super Mario Bros. Wonder – Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md#display-selection).
+
 ### The automatic docked tier rendered for a 4K screen on a 1080p phone (Android)
 
 - **Symptom:** A docked Switch 2 game that sizes its render target from the display renders far more pixels than the phone shows and runs GPU-bound: Star Fox's opening at 9–21 FPS on an AYN Thor, 40–105 ms of GPU time a frame, rendering 1536x864 and upscaling to 3072x1728 for a 1080p panel.

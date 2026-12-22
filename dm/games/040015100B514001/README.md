@@ -11,6 +11,10 @@ Program 1 of application `010015100B514000`, display version 1.2.1 (update v3276
 | `render_cond on` | `game.tsv` | without it the half-resolution depth and occlusion targets are wiped between their draws and the overworld turns blue (nxnative PR #1639) |
 | resource heap +16 KB, `main+0x130514` | [`patches.py`](patches.py) | New Game crashed in `nvnMemoryPoolGetFlags`: a resource heap runs short by the host's NVN2 command-memory sizes (nxnative #1580; open there) |
 
+## Display selection
+
+Current, Android 1.2.1, AYN Thor (1080p). The three 3840×2160 window textures are allocations. The active crop and scene targets were 2560×1440 in Docked and 1920×1080 in Handheld. With Auto on the built-in panel, the map near Piranha Plants on Parade ran at 29.8–30.0 FPS on the system driver and 57.8–58.6 FPS on Turnip 27.0 R3 in short samples. The latter also ran the start of the course at 57.6–58.4 FPS. The game still chooses its presentation interval.
+
 ## Files and shaders
 
 - The game reads three trees: its own RomFS, mounted as `content` (one file, `System/RegionLangMask.txt`); program 0's RomFS (update v327680, 19,034 files, 3.47 GB), mounted as `conorig` through the program-indexed `MountRom` (`DM_ROMFS_PROGRAM_0`, `dm/host/hle_fs.c`); and add-on `010015100B515001` (v131072, 26,452 files, 5.0 GB), the Switch 2 Edition and Meetup in Bellabel Park content, mounted as `aocup` and add-on content.
@@ -19,6 +23,8 @@ Program 1 of application `010015100B514000`, display version 1.2.1 (update v3276
 - The dump folder in the console's layout holds program 1 at `updates/327680/program/1/` beside program 0. The survey and the split ran on a folder of program 1's ExeFS, program 0's newest RomFS and the add-on (`scripts/pack_dump.py` takes a program ID with its index in the low byte, and relates add-ons to the application).
 
 ## Found on this game
+
+- [Android display selection](../../../docs/reference/services.md#android-display-selection)
 
 - [Duplicate program trees in an NX archive](../../../docs/reference/packing.md#duplicate-program-trees-in-an-nx-archive) (resolved, 2026-12-21). Build `ec47e6f8846d2a7b6892e2682845c725` returned null for 0x268 bytes at `main+0x8668ec` and faulted at `main+0x866688`. Of 19,081 files only `System/RegionLangMask.txt` differed. On AYN Thor the fixed build reached save selection on Turnip 27.0 R3 and New Game on Qualcomm with a fresh save.
 - [A control section's words read as a BAHS entry](../../../docs/reference/shaders.md#a-control-sections-words-read-as-a-bahs-entry): payload outside the binary record slots (upstream PR #2943). Vertex `16d1e80284e796bd` at the add-on's `agl_technique_pfx.sharcb#BAHS@0x10eda4` lies in a pixel record's payload and pairs a pixel control section with the vertex code at the start of the code region; the fixed split drops it, and a profile that listed it would stop every pack with "the dump's shaders lack ...". Checked on 2026-11-19 by running the reader before and after the fix on every BAHS file of the dump (program 0's update v327680 RomFS and add-on v131072, read in place from an `.nx`): 9,039 keys before, 9,038 after, only this one lost, and the variation pairs unchanged. The map is the same less that row (renumbered); the facts and pairs never named it. Profile shader inputs `b9de3d3cc932` → `06e7b17eb38f`: its libraries need a rebuild (current: not built or run).

@@ -138,6 +138,7 @@ final class Prefs {
     static String[] windows(String titleId) { Profile p = Profile.of(titleId); if (p == null) return WINDOWS; String[] s = p.sceneWindows(); return s != null ? s : p.windowChoices(WINDOWS); }
     /** A stored or default choice as the game's list holds it (Profile.sceneChoice, Profile.windowChoice), for the dialogs' checked row */
     static String windowValue(String titleId, String v) { Profile p = Profile.of(titleId); return p == null ? v : p.sceneWindows() != null ? p.sceneChoice(v) : p.windowChoice(v); }
+    static boolean manualWindow(Context c) { return of(c).contains("window"); }
     static String window(Context c) { return of(c).getString("window", WINDOW_DEFAULT); }
     static void window(Context c, String v) { of(c).edit().putString("window", v).commit(); }
 
@@ -517,11 +518,18 @@ final class Prefs {
 
     /** The game's window size: its own choice, else the default (defaultWindow) */
     static String gameWindow(Context c, String titleId) { return of(c).getString(gameKey("window", titleId), defaultWindow(c, titleId)); }
-    /** A game's default window size: the main screen's when the player chose one there, else its profile's android_window (a workaround for one game, game.tsv), else Phone 1080p */
+    /** A manual global size wins, then the profile default, then the active display with 1080p as fallback. */
     static String defaultWindow(Context c, String titleId) {
         if (of(c).contains("window")) return window(c);
         Profile p = Profile.of(titleId);
-        return p != null && java.util.Arrays.asList(WINDOWS).contains(p.window) ? p.window : WINDOW_DEFAULT;
+        if (p == null) return WINDOW_DEFAULT;
+        if (java.util.Arrays.asList(WINDOWS).contains(p.window)) return p.window;
+        android.view.Display display = c instanceof android.app.Activity ? c.getDisplay() : null;
+        if (display != null) {
+            android.view.Display.Mode m = display.getMode();
+            return p.displayWindow(m.getPhysicalWidth(), m.getPhysicalHeight(), WINDOWS, WINDOW_DEFAULT);
+        }
+        return WINDOW_DEFAULT;
     }
     /** null: back to the default */
     static void gameWindow(Context c, String titleId, String v) { put(c, gameKey("window", titleId), v); }

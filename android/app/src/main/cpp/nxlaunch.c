@@ -725,8 +725,14 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_cheatSet(JNIEnv *env, jc
     (void)cls; if (!nxhost_cheat_set) return -2;
     char *k = jstr(env, key); int r = k ? nxhost_cheat_set(k, on ? 1 : 0) : -1; free(k); return r;
 }
-// Game resolution of a game that sizes its scenes by the graphics scale, live from the in-game panel (Native.graphicsModeSet): the host changes the scale and operation mode
-// and posts the console's notifications (300, 30 / 31), which the game answers by querying them again
+// A change of active display updates VI before the game receives mode and resolution events.
+#pragma weak nxhost_display_changed
+void nxhost_display_changed(int width, int height, int mode);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_displayChanged(JNIEnv *env, jclass cls, jint w, jint h, jint mode) {
+    (void)env; (void)cls;
+    if (nxhost_display_changed) nxhost_display_changed(w, h, mode);
+}
+// Live graphics scale and mode changes from the in-game panel (notifications 300, 30 and 31).
 #pragma weak nxhost_graphics_mode_set
 void nxhost_graphics_mode_set(int scale, int opmode);   // hle_oe.c: -1 = the game's own
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_graphicsModeSet(JNIEnv *env, jclass cls, jint scale, jint opmode) {
