@@ -97,16 +97,20 @@ def reqsOf = { String game -> readinessRows(game).findAll { it.size() >= 4 && it
 def statusOf = { String game -> readinessRows(game).find { it.size() >= 2 && it[0] == 'status' }?.getAt(1)?.trim() ?: 'experimental' }
 def programProfiles = { String game -> tsvRows(game, 'programs').collectMany { it.drop(1).join(' ').tokenize() }.collect { it.split('=', 2)[1] } }
 def hasTables = { g -> ['shader_map.tsv', 'pso_manifest.tsv.gz', 'pso_manifest.tsv'].any { new File(repo, "dm/games/$g/$it").isFile() } }
-if (experimental == 'all') {
+if (experimental == 'all' || nxExperimentalGames) {
     // Program-specific profiles are already carried by their parent. Never offer them as standalone games.
     def profiles = fileTree(new File(repo, 'dm/games')) { include '*/game.tsv' }.files.collect { it.parentFile.name }
             .findAll { it ==~ /[0-9A-F]{16}/ }.sort()
     def programs = profiles.collectMany(programProfiles) as Set
-    def excluded = gameIds(providers.gradleProperty('nxExcludeExperimentalGames').getOrElse(''))
-    nxExperimentalGames = profiles.findAll { g ->
-        !(g in nxGames || g in programs || g in excluded) && statusOf(g) == 'experimental' && hasTables(g) && buildsOf(g)
+    def standalone = nxExperimentalGames.find { it in programs }
+    if (standalone) throw new GradleException("nxExperimentalGames: $standalone is a secondary program. Include its parent game instead.")
+    if (experimental == 'all') {
+        def excluded = gameIds(providers.gradleProperty('nxExcludeExperimentalGames').getOrElse(''))
+        nxExperimentalGames = profiles.findAll { g ->
+            !(g in nxGames || g in programs || g in excluded) && statusOf(g) == 'experimental' && hasTables(g) && buildsOf(g)
+        }
+        nxGames.addAll(nxExperimentalGames)
     }
-    nxGames.addAll(nxExperimentalGames)
 }
 nxExperimentalGames.each { g ->
     if (!buildsOf(g) || !hasTables(g))

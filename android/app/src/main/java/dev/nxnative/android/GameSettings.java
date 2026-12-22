@@ -314,7 +314,7 @@ final class GameSettings {
             if (ExperimentalGames.contains(selected)) {
                 LinearLayout feedback = Ui.add(content, Ui.listCard(a), 12);
                 feedback.addView(new Ui.Setting(a, "📨", Tx.s(R.string.compat_report),
-                        v -> CompatibilityReport.show(a, g, selected)).chevron(a).view);
+                        v -> CompatibilityReport.show(a, g, selected, v)).chevron(a).view);
             }
         }
         shaderUpdateCard(a, content, g, again);

@@ -8,6 +8,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.view.View;
 import android.widget.Toast;
 
 import java.io.File;
@@ -19,9 +20,10 @@ import java.nio.file.Files;
 final class CompatibilityReport {
     private CompatibilityReport() {}
 
-    static void show(Activity a, Game game, String id) {
+    static void show(Activity a, Game game, String id, View source) {
         Profile profile = Profile.of(id);
-        if (profile == null) return;
+        if (profile == null || !source.isEnabled()) return;
+        source.setEnabled(false);
         Background.LOOK.execute(() -> {
             File dir = a.getExternalFilesDir(null);
             File check = dir == null ? null : new File(dir, "readiness-" + id + ".txt");
@@ -33,7 +35,10 @@ final class CompatibilityReport {
             String facts = gpu.isEmpty() ? "?" : gpu;
             File log = LogProvider.newest(a, id);
             a.runOnUiThread(() -> {
-                if (!a.isFinishing() && !a.isDestroyed()) preview(a, game, profile, facts, log);
+                // The user may have closed the warning or switched editions while the log was loading.
+                source.setEnabled(true);
+                if (a.isFinishing() || a.isDestroyed() || !source.isAttachedToWindow()) return;
+                preview(a, game, profile, facts, log);
             });
         });
     }

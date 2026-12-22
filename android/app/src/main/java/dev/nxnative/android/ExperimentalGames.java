@@ -49,6 +49,6 @@ final class ExperimentalGames {
                     play.run();
                 }).show();
         // Looking at the report neither starts the game nor remembers the checkbox.
-        warning.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> CompatibilityReport.show(a, g, g.titleId));
+        warning.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> CompatibilityReport.show(a, g, g.titleId, v));
     }
 }
