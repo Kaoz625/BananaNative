@@ -2354,6 +2354,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Check:** host C11 ASan/UBSan test `t_android_quad_ind` passes (`no spirv-val: structure only` on this host: checks `quad_indirect_spv` header/execution mode, `vka_qdx_fill_indices`, and `vka_qdx_convert_host`). Compiled into the Android host and run through the opening movie, cutscenes, and first 3D forest field of [Hyrule Warriors: Age of Imprisonment](../../dm/games/04003F40232DE000/README.md#found-on-this-game) on a 16 GB AYN Thor (Adreno 740, Turnip 27.0.0-devel) with zero regressions (`[vk] indirect quad draws` did not fire during the opening walk; combat encounters remain untested on AoI), while post-boot non-indexed `nvnCommandBufferDrawArraysIndirect` (`NVN_DRAW_PRIMITIVE_QUADS`) draws were observed in Koei Tecmo's KTGL engine on *Hyrule Warriors: Age of Calamity* (`01002B00111A2000`) and ported forward here.
 - **Found on:** [Hyrule Warriors: Age of Imprisonment](../../dm/games/04003F40232DE000/README.md#found-on-this-game) (Koei Tecmo KTGL engine; non-indexed indirect `QUADS` triggers observed post-boot on *Hyrule Warriors: Age of Calamity*, `01002B00111A2000`).
 
+### Vulkan texture scans overcount pixels
+
+- **Symptom:** on Qualcomm 512.676, `DM_VK_TEX_STATS` reports more than 100% nonzero pixels or reports an empty texture that a later pass samples successfully.
+- **Cause:** the diagnostic bound consecutive 48-byte records at offsets that violated the driver's 64-byte storage buffer alignment. Even after alignment, successive push descriptors on this driver gave some dispatches the same output counters.
+- **Fix:** `vka_nanscan.c` aligns the result stride to the device limit and binds a separate descriptor set per scan. The submission slot owns each set until its fence completes. The scan records retain their original shader layout.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game), Shrine of Resurrection on the AYN Thor.
+
 ### Precision of fragment depth used by an equal-depth lighting pass
 
 - **Symptom:** (Android, Turnip) pond water appears black while the surrounding terrain, floating plants and reflections still draw.
