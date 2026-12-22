@@ -20,6 +20,9 @@ if [ ! -f "$D/done" ]; then
       --ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm --strip=llvm-strip --enable-pic --enable-static --disable-shared --disable-autodetect --disable-everything \
       --disable-programs --disable-doc --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale --disable-swresample --disable-network \
       --disable-debug --enable-decoder=h264 --enable-parser=h264 >/dev/null && make -j\$(nproc) >/dev/null && make install >/dev/null" >&2
-  [ -f "$D/out/lib/libavcodec.a" ] && [ -f "$D/out/lib/libavutil.a" ] && : > "$D/done"
+  for l in libavcodec.a libavutil.a; do
+    [ -f "$D/out/lib/$l" ] || { echo "[RED] $K/out/lib/$l is missing after the build, nothing to link" >&2; exit 1; }
+  done
+  : > "$D/done"
 fi
 echo "$K/out"
