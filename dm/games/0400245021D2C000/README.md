@@ -4,7 +4,7 @@ A Switch 2 game: update v131072 (Ver. 1.0.2 on its title screen), SDK 20.5.15 bu
 
 **Android (current).** Update v131072 is in bring-up. On an AYN Thor (Adreno 740, Android 13), Turnip v27.0.0-R3 rendered the opening dialogue and Chapter 1. Yoshi could walk, jump and discover the flower in the first habitat. Ending the exploration wrote a save, and reloading showed the discovery on the book page. The book page ran at about 15–18 fps on the first run and roaming in the habitat at about 55–60 fps. A GPU fence wait timed out during the transition into the habitat and the game recovered. The run used a compatible older Vulkan library and built the missing pixel shader `7411a52ffdcb517b` in the shader layer. The selected shader set now includes that key.
 
-**Open on Android.** On the same device, the Qualcomm system driver (512.676.53, Vulkan 1.3.128) intermittently crashed during title playback. Faults included `main+0x10e063c` reading a null vtable and `main+0x10935c0` trying to decrement a reference count through an invalid pointer. A diagnostic run with draws and dispatches disabled passed the title crash point. A later run at default settings passed the title, then showed a white screen after the opening movie and crashed at `main+0x18ae540`. Its log reports buffer texture offsets rejected by the driver's 64-byte alignment requirement. A 540p test on December 22 showed a 960×540 scene on the title screen, then crashed at `main+0x22f7c` during user selection. The writer of the invalid pointers and any connection between the texture errors and the crashes are unknown.
+**Open on Android.** On the same device, the Qualcomm system driver (512.676.53, Vulkan 1.3.128) intermittently crashed during title playback. Faults included `main+0x10e063c` reading a null vtable and `main+0x10935c0` trying to decrement a reference count through an invalid pointer. A diagnostic run with draws and dispatches disabled passed the title crash point. A later run at default settings passed the title, then showed a white screen after the opening movie and crashed at `main+0x18ae540`. Its log reports buffer texture offsets rejected by the driver's 64-byte alignment requirement. A 540p test on December 22 showed a 960×540 scene on the title screen, then crashed at `main+0x22f7c` during user selection. A 432p run reached user selection and then crashed during loading at `libc.so+0x44034` with fault address `0xffffffff1`. The writer of the invalid pointers and any connection between the texture errors and the crashes are unknown.
 
 ## What it needs
 
@@ -34,7 +34,17 @@ A Switch 2 game: update v131072 (Ver. 1.0.2 on its title screen), SDK 20.5.15 bu
 
 ## Game resolution
 
-Current, [#1100](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1100), 1.0.2 on AYN Thor with Turnip v27.0.0-R3. In the default console mode the initial 1280×720 window gives way to 1920×1080. The main geometry pass at 75% measured 1152×648, giving a 1536×864 scene before scaling. Game resolution offers Original (the game chooses), 720p (83.3333%) and 540p (62.5%) on the next launch. The book page's main pass and viewport measured 1280×720 and 960×540 respectively. The first habitat also drew its main pass at both selected sizes. The interface still uses the full output. The game can request 50% on entering the first habitat, so a fixed size can cost more than Original.
+Current, [#1100](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1100), 1.0.2 on AYN Thor with Turnip v27.0.0-R3. In the default console mode the initial 1280×720 window gives way to 1920×1080. The main geometry pass at 75% measured 1152×648, giving a 1536×864 scene before scaling. Game resolution applies on the next launch. Original lets the game choose. The fixed presets hold the screen percentage and both dynamic bounds together.
+
+| Preset | Scene viewport | Screen percentage |
+|---|---|---|
+| 864p | 1536×864 | 100% |
+| 720p | 1280×720 | 83.3333% |
+| 540p | 960×540 | 62.5% |
+| 480p | 854×480 | 55.5555% |
+| 432p | 768×432 | 50% |
+
+All five sizes reached the first habitat on Turnip. At 480p the render target is 856 pixels wide and the viewport is 854 pixels wide. The launcher's global 848×480 choice selects this preset by height. The interface still uses the full output. The game can request 50% on entering the first habitat, so a fixed size can cost more than Original.
 
 ## Frame rate
 

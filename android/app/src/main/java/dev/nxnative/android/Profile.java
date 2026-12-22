@@ -380,8 +380,13 @@ final class Profile {
 
     /** The offered choice a stored Game resolution value gives (a res_choice row that names it as giving the same), else the value itself */
     String windowChoice(String v) {
-        if (unrealResolution())
-            return java.util.Arrays.asList(resolution.substring(3).split(",")).contains(v) ? v : "original";
+        if (unrealResolution()) {
+            // The global 480p preset is 848 pixels wide. Unreal rounds the scene width independently.
+            if (v == null || !v.matches("[0-9]+x[0-9]+")) return "original";
+            String height = v.substring(v.indexOf('x'));
+            for (String size : resolution.substring(3).split(",")) if (size.endsWith(height)) return size;
+            return "original";
+        }
         if (displayTiers()) {
             if ("2560x1440".equals(v) || "1920x1080".equals(v)) return v;
             if ("1280x720".equals(v) || "1600x900".equals(v) || "960x540".equals(v) || "848x480".equals(v)) return "1280x720";
