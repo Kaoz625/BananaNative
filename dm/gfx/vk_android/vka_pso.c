@@ -6,6 +6,7 @@
 // so the next start builds from it. Layouts follow dmsh_abi_vk.h: set 0 the per-draw records of every stage (push descriptors when they fit), set 1 the pools (vka_tex.c)
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_qsched.h"
 #include "vka_shlib.h"
 #include "vka_memu_abi.h"
 #include "vka_pwlist.h"
@@ -1619,7 +1620,14 @@ static void pw_run_record(size_t off, int order, int me) {
 // level about 50 s in with most of its 1,875 keys still to make, and the level's first frame made 85 pipelines on the frame path (3.3-5.0 s)
 static _Atomic uint32_t g_pw_finished;   // completed records, including skips, for the compilation screen
 static pthread_mutex_t g_prep_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_prep_cv = PTHREAD_COND_INITIALIZER;
-static uint64_t g_prep_t0;
+static _Atomic uint64_t g_prep_t0, g_prep_t1;
+// pw_start runs once in pc_open_once. Sample time before reading the bounds
+// so a concurrent start or finish cannot move this clock backwards.
+uint64_t vka_pso_active_ns(void) {
+    uint64_t now = now_ns();
+    uint64_t start = atomic_load(&g_prep_t0);
+    return qs_active_ns(now, start, atomic_load(&g_prep_t1));
+}
 static uint32_t prep_total(void) { uint32_t mx = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", 8192); return g_pw_load_n < mx ? g_pw_load_n : mx; }
 // The guest clock stands still while the hold runs (hle_os.c reason 3, the host's prepare step; upstream nxnative 8d888054f): the game's frame waits in the replay, but its
 // other threads go on, and one that bounds its wait for the render thread by the frame's budget (nn::os::GetSystemTick) skipped hundreds of frames over a long prepare
@@ -1630,6 +1638,7 @@ static void prep_clock(int on) { if (guest_clock_freeze_for && VKA_ENV("DM_VK_PR
 static void prep_end(const char *why) {
     pthread_mutex_lock(&g_prep_mu);
     int was = atomic_exchange(&g_prep, 0);
+    if (was) atomic_store(&g_prep_t1, now_ns());
     pthread_cond_broadcast(&g_prep_cv);
     pthread_mutex_unlock(&g_prep_mu);
     if (!was) return;

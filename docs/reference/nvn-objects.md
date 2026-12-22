@@ -424,6 +424,13 @@ Games read this count as a position in their own command memory and size their h
 - **Check:** `t_android_qsched` (dm/host/tests) runs the scheduler with a stand-in replay: the consumer submitted before its producer, the predicates and their wrap, queued `WRITE` and `ADD` values, a store through memory, a queue's backlog behind its park, a continuation inside a called list, a never-fenced and a parked-fence sync wait, a queue-level wait, the timeline signals and the effects' order, and each safety valve.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) (upstream's trace on an M4 Pro; the Android port is pending its phone check). A general queue contract: no game key or shader-key check. The wait on a sync not yet fenced: DRAGON BALL Sparking! ZERO, upstream.
 
+### GPU waits expired during startup pipeline preparation (Android)
+
+- **Symptom:** Three `[RED] vk: a GPU wait parked queue` lines say the producer did not come, just before `prepare: the game goes on`. The worker passes unsatisfied waits on the first frame.
+- **Cause:** Pipeline preparation freezes guest time and can block the CPU thread that writes an event. The replay worker measured elapsed wall time, so a valid wait could exhaust its 200 ms budget while the producer was held. Later queues depended on the first one.
+- **Fix:** Measure parked waits and the worker's stalled CPU wait interval in active time. Subtract the overlap with the single preparation hold in `vka_pso.c`. The worker keeps checking event words, and prewarm deadlines and GPU hang detection still use wall time. The scheduler test covers parks before and during preparation, signals after it and the unchanged timeout for a missing producer.
+- **Found on:** [Super Mario Bros. Wonder – Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md#startup-queue-waits).
+
 ### A gate opened by its time while the host held the game's thread (Android)
 
 - **Symptom:** (Android) `[RED] vk: a GPU wait for the CPU (event …: wants == N, holds N-3; submission …) waited 200 ms with the GPU idle (… ms in all): opened, and its event parks the replay from now on`, logged while frame generation makes its chain (`[vk] frame generation: chain for 2560x1440 made in 327.0 ms` right after); from then on that event's waits park the replay, for the rest of the run.
