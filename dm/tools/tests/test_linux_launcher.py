@@ -180,6 +180,16 @@ class Cards(unittest.TestCase):
                 if env: os.environ['DM_MEM_FILEBACK'] = env
                 r = self.apprun(); self.assertEqual((self.home / 'started').read_text().strip(), value, r.stderr)
 
+    def test_a_start_waits_for_every_saved_shader_unless_set(self):
+        self.pack_tsv(OLD); self.appimage(A, OLD); host = self.app / f'usr/bin/nxhost_{GAME}'
+        host.write_text(f'#!/bin/sh\necho "${{DM_VK_PREPARE_MAX_S-unset}} ${{DM_VK_PREPARE_SLOTS-unset}}" > "{self.home}/started"\n')
+        for every, game, env, value in (('', '', None, '0'), ('DM_VK_PREPARE_MAX_S=5\n', '', None, '5'), ('DM_VK_PREPARE_MAX_S=5\n', 'DM_VK_PREPARE_MAX_S=20\n', None, '20'),
+                                        ('DM_VK_PREPARE_MAX_S=5\n', '', '60', '60'), ('#DM_VK_PREPARE_MAX_S=5\n', '', None, '0')):
+            with self.subTest(every=every, game=game, env=env):
+                (self.conf / 'settings.env').write_text(every); (self.conf / f'{GAME}.env').write_text(game); os.environ.pop('DM_VK_PREPARE_MAX_S', None)
+                if env: os.environ['DM_VK_PREPARE_MAX_S'] = env
+                r = self.apprun(); self.assertEqual((self.home / 'started').read_text().split(), [value, 'unset'], r.stderr)   # (compiles at once: the host's own number)
+
     def test_a_failed_build_is_on_the_card(self):
         self.appimage(A, OLD); self.tools(A, OLD); own = self.home / 'own'; own.mkdir(); os.environ['DM_VK_LAYER_DIR'] = str(own)
         (own / f'.failed-{OLD}').write_text('a build ended with exit 1: <x>\n'); self.ready(); self.assertIn('exit 1: &lt;x&gt;', self.details)

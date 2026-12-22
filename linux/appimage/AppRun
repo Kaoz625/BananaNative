@@ -299,6 +299,7 @@ write_settings
 # settings: defaults, then settings.env, then <ID>.env; a variable already in the environment wins over all three
 loadenv "$CONF/$ID.env"; loadenv "$CONF/settings.env"
 setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at once they froze a frame for about a second
+setdef DM_VK_PREPARE_MAX_S 0   # the compiling-shaders screen stays until every saved shader is made, or Skip: the host's own limit (5 s with a pipeline cache on Turnip) left the rest to freeze the game
 setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK_KINDS shader,texture
 # The RAM saver, when no setting names it: off with 12 GB of memory (MemTotal 10 GiB or more: the kernel and firmware keep a part) and 4 GiB of zram, which
 # takes what does not fit. With it on, Mario Kart World docked on a microSD froze for up to 2 s again and again, every thread idle: 20 and 24 frames over
