@@ -23,6 +23,9 @@ static int ounce, docked, render_tier = -1;
 int dm_render_max_res(void) { return render_tier; }
 int dm_sdk_ounce(void) { return ounce; }
 int dm_opmode(void) { return docked; }
+static int changed;
+void dm_display_resolution_changed(void) { changed++; }
+void dm_set_opmode(int mode) { docked = mode; dm_display_resolution_changed(); }
 
 static void display_tiers(void) {
     uint8_t display[0x60];
@@ -62,6 +65,17 @@ static void display_tiers(void) {
     }
     assert(!setenv("DM_DISPLAY_RES", "1440", 1));   // a chosen tier wins over the screen
     assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == 2);
+    nxhost_display_changed(1280, 720, -1);
+    assert(vi_max_tier() == 2 && changed == 0 && docked);
+    unsetenv("DM_DISPLAY_RES");
+    nxhost_display_changed(1920, 1080, 0);
+    assert(!docked && changed == 1);
+    nxhost_display_changed(3840, 2160, 1);
+    assert(docked && vi_max_tier() == 3 && changed == 2);
+    nxhost_display_changed(2560, 1440, 1);
+    nxhost_display_changed(1440, 2560, 1);
+    assert(vi_max_tier() == 2 && changed == 3);
+    atomic_store(&live_panel_tier, -1);
     unsetenv("DM_PANEL_SIZE");
     render_tier = 2;
     assert(!setenv("DM_DISPLAY_RES", "720", 1));

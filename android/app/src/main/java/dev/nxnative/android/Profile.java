@@ -52,6 +52,7 @@ final class Profile {
     boolean mods;   // game.tsv mods 1: Game settings › Mods, folders of replacement files laid over the RomFS (Mods, ModsUi)
     boolean noShaderStep;   // build.gradle noShaderStepOf: the profile has no NVN shaders and nothing for shader_split.py to read, so Prepare has no shaders step (ShaderLibs.noShaderStep)
     boolean touchMouse;   // game.tsv touch_mouse nmouse: the game reads a mouse (Nmouse); Game settings and the in-game panel offer Touch input: Virtual gamepad / Mouse / Off (TouchControls.touchInput)
+    boolean profileMode;   // An explicit op_mode can be required for touch input.
     boolean highRate;   // game.tsv guest_vk high_rate (build.gradle highRateOf): a Vulkan game whose frame limit may go above 60; its list adds 120 and 90 (paceCaps)
     boolean timeOfDay;   // game.tsv time_of_day 1: a day/night cycle that follows the user clock; the Game tab gets the Time of day row (TimeOfDay)
     boolean linkPlay;   // game.tsv link_play 1: offer the opt-in phone-to-PC join settings (LinkPlay); absent means no row.
@@ -152,6 +153,43 @@ final class Profile {
      * smallest is 1280x720); Original without a row sets nothing (the game's own). A row whose scale and mode a larger row also has is a size the scales do not give: it adds
      * DM_GRAPHICS_SIZE=&lt;its size&gt;, which the game's size gate draws (Mario Tennis Fever's 960x540, android/mtf_size.c). None for a game with neither.
      */
+    // A graphics_scale row pairs a size with its required mode. Render tables and
+    // presets have their own quality, pool and scene constraints.
+    boolean autoPanel(boolean manualResolution) {
+        return !manualResolution && !renderCfg() && presets.isEmpty()
+                && (window.isEmpty() || (displayTiers() && window.equals("original")));
+    }
+
+    boolean followsDisplay(boolean manualResolution, int manualMode) {
+        return autoPanel(manualResolution) && manualMode < 0 && !profileMode && !resolutionLive();
+    }
+
+    static int displayMode(int id, int type, boolean presentation) {
+        // A second built-in panel (for example on a Thor) is still handheld.
+        if (type == 1) return 0;
+        if (type == 2 || type == 3) return 1;   // HDMI or Wi-Fi
+        return id != 0 && presentation ? 1 : 0;
+    }
+
+    // Largest supported 16:9 size that fits the active display, either orientation.
+    // Display-tier games already query the panel directly through VI.
+    String displayWindow(int width, int height, String[] choices, String fallback) {
+        if (width <= 0 || height <= 0 || !hasResolution() || !window.isEmpty()
+                || !presets.isEmpty() || sceneWindows() != null) return fallback;
+        if (displayTiers()) return "original";
+        int rows = Math.min(Math.min(width, height), Math.max(width, height) * 9 / 16);
+        String best = fallback;
+        int lines = 0;
+        for (String choice : windowChoices(choices)) {
+            int[] wh = size(choice);
+            if (wh != null && wh[1] <= rows && wh[0] <= Math.max(width, height) && wh[1] > lines) {
+                best = choice;
+                lines = wh[1];
+            }
+        }
+        return best;
+    }
+
     // A profile with two native sizes already offers the mode directly, unless
     // presets hide those sizes. Window tables select their mode via quality.
     boolean consoleChoice() {
@@ -995,6 +1033,7 @@ final class Profile {
             p.fpsOwn = c.length > 33 && !c[33].isEmpty() ? Integer.parseInt(c[33]) : 0;
             p.noShaderStep = c.length > 34 && c[34].equals("1");
             p.touchMouse = c.length > 35 && c[35].equals("1");
+            p.profileMode = c.length > 37 && c[37].equals("1");
             p.highRate = c.length > 36 && c[36].equals("1");
             out.add(p);
         }
