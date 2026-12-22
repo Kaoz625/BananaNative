@@ -640,6 +640,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - `game called nn::diag abort` with Result 0x1c286f (nn::codec 3604) on `VideoDecoderThread`, after a race and before the post-race VP9 picture (2560x1440) is decoded; about 1 time in 5 in Mario Kart World 1.0.0. → [Registered decoder buffers signalled before a picture was decoded](../reference/movies.md#registered-decoder-buffers-signalled-before-a-picture-was-decoded)
 - A movie stalls before the audio packets that advance playback. → [Match the CPU AVC decoder input capacity](../reference/movies.md#match-the-cpu-avc-decoder-input-capacity)
 - The opening movie stops at a missing SDK symbol. → [SDK 1.3.1's movie::Buffer getters without const](../reference/movies.md#sdk-131s-moviebuffer-getters-without-const)
+- A movie thread can fail inside Start before decoding a frame. → [Movie startup exhausts a small guest stack](../reference/movies.md#movie-startup-exhausts-a-small-guest-stack)
 
 ## Audio
 
