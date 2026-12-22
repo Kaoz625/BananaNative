@@ -178,6 +178,15 @@ static uint32_t vi_max_tier(void) {
     return 3;
 }
 
+// The Switch 2 Vulkan surface follows the handheld panel or the docked TV tier.
+// oe still reports the standard handheld application resolution on both systems.
+void dm_vi_resolution(int vulkan, int *w, int *h) {
+    int docked = dm_opmode() == 1;
+    unsigned tier = dm_sdk_ounce() ? (docked ? vi_max_tier() : (unsigned)!!vulkan) : (unsigned)docked;
+    if (w) *w = (int)vi_tiers[tier][0];
+    if (h) *h = (int)vi_tiers[tier][1];
+}
+
 // The Great Ace Attorney Chronicles (SDK 10) lists up to 10 displays before opening the default one (main+0x808f08) and does not read the list. DisplayInfo is 0x60 bytes:
 //   name[0x40], bool has a layer limit at +0x40, then u64 layer count limit, largest layer width and height. One display, "Default", as Horizon lists for an application
 HLE_FORCE("_ZN2nn2vi12ListDisplaysEPNS0_11DisplayInfoEi", "list displays; the host has one, \"Default\"", int, h_vi_ListDisp, void *out, int n) {

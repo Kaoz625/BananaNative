@@ -30,10 +30,24 @@ static void display_tiers(void) {
     uint32_t result;
     const char *const values[] = {"720", "1080", "1440", "2160", "auto", "1080p"};
     const unsigned expected[] = {0, 1, 2, 3, 3, 3};
+    int w, h;
+    for (ounce = 0; ounce <= 1; ounce++) for (docked = 0; docked <= 1; docked++) {
+        assert(!setenv("DM_DISPLAY_RES", "1440", 1));
+        dm_vi_resolution(1, &w, &h);
+        int tier = ounce + docked;
+        assert(w == vi_tiers[tier][0] && h == vi_tiers[tier][1]);
+        dm_vi_resolution(0, &w, &h);
+        if (!docked) assert(w == 1280 && h == 720);
+        else assert(w == vi_tiers[tier][0] && h == vi_tiers[tier][1]);
+    }
     docked = ounce = 1;
     for (unsigned i = 0; i < sizeof values / sizeof values[0]; i++) {
         assert(!setenv("DM_DISPLAY_RES", values[i], 1));
         assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == expected[i]);
+        dm_vi_resolution(1, &w, &h);
+        assert(w == vi_tiers[result][0] && h == vi_tiers[result][1]);
+        dm_vi_resolution(0, &w, &h);
+        assert(w == vi_tiers[result][0] && h == vi_tiers[result][1]);
         assert(h_vi_ListDisp(display, 1) == 1);
         memcpy(limits, display + 0x48, sizeof limits);
         assert(limits[1] == vi_tiers[result][0] && limits[2] == vi_tiers[result][1]);
