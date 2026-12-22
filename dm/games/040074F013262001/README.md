@@ -99,6 +99,15 @@ So `game.tsv` recommends Turnip on a phone whose own driver is Qualcomm's (`reco
 - [I] The 64 GB alias region holds the 60 GB region after the SDK's node area (1 GB alignment), the 64 MB region, and leaves about 2.9 GB. Unpatched, the Switch 1 game ran with a 64 GB alias region on a Mac ([its note](../010074F013262000/README.md)). Address space only on Android; not measured.
 - Not taken: the Switch 1 cuts (a 4 GB outer region, a 512 MB first arena), sized for an iPhone and the Switch 1's pool. Their six sites in this build, should a phone need them: `0x148b0c0`, `0x14344b0`, `0x14344bc`, `0x14344fc`, `0x1434504`, `0x1434514`.
 
+## Frame generation
+
+`fg_mv on`, `fg_ui_src ndsr` and `fg_ui_alpha 1` in [`game.tsv`](game.tsv) let the launcher's Frame generation choice Native FG run the motion-vector engine on this game ([docs/reference/frame-generation.md](../../../docs/reference/frame-generation.md), the [guide's section 10](../../../docs/guides/native-frame-generation-new-game.md)).
+
+- **Depth and motion vectors:** the DLSS op's flags are `0x3` (forward Z) and its motion vectors RGBA16F; the engine takes both with no row and logs `fg mv: depth check (forward, flipped)` once.
+- **The UI:** the game draws its HUD into the window image after the NDSR upscaler. The picture without UI is the window rectangle the SGSR stand-in (`DM_VK_NDSR=4`, the default) has just written, the UI layer its difference from the presented crop, and the layer's alpha the HUD's coverage in the window's alpha.
+- **Build:** the UI route needs the engine's own generated headers (`fgmv/spv.py`, `fgui/spv.py`); without them it is off. The Android build generates the NDSR headers it uses (interface 3).
+- **At a limit of 30** the game's clock runs slow as without frame generation ([Frame rate](#frame-rate)).
+
 ## Open
 
 - Whether main draws with any Switch 1-format shader or one of the six left-out control sections ([Files](#files)): no missing-shader line seen in the runs so far [I: not every area visited].

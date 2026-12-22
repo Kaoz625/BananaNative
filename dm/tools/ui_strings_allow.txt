@@ -144,6 +144,8 @@ ondevice/java/dev/nxnative/android/PackService.java	), so its shaders are not th
 ondevice/java/dev/nxnative/android/PackService.java	. The file may be damaged: dump the game again, then Retry
 ondevice/java/dev/nxnative/android/PackService.java	 differs from the app's dm/games/
 ondevice/java/dev/nxnative/android/PackService.java	the dump's shaders are not the ones this app knows for 
+ondevice/java/dev/nxnative/android/PackService.java	The split found no usable NVN shaders in shader_map.tsv for 
+ondevice/java/dev/nxnative/android/PackService.java	. Check the dump and retry.
 # Prepare diagnostic log lines and a command-line option
 ondevice/java/dev/nxnative/android/Ondevice.java	the notification question answered
 ondevice/java/dev/nxnative/android/Ondevice.java	the launcher is back

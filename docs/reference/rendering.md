@@ -487,6 +487,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** driver workaround in `vka_draw.c`. For depth writes with no colour writes, a float fragment output with alpha at location zero and an R11G11B10 float target there, select just alpha in the pipeline write mask. That format has no alpha storage, so RGB stays untouched. The depth test, shader discards and pipeline wait policy stay unchanged.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on Adreno 740.
 
+### Depth-only material masks read back as zero on Adreno
+
+- **Symptom:** lights and the HUD remain visible over an almost black scene. A D16 mask is zero and subsequent EQUAL draws fail.
+- **Cause:** on Qualcomm 512.676, a fragment shader writing only FragDepth produced incorrect depth values from interpolated inputs. The same calculation worked on Turnip and with a live colour write on Qualcomm. An unused output or an attachment alone did not help. The internal driver cause remains open.
+- **Fix:** on older Qualcomm drivers, mirror direct FragDepth stores to a private R8 image for single-layer, single-sample D16 draws with no other shader output. Finish pending clears and retain the bounds of any guest colour targets. Restore them for subsequent colour draws. Reuse the image by size class and discard its contents. Guest depth calculations and comparisons stay intact.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) on Adreno 740.
+
 ### Depth copy interpolation on older Qualcomm drivers (Android)
 
 - **Symptom:** a full-screen depth copy writes a grid of near and far values over smooth sky. Lights tested against it disappear in square patches.
@@ -1003,6 +1010,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
   - Not covered: lines (refused, red line); indirect-count multi-draws of mesh draws (skipped); a task dispatch past 65,535 workgroups (cut); storage writes of a later draw in the same pass that a mesh shader reads (the look-ahead runs it before them).
 - **Check:** `t_android_memu` (`dm/host/tests`): hand-written task, triangle, points and per-primitive fixtures converted and passed by `spirv-val`; with `DM_VK_MEMU_LIB=<dmsh_vk.lib>` every task and mesh module of a library (OoT: 20 task and 500 mesh modules at both GL depth values, 15 pixel shaders, all valid). The compute forms were also run against the original modules in a SPIR-V interpreter (one workgroup, random inputs, mesh-only and task configurations): 490 of the 500 mesh modules (10 too large for the interpreter) and all 20 task modules give bit-identical outputs. Not yet on the phone.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on Turnip V39 (no mesh shading).
+
+### Whole-screen flashes during Android composition on Adreno 740
+
+- **Symptom:** The entire picture flashes black, white or a white grid, including the performance overlay. An Android screen recording catches the flashes. The game and Vulkan swapchain images can still contain the right pixels.
+- **Cause:** Turnip and Android's compositor share the texture unit's UBWC flag hint. On an Adreno 740 with system driver V@0676 the host requests the hint off through `FD_DEV_FEATURES` before loading Turnip. The [R3 build script](https://github.com/StevenMXZ/Adreno-Tools-Drivers/blob/v40/build_turnip.sh) applies a [driver patch](https://github.com/StevenMXZ/Adreno-Tools-Drivers/blob/v40/patches/a7xx/0001-oneui-ubwc-hint.patch) that sets it back on for FD740 after reading the environment. The host can log the request but cannot read back that choice through Vulkan.
+- **Fix:** Use a driver that honors Mesa's device settings. In [Turnip v27.0.0 R4](https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/tag/v27-r4) choose the standard package for this device. The OneUI variant forces the hint on. Game settings → GPU driver scopes the choice to one title. Leave `DM_VK_TU_UBWC_HINT` at its default and remove any manual hint override for this test.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game).
 
 ### White grid when sampling layered D16 depth on Turnip
 
@@ -1910,8 +1924,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 
 - **Symptom:** a subsequent launch can find a truncated Vulkan pipeline cache and have to compile pipelines again.
 - **Cause:** closing the temporary file flushes stdio but can leave its data pending when the rename replaces the last good cache.
-- **Fix:** `vkpg_write_atomic` flushes and syncs the temporary file before renaming it. Either failure removes the temporary file. The directory entry still depends on filesystem recovery.
-- **Found on:** [Peanuts Native’s cache audit](https://github.com/igawa6/peanuts-native/commit/06df3c3d0ebdda12308558333d56a9ca56df2ff6). The host test `t_android_psogate` injects a sync failure.
+- **Fix:** general (`dm/gfx/vk_android/vka_pcfile.h`, `vka_pso.c` `pc_open_once` and `save_now`, `vka_pwlist.h` `vka_pw_sum`). What is read is checked, instead of waiting for the storage at each save (`fsync`, the fix from 2026-12-20: on a microSD card it held a save for up to 10 s). The stamp `<file>.lib` names the cache file's size and XXH64 hash and ends with a hash of its own text; the prewarm list `.keys` carries a 32-bit checksum in its header. Each file is still written beside the old one and renamed over it.
+  - **Order:** the stamp is written first and names two files, the new one and the good one it replaces, so a process that ends between the two renames leaves a pair that matches. A file this run refused is never named.
+  - **At the next start:** a cache its stamp does not name, or a damaged stamp, is not read (`pipeline cache … is not read: …; started empty, the next save replaces it`), and a damaged list is refused (`damaged (its contents do not match its checksum)`) and the profile's seed used. A complete stamp of an older host is read as before; the save that replaces it still syncs, as an older stamp accepts any file.
+  - `DM_VK_PCACHE_SYNC=1` syncs every save again. The save's log line gives the time in parts: `extract`, `hash`, `write` (close and rename included) and `sync`.
+- **Check:** `dm/host/tests/t_android_pcfile.c` (every cut and every flipped bit of a stamp; cut, zeroed and swapped files; saves ended at each file operation, from a good file and from refused ones), `t_android_psogate.c` (no sync by default, a failed sync keeps the old file), `t_android_pwlist.c` (the list's checksum).
+- **Open:** a real power loss was not tried. The directory entry still depends on the filesystem's recovery. A new stamp cut at exactly 17 bytes looks like the oldest form and is accepted. An older host does not check the new lines.
+- **Found on:** [Peanuts Native’s cache audit](https://github.com/igawa6/peanuts-native/commit/06df3c3d0ebdda12308558333d56a9ca56df2ff6); the slow saves on a Konkr Pocket Fit with the game on a microSD card (Linux, Turnip).
 
 ### Pipelines made on the frame path on the Vulkan replay
 
@@ -2347,6 +2366,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Check:** host C11 ASan/UBSan test `t_android_quad_ind` passes (`no spirv-val: structure only` on this host: checks `quad_indirect_spv` header/execution mode, `vka_qdx_fill_indices`, and `vka_qdx_convert_host`). Compiled into the Android host and run through the opening movie, cutscenes, and first 3D forest field of [Hyrule Warriors: Age of Imprisonment](../../dm/games/04003F40232DE000/README.md#found-on-this-game) on a 16 GB AYN Thor (Adreno 740, Turnip 27.0.0-devel) with zero regressions (`[vk] indirect quad draws` did not fire during the opening walk; combat encounters remain untested on AoI), while post-boot non-indexed `nvnCommandBufferDrawArraysIndirect` (`NVN_DRAW_PRIMITIVE_QUADS`) draws were observed in Koei Tecmo's KTGL engine on *Hyrule Warriors: Age of Calamity* (`01002B00111A2000`) and ported forward here.
 - **Found on:** [Hyrule Warriors: Age of Imprisonment](../../dm/games/04003F40232DE000/README.md#found-on-this-game) (Koei Tecmo KTGL engine; non-indexed indirect `QUADS` triggers observed post-boot on *Hyrule Warriors: Age of Calamity*, `01002B00111A2000`).
 
+### Vulkan texture scans overcount pixels
+
+- **Symptom:** on Qualcomm 512.676, `DM_VK_TEX_STATS` reports more than 100% nonzero pixels or reports an empty texture that a later pass samples successfully.
+- **Cause:** the diagnostic bound consecutive 48-byte records at offsets that violated the driver's 64-byte storage buffer alignment. Even after alignment, successive push descriptors on this driver gave some dispatches the same output counters.
+- **Fix:** `vka_nanscan.c` aligns the result stride to the device limit and binds a separate descriptor set per scan. The submission slot owns each set until its fence completes. The scan records retain their original shader layout.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game), Shrine of Resurrection on the AYN Thor.
+
 ### Precision of fragment depth used by an equal-depth lighting pass
 
 - **Symptom:** (Android, Turnip) pond water appears black while the surrounding terrain, floating plants and reflections still draw.
@@ -2432,3 +2458,10 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** The old Android shader headers lacked rectangle and RGBA8 support. Storage formats alone cannot establish input encoding. Writing 10-bit output through an integer view also produced corrupt backgrounds on Turnip.
 - **Fix:** Build the SGSR and FSR headers together from source. Match the profile's compute key, texture formats and network interface before choosing an encoding. Store RGB10A2 through a typed storage view when the device supports it. Check blit support again when the image format pair changes.
 - **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#the-picture) and [Star Fox](../../dm/games/0400E88025B1A000/README.md#the-picture)
+
+### Duplicate colour views lose the written tile
+
+- **Symptom:** Shrine passes lose colour data when multiple attachment slots name one view.
+- **Cause:** A tiler stores each attachment independently and an unmodified tile can overwrite a written one.
+- **Fix:** Keep the single writer at its shader location, route pending clears in order and reopen the pass if a later draw writes an omitted slot.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) upstream.

@@ -13,7 +13,7 @@ graphics to Vulkan. It is an Android port of [nxnative](https://github.com/seedd
 
 ## Games
 
-The APK includes **23 Switch 2 games** and **96 Switch games**. Select a title for its test results and known issues.
+The APK includes **24 Switch 2 games** and **96 Switch games**. Select a title for its test results and known issues.
 Supported games have reached gameplay. [Experimental games](../docs/guides/experimental-games.md) may stop at startup or have graphics or performance problems.
 A version starting with `v` is a package revision. The app checks your dump against the listed builds.
 
@@ -36,6 +36,7 @@ A version starting with `v` is a package revision. The app checks your dump agai
 | [Mewgenics](../dm/games/04009B802881A000/README.md) | 1.1.21220 | Experimental | Up to 120 fps where the display allows it. Touch works as a mouse. |
 | [Nintendo Switch 2 Welcome Tour](../dm/games/040057C02159A000/README.md) | v262144 | Experimental |  |
 | [Orbitals](../dm/games/040032B023CA4000/README.md) | 1.1.2.0 | Experimental | Play Local needs two controllers. |
+| [Persona 3 Reload (Nintendo Switch 2)](../dm/games/040091C0232EE000/README.md) | v262144 | Experimental | Reached Iwatodai Station with prebuilt shaders. About 30 fps on Turnip and 5 fps on Qualcomm. Lighting issues on Turnip. |
 | [Splatoon Raiders](../dm/games/0400380020056000/README.md) | v65536 | Experimental | Boots, but frame rates are too low for play. |
 | [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../dm/games/040015100B514001/README.md) | 1.2.1 | Experimental | First course reached at 30 fps. |
 | [Super Mario Odyssey - Nintendo Switch 2 Edition](../dm/games/0400000000010000/README.md) | 1.4.1 | Experimental |  |

@@ -23,6 +23,9 @@ static int ounce, docked, render_tier = -1;
 int dm_render_max_res(void) { return render_tier; }
 int dm_sdk_ounce(void) { return ounce; }
 int dm_opmode(void) { return docked; }
+static int changed;
+void dm_display_resolution_changed(void) { changed++; }
+void dm_set_opmode(int mode) { docked = mode; dm_display_resolution_changed(); }
 
 static void display_tiers(void) {
     uint8_t display[0x60];
@@ -30,10 +33,24 @@ static void display_tiers(void) {
     uint32_t result;
     const char *const values[] = {"720", "1080", "1440", "2160", "auto", "1080p"};
     const unsigned expected[] = {0, 1, 2, 3, 3, 3};
+    int w, h;
+    for (ounce = 0; ounce <= 1; ounce++) for (docked = 0; docked <= 1; docked++) {
+        assert(!setenv("DM_DISPLAY_RES", "1440", 1));
+        dm_vi_resolution(1, &w, &h);
+        int tier = ounce + docked;
+        assert(w == vi_tiers[tier][0] && h == vi_tiers[tier][1]);
+        dm_vi_resolution(0, &w, &h);
+        if (!docked) assert(w == 1280 && h == 720);
+        else assert(w == vi_tiers[tier][0] && h == vi_tiers[tier][1]);
+    }
     docked = ounce = 1;
     for (unsigned i = 0; i < sizeof values / sizeof values[0]; i++) {
         assert(!setenv("DM_DISPLAY_RES", values[i], 1));
         assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == expected[i]);
+        dm_vi_resolution(1, &w, &h);
+        assert(w == vi_tiers[result][0] && h == vi_tiers[result][1]);
+        dm_vi_resolution(0, &w, &h);
+        assert(w == vi_tiers[result][0] && h == vi_tiers[result][1]);
         assert(h_vi_ListDisp(display, 1) == 1);
         memcpy(limits, display + 0x48, sizeof limits);
         assert(limits[1] == vi_tiers[result][0] && limits[2] == vi_tiers[result][1]);
@@ -48,6 +65,17 @@ static void display_tiers(void) {
     }
     assert(!setenv("DM_DISPLAY_RES", "1440", 1));   // a chosen tier wins over the screen
     assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == 2);
+    nxhost_display_changed(1280, 720, -1);
+    assert(vi_max_tier() == 2 && changed == 0 && docked);
+    unsetenv("DM_DISPLAY_RES");
+    nxhost_display_changed(1920, 1080, 0);
+    assert(!docked && changed == 1);
+    nxhost_display_changed(3840, 2160, 1);
+    assert(docked && vi_max_tier() == 3 && changed == 2);
+    nxhost_display_changed(2560, 1440, 1);
+    nxhost_display_changed(1440, 2560, 1);
+    assert(vi_max_tier() == 2 && changed == 3);
+    atomic_store(&live_panel_tier, -1);
     unsetenv("DM_PANEL_SIZE");
     render_tier = 2;
     assert(!setenv("DM_DISPLAY_RES", "720", 1));

@@ -7,7 +7,7 @@
 # dm/host/plat/movie_avc_android.c). The rest of their entry points come from dm/gfx/nvn/android_stub.c, which logs [RED] lines (what the Vulkan replay does not do yet,
 # Vulkan and OpenGL games on Metal).
 cmake_minimum_required(VERSION 3.22)
-project(nxhost C ASM)
+project(nxhost C CXX ASM)
 
 if(NOT ANDROID OR NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
   message(FATAL_ERROR "libnxhost is built for Android arm64-v8a only: use the NDK toolchain file with -DANDROID_ABI=arm64-v8a")
@@ -125,17 +125,23 @@ option(NX_LSFG "Lossless Scaling frame generation (GPL-3.0-or-later)" ON)
 if(NX_LSFG)
   file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/*.c)
   list(APPEND GFX_C ${LSFG_C})
+  # Lossless Scaling 4's DLL holds DXBC; DXVK's dxbc front end (zlib/libpng, dm/gfx/vk_android/lsfg/dxbc) translates it to SPIR-V on load.
+  file(GLOB DXBC_SRC CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/dxbc/src/dxbc/*.cpp ${GFX}/vk_android/lsfg/dxbc/src/spirv/*.cpp ${GFX}/vk_android/lsfg/dxbc/src/util/*.cpp)
+  add_library(nx_dxbc STATIC ${DXBC_SRC} ${GFX}/vk_android/lsfg/lsfg_dxbc.cpp)
+  set_target_properties(nx_dxbc PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  target_include_directories(nx_dxbc PRIVATE ${GFX}/vk_android/lsfg/dxbc/include/dxbc ${GFX}/vk_android/lsfg/dxbc/include/spirv ${GFX}/vk_android/lsfg/dxbc/include/util ${GFX}/vk_android/lsfg/dxbc/include/dxvk ${GFX}/vk_android/lsfg ${TP}/vulkan-headers/include)
+  target_compile_options(nx_dxbc PRIVATE -O2 -w -fPIC -fexceptions -frtti)
 endif()
 
 # libvpx (VP8 / VP9 movies), as the Makefile builds it: its arm64 configuration is plain NEON C
 file(GLOB_RECURSE VPX_C CONFIGURE_DEPENDS ${TP}/libvpx/*.c)
 add_library(vpx STATIC ${VPX_C})
 target_include_directories(vpx PRIVATE ${TP}/libvpx ${TP}/libvpx/config)
-target_compile_options(vpx PRIVATE -O2 -w)
+target_compile_options(vpx PRIVATE -O3 -moutline-atomics -w)
 
 # zstd's decompressor (one file, dm/third_party/zstd): the Vulkan replay's shader library stores its SPIR-V modules as zstd frames (vka_shlib.c)
 add_library(zstddec STATIC ${TP}/zstd/zstddeclib.c)
-target_compile_options(zstddec PRIVATE -O2 -w -fvisibility=hidden)
+target_compile_options(zstddec PRIVATE -O3 -moutline-atomics -w -fvisibility=hidden)
 
 include(${CMAKE_CURRENT_LIST_DIR}/OnlineDeps.cmake)
 
@@ -149,7 +155,7 @@ file(GLOB DAV1D_S CONFIGURE_DEPENDS ${TP}/dav1d/src/arm/64/*.S)
 list(FILTER DAV1D_S EXCLUDE REGEX "(_tmpl|/util)\\.S$")
 add_library(dav1d STATIC ${DAV1D_C} ${DAV1D_S})
 target_include_directories(dav1d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/dav1d_config ${TP}/dav1d ${TP}/dav1d/include ${TP}/dav1d/config)
-target_compile_options(dav1d PRIVATE -O2 -w -fvisibility=hidden)
+target_compile_options(dav1d PRIVATE -O3 -moutline-atomics -w -fvisibility=hidden)
 target_compile_definitions(dav1d PRIVATE _GNU_SOURCE)
 
 # The standalone build uses game.py directly. The APK collects those profiles into a runtime table.
@@ -175,18 +181,17 @@ function(nxhost_add tgt game)
   target_include_directories(${tgt} PRIVATE ${GEN} ${GEN}/${game} ${GFX}/nvn/include ${TP}/vulkan-headers/include ${TP}/libvpx ${TP}/libvpx/config ${TP}/dav1d/include ${TP}/stb_vorbis ${HOST} ${NX_COOP_VENDOR_DIR})
   # DM_NUP_ZSTD: compressed files of a NUP container are decompressed with zstddec (dm/host/nup_image.h)
   target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD NX_ONLINE=1 NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)
-  # As the Mac host (-O1 -g -Wall -Wno-unused-function). Hidden visibility: the assembly reaches C symbols with adrp, which a shared library allows only for symbols it binds itself
-  # -Wno-format: the host prints uint64_t with %ll* (unsigned long long on Darwin, unsigned long on Linux: the same 64 bits)
-  target_compile_options(${tgt} PRIVATE -O1 -g -Wall -Wno-unused-function -Wno-format -fvisibility=hidden)
-  # The replay's draw path runs per draw (thousands a frame): -O2 there (the rest stays at the Mac host's -O1, a later option wins)
-  file(GLOB VKA_C ${GFX}/vk_android/*.c)
-  set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
-  # The movie picture conversions (md_rgba, md_nv12 in hle_movie.c: a 2560x1440 picture each video frame, on the game's own video thread) at -O3: at the host's -O1
-  # the NEON loop of md_rgba took about 17 ms a picture on an AYN Thor (docs/reference/movies.md, Movie pictures converted to RGBA on one thread)
-  set_source_files_properties(${HOST}/hle_movie.c PROPERTIES COMPILE_OPTIONS -O3)
-  target_link_options(${tgt} PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--error-limit=0 -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
+  # Keep the baseline arm64-v8a (ARMv8.0) instruction set and use -moutline-atomics for runtime LSE dispatch, with -O3 -fno-strict-aliasing and ThinLTO across GFX_C for cross-TU inlining.
+  # Hidden visibility: the assembly reaches C symbols with adrp, which a shared library allows only for symbols it binds itself.
+  # -Wno-format: the host prints uint64_t with %ll* (unsigned long long on Darwin, unsigned long on Linux: the same 64 bits).
+  target_compile_options(${tgt} PRIVATE -O3 -fno-strict-aliasing -moutline-atomics -g -Wall -Wno-unused-function -Wno-format -fvisibility=hidden)
+  set_source_files_properties(${GFX_C} PROPERTIES COMPILE_OPTIONS "-flto=thin")
+  target_link_options(${tgt} PRIVATE -flto=thin -Wl,--icf=safe -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--error-limit=0 -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   set_target_properties(${tgt} PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   target_link_libraries(${tgt} PRIVATE vpx dav1d zstddec mbedtls nghttp2 aaudio mediandk android log m dl z)   # libvulkan.so is opened at run time (vka_dev.c)
+  if(NX_LSFG)
+    target_link_libraries(${tgt} PRIVATE nx_dxbc)
+  endif()
 endfunction()
 
 if(NX_GAMES)

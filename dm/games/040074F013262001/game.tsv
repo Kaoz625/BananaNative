@@ -68,6 +68,15 @@ dlss_input_range	4	1
 # Android: the game's DLSS op takes flags 0x3 (low-resolution motion vectors, depth not inverted: forward Z, not jittered). FSR 3.1 takes the depth convention from each
 # call's flags and flips a forward-Z depth (1 - z) before its passes, which are built for reversed Z; no row (DM_VK_FSR3_DEPTH). Without the flip shader's generated
 # header (fsr/fsr3_zflip_spv.py) FSR 3.1 is not used for this game and the stand-in's fallback upscales
+# Native FG (dm/games/README.md fg_*; docs/reference/frame-generation.md): the engine takes the same op's forward-Z depth (flipped to reversed Z before its op pass, from
+# the flags: "fg mv: depth check (forward, flipped)") and its RGBA16F motion vectors, with no row. The game draws its UI into the window image after the NDSR upscaler, with
+# no pass to name: the picture without UI is the window rectangle the SGSR stand-in (DM_VK_NDSR=4, the default) has just written, the UI layer its difference from the
+# presented crop (fg_ui_src ndsr; "fg ui diff:" every 10 s), and the layer's alpha the HUD's coverage in the window's alpha (fg_ui_alpha 1: SGSR writes alpha 0 while
+# frame generation is on), so a translucent HUD is not pasted opaque over the generated frames. Both need the NDSR headers of interface 3,
+# which the Android build generates, and frame generation's UI shaders (fgui/spv.py). No fg_feature or fg_tune row: the core defaults
+fg_mv	on
+fg_ui_src	ndsr
+fg_ui_alpha	1
 # Resolution, Upscaling quality and Graphics quality (the Android launcher's three rows; dm/games/README.md window_table; README.md "Resolution"). The game picks its window crop
 # (3D and UI) from a table of 7 sizes in main by performance mode and graphics scale (console Boost + scale 1: entry 2, 3072x1728; handheld Normal + scale 0: entry 4, 1920x1080;
 # entry 1, 3840x2160, is its window image) and sizes its DLSS output (the temporal output T) as ceil(crop x the ratio of its docked index: 7 = 6/12 docked, 3 = 8/12 handheld).

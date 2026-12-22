@@ -649,7 +649,11 @@ GV(vkGetPhysicalDeviceImageFormatProperties2, VkResult, VkPhysicalDevice pd, con
 
 // ---------- Surface (nn::vi's layer) ----------
 typedef struct { void *win; } gv_surf;
-static VkExtent2D surf_ext(void) { return dm_opmode() ? (VkExtent2D){1920, 1080} : (VkExtent2D){1280, 720}; }
+static VkExtent2D surf_ext(void) {
+    int w, h;
+    dm_vi_resolution(1, &w, &h);
+    return (VkExtent2D){(uint32_t)w, (uint32_t)h};
+}
 GV(vkCreateViSurfaceNN, VkResult, VkInstance i, const VkViSurfaceCreateInfoNN *ci, const VkAllocationCallbacks *a, VkSurfaceKHR *out) {
     (void)i; (void)a; gv_surf *s = calloc(1, sizeof *s); if (!s) return VK_ERROR_OUT_OF_HOST_MEMORY;
     s->win = ci->window; *out = (VkSurfaceKHR)(uintptr_t)s;
@@ -659,7 +663,7 @@ GV(vkDestroySurfaceKHR, void, VkInstance i, VkSurfaceKHR s, const VkAllocationCa
 GV(vkGetPhysicalDeviceSurfaceSupportKHR, VkResult, VkPhysicalDevice pd, uint32_t fam, VkSurfaceKHR s, VkBool32 *ok) { (void)pd; (void)s; *ok = fam == 0; return VK_SUCCESS; }
 GV(vkGetPhysicalDeviceSurfaceCapabilitiesKHR, VkResult, VkPhysicalDevice pd, VkSurfaceKHR s, VkSurfaceCapabilitiesKHR *c) {
     (void)pd; (void)s; memset(c, 0, sizeof *c);
-    c->minImageCount = 2; c->maxImageCount = 4; c->currentExtent = surf_ext(); c->minImageExtent = (VkExtent2D){1, 1}; c->maxImageExtent = (VkExtent2D){1920, 1080};
+    c->minImageCount = 2; c->maxImageCount = 4; c->currentExtent = surf_ext(); c->minImageExtent = (VkExtent2D){1, 1}; c->maxImageExtent = c->currentExtent.width > 1920 ? c->currentExtent : (VkExtent2D){1920, 1080};
     // INHERIT as well: Super Mario Galaxy creates its swapchain with preTransform INHERIT and asserts when the surface does not list it (the present rotates by itself)
     c->maxImageArrayLayers = 1; c->currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR; c->supportedCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     c->supportedTransforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_INHERIT_BIT_KHR;

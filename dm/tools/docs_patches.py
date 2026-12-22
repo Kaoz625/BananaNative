@@ -146,6 +146,8 @@ SHADER_BINDING = [
 # Profile switches: (key, the start of its value ('' = any), entry). A key is per-game data, so `game`; its goal is `host` where it is the semantics every game should get
 DEFAULT_SOON = 'a default for every game after `regress.py check` on the games'
 SWITCH_BINDING = [
+    ('game_args', '-setvar r_rhirenderfamily nvn', {'what': 'KEX renderer selection', 'now': 'game', 'goal': 'game', 'purpose': 'runtime',
+     'why': 'PowerSlave ships an alternate NVN renderer. The argument selects its shaders for the host geometry compute path.'}),
     ('render_cond', '', {'what': 'NVN conditional rendering', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
      'why': f'what the GPU does; off by default only because other games drew everything before: {DEFAULT_SOON}'}),
     ('vrs_passes', '', {'what': 'the passes a coarser fragment shading rate may take (the Lighter shading option)', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
@@ -459,6 +461,9 @@ def page():
             for p, n, what, _ in host.get(bid, []): lines.append(f'  - host {link(p, n)}: {what}')
         for module, rules in mc.items():
             for r in rules:
+                if 'locate' in r:
+                    lines.append(f'- **structural cut** (`{module}` of builds without CUTS) for {r["name"]}')
+                    continue
                 fns = r.get('functions', [r]); ncut = sum(len(f['cuts']) for f in fns)
                 lines.append(f'- **function-matched** (`{module}` of builds without CUTS): {r["name"]}: {len(fns)} function{"s" * (len(fns) > 1)}, {ncut} cut{"s" * (ncut > 1)}')
         for module, rules in mfs.items():
@@ -486,6 +491,12 @@ def page():
                              + (f'; launcher capabilities: {", ".join(fs_caps)}' if fs_caps else ''))
         for module, rules in mst.items():
             for i, r in enumerate(rules):
+                if 'locate' in r:
+                    sites, _, extra, _ = frame_step_sites(r['stub'], others=r['others'], found=r['reviewed'][0])
+                    count = len(sites) + sum(map(len, extra.values()))
+                    n_fs += count
+                    lines.append(f'- **anchored stub** (`{module}` build `{r["build_id"]}`) for {r["name"]} checks {count} sites via {r["anchor"]}.')
+                    continue
                 if 'calls' in r:
                     got = [frame_step_sites(r['stub'], found=f) for f in r['reviewed']]
                     n_fs += len(got[0][0]) * (i == 0)

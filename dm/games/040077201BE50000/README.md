@@ -45,6 +45,10 @@ Moving objects get their ambient light from eight values per object in a storage
 
 `python3 scripts/build_ipa_from_nsp.py <folder> --platform mac` builds the Mac shaders and the host and prints the run command. Headless, through `DM_CTL`: the title is up about 40 s after boot. Attract mode takes over shortly after, so what a press does depends on when it lands: look at a shot before the next press. From a save that has seen the menu: `A` at the title, `A` for the main menu's Air Ride, `A` for Race, `Plus` on the character screen, `Plus` on the take-off screen; the race starts about 30 s later. The first boot opens on the Lessons popup, with `A`, `A` into Lessons, and `A`, `A` into the first one. The machine moves by itself, `LLeft` and `LRight` steer.
 
+## Fast Prepare
+
+The v458752 full scan on the AYN Thor matched the profile and found [2 shader source files](shader_files.tsv).
+
 ## Found on this game
 
 - [Android NDSR output formats and input encoding](../../../docs/reference/rendering.md#android-ndsr-output-formats-and-input-encoding)

@@ -83,11 +83,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private int motionRotation = -1;
     private final DisplayManager.DisplayListener motionDisplayListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayChanged(int id) {
+            syncDisplay();
             Display display = getDisplay();
             if (motionDisplays != null && display != null && display.getDisplayId() == id) syncMotionRotation(display);
         }
-        @Override public void onDisplayAdded(int id) {}
-        @Override public void onDisplayRemoved(int id) {}
+        @Override public void onDisplayAdded(int id) { syncDisplay(); }
+        @Override public void onDisplayRemoved(int id) { syncDisplay(); }
     };
     private PadMotion padMotion;   // a gamepad's own gyroscope and accelerometer as its player's six-axis sensor (PadMotion), the phone's own sensors stay the host's
     private volatile Rumble rumble;   // the game's vibration on the controller's or the phone's vibrator
@@ -705,20 +706,62 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return String.format(Locale.ROOT, f, label, variant);
     }
 
-    private int startMode = -1;
+    // A replacement Activity attaches to the same host. Keep its launch policy.
+    private static int startMode = -1;
+    private static boolean autoMode, autoPanel;
+    private static int panelWidth, panelHeight;
+
+    private int displayMode() {
+        Display d = getDisplay();
+        return d == null ? -1 : Profile.displayMode(d.getDisplayId(), SecondScreenActivity.type(d),
+                (d.getFlags() & Display.FLAG_PRESENTATION) != 0);
+    }
+
+    private void syncDisplay() {
+        if (!started || !resumedNow || !autoPanel) return;
+        int[] panel = panelSize();
+        if (panel == null) return;
+        int mode = autoMode ? displayMode() : -1;
+        if (panelWidth == panel[0] && panelHeight == panel[1] && (!autoMode || mode == startMode)) return;
+        // The player may have pinned a resolution from the in-game panel since startup.
+        if (Prefs.ownResolution(this, titleId()) || Prefs.manualWindow(this)) return;
+        Native.displayChanged(panel[0], panel[1], mode);
+        panelWidth = panel[0];
+        panelHeight = panel[1];
+        if (autoMode) startMode = mode;
+        Profile p = Profile.of(titleId());
+        if (p != null && p.resolutionLive())
+            applyResolution(p.resolutionLive(Prefs.startWindow(this, titleId())));
+    }
+
+    private static boolean displayOverride(List<String> lines) {
+        return has(lines, "DM_OPMODE") || has(lines, "DM_PANEL_SIZE") || has(lines, "DM_DISPLAY_RES")
+                || has(lines, "DM_WINDOW_SIZE") || has(lines, "DM_GRAPHICS_SCALE") || has(lines, "DM_GRAPHICS_SIZE")
+                || lines.stream().anyMatch(s -> s.startsWith("DM_UE_RES_"));
+    }
+
     boolean applyResolution(int[] state) {
         // A live window change must retain the mode chosen at startup.
         if (startMode >= 0) state[1] = startMode;
         return Native.graphicsSet(state);
     }
 
-    private String settingsEnv(String id, File packDir, List<String> env) {
+    private String settingsEnv(String id, File packDir, List<String> env, List<String> overrides) {
         // Game resolution: the game's own setting, else the main screen's: the window size the host gives the game (window_fn), or the graphics scale and operation
         // mode that give that size (graphics_scale rows), as its profile says (Profile.resolutionEnv); nothing for a game with neither
         Profile prof = Profile.of(id);
         startMode = prof != null && prof.consoleChoice() ? Prefs.consoleMode(this, id) : -1;
+        int[] panel = panelSize();
+        boolean manual = Prefs.ownResolution(this, id) || Prefs.manualWindow(this);
+        autoPanel = prof != null && panel != null && prof.autoPanel(manual) && !displayOverride(overrides);
+        autoMode = autoPanel && prof.followsDisplay(manual, startMode);
+        if (autoMode) startMode = displayMode();
         if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id), startMode));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
-        int[] panel = panelSize(); if (panel != null) env.add("DM_PANEL_SIZE=" + panel[0] + "x" + panel[1]);   // the screen's pixels: DM_DISPLAY_RES=auto picks the docked tier that covers it (hle_vi.c)
+        if (panel != null) {
+            panelWidth = panel[0];
+            panelHeight = panel[1];
+            env.add("DM_PANEL_SIZE=" + panelWidth + "x" + panelHeight);
+        }   // the screen's pixels: DM_DISPLAY_RES=auto picks the docked tier that covers it (hle_vi.c)
         // Resolution, Upscaling quality and Graphics quality (a render_cfg row: Profile.renderCfg), kept as the setting this run starts with: the loader sizes the render target
         // pool for it, and the in-game panel compares a pick with it (Profile.renderRestartNote)
         android.graphics.Rect wb = getWindowManager().getMaximumWindowMetrics().getBounds();
@@ -821,11 +864,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // the game's environment as start() will set it (the launcher's settings, then the user's lines, which win), less the paths start() sets: the check makes the
         // process's first Vulkan device, and a driver reads some variables only then (FD_DEV_FEATURES, TU_DEBUG: GitHub #40)
         List<String> genv = new ArrayList<>();
-        settingsEnv(id, packDir(), genv);
-        genv.addAll(AdvancedSettings.lines(this, id, PROTECTED));   // Advanced rows come before env.txt's lines
-        genv.addAll(quietEnv(new File(files, "env.txt")));
-        genv.addAll(envLines(Prefs.gameEnv(this, id)));
-        genv.addAll(quietEnv(new File(files, "env-" + id + ".txt")));
+        List<String> overrides = new ArrayList<>();
+        overrides.addAll(AdvancedSettings.lines(this, id, PROTECTED));   // Advanced rows come before env.txt's lines
+        overrides.addAll(quietEnv(new File(files, "env.txt")));
+        overrides.addAll(envLines(Prefs.gameEnv(this, id)));
+        overrides.addAll(quietEnv(new File(files, "env-" + id + ".txt")));
+        settingsEnv(id, packDir(), genv, overrides);
+        genv.addAll(overrides);
         String[] denv = Readiness.gameEnv(genv, PROTECTED);
         readinessEnv = denv.length;
         probedChoice = probedChoice(denv, id);
@@ -1220,7 +1265,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 GameFonts.place(new File(getFilesDir(), "fonts"), GameFonts.EXT, Streams.readAll(fin));
             } catch (java.io.FileNotFoundException e) {   // an APK built without fontTools: the host's [YELLOW] line says so
             } catch (IOException e) { unknownNotes.add("[nxlaunch] the button-icon font is not placed (" + e.getMessage() + "): button icons in game text draw as '?'"); }
-            String gpuNote = settingsEnv(id, packDir(), env);
+            String gpuNote = settingsEnv(id, packDir(), env, user);
             cheatsEnv(id, pack, packDir, env);
             // The 3D scene (Game settings › Resolution, ResPresets; Advanced › 3D scene, SceneRes): the chosen RomFS overlay in the pack, made by the pack step from the player's files,
             // or the chosen game arguments (scene_arg); a DM_ROMFS_OVERLAY or DM_GAME_ARGS_ADD line of the user's comes later and wins
@@ -1309,6 +1354,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
             hostRunning = true;
+            if (autoMode) Native.note("Auto display " + panelWidth + "x" + panelHeight + (startMode == 0 ? " handheld" : " docked"));
             ProgramSwitch.screen = this;   // a program switch of the game goes through this screen (programHandoff)
             runIntent = new Intent(getIntent());
             if ("java".equals(testCrash)) { Native.note("[RED] DM_TEST_CRASH=java: an exception on the main thread in 10 s"); ExitWatch.testCrash(ui); }   // =native: nxlaunch.c
@@ -1318,6 +1364,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Native.note("[nxlaunch] save: " + save + " (" + saveHow + ")" + (saveNote != null ? "; " + saveNote : ""));
             if (cheatNote != null) Native.note(cheatNote);
             Native.note("nxnative " + BuildConfig.VERSION_NAME + " (" + BuildConfig.NX_COMMIT + ")" + BuildKind.logNote(Prefs.buildKind()) + ", host libnxhost.so;" + " " + name + " " + id + " version " + pack.version);
+            if (ExperimentalGames.contains(id)) Native.note("experimental profile " + id);
             Native.note("device " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), " + Build.SUPPORTED_ABIS[0]
                     + "; game " + game + "; pack " + packDir);
             if (envProblem != null) Native.note("[RED] env.txt: " + envProblem);
@@ -1478,9 +1525,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     void end() {
         ExitWatch.stopped();   // first, as before: the launcher never takes this end for an unexpected one
-        backToFrontend();
-        finishAndRemoveTask();   // the game's own task (taskAffinity <application ID>.game) leaves Recents with it
-        endProcess();   // now, not at onDestroy: Android may hold a finishing screen's destroy until the next one is idle
+        if (switching) return;
+        ExitRequest.then(() -> {
+            backToFrontend();
+            finishAndRemoveTask();
+            endProcess();
+        });
     }
 
     // ---- Programs of one game (ProgramSwitch): DM_EXEC_OUT for every game, and for a start the game's own oe::ExecuteProgram asked for, the program, its parameters and the one before ----
@@ -1551,7 +1601,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * other finish, such as its task removed from Recents or a system finish). The process ends as Stop always ended it, so no host runs on without a screen
      * (holding the save's lock and its memory, and catching the next Play of another game: Native.load refuses it). Saves are as safe as at Stop: each commit is
      * journaled by the host (plat_android.c) and recovered at the next start (SaveStore.recover). Home's card comes back to Recents (GameReturn.homeInRecents)
-     * for a frontend's game, whose end shows no Home to do it. Twice (end(), then its onDestroy) is harmless
+     * for a frontend's game, whose end shows no Home to do it. ExitRequest coalesces end() and onDestroy
      */
     private void endProcess() {
         ExitWatch.stopped();   // once per process: the player's end, not one to tell as unexpected
@@ -1589,7 +1639,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         boolean ends = RunGuard.endsProcess(isFinishing(), isChangingConfigurations()) && !switching;   // a program switch: the host ends the process with its graceful exit
         super.onDestroy();
-        if (ends) endProcess();
+        if (ends) ExitRequest.then(this::endProcess);
     }
 
     /**
@@ -1996,6 +2046,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (motionDisplays != null) motionDisplays.registerDisplayListener(motionDisplayListener, ui);
         }
         syncMotionRotation(getDisplay());
+        syncDisplay();
     }
 
     private void stopFollowingMotionRotation() {
@@ -2035,11 +2086,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onConfigurationChanged(c);
         fitOrientation();   // a fold or an unfold changes the display: the other screen may want the other answer
         if (started) syncMotionRotation(getDisplay());
+        syncDisplay();
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) { Native.setSurface(h.getSurface()); modeKick(); }
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); modeKick(); }
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); modeKick(); syncDisplay(); }
 
     // ---- Frame generation's display mode: while it runs, the window asks for the display mode whose refresh is its output rate (or a whole multiple of it) ----
     // The surface's own request (vka_present.c frame_rate: ANativeWindow_setFrameRate, with CHANGE_FRAME_RATE_ALWAYS while frame generation runs) did not win everywhere:

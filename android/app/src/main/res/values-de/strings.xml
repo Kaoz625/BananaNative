@@ -830,6 +830,15 @@
         <item quantity="other">%1$d Zeilen: %2$s</item>
     </plurals>
     <string name="game_experimental">Experimentell</string>
+    <string name="experimental_warning">Dieses Spiel kann abstürzen, Grafikfehler zeigen oder den Spielfortschritt blockieren. Sichere vorher deine Spielstände.</string>
+    <string name="experimental_remember">Für dieses Spiel nicht erneut warnen</string>
+    <string name="experimental_show">Experimentelle Spiele anzeigen</string>
+    <string name="experimental_hidden">Experimentelle Spiele sind ausgeblendet. Du kannst sie in den Einstellungen einblenden.</string>
+    <string name="compat_report">Kompatibilität melden</string>
+    <string name="compat_invite">Berichte im Projekt, wie das Spiel läuft, auch wenn alles klappt. Hänge bei Problemen das Spielprotokoll an.</string>
+    <string name="compat_copy_open">Kopieren und öffnen</string>
+    <string name="compat_instructions">Füge den Bericht in ein neues Ticket ein. Prüfe Bericht und Protokoll vor der Veröffentlichung. Protokolle werden separat geteilt.</string>
+    <string name="compat_template">Spiel · %1$s · %2$s\nBanana Native · %3$s\nGerät · %4$s · Android %5$s\nLetzter GPU-Test · %6$s\n\nStartet das Spiel? Wie weit bist du gekommen? Was lief gut oder schief?</string>
     <string name="game_never_drops_to_30_less">Fällt nie auf 30; unter 60 gleichmäßiger</string>
     <string name="game_drops_to_30_when_60">Fällt auf 30, wenn 60 nicht gehalten wird</string>
     <string name="game_keep_gpu_clock_up">GPU-Takt hoch halten</string>

@@ -19,10 +19,12 @@ stay open for a while.
 ## What works and what is missing
 
 Works: the Vulkan replay on Turnip, sound (SDL3 audio, PipeWire), gamepads, touch and rumble (SDL3), saves, `.nup` game
-files and their add-ons, the replay's selftest (`--vk-selftest`).
+files and their add-ons, the replay's selftest (`--vk-selftest`), H.264 movies and their AAC sound (FFmpeg's libavcodec, software:
+`dm/host/plat/movie_avc_ffmpeg.c` and `aac_ffmpeg.c` instead of the Android files; Mario Kart 8 Deluxe's menus wait for their previews'
+pictures and stopped at "Single Player" without it).
 
-Missing: H.264 / AAC (no AMediaCodec: `linux/shim/shim_media.c` is a stub; Mario Kart World's intros and cutscenes play
-without it), motion sensors (SDL3 can read a pad's own gyro, but the Odin 2 Pro's built-in pad exposes none on this image), host
+Missing: hardware video decoding (no AMediaCodec: `linux/shim/shim_media.c` is a stub, so the hardware VP9 / AV1 paths give
+way to libvpx and dav1d), motion sensors (SDL3 can read a pad's own gyro, but the Odin 2 Pro's built-in pad exposes none on this image), host
 unit tests run on Linux.
 
 ## How it works
@@ -52,14 +54,21 @@ unit tests run on Linux.
 ## Build
 
     linux/build.sh <base game title ID>        # e.g. 0400C3F00006E000 → linux/build/<id>/nxhost_<id>
+    linux/build.sh all | <id>,<id>,…           # one host for those games → linux/build/catalog/nxhost
 
 Cross build with Docker on an x86_64 or arm64 machine. The image (`linux/Dockerfile`: Ubuntu 24.04, clang, lld, the
 arm64 libraries) is built on first use, by `linux/build.sh` or `linux/build-sdl3.sh` (`linux/common.sh`). With rootless
 Docker the container runs as root, which is the caller there: run as the caller's own ID it could not write to the
 repository (`CMake Error: Unable to (re)create the private pkgRedirects directory`). SDL3:
 `linux/sysroot/{include/SDL3,lib/libSDL3.so}` when there is one (copied from the target system), else SDL3 built from
-source by `linux/build-sdl3.sh` (git tag `release-3.4.2`). The first build takes some minutes. One binary per game: the
-game profile is compiled in, as on Android. Run time needs glibc ≥ 2.39, libSDL3, libxcb, libz, and a Vulkan driver with
+source by `linux/build-sdl3.sh` (git tag `release-3.4.2`). FFmpeg's libavcodec is built from its release archive (pinned
+by sha256) by `linux/build-ffmpeg.sh`, with the H.264 and AAC decoders alone, and linked statically: LGPL-2.1-or-later as
+configured, its licence text goes into the AppImage; `NX_NO_FFMPEG=1` builds without it. The first build takes some
+minutes. With one title ID the game profile is compiled in. With a list, or `all` (the Android app's games: `nxGames` in
+`android/app/gradle.properties`), the host holds a table of those profiles, as the APK's `libnxhost.so` does
+(`android/host/catalog.py`), and runs the game named by `NX_GAME=<title ID>`, else by its own name (a link
+`nxhost_<title ID>`); `NX_PROGRAM=<n>` picks another program of a title that has several. Run time needs glibc ≥ 2.39,
+libSDL3, libxcb, libz, and a Vulkan driver with
 `VK_EXT_map_memory_placed` (Turnip).
 
 ## Run
@@ -74,7 +83,10 @@ Game settings are the host's `DM_*` variables (`docs/env_switches.tsv`); what th
 on a device with 12 GB of memory and 4 GB or more of zram: on a microSD it froze the game for up to 2 s at a time). Linux-only switches: `NX_WINDOW=<w>x<h>` (a window instead of
 full screen), `NX_HEADLESS=1` (no window), `NX_NO_WINDOW_OK=1` (go on when no window can be made; by default the host
 ends with a `[RED]` line naming the display variables), `NX_VK_DISPLAY_TIMING=1` (below). Quit: close the window, Shift+Esc, or hold Select + Start on a pad for 2 seconds (a handheld's desktop has no keyboard, and a
-full-screen window no close button).
+full-screen window no close button). While the host compiles the saved shaders at a start (`DM_VK_PREPARE`), the window shows
+**Compiling shaders** with the count and the time left (`linux/host/prepare_screen.c`, shown by `vka_present.c` `hold_show`); Start, Enter or a tap on the button skips it.
+The AppImage waits for all of them (`DM_VK_PREPARE_MAX_S=0`): minutes when most are missing, a few seconds once they are saved. `DM_VK_PREPARE_MAX_S=5`
+in `settings.env` starts the game after 5 seconds instead.
 
 ## Device notes (docs/reference)
 
@@ -193,7 +205,8 @@ chain); **Prepare again** makes the new version's library.
 ### What the script does
 
 `linux/appimage/build-appimage.sh [title ID ...]` builds `linux/build/appimage/BananaNative-<version>-aarch64.AppImage`
-on an x86_64 PC: one host per title ID in `usr/bin`, a fallback SDL3 (`build-sdl3.sh`: X11 only, used where the system
+on an x86_64 PC (default: every game the Android app lists): one host with those games' profiles in `usr/bin` and a link
+`nxhost_<title ID>` to it per game, a fallback SDL3 (`build-sdl3.sh`: X11 only, used where the system
 has no `libSDL3.so.0`), and the launcher `AppRun`. It downloads `appimagetool` 1.9.1 and the aarch64 runtime (type2-runtime
 20251108) from the AppImage project's GitHub releases on first use, pinned at the top of the script with the sha256 their
 release pages list (bump: the version and that hash); the cached files are checked on every run and a mismatch stops the

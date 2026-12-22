@@ -838,10 +838,17 @@ static void ft_add(const tex_t *t) {
     if (g_ftbits) ft_index(g_nft - 1, 1);
     pthread_mutex_unlock(&g_ft_mu);
 }
-static void ft_del(uint64_t serial) {
-    if (!DM_GAME_TEX_FLUSH_UPLOAD || !serial) return;
+// End the serial first. A copied texture can leave the original and its flush registration
+// live. Take g_ft_mu only after the backend has released its texture lock (see ft_flush).
+static void tex_release(tex_t *t) {
+    if (!mtl_tex_release(t) || !DM_GAME_TEX_FLUSH_UPLOAD || !t->serial || !t->mem) return;
     pthread_mutex_lock(&g_ft_mu);
-    for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == serial) { ft_remove(i); break; }
+    if (ft_candidates((uintptr_t)t->mem, t->L.size)) {
+        for (int i = vksx_prev(g_ftbits, (int)g_nft - 1); i >= 0; i = vksx_prev(g_ftbits, i - 1))
+            if (g_ft[i].t.serial == t->serial) { ft_remove((size_t)i); break; }
+    } else {
+        for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == t->serial) { ft_remove(i); break; }
+    }
     pthread_mutex_unlock(&g_ft_mu);
 }
 // Profile tex_dirty_upload: Tears of the Kingdom fills some textures from the CPU after creating them and publishes them with no NVN flush at all (os::FlushDataCache runs
@@ -967,7 +974,7 @@ NVN(nvnTextureInitialize, NVNboolean, NVNtexture *t, const NVNtextureBuilder *b)
     const tex_builder_t *s = (const tex_builder_t *)b; tex_t *o = TX(t);
     // Re-initializing a texture object that is still live (without a Finalize first): release the host texture of the old serial first. SMBW re-initializes its transient render targets on the same object every frame and never Finalizes them;
     //   previously every init created a new private MTLTexture and the old one stayed in the serial table forever, so GPU memory grew about 13 MB per frame (killed by the memory watchdog at 24 GB)
-    if (o->magic == MAGIC('T', 'E', 'X', 0) && o->serial) { static uint64_t n; if (!n++) LOG("[nvn] TextureInitialize on a texture object that is still live (no Finalize): releasing the old host texture (first case ser=%llu)", (unsigned long long)o->serial); mtl_tex_release(o); }
+    if (o->magic == MAGIC('T', 'E', 'X', 0) && o->serial) { static uint64_t n; if (!n++) LOG("[nvn] TextureInitialize on a texture object that is still live (no Finalize): releasing the old host texture (first case ser=%llu)", (unsigned long long)o->serial); tex_release(o); }
     memset(o, 0, sizeof *o);
     o->magic = MAGIC('T', 'E', 'X', 0); o->d = s->d; o->pool = s->pool; o->off = s->off;
     // NVN2 device flag bit 16 selects X1 order in CPU copies and descriptor word 2 bit 24. Keep the owning device's order in the texture snapshot.
@@ -1019,7 +1026,7 @@ NVN(nvnTextureInitialize, NVNboolean, NVNtexture *t, const NVNtextureBuilder *b)
     ft_add(o);
     return 1;
 }
-NVN(nvnTextureFinalize, void, NVNtexture *t) { ft_del(TX(t)->serial); mtl_tex_release(TX(t)); TX(t)->magic = 0; }
+NVN(nvnTextureFinalize, void, NVNtexture *t) { tex_release(TX(t)); TX(t)->magic = 0; }
 NVN(nvnTextureGetFlags, NVNtextureFlags, const NVNtexture *t) { return (NVNtextureFlags)CTX(t)->d.flags; }
 NVN(nvnTextureGetWidth, int, const NVNtexture *t) { return (int)CTX(t)->d.width; }
 NVN(nvnTextureGetHeight, int, const NVNtexture *t) { return (int)CTX(t)->d.height; }
@@ -2432,6 +2439,56 @@ void dm_gfx_suspend(int on) {
 // it without growing it: grown from 4 KB by doubling, Xenoblade Chronicles X's 700 KB took 9 reallocs a frame
 __attribute__((weak)) int mtl_sub_keep(void *block) { (void)block; return 0; }
 static size_t g_rec_hint;   // (under g_sub_mu)
+// Recycled canonical command-list buffers: avoids per-submission 500-700 KB mmap/munmap churn in Scudo
+enum { REC_POOL_N = 8 };
+static pthread_mutex_t g_rec_pool_mu = PTHREAD_MUTEX_INITIALIZER;
+static struct { uint8_t *buf; size_t cap; } g_rec_pool[REC_POOL_N];
+static int g_rec_pool_n;
+static uint8_t *rec_blk_take(size_t want, size_t *out_cap) {
+    if (!want) return NULL;
+    pthread_mutex_lock(&g_rec_pool_mu);
+    int best = -1;
+    for (int i = 0; i < g_rec_pool_n; i++) {
+        if (g_rec_pool[i].cap >= want && (best < 0 || g_rec_pool[i].cap < g_rec_pool[best].cap)) best = i;
+    }
+    if (best >= 0) {
+        uint8_t *b = g_rec_pool[best].buf;
+        *out_cap = g_rec_pool[best].cap;
+        g_rec_pool[best] = g_rec_pool[--g_rec_pool_n];
+        pthread_mutex_unlock(&g_rec_pool_mu);
+        return b;
+    }
+    pthread_mutex_unlock(&g_rec_pool_mu);
+    uint8_t *b = malloc(want);
+    if (b) *out_cap = want;
+    return b;
+}
+void nvn_rec_blk_free(void *p) {
+    if (!p) return;
+    size_t cap = plat_malloc_size(p);
+    if (cap >= 4096 && cap <= (8u << 20)) {
+        pthread_mutex_lock(&g_rec_pool_mu);
+        void *discard = NULL;
+        int slot = g_rec_pool_n;
+        if (slot < REC_POOL_N) {
+            g_rec_pool_n++;
+        } else {
+            // A pool filled by small startup submissions would otherwise miss forever on larger frames.
+            slot = 0;
+            for (int i = 1; i < REC_POOL_N; i++)
+                if (g_rec_pool[i].cap < g_rec_pool[slot].cap) slot = i;
+            if (cap > g_rec_pool[slot].cap) discard = g_rec_pool[slot].buf;
+            else discard = p;
+        }
+        if (discard != p) {
+            g_rec_pool[slot].buf = p;
+            g_rec_pool[slot].cap = cap;
+        }
+        p = discard;
+        pthread_mutex_unlock(&g_rec_pool_mu);
+    }
+    free(p);
+}
 NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h) {
     dm_host_mutex_lock(&g_sub_mu);
     dm_host_work++; mtl_prepare(); dm_host_work--;
@@ -2439,7 +2496,7 @@ NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h)
     uint64_t t0 = now_ns(), c0 = plat_clock_ns(CLOCK_THREAD_CPUTIME_ID), i0, y0, s0 = thr_sys_ns(); thr_counts(&i0, &y0);
     linear_rec_block blk = {0}; uint64_t lh_[16], *lh = n <= 16 ? lh_ : malloc(sizeof *lh * (size_t)n);
     if (!lh) die("NVN submit: out of memory for %d handles", n);
-    if (g_rec_hint && (blk.buf = malloc(g_rec_hint))) blk.cap = g_rec_hint;
+    if (g_rec_hint) blk.buf = rec_blk_take(g_rec_hint, &blk.cap);
     for (int i = 0; i < n; i++) {   // offsets first: the block moves while it grows
         if (!h[i]) { lh[i] = UINT64_MAX; continue; }
         if (h[i] & 7 || h[i] >= CTL_ADDR_LIMIT) { static int red; if (red++ < 8) LOG("[RED] QueueSubmitCommands: handle %#llx is no command list, not run", (unsigned long long)h[i]); lh[i] = UINT64_MAX; continue; }
@@ -2458,7 +2515,7 @@ NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h)
     mtl_exec_rest(NULL, 0);
     int kept = blk.buf && mtl_sub_keep(blk.buf);
     mtl_sub_commit();
-    if (!kept) free(blk.buf);
+    if (!kept) nvn_rec_blk_free(blk.buf);
     if (lh != lh_) free(lh);
     pthread_mutex_unlock(&g_sub_mu);
     uint64_t dw = now_ns() - t0;

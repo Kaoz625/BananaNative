@@ -111,6 +111,7 @@ DM_FG_MENU	developer	Performance			text			both
 DM_FG_MV_BOTHFAR	developer	Performance			text			both			fg_feature				
 DM_FG_MV_BOTHU	developer	Performance			text			both			fg_feature				
 DM_FG_MV_DEBUG	developer	Diagnostics			text			both							
+DM_FG_MV_DEPTH	developer	Diagnostics			text			both							
 DM_FG_MV_DITHER	developer	Performance			text			both			fg_feature				
 DM_FG_MV_EDGE_THR	developer	Performance			text			both			fg_tune				
 DM_FG_MV_FILL	developer	Performance			text			both			fg_tune				
@@ -139,9 +140,11 @@ DM_FG_MV_UISPLIT	developer	Performance			text			both			fg_feature
 DM_FG_MV_UISR	developer	Performance			text			both			fg_tune				
 DM_FG_MV_UISSUPR	developer	Performance			text			both			fg_tune				
 DM_FG_UI	developer	Performance			text			both							
+DM_FG_UI_ALPHA	developer	Game			text			both			fg_ui_alpha				
 DM_FG_UI_COMP	developer	Performance			text			both			fg_ui_layer				
 DM_FG_UI_PRE	developer	Performance			text			both			fg_ui_pre				
 DM_FG_UI_SNAP	developer	Diagnostics			text			both							
+DM_FG_UI_SRC	developer	Performance			text			both			fg_ui_src				
 DM_FG_UI_T2T_LOG	developer	Diagnostics			text			both							
 DM_FIXED_TIME	developer	Game			text			both							
 DM_FONT_DIR	developer	Diagnostics			text			both							
@@ -577,6 +580,11 @@ DM_UE_DYNRES_MIN	developer	Game			text			both
 DM_UE_FREE_CHECK	developer	Diagnostics			text			both							
 DM_UE_LIGHT_DISTANCE	developer	Game			text			both							
 DM_UE_LOD_SCALE	developer	Game			text			both							
+DM_UE_RES_1280X720	internal	Game			text			both						set by Game resolution	
+DM_UE_RES_1536X864	internal	Game			text			both						set by Game resolution	
+DM_UE_RES_768X432	internal	Game			text			both						set by Game resolution	
+DM_UE_RES_854X480	internal	Game			text			both						set by Game resolution	
+DM_UE_RES_960X540	internal	Game			text			both						set by Game resolution	
 DM_UE_RES_FLOOR_50	developer	Game			text			both							
 DM_UE_RES_FLOOR_67	developer	Game			text			both							
 DM_UE_RES_FLOOR_83	developer	Game			text			both							
@@ -820,6 +828,7 @@ DM_VK_PCACHE_SAVE_PREWARM	developer	Memory			text			both
 DM_VK_PCACHE_SAVE_S	developer	Memory			text			both							
 DM_VK_PCACHE_SAVE_SLOW_S	developer	Memory			text			both							
 DM_VK_PCACHE_SKIP_UNCHANGED	developer	Memory			text			both							
+DM_VK_PCACHE_SYNC	developer	Memory			text			both							
 DM_VK_PFB_SPV_DIR	internal	Diagnostics			text			both						test harness	
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both							
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both							

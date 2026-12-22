@@ -309,6 +309,14 @@ final class GameSettings {
                     .toggle(a, on, (b, x) -> { Edition.set(a, id, x); again.run(); });
             ed.addView(s.view);
         }
+        if (tab.equals(GAME) && ExperimentalGames.available()) {
+            String selected = ExperimentalGames.selectedId(a, g);
+            if (ExperimentalGames.contains(selected)) {
+                LinearLayout feedback = Ui.add(content, Ui.listCard(a), 12);
+                feedback.addView(new Ui.Setting(a, "📨", Tx.s(R.string.compat_report),
+                        v -> CompatibilityReport.show(a, g, selected, v)).chevron(a).view);
+            }
+        }
         shaderUpdateCard(a, content, g, again);
         if (!tab.equals(PERFORMANCE) && !tab.equals(GAME)) { a.gameTab(content, g, tab.equals(SAVES)); return; }
         boolean perf = tab.equals(PERFORMANCE);
@@ -835,12 +843,17 @@ final class GameSettings {
     }
 
     static String windowChoiceLabel(Profile p, String choice) {
+        if (p != null && p.unrealResolution()) {
+            String size = p.windowChoice(choice);
+            if ("original".equals(size)) return Prefs.windowName(size, false);
+            return Tx.s(R.string.render_res_height, Integer.parseInt(size.substring(size.indexOf('x') + 1)));
+        }
         if (p != null && p.displayTiers()) {
             switch (p.windowChoice(choice)) {
                 case "1280x720": return Tx.s(R.string.game_performance) + " (720p)";
                 case "1920x1080": return Tx.s(R.string.game_clarity_balanced) + " (1080p)";
                 case "2560x1440": return Tx.s(R.string.game_lsfg_quality) + " (1440p)";
-                default: return Tx.s(R.string.game_automatic) + " (2160p)";
+                default: return Tx.s(R.string.game_automatic);
             }
         }
         // by the 3D scene for a game that names it (Profile.sceneWindows, sceneName)

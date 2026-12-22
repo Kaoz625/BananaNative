@@ -1755,6 +1755,59 @@ int vka_spv_declares_int64(const uint32_t *w, size_t nw) {   // 1 = OpCapability
     return 0;
 }
 
+// Some older Adreno drivers interpolate inputs incorrectly in a depth-only pass.
+// Mirror each direct FragDepth store to a private R8 attachment. Keep the original
+// value, control flow and depth store. Only accept one fragment entry and no other output.
+uint32_t *vka_spv_depth_color(const uint32_t *w, size_t nw, size_t *out_count) {
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] >= 0x3fffff) return NULL;
+    uint32_t depth = 0, ptr = 0, color = w[3];
+    size_t entry = 0, decor = 0, var = 0, stores = 0;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) return NULL;
+        if (op == OpEntryPoint) {
+            if (entry || len < 5 || len == 0xffff || w[i+1] != PF_Fragment) return NULL;
+            entry = i;
+        }
+        if (op == OpDecorate && len == 4 && w[i+2] == DecBuiltIn && w[i+3] == PF_BIFragDepth) {
+            decor = i;
+            depth = w[i+1];
+        }
+        if (op == OpVariable && len >= 4 && w[i+3] == SCOutput) {
+            if (!depth || var || w[i+2] != depth) return NULL;
+            var = i;
+            ptr = w[i+1];
+        }
+        if (op == OpStore && len >= 3 && w[i+1] == depth) stores++;
+        i += len;
+    }
+    if (!entry || !ptr || !stores || nw > SIZE_MAX / 4 / 3) return NULL;
+    uint32_t *out = malloc((nw + 9 + 3 * stores) * sizeof *out);
+    if (!out) return NULL;
+    memcpy(out, w, 5 * sizeof *w);
+    out[3]++;
+    size_t pos = 5;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (i == decor) {
+            out[pos++] = (4u << 16) | OpDecorate; out[pos++] = color; out[pos++] = DecLocation; out[pos++] = 0;
+        }
+        if (i == var) {
+            out[pos++] = (4u << 16) | OpVariable; out[pos++] = ptr; out[pos++] = color; out[pos++] = SCOutput;
+        }
+        if (op == OpStore && len >= 3 && w[i+1] == depth) {
+            out[pos++] = (3u << 16) | OpStore; out[pos++] = color; out[pos++] = w[i+2];
+        }
+        memcpy(out + pos, w + i, len * sizeof *w);
+        if (i == entry) out[pos] += 1u << 16;
+        pos += len;
+        if (i == entry) out[pos++] = color;
+        i += len;
+    }
+    *out_count = pos;
+    return out;
+}
+
 // Keep rounding of the FragDepth value when
 // a later EQUAL pass may compare this depth with a value calculated by a different shader.
 // Preserve the guest's separate arithmetic instructions as well as its explicit fused multiply-add. Follow the

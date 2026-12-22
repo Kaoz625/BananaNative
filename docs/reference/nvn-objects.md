@@ -219,6 +219,14 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 - **Fix:** it grows in blocks of 1,024 (`nvn_dirty.c`, up to 262,144).
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md): the phone reached 4,006 pools (found while fixing GitHub issue #9: [Deferred-release drain without an autorelease pool](memory.md#deferred-release-drain-without-an-autorelease-pool)).
 
+### A texture finalized while recording a descriptor (Vulkan replay)
+
+- **Symptom:** A rendered scene loses its lighting for one frame while the HUD stays intact. A sampled texture can log `has no view of shape` and `image not made`, or be recreated empty without a warning.
+- **Cause:** The recording thread looked up an image, unlocked the serial map and then looked it up again to take a temporary reference. A concurrent texture Finalize could remove the serial in between. If Finalize ran during the hold, the temporary reference kept the image alive but prevented the texture reference from passing to the parking list. Releasing the view then discarded the only copy of the GPU writes. A burst of Finalize calls during a resolution change could also exhaust the 32 reuse entries before a later draw in the same frame sampled that storage. In either case the next draw could recreate the target empty.
+- **Fix:** In `vka_tex.c`, take the view reference and stamp its fence while resolving the image under `g_tmu`. When the last texture is finalized, transfer its reference to the existing parking list even if a view still holds the image. Each holder keeps its own reference. Once the default cross-frame budget fills, use spare slots in the bounded list only for GPU-written images touched this frame. Those additional references expire on the next frame’s first prune. Explicit parking settings and pool teardown still apply.
+- **Check:** `test_vk_texture_lifetime.py` exercises reuse, multiple holders, expiry, an alias, disabled parking and same-frame reuse after the cross-frame budget fills.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game).
+
 ### Finalizing a copy of a texture object (Vulkan replay)
 
 - **Symptom:** Android: textures that do not change are made and uploaded again and again (the `[longframe]` line's texture uploads stay high in a still scene), and textures the GPU drew once (a terrain tile's normal map, a render target sampled later) come back as zeros or as the stale bytes of their storage. No red line.
@@ -415,6 +423,13 @@ Games read this count as a position in their own command memory and size their h
 - **Open:** a producer the game submits after the frame's present is released at the present, so such a wait keeps the old order (the stats line counts `present`). `nvnQueueFenceSync` still takes the last fence reserved on any queue, so a CPU wait on it can release a park of another queue (counted as `CPU wait`), and a queue's `nvnQueueWaitSync` on it can wait for another queue's parked work it does not depend on (released by the park time at worst). Not yet checked on the phone.
 - **Check:** `t_android_qsched` (dm/host/tests) runs the scheduler with a stand-in replay: the consumer submitted before its producer, the predicates and their wrap, queued `WRITE` and `ADD` values, a store through memory, a queue's backlog behind its park, a continuation inside a called list, a never-fenced and a parked-fence sync wait, a queue-level wait, the timeline signals and the effects' order, and each safety valve.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) (upstream's trace on an M4 Pro; the Android port is pending its phone check). A general queue contract: no game key or shader-key check. The wait on a sync not yet fenced: DRAGON BALL Sparking! ZERO, upstream.
+
+### GPU waits expired during startup pipeline preparation (Android)
+
+- **Symptom:** Three `[RED] vk: a GPU wait parked queue` lines say the producer did not come, just before `prepare: the game goes on`. The worker passes unsatisfied waits on the first frame.
+- **Cause:** Pipeline preparation freezes guest time and can block the CPU thread that writes an event. The replay worker measured elapsed wall time, so a valid wait could exhaust its 200 ms budget while the producer was held. Later queues depended on the first one.
+- **Fix:** Measure parked waits and the worker's stalled CPU wait interval in active time. Subtract the overlap with the single preparation hold in `vka_pso.c`. The worker keeps checking event words, and prewarm deadlines and GPU hang detection still use wall time. The scheduler test covers parks before and during preparation, signals after it and the unchanged timeout for a missing producer.
+- **Found on:** [Super Mario Bros. Wonder – Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md#startup-queue-waits).
 
 ### A gate opened by its time while the host held the game's thread (Android)
 
@@ -990,3 +1005,10 @@ Games read this count as a position in their own command memory and size their h
 - **Cause:** Adding signed indices can overflow. Guest command memory can also change after recording, before compact expansion or replay.
 - **Fix:** Check the first slot and remaining capacity without signed addition. Skip empty ranges, check compact payload length before expansion, and validate ranges again in the shared Vulkan and Metal replay helpers.
 - **Found on:** [Peanuts Native #3485](https://github.com/igawa6/peanuts-native/commit/fae237efa3cb97aee4daa86ea53d29e32aad9878) and the synthetic command tests in `t_nvn.c`.
+
+### CPU flush registrations outlive reinitialized textures
+
+- **Symptom:** Repeated initialization grows the registration list, and finalizing a copy can prevent upload of a live texture.
+- **Cause:** The flush registry followed Finalize calls while Vulkan tracks the lifetime of the original serial.
+- **Fix:** Share one release path, check the ownership result and remove the serial after dropping the backend lock. Keep the range index and linear fallback consistent.
+- **Found on:** Dragon Ball Sparking! ZERO upstream. Tested with copied objects and repeated initialization.

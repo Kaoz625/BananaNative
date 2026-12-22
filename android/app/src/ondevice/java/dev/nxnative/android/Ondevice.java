@@ -57,6 +57,12 @@ final class Ondevice {
 
     static void prepareShaders(MainActivity a, File dump, boolean again) { prepare(a, dump, again); }
 
+    /** Play already asked about shaders. Keep the normal prompts for resuming jobs or rebuilding code. */
+    static void prepareConfirmedShaders(MainActivity a, Game game) {
+        if (panel != null && panel.a == a)
+            panel.picked(new File(game.gameDir), false, null, false, false, false, game);
+    }
+
     /** Shaders a delta update of this pack translates (the profile's manifest rows for the pack's older libraries, ShaderLibs.toTranslate), -1 when the manifest has none of them */
     static int deltaShaders(File packDir, String titleId) { return Pack.deltaShaders(packDir, titleId); }
 
@@ -1061,10 +1067,10 @@ final class Ondevice {
         void picked(File dump, boolean start, File packOverride, boolean again) { picked(dump, start, packOverride, again, false); }
 
         /** card: an automatic update of a game card's pack (autoUpdate): packOverride is that pack, checked as the pack to keep; nothing else is started or asked */
-        void picked(File dump, boolean start, File packOverride, boolean again, boolean card) { picked(dump, start, packOverride, again, card, false); }
+        void picked(File dump, boolean start, File packOverride, boolean again, boolean card) { picked(dump, start, packOverride, again, card, false, null); }
 
         /** anyBuild: Try anyway for a dump of a build this app does not list (asked first: untested); a job beside the dump that was tried anyway keeps it */
-        void picked(File dump, boolean start, File packOverride, boolean again, boolean card, boolean anyBuild) {
+        void picked(File dump, boolean start, File packOverride, boolean again, boolean card, boolean anyBuild, Game confirmedShaders) {
             if (a.needAccess(dump)) return;
             userAsked = !card;
             android.widget.Toast.makeText(a, Tx.s(R.string.home_checking_name, dump.getName()), android.widget.Toast.LENGTH_SHORT).show();
@@ -1096,11 +1102,11 @@ final class Ondevice {
                         // no usable pack: the whole job
                     }
                 }
-                h.post(() -> checked(f, start, packOverride, again, card));
+                h.post(() -> checked(f, start, packOverride, again, card, confirmedShaders));
             }, "nxpack-check").start();
         }
 
-        void checked(Found f, boolean start, File packOverride, boolean again, boolean card) {
+        void checked(Found f, boolean start, File packOverride, boolean again, boolean card, Game confirmedShaders) {
             DumpCheck.Result r = f.r;
             if (!r.ok()) {
                 if (card) return;
@@ -1173,7 +1179,9 @@ final class Ondevice {
                     return;
                 }
                 Runnable redo = () -> adopt(r, pd, code, shaders);
-                if (start) { redo.run(); return; }
+                boolean confirmed = confirmedShaders != null && shaders && !code
+                        && r.titleId.equals(confirmedShaders.titleId) && pd.equals(new File(confirmedShaders.packDir));
+                if (start || confirmed) { redo.run(); return; }
                 boolean optional = need == ShaderState.Need.SHADERS_OPTIONAL;   // Prepare shaders for a pack that plays without them (code only, an older library): offered, recommended
                 String what = optional ? (delta > 0 ? shadersText(pd, r.titleId) + " " : "") + PrepareText.recommendText(minutes, builds)
                         : code && shaders ? (delta >= 0 ? Tx.s(R.string.prepare_rewriting_the_game_s_code_3) + shadersText(pd, r.titleId)
@@ -1282,7 +1290,7 @@ final class Ondevice {
         void untested(DumpCheck.Result r, boolean start, File packOverride, boolean again) {
             Profile p = Profile.of(r.titleId);
             Ui.explain(a, p != null ? Tx.s(R.string.prepare_unsupported_version_of, p.name) : Tx.s(R.string.prepare_unsupported_version), r.error + "\n\n" + PrepareText.UNSUPPORTED_WARNING(), r.detail)
-                    .setPositiveButton(Tx.s(R.string.prepare_try_anyway_3), (d, w) -> picked(r.dump, start, packOverride, again, false, true))
+                    .setPositiveButton(Tx.s(R.string.prepare_try_anyway_3), (d, w) -> picked(r.dump, start, packOverride, again, false, true, null))
                     .setNeutralButton(Tx.s(R.string.prepare_use_a_pack), (d, w) -> a.pickPackFor(r.dump, r.titleId))
                     .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
         }
