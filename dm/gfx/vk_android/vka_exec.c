@@ -257,6 +257,7 @@ static void oq_rec(uint32_t q, uint32_t end) {
 }
 static void oq_close(void) { if (g_oq_open) { g_oq_open = 0; oq_rec((uint32_t)((g_oq_head - 1) % OQ_N), 1); vka_draw_run_break(); } }   // (an instanced run is not extended past the query)
 void vka_oq_pass_end(void) { oq_close(); }   // vka_draw.c: the pass ends, or a clear is recorded inside it
+int vka_oq_counting(void) { return g_oqc.count && !g_oqc.held; }
 void vka_oq_draw(void) {   // vka_draw.c: a draw about to be recorded in the open pass; while counting, the pass's first draw (or the first after a report or a clear) begins a query
     if (!g_oqc.count || g_oq_open || !g_cb) return;
     if (g_oqc.held) { g_oq_held_draws++; g_oqs_held++; return; }   // counting stopped at a report: no query until the next reset (or a report before it)

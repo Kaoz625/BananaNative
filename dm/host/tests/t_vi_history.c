@@ -38,6 +38,17 @@ static void display_tiers(void) {
         memcpy(limits, display + 0x48, sizeof limits);
         assert(limits[1] == vi_tiers[result][0] && limits[2] == vi_tiers[result][1]);
     }
+    // auto follows the phone's screen (DM_PANEL_SIZE, either orientation): the smallest tier that covers a 16:9 picture on it, 2160p without a size
+    const char *const panels[] = {"2400x1080", "1080x1920", "1280x720", "2560x1600", "3200x1440", "720x1600", "3840x2160", "garbage"};
+    const unsigned ptier[] = {1, 1, 0, 2, 2, 0, 3, 3};
+    assert(!setenv("DM_DISPLAY_RES", "auto", 1));
+    for (unsigned i = 0; i < sizeof panels / sizeof panels[0]; i++) {
+        assert(!setenv("DM_PANEL_SIZE", panels[i], 1));
+        assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == ptier[i]);
+    }
+    assert(!setenv("DM_DISPLAY_RES", "1440", 1));   // a chosen tier wins over the screen
+    assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == 2);
+    unsetenv("DM_PANEL_SIZE");
     render_tier = 2;
     assert(!setenv("DM_DISPLAY_RES", "720", 1));
     assert(h_vi_MaxRes(&result, NULL) == RES_OK && result == 2);

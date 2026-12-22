@@ -721,6 +721,19 @@ class TurnipEnv(unittest.TestCase):   # turnip_env (vka_driver.c turnip_env): Me
             self.assertIn('turnip_env takes', out, rows)
 
 
+class NdsrInput(unittest.TestCase):
+    def test_network_formats(self):
+        row = 'ndsr_input\t0123456789abcdef\t'
+        valid = row + 'rgb10_sqrt\n'
+        for rows in ('', valid, valid + 'ndsr_input\tfedcba9876543210\trgba_linear\n'):
+            rc, out = header(rows)
+            self.assertEqual(rc, 0, out)
+        for rows in (valid * 2, row + 'linear\n', 'ndsr_input\t123\trgb10_sqrt\n'):
+            rc, out = header(rows)
+            self.assertNotEqual(rc, 0)
+            self.assertIn('ndsr_input takes', out)
+
+
 class VrsPasses(unittest.TestCase):   # vrs_passes (vka_draw.c vrs_pass): pass shapes, the header's string
     def macro(self, rows):
         with tempfile.TemporaryDirectory() as d:

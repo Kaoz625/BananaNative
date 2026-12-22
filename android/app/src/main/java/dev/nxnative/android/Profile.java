@@ -145,7 +145,15 @@ final class Profile {
      * smallest is 1280x720); Original without a row sets nothing (the game's own). A row whose scale and mode a larger row also has is a size the scales do not give: it adds
      * DM_GRAPHICS_SIZE=&lt;its size&gt;, which the game's size gate draws (Mario Tennis Fever's 960x540, android/mtf_size.c). None for a game with neither.
      */
-    List<String> resolutionEnv(String choice) {
+    // A profile with two native sizes already offers the mode directly, unless
+    // presets hide those sizes. Window tables select their mode via quality.
+    boolean consoleChoice() {
+        return !windowTable() && (modes() == null || !presets.isEmpty());
+    }
+
+    List<String> resolutionEnv(String choice) { return resolutionEnv(choice, -1); }
+
+    List<String> resolutionEnv(String choice, int mode) {
         List<String> env = new ArrayList<>();
         if (displayTiers()) {
             String tier = windowChoice(choice);
@@ -155,10 +163,11 @@ final class Profile {
         else if (resolution.startsWith("window:")) env.add("DM_WINDOW_SIZE=" + sceneChoice(choice));   // a choice its list lacks: the game's own
         else {
             int[] m = scaleRow(choice);
-            if (m != null) { env.add("DM_GRAPHICS_SCALE=" + m[0]); env.add("DM_OPMODE=" + m[1]); }
+            if (m != null) { env.add("DM_GRAPHICS_SCALE=" + m[0]); if (mode < 0) env.add("DM_OPMODE=" + m[1]); }
             int[] g = gateSize(scalePick(choice));
             if (g != null) env.add("DM_GRAPHICS_SIZE=" + g[0] + "x" + g[1]);
         }
+        if (mode >= 0) env.add("DM_OPMODE=" + mode);
         return env;
     }
 

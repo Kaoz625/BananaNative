@@ -1600,4 +1600,6 @@
     <string name="res_preset_scene_own">власна динамічна роздільна здатність гри</string>
     <string name="res_preset_scene_floor">динамічна, щонайменше %1$s</string>
     <string name="res_preset_detail">вікно %1$s · 3D %2$s</string>
+    <string name="game_console_mode">Режим консолі</string>
+    <string name="game_console_mode_note">Зміна діятиме з наступного запуску. Автоматичний режим залежить від профілю гри та роздільності. Ручний вибір зберігає роздільність.</string>
 </resources>

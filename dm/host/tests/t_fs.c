@@ -353,6 +353,24 @@ static void nx_s2e_tests(const char *root) {
     const nxw_snap S[] = {{app, 0, 0, 0, 0, b0, 1}, {app, 0, 1, 327680, 0, u0, 1}, {app, 1, 1, 327680, 0, u1, 2}, {app, -1, 2, 0, 0x010015100B515001ull, dl, 1}};
     uint8_t *b = NULL; size_t n = nx_fixture_write(S, 4, P, 2, 0, &b); char np[1100], spec[1200], got[64];
     snprintf(np, sizeof np, "%s/s2e.nx", root); nup_write(np, b, n); free(b);
+    {   // Repeated snapshot, except for one program-specific file.
+        const nxw_file f0[] = {{"romfs/table/x", (const uint8_t *)"data", 4, 16, 0}, {"romfs/sys/id", (const uint8_t *)"zero", 4, 16, 0}};
+        const nxw_file f1[] = {f0[0], {"romfs/sys/id", (const uint8_t *)"one", 3, 16, 0}};
+        const nxw_snap pair[] = {{app, 0, 0, 0, 0, f0, 2}, {app, 1, 0, 0, 0, f1, 2}};
+        char path[1100];
+        snprintf(path, sizeof path, "%s/dup.nx", root);
+        n = nx_fixture_write(pair, 2, P, 2, 0, &b); nup_write(path, b, n); free(b);
+        snprintf(spec, sizeof spec, "%s:base", path); romfs_img *base = img_open(spec);
+        snprintf(spec, sizeof spec, "%s:program1/base", path); romfs_img *ed = img_open(spec);
+        CHECK(base && ed, "two program snapshots");
+        if (base && ed) {
+            CHECK(!nx_program_tree(ed, ed, "sys/id") && !nx_program_tree(ed, base, "table/x"), "identical or unexpected file difference left alone");
+            CHECK(img_find(ed, "table/x") > 0 && nx_program_tree(ed, base, "sys/id"), "only the declared file differs");
+            CHECK(ed->e[0].b == 1 && img_find(ed, "sys/id") > 0 && img_find(ed, "table") < 0 && img_find(base, "table/x") > 0, "only the original lists the shared tree");
+        }
+        if (base) romfs_image_close(base);
+        if (ed) romfs_image_close(ed);
+    }
     struct { const char *sel, *want; } ok[] = {{"", "p0-update"}, {":base", "p0-base"}, {":update/327680/romfs", "p0-update"}, {":program0/update/327680/romfs", "p0-update"},
         {":program0/base", "p0-base"}, {":program1/update/327680/romfs", "p1-update"}, {":program1/update/327680", "p1-update"}};
     for (size_t i = 0; i < sizeof ok / sizeof *ok; i++) {

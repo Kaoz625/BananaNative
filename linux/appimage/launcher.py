@@ -158,7 +158,8 @@ OPTIONS = [
     ('NX_OVERLAY', 'Performance overlay', 'fps, frame time, temperatures and memory in a corner (MangoHud).', [('0', 'Off'), ('1', 'On')], 'Off', None),
     ('NX_WINDOW', 'Window', '', [('1280x720', 'Window 1280x720'), ('1920x1080', 'Window 1920x1080')], 'Full screen', None),
     ('Memory and device', None),
-    ('DM_MEM_FILEBACK', 'RAM saver', "Keeps part of the game's data in a file on the storage instead of in memory.", [('1', 'On'), ('0', 'Off')], 'On', None),
+    ('DM_MEM_FILEBACK', 'RAM saver', "Keeps part of the game's data in a file on the storage instead of in memory. On a microSD it can make the game freeze for "
+     'moments. Automatic: off with 12 GB of memory and 4 GB of zram swap, else on.', [('1', 'On'), ('0', 'Off')], 'Automatic', None),
     ('DM_MEM_FILEBACK_KINDS', 'RAM saver moves', '', [('shader,texture', 'Shaders and textures (most saving)'), ('shader', 'Shaders only (fewer writes)')],
      'Shaders and textures', None),
     ('NX_GOVERNOR', 'CPU speed policy', 'Needs the governor helper (see the README).',
@@ -503,7 +504,8 @@ class Window(QWidget):
         except OSError as e: open(self.log, 'w').close(); return self.failed(f'The new pack cannot be made beside {tilde(self.out)}: {e.strerror}.')
         new = shq(os.path.join(self.stage, 'pack'))
         self.bar.setRange(0, 100); self.bar.setValue(1); self.step.setText('Reading the game file…')
-        script = (f'NX_PACK_ENV="{PE}" "{self.src}/linux/tools/linux-pack.sh" "$0" -j 4 -J 6 --made-by "AppImage {SRC["commit"]}" --out {new} --work-dir {shq(os.path.join(PACKS, self.busy + "-work"))}'
+        # (DM_PACKER_COMMIT: the source has no git history here, so pack_android.py would write pack.tsv's packer as unknown; the Android app passes its own)
+        script = (f'NX_PACK_ENV="{PE}" DM_PACKER_COMMIT="{SRC["commit"][:12]}" "{self.src}/linux/tools/linux-pack.sh" "$0" -j 4 -J 6 --made-by "AppImage {SRC["commit"]}" --out {new} --work-dir {shq(os.path.join(PACKS, self.busy + "-work"))}'
                   + ('' if self.full else ' --no-shaders') + ' || exit $?')
         if not self.full:
             # A Quick pack has no shader library: the game's starter list (shader_first.tsv) is built now, before the first start, into the folder the host's

@@ -88,7 +88,7 @@ final class SidePanel extends FrameLayout {
     }
 
     // The ids of the choices a rebuild gives the focus back to (restyle)
-    private static final int ID_SIZE = 5000, ID_TEXT = 5100, ID_FIT = 5200, ID_MAP = 5300, ID_ONE = 5400, ID_LABEL = 5450, ID_RES = 5500, ID_RES_PRESET = 5590;
+    private static final int ID_SIZE = 5000, ID_TEXT = 5100, ID_FIT = 5200, ID_MAP = 5300, ID_ONE = 5400, ID_LABEL = 5450, ID_RES = 5500, ID_RES_PRESET = 5590, ID_CONSOLE_MODE = 5591;
 
     SidePanel(Activity a, Rows rows) {
         super(a);
@@ -836,6 +836,19 @@ final class SidePanel extends FrameLayout {
 
     /** Display: Resolution (a render_cfg game: Resolution alone), the picture (Fit / Stretch, size, position) and the overlay's items */
     private void display() {
+        Profile console = Profile.of(game());
+        if (console != null && console.consoleChoice()) {
+            String[] labels = GameSettings.consoleLabels();
+            int selected = Prefs.consoleMode(act, game()) + 1;
+            Button mode = row(ID_CONSOLE_MODE, Tx.s(R.string.game_console_mode), labels[selected]);
+            mode.setOnClickListener(v -> new AlertDialog.Builder(act).setTitle(Tx.s(R.string.game_console_mode))
+                    .setSingleChoiceItems(labels, selected, (d, w) -> {
+                        Prefs.consoleMode(act, game(), w - 1);
+                        d.dismiss();
+                        restyle(ID_CONSOLE_MODE);
+                    }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
+            note(Tx.s(R.string.game_console_mode_note));
+        }
         resolutionRow();
 
         picture();
@@ -952,7 +965,7 @@ final class SidePanel extends FrameLayout {
         if (p != null && p.windowTable() && !p.wtQuality()) return;   // a window_table game without quality rows: start-only rows in Game settings only
         if (p != null && p.renderCfg()) { renderResolution(p); return; }
         if (p == null || !p.hasResolution()) return;
-        head(Tx.s(R.string.render_res_title));
+        head(Tx.s(p.modes() != null && !p.consoleChoice() ? R.string.game_console_mode : R.string.render_res_title));
         boolean now = p.resolutionLive() && act instanceof GameActivity;
         java.util.List<ResPresets.Preset> ps = ResPresets.presets(p);
         if (!ps.isEmpty()) {
@@ -969,7 +982,7 @@ final class SidePanel extends FrameLayout {
                     Prefs.resPreset(act, game(), w < ps.size() ? ps.get(w).id : ResPresets.ADVANCED);   // the game's own setting: the next start takes it too
                     if (now) {
                         int[] m = p.resolutionLive(Prefs.startWindow(act, game()));
-                        if (m != null && !Native.graphicsSet(m)) Native.note(Tx.s(R.string.render_res_window_not_live));
+                        if (m != null && !((GameActivity) act).applyResolution(m)) Native.note(Tx.s(R.string.render_res_window_not_live));
                     }
                     d.dismiss();
                     restyle(ID_RES_PRESET);
@@ -990,7 +1003,7 @@ final class SidePanel extends FrameLayout {
                 if (!ps.isEmpty()) Prefs.resPreset(act, game(), ResPresets.ADVANCED);   // a window chosen under Advanced keeps Advanced
                 if (now) {
                     int[] m = p.resolutionLive(Prefs.gameWindow(act, game()));
-                    if (m != null && !Native.graphicsSet(m)) Native.note(Tx.s(R.string.game_res_not_live));
+                    if (m != null && !((GameActivity) act).applyResolution(m)) Native.note(Tx.s(R.string.game_res_not_live));
                 }
                 restyle(id);
             });
@@ -1009,7 +1022,7 @@ final class SidePanel extends FrameLayout {
                 if (!ps.isEmpty()) Prefs.resPreset(act, game(), ResPresets.ADVANCED);   // a window chosen under Advanced keeps Advanced
                 if (now) {
                     int[] m = p.resolutionLive(Prefs.gameWindow(act, game()));
-                    if (m != null && !Native.graphicsSet(m)) Native.note(Tx.s(R.string.game_res_not_live));
+                    if (m != null && !((GameActivity) act).applyResolution(m)) Native.note(Tx.s(R.string.game_res_not_live));
                 }
                 d.dismiss();
                 restyle(ID_RES);

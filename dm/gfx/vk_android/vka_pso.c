@@ -130,7 +130,11 @@ static int layout_slow(vka_shader *const sh[VKA_NSTAGE], int compute, vka_layout
         VRED_ONCE("out of host memory while caching a pipeline layout");
         return 0;
     }
-    L->ndesc = ndesc; L->push = V.push_desc && ndesc <= V.max_push;
+    // Qualcomm's driver before 512.800 (Adreno 740, 512.676) corrupts its own heap when a command buffer's push descriptor set layout changes: re-setting up the
+    // push state (vkCmdPushDescriptorSetKHR) builds two arrays through one helper that frees the first, which the state keeps, and later pushes write into the
+    // freed block (Star Fox's opening: vkEndCommandBuffer, vkResetCommandBuffer or the push itself fault; docs/reference/rendering.md "Pushed descriptors corrupt the driver's heap"). The draws' and dispatches'
+    // descriptors go into sets there instead; the replay's own few fixed-layout pushes stay. DM_VK_PUSH_DRAW=0/1 overrides
+    L->ndesc = ndesc; L->push = V.push_desc && ndesc <= V.max_push && VKA_ENV("DM_VK_PUSH_DRAW", !V.qcom_old);
     for (uint32_t i = 0; i < k.n; i++) lb[i] = (VkDescriptorSetLayoutBinding){k.b[i].binding, (VkDescriptorType)k.b[i].desc, k.b[i].count, k.b[i].stages, NULL};
     VkDescriptorSetLayoutCreateInfo li = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = L->push ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0, .bindingCount = k.n, .pBindings = lb};
     VkResult r = vk.vkCreateDescriptorSetLayout(V.dev, &li, NULL, &L->set0);
@@ -500,9 +504,10 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
         // Float textures and images bound to integer texture views (vka_draw.c tex_masks): the module above with them retyped (vka_shader_tex_module); not with the geometry claim
         int rg = vka_shader_tex_range(s);
         unsigned tess_mode = order[i] == 4 ? k->tess_mode : 0;
-        if (rg >= 0 && rg < 5 && ((k->tex_u[rg] | k->tex_s[rg]) || tess_mode)) {
+        unsigned early_bounds = fs && k->early_bounds;
+        if (rg >= 0 && rg < 5 && ((k->tex_u[rg] | k->tex_s[rg]) || tess_mode || early_bounds)) {
             vka_texmod_key tk = {fs ? (k->fs_variant == VKA_FS_RETYPE ? DMSH_VK_MOD_BASE : k->fs_variant) : DMSH_VK_MOD_BASE, order[i] == 0 ? k->vin_u : 0, order[i] == 0 ? k->vin_s : 0,
-                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg], tess_mode};
+                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg], tess_mode, early_bounds};
             VkShaderModule t = order[i] == 2 && k->gs_fx ? VK_NULL_HANDLE : vka_shader_tex_module(s, &tk);
             if (!t && tess_mode && (tk.tex_u | tk.tex_s)) {
                 tk.tex_u = tk.tex_s = 0;
@@ -510,7 +515,7 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
             }
             if (t) mod = t;
             else if (tess_mode) return 0;
-            else VRED_ONCE("%016llx: a stage module with its textures retyped was not made: its integer texture views are read as floats", (unsigned long long)s->key);
+            else if (tk.tex_u | tk.tex_s) VRED_ONCE("%016llx: a stage module with its textures retyped was not made: its integer texture views are read as floats", (unsigned long long)s->key);
         }
         // A pixel module that reports its pool reads was given early depth tests where they give the late ones' result; alpha to coverage, or its alpha test on, takes the
         // twin without them (vka_shader.c "Texture pool reads")
