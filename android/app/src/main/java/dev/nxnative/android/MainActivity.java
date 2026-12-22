@@ -808,7 +808,7 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
         lay.value(Tx.arr(R.array.arr_home_layout)[HomeLayout.mode(this)]);
         look.addView(lay.view);
-        if (ExperimentalGames.available()) look.addView(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
+        if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available()) look.addView(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
                 .toggle(this, Prefs.of(this).getBoolean("show_experimental", true),
                         (b, on) -> Prefs.of(this).edit().putBoolean("show_experimental", on).apply()).view);
         look.addView(new Ui.Setting(this, "🔊", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); })
@@ -1285,7 +1285,7 @@ public final class MainActivity extends Activity {
 
     private List<Game> shownGames() {
         List<Game> ordered = orderedGames();
-        if (ExperimentalGames.available() && !Prefs.of(this).getBoolean("show_experimental", true))
+        if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available() && !Prefs.of(this).getBoolean("show_experimental", true))
             ordered.removeIf(this::experimentalCard);
         return ordered;
     }

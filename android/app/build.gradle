@@ -10,18 +10,19 @@ def nxPython = providers.gradleProperty('nxPython').getOrElse(
 // -PnxGames selects profiles in one native catalog. Its first entry is the graphics self-test profile.
 def gameIds = { String ids -> ids.split(',').collect { it.trim() }.findAll { it } }
 def nxLive = providers.gradleProperty('nxLive').getOrElse('false') == 'true'
-def experimental = providers.gradleProperty('nxExperimentalGames').getOrElse(nxLive ? 'all' : '')
+// -PnxPlay=true builds a second app (dev.nxnative.android.play, "Banana Native") that installs beside the test app, so test installs leave it alone
+def nxPlay = providers.gradleProperty('nxPlay').getOrElse('false') == 'true'
+// -PnxApp=<suffix> builds another test app, dev.nxnative.android.<suffix> ("Banana Native <suffix>", or -PnxLabel), beside the test app: one game's bring-up (-PnxApp=mkw) installs
+// without replacing the test app other agents run. It is a test app (saves-test/), with its own files folder (Android/data/dev.nxnative.android.<suffix>/files: env.txt, logs)
+def nxApp = providers.gradleProperty('nxApp').getOrElse('')
+def nxDevelopment = !nxLive && !nxPlay && !nxApp
+def experimental = nxDevelopment ? 'all' : providers.gradleProperty('nxExperimentalGames').getOrElse(nxLive ? 'all' : '')
 def nxExperimentalGames = experimental == 'all' ? [] : gameIds(experimental)
 def nxGames = (gameIds(providers.gradleProperty('nxGames').getOrElse('') ?: providers.gradleProperty('nxGame').getOrElse('')) + nxExperimentalGames).unique()
 if (!nxGames) throw new GradleException('nxGames: no game (gradle.properties names every supported one; -PnxGames=<title ID>,... builds fewer)')
 nxGames.each { g ->
     if (!(g ==~ /[0-9A-F]{16}/)) throw new GradleException("nxGames: each game must be a title ID (16 upper-case hex digits), not $g")
 }
-// -PnxPlay=true builds a second app (dev.nxnative.android.play, "Banana Native") that installs beside the test app, so test installs leave it alone
-def nxPlay = providers.gradleProperty('nxPlay').getOrElse('false') == 'true'
-// -PnxApp=<suffix> builds another test app, dev.nxnative.android.<suffix> ("Banana Native <suffix>", or -PnxLabel), beside the test app: one game's bring-up (-PnxApp=mkw) installs
-// without replacing the test app other agents run. It is a test app (saves-test/), with its own files folder (Android/data/dev.nxnative.android.<suffix>/files: env.txt, logs)
-def nxApp = providers.gradleProperty('nxApp').getOrElse('')
 if (nxApp && !(nxApp ==~ /[a-z][a-z0-9]*/)) throw new GradleException("nxApp must be lower-case letters and digits, not $nxApp")
 if (nxApp && nxPlay) throw new GradleException('nxApp and nxPlay build different apps: give one of them')
 // -PnxLive=true builds the public release (dev.bananative.app, "Banana Native"): the play app's behaviour (saves/<id>, no test switches), not debuggable, signed
@@ -105,7 +106,7 @@ if (experimental == 'all' || nxExperimentalGames) {
     def standalone = nxExperimentalGames.find { it in programs }
     if (standalone) throw new GradleException("nxExperimentalGames: $standalone is a secondary program. Include its parent game instead.")
     if (experimental == 'all') {
-        def excluded = gameIds(providers.gradleProperty('nxExcludeExperimentalGames').getOrElse(''))
+        def excluded = nxDevelopment ? [] : gameIds(providers.gradleProperty('nxExcludeExperimentalGames').getOrElse(''))
         nxExperimentalGames = profiles.findAll { g ->
             !(g in nxGames || g in programs || g in excluded) && statusOf(g) == 'experimental' && hasTables(g) && buildsOf(g)
         }
@@ -343,6 +344,7 @@ android {
         buildConfigField 'boolean', 'NX_LSFG', "$nxLsfg"
         buildConfigField 'int', 'NX_MIN_SDK', "$nxMinSdk"
         // The play app and the release behave alike (saves/<id>, the user's build tag, no test switches); every other app is a test app
+        buildConfigField 'boolean', 'NX_DEVELOPMENT', "$nxDevelopment"
         buildConfigField 'boolean', 'NX_PLAY', "${nxPlay || nxLive}"
         // The public release (dev.bananative.app) alone checks Forgejo for a newer release at start (Updater; a test app only through its update.txt)
         buildConfigField 'boolean', 'NX_LIVE', "$nxLive"
