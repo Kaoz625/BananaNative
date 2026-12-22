@@ -881,6 +881,10 @@
 
     <!-- second sweep: the in-game panel, hints, tags -->
     <string name="game_experimental">Experimental</string>
+    <string name="experimental_warning">This game may crash, display graphics incorrectly or block progress. Back up your saves before playing.</string>
+    <string name="experimental_remember">Do not warn me again for this game</string>
+    <string name="experimental_show">Show experimental games</string>
+    <string name="experimental_hidden">Experimental games are hidden. Show them in Settings.</string>
     <string name="game_never_drops_to_30_less">Never drops to 30; less even under 60</string>
     <string name="game_drops_to_30_when_60">Drops to 30 when 60 does not hold</string>
     <string name="game_keep_gpu_clock_up">Keep GPU clock up</string>

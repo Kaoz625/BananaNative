@@ -825,6 +825,10 @@
         <item quantity="other">%1$d줄: %2$s</item>
     </plurals>
     <string name="game_experimental">실험적</string>
+    <string name="experimental_warning">게임이 종료되거나 그래픽 오류가 발생하거나 진행이 막힐 수 있습니다. 플레이하기 전에 저장 데이터를 백업하세요.</string>
+    <string name="experimental_remember">이 게임에 대해 다시 경고하지 않기</string>
+    <string name="experimental_show">실험적 게임 표시</string>
+    <string name="experimental_hidden">실험적 게임이 숨겨져 있습니다. 설정에서 표시할 수 있습니다.</string>
     <string name="game_never_drops_to_30_less">30으로 떨어지지 않음. 60 미만에서는 덜 균일함</string>
     <string name="game_drops_to_30_when_60">60을 유지하지 못하면 30으로 떨어짐</string>
     <string name="game_keep_gpu_clock_up">GPU 클럭 높게 유지</string>

@@ -176,6 +176,9 @@ final class Readiness {
     /** The game's status on Android (its readiness.tsv status row): a game in bring-up gets a warning of its own, whatever the phone has */
     static Check status(String status) {
         if (status == null || status.isEmpty() || status.equals("playable")) return null;
+        // The launcher already asked before starting an experimental game. Keep its status in the report.
+        if (status.equals("experimental"))
+            return new Check(Words.s("ready_status_on_android", "Status on Android"), Status.INFO, Words.s("game_experimental", "Experimental"), null);
         if (status.equals("bring-up"))
             return new Check(Words.s("ready_status_on_android", "Status on Android"), Status.WARNING, Words.s("ready_this_game_is_still_being", "This game is still being brought up on Android: it may stop or draw wrongly on any phone, this one included."), null);
         return new Check(Words.s("ready_status_on_android", "Status on Android"), Status.INFO, status, null);

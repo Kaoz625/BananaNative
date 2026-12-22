@@ -830,6 +830,10 @@
         <item quantity="other">%1$d satır: %2$s</item>
     </plurals>
     <string name="game_experimental">Deneysel</string>
+    <string name="experimental_warning">Bu oyun çökebilir, grafik hataları gösterebilir veya ilerlemenizi engelleyebilir. Oynamadan önce kayıtlarınızı yedekleyin.</string>
+    <string name="experimental_remember">Bu oyun için tekrar uyarma</string>
+    <string name="experimental_show">Deneysel oyunları göster</string>
+    <string name="experimental_hidden">Deneysel oyunlar gizli. Ayarlardan gösterebilirsiniz.</string>
     <string name="game_never_drops_to_30_less">30\'a düşmez; 60 altında daha az düzgün</string>
     <string name="game_drops_to_30_when_60">60 tutmazsa 30\'a düşer</string>
     <string name="game_keep_gpu_clock_up">GPU saat hızını yüksek tut</string>

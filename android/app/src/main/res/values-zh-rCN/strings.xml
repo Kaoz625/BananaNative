@@ -825,6 +825,10 @@
         <item quantity="other">%1$d 行：%2$s</item>
     </plurals>
     <string name="game_experimental">实验性</string>
+    <string name="experimental_warning">此游戏可能会崩溃、出现画面错误或无法继续推进。请在游玩前备份存档。</string>
+    <string name="experimental_remember">不再提醒此游戏</string>
+    <string name="experimental_show">显示实验性游戏</string>
+    <string name="experimental_hidden">实验性游戏已隐藏。可在设置中显示。</string>
     <string name="game_never_drops_to_30_less">不会降到 30；60 以下时更不均匀</string>
     <string name="game_drops_to_30_when_60">无法稳定 60 时降到 30</string>
     <string name="game_keep_gpu_clock_up">保持 GPU 高频</string>

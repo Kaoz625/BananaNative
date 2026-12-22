@@ -850,6 +850,10 @@
         <item quantity="other">%1$d سطر: %2$s</item>
     </plurals>
     <string name="game_experimental">تجريبي</string>
+    <string name="experimental_warning">قد تتوقف هذه اللعبة أو تظهر أخطاء في الرسومات أو يتعذر عليك التقدم. احتفظ بنسخة احتياطية من بيانات الحفظ قبل اللعب.</string>
+    <string name="experimental_remember">لا تحذرني مجددًا لهذه اللعبة</string>
+    <string name="experimental_show">عرض الألعاب التجريبية</string>
+    <string name="experimental_hidden">الألعاب التجريبية مخفية. يمكنك إظهارها من الإعدادات.</string>
     <string name="game_never_drops_to_30_less">لا يهبط إلى 30؛ وأقل انتظامًا تحت 60</string>
     <string name="game_drops_to_30_when_60">يهبط إلى 30 عندما لا يثبت 60</string>
     <string name="game_keep_gpu_clock_up">إبقاء تردد GPU مرتفعًا</string>

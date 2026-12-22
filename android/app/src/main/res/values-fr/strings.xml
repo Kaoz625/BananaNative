@@ -835,6 +835,10 @@
         <item quantity="other">%1$d lignes : %2$s</item>
     </plurals>
     <string name="game_experimental">Expérimental</string>
+    <string name="experimental_warning">Ce jeu peut planter, afficher des erreurs graphiques ou bloquer votre progression. Faites une copie de vos sauvegardes avant de jouer.</string>
+    <string name="experimental_remember">Ne plus me prévenir pour ce jeu</string>
+    <string name="experimental_show">Afficher les jeux expérimentaux</string>
+    <string name="experimental_hidden">Les jeux expérimentaux sont masqués. Vous pouvez les afficher dans les paramètres.</string>
     <string name="game_never_drops_to_30_less">Ne descend jamais à 30 ; moins régulier sous 60</string>
     <string name="game_drops_to_30_when_60">Descend à 30 quand les 60 ne tiennent pas</string>
     <string name="game_keep_gpu_clock_up">Garder la fréquence GPU haute</string>
