@@ -1660,11 +1660,14 @@ static int g_gpu_end;   // highest representable Vulkan pool slot registered, pl
 // are written again at this submission (vka_tex_prepare); then everything is uploaded
 static uint64_t g_rebase;
 static unsigned redirty_ids(vka_img *im) {   // the texture IDs registered with im's texture, written again at this submission (caller holds g_tmu)
+    if (!im->smap_n) return 0;
+    smap_ent *only = vksm_single(&g_smap, im);
     unsigned nid = 0;
     for (int i = 0; i < g_ntreg; i++) {
         const treg_ent *t = treg_at(i); int id = treg_id(i);
         if (!t->t.serial || id >= TREG_GPU) continue;
-        smap_ent *e = map_get(t->t.serial);
+        if (only && t->t.serial != only->serial) continue;
+        smap_ent *e = only ? only : map_get(t->t.serial);
         if (e && e->im == im) { dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, id); nid++; }
     }
     return nid;

@@ -804,6 +804,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - the game's thread spends three to five times longer in `nvnQueueSubmitCommands` than before the control-memory recordings. In Xenoblade Chronicles X's Switch 2 Edition on Android, the `[nvn] timing` line's `NVN submit+present` p50 reads 0.68-0.69 ms a frame where builds before them read 0.11-0.20 ms, and the translation line's submit CPU reads 0.82-0.83 ms. → [Compact records expanded record by record on the game's thread at submit](../reference/frame-rate.md#compact-records-expanded-record-by-record-on-the-games-thread-at-submit)
 - with a 30 fps frame limit (`DM_FPS_LIMIT=30`) the game runs at half speed: the player walks 12 m in 3 s where 60 fps gives 24. The in-game panel's cap says `present cap 30 fps not applied: this main has neither a frame step nor an engine frame limit …`. → [A frame limit ran a game that counts frames at half speed (Android)](../reference/frame-rate.md#a-frame-limit-ran-a-game-that-counts-frames-at-half-speed-android)
 - A menu advances one tick per present while battles use elapsed time. → [Read the live frame limit without enabling engine frame steps](../reference/frame-rate.md#read-the-live-frame-limit-without-enabling-engine-frame-steps)
+- Evicting a batch holds the texture lock for time proportional to the map capacity per texture. → [Texture eviction scans the entire serial map](../reference/frame-rate.md#texture-eviction-scans-the-entire-serial-map)
 
 ## Native FG: frame generation from the game's own motion vectors and depth
 
