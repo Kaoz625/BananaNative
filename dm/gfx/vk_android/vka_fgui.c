@@ -32,6 +32,7 @@
 #endif
 #include "vka_fgpin.h"
 #include "vka_gensnap.h"
+#include "vka_fgrules.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,7 +41,7 @@
 enum { NS = FGP_NS, NW = 4, NK = FGP_NK, TW = 240, TH = 135 };
 typedef struct { vka_img *im; VkImageView v; } oimg;
 static struct { uint64_t fence, frame, n; oimg pre, layer; int has_pre, has_layer; uint64_t pre_serial, layer_serial; } S[NS];
-static struct { uint64_t frame, n; oimg mv; uint32_t iw, ih; float s[2]; int ok; } M[NS];   // the DLSS ops' motion vectors (DM_FG_CUT)
+static struct { uint64_t frame, n; oimg mv; uint32_t iw, ih; float s[2]; int ok, rgba; } M[NS];   // the DLSS ops' motion vectors (DM_FG_CUT; rgba: an RGBA16F copy)
 static struct { uint64_t serial, pre_q, mv_q, op_q; } Wm[NW]; static unsigned g_wi;   // window texture -> its frame's snapshot (q = ring number + 1; 0 = none)
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_n, g_dn;                 // snapshots / motion vector copies begun (the recording thread writes, the present thread reads under g_mu)
@@ -80,7 +81,7 @@ static int oimg_new(oimg *o, uint32_t w, uint32_t h, VkFormat fmt, uint64_t seri
     vka_img *im = calloc(1, sizeof *im);
     if (!im) return 0;
     im->serial = serial; im->refs = 1; im->inited = 1; im->gpu_owned = 1;
-    im->f = (vka_fmt){fmt, fmt, 0, 0, 4, 1, 1};
+    im->f = (vka_fmt){fmt, fmt, 0, 0, fmt == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : 4, 1, 1};
     im->d.target = NVN_TEXTURE_TARGET_2D; im->d.width = w; im->d.height = h;
     im->usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     im->aspect = VK_IMAGE_ASPECT_COLOR_BIT; im->w = w; im->h = h; im->depth = im->layers = im->levels = im->samples = 1;
@@ -105,11 +106,12 @@ static void general(VkCommandBuffer cb, VkImage img) {   // a new image's layout
     vk.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 1, &b);
 }
 
-// The copy of a game image's level 0 / layer 0 into ours (32-bit texels on both sides: a bit copy, also from an sRGB format)
+// The copy of a game image's level 0 / layer 0 into ours (32-bit texels on both sides: a bit copy, also from an sRGB format; or 64-bit texels into the same format)
 static int snap(VkCommandBuffer cb, const vka_img *src, oimg *dst, VkFormat fmt, uint64_t serial) {
-    if (!src || src->aspect != VK_IMAGE_ASPECT_COLOR_BIT || src->f.bpb != 4 || src->f.bw > 1 || src->samples != 1 || !src->img) return 0;
+    int same8 = src && src->f.bpb == 8 && src->f.vk == fmt;   // (64-bit texels into the same format: RGBA16F motion vectors, whose .xy the cut guard reads)
+    if (!src || src->aspect != VK_IMAGE_ASPECT_COLOR_BIT || (src->f.bpb != 4 && !same8) || src->f.bw > 1 || src->samples != 1 || !src->img) return 0;
     uint32_t lv = 0; if (!vka_img_lv(src, &lv) || lv) return 0;
-    if (dst->im && (dst->im->w != src->w || dst->im->h != src->h)) oimg_free(dst);   // (a size change: never of a pinned slot, so no frame generation submission reads it; the replay's own uses are behind its fences)
+    if (dst->im && (dst->im->w != src->w || dst->im->h != src->h || dst->im->f.vk != fmt)) oimg_free(dst);   // (a size change: never of a pinned slot, so no frame generation submission reads it; the replay's own uses are behind its fences)
     if (!dst->im) { if (!oimg_new(dst, src->w, src->h, fmt, serial)) return 0; general(cb, dst->im->img); }
     VkImageCopy c = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {src->w, src->h, 1}};
     vk.vkCmdCopyImage(cb, src->img, VK_IMAGE_LAYOUT_GENERAL, dst->im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
@@ -181,15 +183,17 @@ void vka_fgui_pass_end(VkCommandBuffer cb) {
 // The DLSS op (vka_exec.c, FSR 3.1 path): its motion vectors (RG16F, raw * scale = render pixels) for the cut guard
 void vka_fgui_dlss(VkCommandBuffer cb, vka_img *m, int iw, int ih, const float *scale) {
     const fgui_keys *K = keys(); if (!K->cut || !m || !cb) return;
-    if (m->f.vk != VK_FORMAT_R16G16_SFLOAT) { VRED_ONCE("fg cut: motion vectors in VkFormat %d, not RG16F: the cut guard runs without them", m->f.vk); return; }
+    int kind = fgr_mv_kind(m->f.vk);   // (vka_fgrules.h: 1 RG16F, 2 RGBA16F)
+    if (!kind) { VRED_ONCE("fg cut: motion vectors in VkFormat %d, not RG16F or RGBA16F: the cut guard runs without them", m->f.vk); return; }
     uint64_t fr = vka_frame();
     pthread_mutex_lock(&g_mu); unsigned k = (unsigned)(g_dn % NS); int free_ = fgp_may_write(&g_pin, FGP_MV, k); uint64_t held = g_pin.held[FGP_MV]; if (free_) M[k].ok = 0; pthread_mutex_unlock(&g_mu);
     if (!free_) { held_log("motion vector", k, held); return; }   // (a slot frame generation still reads: no copy this frame)
     vka_barrier(cb);
-    int ok = snap(cb, m, &M[k].mv, VK_FORMAT_R16G16_SFLOAT, 0xF6300000ull + k);
+    int ok = snap(cb, m, &M[k].mv, kind == 2 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R16G16_SFLOAT, 0xF6300000ull + k);
+    { static int told; if (ok && kind == 2 && !told++) VLOG("fg cut: motion vectors RGBA16F (VkFormat %d): copied as they are, the cut guard reads their .xy", m->f.vk); }
     vka_barrier(cb);
     pthread_mutex_lock(&g_mu);
-    M[k].n = g_dn; M[k].frame = fr; M[k].ok = ok; g_dn++;
+    M[k].n = g_dn; M[k].frame = fr; M[k].ok = ok; M[k].rgba = kind == 2; g_dn++;
     M[k].iw = iw > 0 && (uint32_t)iw <= m->w ? (uint32_t)iw : m->w; M[k].ih = ih > 0 && (uint32_t)ih <= m->h ? (uint32_t)ih : m->h;
     M[k].s[0] = scale && scale[0] ? scale[0] : 1; M[k].s[1] = scale && scale[1] ? scale[1] : 1;
     pthread_mutex_unlock(&g_mu);
@@ -228,7 +232,7 @@ int vka_fgui_take(uint64_t serial, vka_fgui_frame *u, unsigned fk) {
         q = Wm[i].mv_q;
         if (q && q + NS > g_dn + 1) {
             unsigned k = (unsigned)((q - 1) % NS);
-            if (M[k].n == q - 1 && M[k].ok && fgp_pin(&g_pin, fk, FGP_MV, k)) { u->mv_v = M[k].mv.v; u->mw = M[k].iw; u->mh = M[k].ih; u->mvs[0] = M[k].s[0]; u->mvs[1] = M[k].s[1]; u->has_mv = 1; }
+            if (M[k].n == q - 1 && M[k].ok && fgp_pin(&g_pin, fk, FGP_MV, k)) { u->mv_v = M[k].mv.v; u->mw = M[k].iw; u->mh = M[k].ih; u->mvs[0] = M[k].s[0]; u->mvs[1] = M[k].s[1]; u->has_mv = 1; u->mv_rgba = M[k].rgba; }
         }
         break;
     }
@@ -276,6 +280,7 @@ static struct {
     PFN_vkCmdWriteTimestamp wr; PFN_vkCmdResetQueryPool rs; PFN_vkGetQueryPoolResults get; VkQueryPool qp; int tq; double tick, tsum[4], tt0; uint32_t tn;   // DM_VK_FG_GPUTIME: the passes' GPU time
     struct { VkImage img; VkImageView v; } iv[4]; unsigned ivn;
     oimg dmv; int dmv_new; uint64_t n, cuts, forced, logged;   // dmv_new: the stand-in's first layout not yet recorded
+    int t16st, use16; VkPipeline p16;   // the tile pass for RGBA16F motion vectors (tile.comp -DMV_RGBA16F; made at its first use): state, whether this check uses it
     int failed;   // a composite or its readiness check failed: no picture without UI for LSFG until the chain is made again (vka_fgui_post_reset)
     VkDescriptorSetLayout tdsl; VkPipelineLayout tlay; VkPipeline tp; VkSampler ls;   // thumb2.comp (16 bilinear taps a thumb pixel)
     int th_ok, th_k; uint64_t th_count; uint32_t th_w, th_h;   // C's thumbnail of the last cut check: the next pair's A (slot th_k, count th_count, picture size)
@@ -403,6 +408,23 @@ void vka_fgui_post_reset(void) {
 }
 VkImageView vka_fgui_view(VkImage img) { return img ? view_of(img) : VK_NULL_HANDLE; }   // a view of an input (storage and sampled; vka_fgmv.c)
 
+// The tile pass for RGBA16F motion vectors (the present thread, at its first use; P.lay's layout): 0 when it cannot be made (the check then runs without the vectors)
+static int tile16_ready(void) {
+    if (P.t16st) return P.t16st > 0;
+    P.t16st = -1;
+#if FGUI_SPV
+    VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, VK_FORMAT_R16G16B16A16_SFLOAT, &fp);
+    VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof vka_fgui_tile16_spv, .pCode = vka_fgui_tile16_spv}; VkShaderModule m = VK_NULL_HANDLE;
+    VkResult r = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) ? vk.vkCreateShaderModule(V.dev, &mi, NULL, &m) : VK_ERROR_FORMAT_NOT_SUPPORTED;
+    VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main"}, .layout = P.lay};
+    if (!r) r = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &P.p16);
+    if (m) vk.vkDestroyShaderModule(V.dev, m, NULL);
+    if (!r) { P.t16st = 1; return 1; }
+    P.p16 = VK_NULL_HANDLE;
+    VRED("fg cut: the tile pass for RGBA16F motion vectors could not be made (%d): the cut guard runs without them", r);
+#endif
+    return 0;
+}
 static void push(VkCommandBuffer cb, int pi, unsigned k, VkImageView a, VkImageView c, VkImageView mv, VkImageView gen, VkImageView layer, const pcon *pc) {
     VkDescriptorImageInfo im[5] = {{VK_NULL_HANDLE, a, VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, c, VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, mv, VK_IMAGE_LAYOUT_GENERAL},
                                    {VK_NULL_HANDLE, gen, VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, layer, VK_IMAGE_LAYOUT_GENERAL}};
@@ -413,7 +435,7 @@ static void push(VkCommandBuffer cb, int pi, unsigned k, VkImageView a, VkImageV
             .descriptorType = bui[i] >= 0 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
         if (bui[i] >= 0) wr[i].pBufferInfo = &bu[bui[i]]; else wr[i].pImageInfo = &im[imi[i]];
     }
-    vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.p[pi]);
+    vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pi == 1 && P.use16 ? P.p16 : P.p[pi]);   // (the tile pass is the only one that reads the vectors)
     vk.vkCmdPushDescriptorSetKHR(cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.lay, 0, 8, wr);
     vk.vkCmdPushConstants(cb, P.lay, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof *pc, pc);
 }
@@ -450,7 +472,8 @@ static void cut_passes(VkCommandBuffer cb, unsigned k, VkImageView av, VkImageVi
 }
 // The motion vector stand-in and the push constants (both callers)
 static int prep(VkCommandBuffer cb, const fgui_keys *K, const vka_fgui_frame *u, uint32_t w, uint32_t h, int lay, int force, int dlss_change, int *cut, VkImageView *mvv, pcon *pc) {
-    *cut = K->cut && P.mv_ok; int have_mv = *cut && u && u->has_mv;
+    *cut = K->cut && P.mv_ok; int have_mv = *cut && u && u->has_mv && (!u->mv_rgba || tile16_ready());
+    P.use16 = have_mv && u->mv_rgba;   // (RGBA16F vectors: the tile pass of their format)
     if (K->cut && !P.mv_ok) { VRED_ONCE("fg cut: no RG16F storage image: the cut guard is off"); }
     *mvv = have_mv ? u->mv_v : VK_NULL_HANDLE;
     if (*cut && !have_mv) {   // a 1x1 stand-in (not read without the flag)
