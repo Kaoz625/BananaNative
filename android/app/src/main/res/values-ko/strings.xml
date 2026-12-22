@@ -1567,4 +1567,6 @@
     <string name="res_preset_scene_own">게임 자체 동적 해상도</string>
     <string name="res_preset_scene_floor">동적, 최소 %1$s</string>
     <string name="res_preset_detail">창 %1$s · 3D %2$s</string>
+    <string name="game_console_mode">콘솔 모드</string>
+    <string name="game_console_mode_note">다음 실행부터 적용됩니다. 자동 모드는 게임 프로필과 해상도를 따릅니다. 수동으로 선택하면 설정한 해상도가 유지됩니다.</string>
 </resources>

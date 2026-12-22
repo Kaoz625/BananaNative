@@ -327,7 +327,7 @@ final class Prefs {
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }
     /** Game settings › Reset to defaults: every choice of the game's own back to the main screen's default (Extra environment's lines stay) */
-    static final String[] GAME_SETTINGS = {"window", "render_pct", "gfx_quality", "fps_cap", "gpu_driver", "gpu_ts", "gpu_report", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale",
+    static final String[] GAME_SETTINGS = {"window", "console_mode", "render_pct", "gfx_quality", "fps_cap", "gpu_driver", "gpu_ts", "gpu_report", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale",
             "stretch", "picture_size", "motion_pct", "layer_label", "overlay", "lsfg", "lsfg_mult", "lsfg_target", "lsfg_flow", "lsfg_quality", "lsfg_engine", "custom_card"};
     static void resetGame(Context c, String titleId) {
         SharedPreferences.Editor e = of(c).edit();
@@ -505,6 +505,14 @@ final class Prefs {
     /** null removes the game's own choice */
     static void drs(Context c, String titleId, Integer v) {
         if (v == null) of(c).edit().remove(gameKey("drs2", titleId)).commit(); else of(c).edit().putInt(gameKey("drs2", titleId), v).commit();
+    }
+
+    static int consoleMode(Context c, String id) {
+        String mode = of(c).getString(gameKey("console_mode", id), "");
+        return "handheld".equals(mode) ? 0 : "docked".equals(mode) ? 1 : -1;
+    }
+    static void consoleMode(Context c, String id, int mode) {
+        put(c, gameKey("console_mode", id), mode == 0 ? "handheld" : mode == 1 ? "docked" : null);
     }
 
     /** The game's window size: its own choice, else the default (defaultWindow) */

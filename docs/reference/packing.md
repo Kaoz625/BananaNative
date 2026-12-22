@@ -786,3 +786,10 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** Both apps find the same job beside the dump. A matching version does not establish access to the recorded pack.
 - **Fix:** Compare the normalized pack path and running application ID case-insensitively on Android shared storage before accepting a saved job or its Try anyway flag. A queued path whose job changed owners can start fresh. Shared pack paths outside Android/data remain eligible.
 - **Found on:** Ori and the Blind Forest in the [Peanuts Native report](https://github.com/igawa6/peanuts-native/commit/dfa15b40).
+
+### Duplicate program trees in an NX archive
+
+- **Symptom:** An Edition fails to initialize its heap when launched from NX with a folder-prepared pack.
+- **Cause:** The launcher dropped a folder-style program mount. The Edition also found base resources in its own tree and skipped the original and upgrade mounts. Its NVN2 heap definition was then missing.
+- **Fix:** Resolve the pack row against the matching archive program. For profiles with a single private file, compare both trees in the same archive generation. Narrow the mounted view only when the directory layouts match and every other file shares its block references. Leave the archive unchanged.
+- **Found on:** [Super Mario Bros. Wonder Edition](../../dm/games/040015100B514001/README.md#found-on-this-game)

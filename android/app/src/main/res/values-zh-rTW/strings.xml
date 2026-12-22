@@ -1567,4 +1567,6 @@
     <string name="res_preset_scene_own">遊戲自帶的動態解析度</string>
     <string name="res_preset_scene_floor">動態，至少 %1$s</string>
     <string name="res_preset_detail">視窗 %1$s · 3D %2$s</string>
+    <string name="game_console_mode">主機模式</string>
+    <string name="game_console_mode_note">下次啟動時生效。自動模式依照遊戲設定檔和解析度決定。手動選擇會保留目前的解析度設定。</string>
 </resources>

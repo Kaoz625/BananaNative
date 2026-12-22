@@ -764,7 +764,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Cause:** nothing recorded the bounds. The Switch's GPU passes a fragment when the depth already stored at its sample lies in `[min, max]` (GL's `EXT_depth_bounds_test`, Vulkan's depth bounds test).
 - **Fix:** `SetDepthBounds` is recorded as `OP_DEPTH_BOUNDS` (`p_depth_bounds`: the enable and the bounds as passed; capture op 57) and kept in the replay's draw state, the mesh look-ahead and the prepass snapshot included. `dbnd_resolve` (`dm/gfx/nvn/nvn_dbnd.h`) turns it into off (the test off, or bounds that cover `[0, 1]`), bounds to test (clamped to `[0, 1]`), or bounds no stored depth meets (min above max, out of range, NaN). `vka_draw.c` sets `vkCmdSetDepthBoundsTestEnable` and the dynamic `vkCmdSetDepthBounds` from it, only with a depth attachment; bounds that pass nothing go to the GPU as `(1, 0)`, so every fragment is rejected as on the console (the pixel shader's side effects included) rather than the draw skipped. Pipelines take `VK_DYNAMIC_STATE_DEPTH_BOUNDS` on a device with `depthBounds`; a device without it ignores the bounds, as before, with one log line when a game asks for bounds that would reject something. `DM_VK_DEPTH_BOUNDS=0` turns it off. Upstream nxnative did the same for Metal on Apple10 GPUs ([PR #2866](https://github.com/seedds/nxnative/pull/2866), 5b7dad03b).
 - **Check:** `make -C dm/gfx/tests check_t_depth_bounds` (the resolver's cases: off, clamped, empty, NaN, -0), and `t_capture` (the record walks with no pointer).
-- **Found on:** no game seen so far asks for bounds that reject anything. Upstream measured [Breath of the Wild](../../dm/games/01007EF00011E000/README.md) (Great Plateau, 23 to 34.5 calls a frame), [Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) (opening cave, 23 to 25.8) and [Pokémon Scarlet](../../dm/games/0100A3D008C5C000/README.md) (outdoors, 65 to 66.7): every call with the test off and `(0, 1)`.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#depth-bounds-performance) uses selective bounds. Upstream measured [Breath of the Wild](../../dm/games/01007EF00011E000/README.md) (Great Plateau, 23 to 34.5 calls a frame), [Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) (opening cave, 23 to 25.8) and [Pokémon Scarlet](../../dm/games/0100A3D008C5C000/README.md) (outdoors, 65 to 66.7): every call with the test off and `(0, 1)`.
+
+### Early tests for read-only depth bounds
+
+- **Symptom:** A pass with many full-screen draws spends almost as much time shading narrow depth ranges as it would shading the entire target.
+- **Cause:** A fragment shader that can discard may run before the GPU rejects samples outside the depth bounds.
+- **Fix:** On eligible single-sample draws with read-only depth, no stencil, no alpha test and no alpha-to-coverage, a separate pipeline can request `EarlyFragmentTests`. The SPIR-V check excludes depth and coverage exports, memory writes and other unsafe operations. `DM_VK_EARLY_BOUNDS=1` (default) bypasses the optimization while counting occlusion samples. Experimental mode `2` allows it during counting, which can include samples later discarded by the shader. Use `0` for the original pipeline.
+- **Found on:** [Jamboree TV](../../dm/games/0400965017338001/README.md#depth-bounds-performance).
 
 ### Telling depth rejection from no rasterization
 
@@ -1077,6 +1084,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Cause:** `push_same` tracks descriptors by pipeline layout. Vulkan allows unchanged bindings to survive a switch between compatible graphics pipelines. On Qualcomm 512.676 the result suggests that some vertex uniform bindings are lost. Repeating vertex uniform writes alone restored geometry. Repeating only fragment uniforms or only textures did not. The internal driver cause is unknown.
 - **Fix:** In `vka_draw.c` invalidate the cached graphics push for set 0 on a pipeline change or unknown state on `V.qcom_old`. The next push supplies the full set. Repeated draws with the same pipeline still use partial updates. Compute bindings are independent.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#rendering) on the AYN Thor.
+
+### Pushed descriptors corrupt the driver's heap on older Qualcomm drivers (Android)
+
+- **Symptom:** Qualcomm's system driver before 512.800 (seen on 512.676, Adreno 740) faults in its own code some time into a scene with many pipelines: in `vkEndCommandBuffer` reading `0x100000000a` (`vulkan.adreno.so+0x1fd56c`), in `vkResetCommandBuffer` freeing a bad pointer through the host allocator (`hm_free`), or at address `0x10` inside the driver. The point varies from run to run. Validation reports nothing, and the fault stays with the encoder thread off, with the driver's own allocator and with `DM_VK_CB_RELEASE`.
+- **Cause:** A use after free in the driver's push descriptor path. A guard allocator that unmaps each freed driver block (a diagnostic, not kept) caught `vkCmdPushDescriptorSetKHR` writing 40 bytes into a 168-byte block freed earlier on the same thread, inside the same push. When a command buffer's push set layout differs from its last one, the driver sets up its push state again. One helper (`vulkan.adreno.so+0x240570` in 512.676) is called twice to make two arrays. Each call frees the array the command buffer last recorded before allocating the new one, so the second call frees the first array, and the push state keeps that pointer. With malloc the freed block often comes straight back as the second array, so the two arrays alias. With any other allocator a later push writes into memory the driver has since given to something else. A second freed block (840 bytes, freed in the same push path) was caught the same way once the first was kept alive.
+- **Fix:** `vka_pso.c` makes the draws' and dispatches' pipeline layouts use descriptor sets instead of push descriptors on `V.qcom_old` (`DM_VK_PUSH_DRAW` overrides). The replay's own fixed-layout pushes (frame generation, scaled depth copy, quad indices) are left as they are. This is a workaround for a driver bug: Star Fox's opening (three runs at the default reset and three with `DM_VK_CB_RELEASE=0`) played to its end, against four crashes in four runs with pushes. Its frame rate and GPU time were unchanged (55–56 fps before the cutscene, the same 9–21 fps during it). Newer drivers and Turnip keep pushing. The [partial pushes entry](#partial-descriptor-pushes-across-graphics-pipeline-changes-on-older-qualcomm-drivers-android) above may be the same fault seen as lost bindings. That is open.
+- **Found on:** [Star Fox](../../dm/games/0400E88025B1A000/README.md#found-on-this-game) on the AYN Thor.
 
 ### Dynamic depth state lost at a pipeline bind on Qualcomm's driver
 
@@ -1933,6 +1947,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Fix:** when constructing a combined descriptor with an integer view, use the registered sampler's nearest-filter variant with integer border colors. Keep its addressing and LOD range. Sampler pool slot zero uses the equivalent nearest clamp sampler for integer views. Cache the variants separately and invalidate both on re-registration.
 - **Found on:** [Stellar Blade Complete Edition](../../dm/games/0400341027E14000/README.md).
 
+### Non-filterable float views in combined samplers (Android)
+
+- **Symptom:** Validation reports `VUID-vkCmdDrawIndexed-magFilter-04553` for a float image view.
+- **Cause:** A float shader input does not guarantee that the selected view format supports linear filtering. A sampler ID may be shared across formats.
+- **Fix:** Cache the actual view's linear filtering support with the view. For ordinary weighted sampling without comparison, use nearest filtering when linear filtering is unavailable. Keep float border colors, addressing and LOD limits. This hardware limitation can change the appearance of filtered samples.
+- **Found on:** [Star Fox](../../dm/games/0400E88025B1A000/README.md#found-on-this-game).
+
 ### Reused completion-array addresses reported as duplicate effects (Android)
 
 - **Symptom:** `[RED] vk: fence N: its completion effects' ops ... are those of the record run just before`, without invalid-op diagnostics or a GPU hang.
@@ -2397,3 +2418,17 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** The catalog renamed only the original prewarm arrays. Compute build gates and build-specific recipe arrays retained global names across profiles.
 - **Fix:** Give each seed its own symbols and select its counts, build gates, module list and recipe bytes together. Record array sizes before converting to pointers. Profiles without recipes select zero lengths.
 - **Found on:** The Android catalog containing [Ocarina of Time](../../dm/games/0400486024DEC000/README.md) and [Kirby Air Riders](../../dm/games/040077201BE50000/README.md).
+
+### Android builds omit the FSR depth conversion shader
+
+- **Symptom:** `FSR 3.1 depth flip: the shaders are not in this build` appears when FSR first runs. Calls with forward depth use the fallback upscaler.
+- **Cause:** The Android host compiled `vka_fsr3.c` without generating its optional depth conversion header. The warning also appears on reversed-depth calls that need no conversion.
+- **Fix:** Android CMake runs the existing generator and validator using the NDK tools. The generated header is a dependency of the host and the FSR translation unit, including incremental builds.
+- **Found on:** [Fire Emblem Fortune’s Weave](../../dm/games/04007EF01F8AE000/README.md#found-on-this-game)
+
+### Android NDSR output formats and input encoding
+
+- **Symptom:** A docked title spends most of its GPU time on one neural dispatch. The log says `not replaced (DM_VK_NDSR)` even with SGSR selected. Forcing one input encoding across games can darken or wash out the scene.
+- **Cause:** The old Android shader headers lacked rectangle and RGBA8 support. Storage formats alone cannot establish input encoding. Writing 10-bit output through an integer view also produced corrupt backgrounds on Turnip.
+- **Fix:** Build the SGSR and FSR headers together from source. Match the profile's compute key, texture formats and network interface before choosing an encoding. Store RGB10A2 through a typed storage view when the device supports it. Check blit support again when the image format pair changes.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#the-picture) and [Star Fox](../../dm/games/0400E88025B1A000/README.md#the-picture)

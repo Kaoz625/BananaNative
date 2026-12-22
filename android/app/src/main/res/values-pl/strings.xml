@@ -1600,4 +1600,6 @@
     <string name="res_preset_scene_own">własna rozdzielczość dynamiczna gry</string>
     <string name="res_preset_scene_floor">dynamiczna, co najmniej %1$s</string>
     <string name="res_preset_detail">okno %1$s · 3D %2$s</string>
+    <string name="game_console_mode">Tryb konsoli</string>
+    <string name="game_console_mode_note">Zmiana zadziała przy następnym uruchomieniu. Tryb automatyczny zależy od profilu gry i rozdzielczości. Ręczny wybór zachowuje rozdzielczość.</string>
 </resources>

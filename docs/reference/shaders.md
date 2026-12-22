@@ -2409,6 +2409,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix (explicit diagnostic adaptation):** on the build host, `scripts/optimize_android_shader.py source.lib destination.lib --key <compute-key>` runs SPIRV-Tools `--redundancy-elimination --simplify-instructions` on every variant of the selected compute entry. It validates the input and output for Vulkan 1.3, preserves the library's ABI, entry metadata, bindings, constants and all other entries, and publishes a new library without overwriting an existing file. Requires `spirv-opt`, `spirv-val` and Python `zstandard`. Select it through `DM_VK_SHLIB`; the source library remains available for A/B. The pair of passes succeeds where each alone fails in the observed case. This is a workaround for the closed compiler, not a diagnosed compiler fix or an automatic policy for other shaders. Module validation and pipeline creation alone do not establish gameplay correctness.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game), Foliage compute on Adreno 830.
 
+### A compute shader with thousands of single-value selections stalls Qualcomm's compiler (Android)
+
+- **Symptom:** (Android, Qualcomm's driver before 512.800, such as 512.676 on the Adreno 740) the game stops reporting frames while the pipeline compilation thread stays busy; the last pipeline trace is one very large compute shader, even with optimization disabled. Turnip compiles the same module and the game goes on.
+- **Cause:** the translator turns a table of coefficients into thousands of small if-blocks, each storing one value into a private scalar temporary that is read straight back. Why the closed compiler does not finish on such a control-flow graph is not known (open).
+- **Fix:** a workaround for the driver (`vka_spvpatch.c` `vka_spv_local_selects`, called from `vka_shader.c` `lib_words` for compute modules of 256 KiB or more when `V.qcom_old`). Each such block becomes an `OpSelect` in straight-line code; the store is kept for later users, and only blocks whose arms have no observable access are changed. Other drivers and smaller modules load the library's words unchanged. The same rewrite on Star Fox's heaviest pixel shaders gave no speedup, so it stays limited to large compute modules. `t_android_spv_kill_demote` checks the rewrite with `spirv-val`.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game): compute `cd8d33894e50ac08`, 6,283 such blocks. AYN Thor, Qualcomm's driver 512.676: the game now gets past the shader.
+
 ### Buffer addresses through 64-bit integers on a driver without shaderInt64 (Android)
 
 - **Symptom:** (Android, a driver that reports `shaderInt64` 0, such as Qualcomm's on the Adreno 740) many draws are missing; the log has `[RED] vk: graphics pipeline (vertex <key> fragment <key>, …): -13; its draws are skipped` for every pipeline whose shaders read memory through a raw address. The same library on Turnip draws them.
@@ -2509,3 +2516,10 @@ The opcode fixtures exercise these forms and check the emitted SPIR-V.
 - **Fix:** both loops store the constant 0 for each component from RZ on. Translated SPIR-V changes only for shaders that have such a store.
 - **Found on:** Xenoblade Chronicles 3 - Nintendo Switch 2 Edition, geometry shader `3bbe5e30a4eb784a` (twelve such stores in its two spawn loops).
 - **Check:** `DMSH_TEST_XLATE=<translator> python3 dm/gfx/tests/test_dmsh_ast_rz.py` (`AST.128 a[0x80], RZ` stores 0 into all four components, `AST.96` into three; in a hull shader, `AST.P.128 a[R0], R254` stores R254 and then three zeros, `AST.P.96 a[R0], R253` R253, R254 and a zero, and a store with no RZ keeps its four registers).
+
+### Workgroup barriers after lane exits
+
+- **Symptom:** The GPU stalls on a compute dispatch early in startup.
+- **Cause:** In a shared-memory reduction, lanes returned between rounds while the remaining lanes reached workgroup barriers. Qualcomm waited for the retired lanes.
+- **Fix:** When loading a linear SPIR-V reduction, accumulate exit predicates and guard the work in each round. Keep barriers unconditional. Reject unsupported control flow and dependencies across guarded rounds.
+- **Found on:** [Mario Tennis Fever](../../dm/games/0400D4201C6EA000/README.md#found-on-this-game)

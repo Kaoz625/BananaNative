@@ -427,6 +427,14 @@ def header_one(g):
     if mml not in ('on', 'off'): sys.exit(f'{g.id}: mem_map_limit must be on or off: {mml}')
     gts = g.get('gpu_timestamps', 'submission')   # counter timestamps (nvn_mtl.m rep_ticks): submission = one time per submission, segment = the GPU start / end of the segment holding the report
     if gts not in ('submission', 'segment'): sys.exit(f'{g.id}: gpu_timestamps must be submission or segment: {gts}')
+    # Ambiguous input encodings, keyed by the network. vka_draw.c also checks the texture formats.
+    ndsr = {}
+    for r in g.values('ndsr_input'):
+        if (len(r) != 2 or not re.fullmatch('[0-9a-f]{16}', r[0]) or r[0] in ndsr
+                or r[1] not in ('rgb10_sqrt', 'rgba_linear')):
+            sys.exit(f'{g.id}: ndsr_input takes a unique compute key and rgb10_sqrt or rgba_linear: {r}')
+        ndsr[r[0]] = 1 if r[1] == 'rgb10_sqrt' else 2
+    networks = ', '.join(f'{{0x{k}ull, {v}}}' for k, v in ndsr.items())
     # vrs_passes: the passes a coarser fragment shading rate may take (vka_draw.c vrs_pass; DM_VK_VRS_PASSES overrides): shapes as the GPU profile prints them, ',' between
     vrsp = ','.join(x.strip() for x in g.get('vrs_passes', '').split(',') if x.strip())
     if any(not re.fullmatch(r'(c[0-7]:\d+ )*(c[0-7]:\d+|d:\d+)', w) for w in vrsp.split(',') if vrsp) or len(vrsp) > 200:
@@ -771,6 +779,7 @@ def header_one(g):
          f'#define DM_GAME_PROGRAM_ID 0x{int(g.get("program_id"), 16):016X}ull',
          f'#define DM_GAME_MODULES {{{", ".join(map(q, mods))}}}',
          f'#define DM_GAME_NMOD {len(mods)}',
+         f'#define DM_GAME_ROMFS_PROGRAM_FILE {q(g.get("romfs_program_file", ""))}',
          f'#define DM_GAME_ROMFS_MARKER {q(g.get("romfs_marker"))}',
          *(['#define DM_GAME_LOCAL_BCAT {' + ', '.join(bcat) + '}'] if bcat else []),
          f'#define DM_GAME_MEM_RESERVE {g.int("mem_reserve"):#x}ull',
@@ -844,6 +853,7 @@ def header_one(g):
          '#define DM_GAME_SUBGROUP_ONE_LANE {' + (', '.join(sol) or '0') + '}', f'#define DM_GAME_NSUBGROUP_ONE_LANE {len(sol)}',
          '#define DM_GAME_MESH_VEGETATION_CUT {' + (', '.join(f'0x{k}ull' for k in vegetation) or '0') + '}',
          f'#define DM_GAME_NMESH_VEGETATION_CUT {len(vegetation)}',
+         '#define DM_GAME_NDSR_INPUT {' + (networks or '{0, 0}') + '}', f'#define DM_GAME_NNDSR_INPUT {len(ndsr)}',
          '#define DM_GAME_MESH_PREPASS_CUT {' + (', '.join(mpc) or '{0, 0, 0, 0}') + '}', f'#define DM_GAME_NMESH_PREPASS_CUT {len(mpc)}',
 
          '#define DM_GAME_FPS_STEPS {' + (', '.join(fst) or '{"", 0, 0, 0, 0, {0}}') + '}', f'#define DM_GAME_NFPS_STEPS {len(fst)}',

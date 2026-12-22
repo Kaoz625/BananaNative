@@ -17,8 +17,12 @@ void ndsr_store(ivec2 p, vec3 c) {
     if (SQ) c *= c;
     imageStore(dst, p, uvec4(ndsr_uf(c.r, 4u, 0x7bfu) | ndsr_uf(c.g, 4u, 0x7bfu) << 11 | ndsr_uf(c.b, 5u, 0x3dfu) << 22, 0u, 0u, 0u));
 }
-#elif defined(NDSR_RGBA8)
+#elif defined(NDSR_RGBA8) || defined(NDSR_RGB10)
+#ifdef NDSR_RGB10
+layout(set = 0, binding = 1, rgb10_a2) uniform writeonly image2D dst;
+#else
 layout(set = 0, binding = 1, rgba8) uniform writeonly image2D dst;
+#endif
 // The colour clamped to 0..1 (the format's range; a NaN to 0), alpha 1 (the network's own output is the picture the game draws its HUD over)
 void ndsr_store(ivec2 p, vec3 c) { if (SQ) c *= c; c = mix(clamp(c, vec3(0.0), vec3(1.0)), vec3(0.0), isnan(c)); imageStore(dst, p, vec4(c, 1.0)); }
 #elif defined(NDSR_MID)

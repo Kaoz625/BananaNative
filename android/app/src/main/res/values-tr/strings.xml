@@ -1578,4 +1578,6 @@
     <string name="res_preset_scene_own">oyunun kendi dinamik çözünürlüğü</string>
     <string name="res_preset_scene_floor">dinamik, en az %1$s</string>
     <string name="res_preset_detail">pencere %1$s · 3B %2$s</string>
+    <string name="game_console_mode">Konsol modu</string>
+    <string name="game_console_mode_note">Bir sonraki açılışta uygulanır. Otomatik mod oyun profilini ve çözünürlüğü izler. Elle seçim çözünürlüğü korur.</string>
 </resources>

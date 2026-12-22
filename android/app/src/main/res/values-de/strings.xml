@@ -1578,4 +1578,6 @@
     <string name="res_preset_scene_own">die eigene dynamische Auflösung des Spiels</string>
     <string name="res_preset_scene_floor">dynamisch, mindestens %1$s</string>
     <string name="res_preset_detail">Fenster %1$s · 3D %2$s</string>
+    <string name="game_console_mode">Konsolenmodus</string>
+    <string name="game_console_mode_note">Gilt ab dem nächsten Start. Automatisch richtet sich nach Spielprofil und Auflösung. Die manuelle Wahl behält die Auflösung bei.</string>
 </resources>

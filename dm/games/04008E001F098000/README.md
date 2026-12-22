@@ -4,7 +4,7 @@ A Switch 2 game: update v65536 over the base game, SDK 22.2.10 built for the Swi
 
 **Runs on the Mac** (M6, macOS 27.2, 2026-11-12): from the safety and strap screens through the title, Select User, the sport menu and Tennis's settings into a doubles match, at 60 fps; a second start from its save. Scripted input cannot serve, so no point was played here ([Motion controls](#motion-controls)). bymaxmarc played matches with motion from a Joy-Con 2 and a DualSense on an M2 Max in a 37-minute session ([PR #2387](https://github.com/seedds/nxnative/pull/2387), with that pull request's versions of the host changes). Not run on an iPhone or iPad.
 
-**Android qualification.** On the AYN Thor, update v65536 initialized NVN and aborted on both the Qualcomm system driver and Turnip v27.0.0-R3 before its first rendered screen. The guest called `nn::diag` with result `0x202` from `main+0x414dbc` after mounting device save data. The cause is open. This build stays outside the default Android roster.
+**Android qualification.** On the AYN Thor, update v65536 initialized NVN and aborted on both the Qualcomm system driver and Turnip v27.0.0-R3 before its first rendered screen. The guest called `nn::diag` with result `0x202` from `main+0x414dbc` after mounting device save data. The cause is open. A fresh-save trace (2026-12-21, Turnip 27.0 R3) reproduced the abort in both modes. With `DM_FS=1`, the handheld run found `content:/VoiceText/vt/vtpath.ini` but reported missing `vtapi:/VoiceText`, its `vt` subdirectory and `vtapi:/VoiceText/vt/vtpath.ini`. The executable imports `nn::fs::MountRamDisk`. Check whether the SDK registered `vtapi` in its own mount table before the host file calls. This build stays outside the default Android roster.
 
 ## What it needs
 
