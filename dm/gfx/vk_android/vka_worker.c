@@ -87,14 +87,14 @@ static _Thread_local int t_worker;
 static _Atomic uint64_t g_park_min = UINT64_MAX, g_cpu_want; static _Atomic int g_cpu_nwait; static uint64_t g_stuck_t;   // what a park holds back; the highest fence CPU threads block on, how many; since when the worker is stuck
 static int g_kick;   // (under g_mu) an event word written on the CPU
 static uint64_t qs_done_cb(void *c) { (void)c; return vka_done(); }
-static uint64_t qs_now_cb(void *c) { (void)c; return wns(); }
+static uint64_t qs_now_cb(void *c) { (void)c; return vka_pso_active_ns(); }
 static void qs_timeout_cb(void *c, const qs_sub *s) {
     (void)c; static _Atomic uint64_t n; uint64_t k = atomic_fetch_add(&n, 1) + 1;
     if (k > 8 && (k & (k - 1))) return;
     if (s->wkind == 1) VRED("a GPU wait parked queue %llu for %.0f ms: its producer did not come (event %p: wants %s %u, holds %u; fence %llu): released (%llu so far)",
-                            (unsigned long long)s->serial, (wns() - s->t_park) / 1e6, (const void *)s->word, s->mode ? ">= (wrapping)" : "==", s->value, *s->word, (unsigned long long)s->fence, (unsigned long long)k);
+                            (unsigned long long)s->serial, (vka_pso_active_ns() - s->t_park) / 1e6, (const void *)s->word, s->mode ? ">= (wrapping)" : "==", s->value, *s->word, (unsigned long long)s->fence, (unsigned long long)k);
     else VRED("a GPU wait parked queue %llu for %.0f ms: fence %llu was not handed to the queue (submission fence %llu): released (%llu so far)", (unsigned long long)s->serial,
-              (wns() - s->t_park) / 1e6, (unsigned long long)s->wfence, (unsigned long long)s->fence, (unsigned long long)k);
+              (vka_pso_active_ns() - s->t_park) / 1e6, (unsigned long long)s->wfence, (unsigned long long)s->fence, (unsigned long long)k);
 }
 static void qs_publish(void) { atomic_store(&g_park_min, qs_park_min(&g_qs)); }
 // ---------- The GPU-wait trace ----------
@@ -168,7 +168,7 @@ void vka_qtrace_dump(int hang) {   // hang: from vka_exec_hang_report; 0: asked 
 // A park, a release, a wait that held at once: what the replay sees and from where (a queued signal: by which submission; 0 = the word in memory)
 static void qt_wait(int kind, const qs_sub *s, const volatile uint32_t *w, uint32_t mode, uint32_t value, uint32_t a) {
     qs_ev *e = qs_ev_find(&g_qs, w); uint64_t by = e && e->fence > vka_done() ? e->fence : 0;
-    vka_qtrace(kind, s->serial, s->fence, kind == QT_RELEASE ? (wns() - s->t_park) / 1000 : by, kind == QT_RELEASE ? mode : a, value, qs_ev_value(&g_qs, w), *w, w);
+    vka_qtrace(kind, s->serial, s->fence, kind == QT_RELEASE ? (vka_pso_active_ns() - s->t_park) / 1000 : by, kind == QT_RELEASE ? mode : a, value, qs_ev_value(&g_qs, w), *w, w);
 }
 // DM_VK_EVENT_LOG=n (restart): the first n parks and releases, with the wait, the value it saw and the submission replayed last (the producer, for a release)
 static int g_evlog; static uint64_t g_last_serial, g_last_fence;
@@ -191,7 +191,7 @@ static void qs_note_cb(void *c, int what, const qs_sub *s) {
     if (!what) VLOG("GPU wait: queue %llu submission %llu parked %s at %s; last replayed: queue %llu submission %llu", (unsigned long long)s->serial, (unsigned long long)s->fence,
                     !s->hi && !s->resumed ? "whole" : "after a cut", w, (unsigned long long)g_last_serial, (unsigned long long)g_last_fence);
     else VLOG("GPU wait: queue %llu submission %llu goes on after %.2f ms (%s) after queue %llu submission %llu", (unsigned long long)s->serial, (unsigned long long)s->fence,
-              (wns() - s->t_park) / 1e6, w, (unsigned long long)g_last_serial, (unsigned long long)g_last_fence);
+              (vka_pso_active_ns() - s->t_park) / 1e6, w, (unsigned long long)g_last_serial, (unsigned long long)g_last_fence);
 }
 static int qs_run_cb(void *c, qs_sub *s) {
     (void)c;
@@ -270,8 +270,8 @@ static void qs_step(int have) {   // the parked queues whose waits hold now; wit
     int moved = qs_poll(&g_qs);
     uint64_t want = vka_worker_cpu_blocked();
     if (moved || have || !qs_parked(&g_qs) || !want || want < qs_park_min(&g_qs)) g_stuck_t = 0;
-    else if (!g_stuck_t) g_stuck_t = wns();
-    else if (wns() - g_stuck_t >= QS_STUCK_NS) { qs_force_all(&g_qs, QS_WHY_CPU_WAIT); g_stuck_t = 0; }
+    else if (!g_stuck_t) g_stuck_t = vka_pso_active_ns();
+    else if (vka_pso_active_ns() - g_stuck_t >= QS_STUCK_NS) { qs_force_all(&g_qs, QS_WHY_CPU_WAIT); g_stuck_t = 0; }
     qs_publish();
 }
 static void qs_stats(uint64_t ticket) {
