@@ -9,9 +9,12 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd); VER=${FFMPEG_VER:-8.1.4}; SHA=${FFMPEG_SHA256:-8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac}; . "$ROOT/linux/common.sh"
 K="linux/build/ffmpeg/$VER-$(printf %.12s "$SHA")"; D="$ROOT/$K"; A="$ROOT/linux/build/ffmpeg/ffmpeg-$VER.tar.xz"
 if [ ! -f "$D/done" ]; then
+  mkdir -p "$ROOT/linux/build/ffmpeg"
+  ok() { echo "$SHA  $A" | sha256sum -c - >/dev/null 2>&1; }
+  # (an archive kept from another checksum of the same version is fetched again, once)
+  ok || { curl -fsSL -o "$A.part" "https://ffmpeg.org/releases/ffmpeg-$VER.tar.xz" && mv "$A.part" "$A"; }
+  ok || { echo "[RED] $A: not the pinned sha256, nothing built" >&2; exit 1; }
   mkdir -p "$D"
-  [ -f "$A" ] || { curl -fsSL -o "$A.part" "https://ffmpeg.org/releases/ffmpeg-$VER.tar.xz" && mv "$A.part" "$A"; }
-  echo "$SHA  $A" | sha256sum -c - >/dev/null || { echo "[RED] $A: not the pinned sha256, nothing built" >&2; exit 1; }
   nx_run "cd $K && rm -rf src b out && mkdir -p src b && tar -xJf ../ffmpeg-$VER.tar.xz -C src --strip-components=1 && cd b && \
     ../src/configure --prefix=/src/$K/out --enable-cross-compile --arch=aarch64 --target-os=linux --cc='clang --target=aarch64-linux-gnu' --host-cc=clang \
       --ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm --strip=llvm-strip --enable-pic --enable-static --disable-shared --disable-autodetect --disable-everything \
