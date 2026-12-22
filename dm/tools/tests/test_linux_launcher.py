@@ -164,6 +164,22 @@ class Cards(unittest.TestCase):
         (self.conf / f'{GAME}.env').write_text('DM_VK_LAYER_DIR=in-pack\n'); same(self.pack / 'in-pack')
         os.environ['DM_VK_LAYER_DIR'] = str(self.home / 'exported'); same(self.home / 'exported')
 
+    def test_the_ram_saver_is_off_only_with_memory_and_zram(self):
+        self.pack_tsv(OLD); self.appimage(A, OLD); awk = self.home / 'bin/awk'   # (AppRun's reads of /proc, from files here)
+        awk.write_text(f'#!/bin/sh\nfor a; do shift; case "$a" in /proc/meminfo|/proc/swaps) a="{self.home}/${{a#/proc/}}" ;; esac; set -- "$@" "$a"; done; exec {shutil.which("awk")} "$@"\n'); awk.chmod(0o755)
+        host = self.app / f'usr/bin/nxhost_{GAME}'; host.write_text(f'#!/bin/sh\necho "$DM_MEM_FILEBACK" > "{self.home}/started"\n'); G, page = 1 << 20, os.sysconf('SC_PAGESIZE') // 1024
+        big, zram = int(10.9 * G), ('/dev/zram0', 11 * G - page)   # (/proc/swaps: a device's size less the page of its swap header)
+        for mem, swaps, conf, env, value in ((big, [zram], '', None, '0'), (big, [('/dev/zram0', 4 * G - page)], '', None, '0'), (big, [('/dev/zram0', 2 * G - page), ('/dev/zram1', 2 * G - page)], '', None, '0'),
+                                             (big, [('/dev/zram0', 4 * G - 2 * page)], '', None, '1'), (big, [], '', None, '1'), (big, [('/dev/zram0', 3 * G - page)], '', None, '1'),
+                                             (big, [('/home/zram.swap', 16 * G)], '', None, '1'), (int(7.4 * G), [zram], '', None, '1'), (big, [zram], 'DM_MEM_FILEBACK=1\n', None, '1'),
+                                             (big, [zram], '', '1', '1'), (big, [], 'DM_MEM_FILEBACK=0\n', None, '0'), (big, [], 'DM_MEM_FILEBACK=1\n', '0', '0')):
+            with self.subTest(mem=mem, swaps=swaps, conf=conf, env=env):
+                (self.home / 'meminfo').write_text(f'MemTotal:       {mem} kB\nSwapTotal:      {sum(k for _, k in swaps)} kB\n')
+                (self.home / 'swaps').write_text('Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n' + ''.join(f'{n}                              partition\t{k}\t\t0\t\t100\n' for n, k in swaps))
+                (self.conf / f'{GAME}.env').write_text(conf); os.environ.pop('DM_MEM_FILEBACK', None)
+                if env: os.environ['DM_MEM_FILEBACK'] = env
+                r = self.apprun(); self.assertEqual((self.home / 'started').read_text().strip(), value, r.stderr)
+
     def test_a_failed_build_is_on_the_card(self):
         self.appimage(A, OLD); self.tools(A, OLD); own = self.home / 'own'; own.mkdir(); os.environ['DM_VK_LAYER_DIR'] = str(own)
         (own / f'.failed-{OLD}').write_text('a build ended with exit 1: <x>\n'); self.ready(); self.assertIn('exit 1: &lt;x&gt;', self.details)
@@ -184,6 +200,11 @@ class Cards(unittest.TestCase):
         (self.conf / f'{GAME}.env').write_text(f'NX_LAYER_STOP_MB=20\nNX_LAYER_MAX_MB=30\nDM_VK_LAYER_DIR={self.home}/it\'s mine\n'); os.environ['NX_LAYER_MAX_MB'] = '300'
         _, _, script = self.prepare("import os, sys\nprint(*(os.environ['NX_LAYER_' + k + '_MB'] for k in ('MIN', 'STOP', 'MAX')), sys.argv[sys.argv.index('--root') + 1], sep='|')\n")
         r = subprocess.run(['sh', '-c', script], capture_output=True, text=True); self.assertIn(f"1|20|300|{self.home}/it's mine\n", r.stdout, r.stderr)
+
+    def test_the_packer_is_given_the_commit_of_its_source(self):
+        self.appimage(A, OLD); _, _, script = self.prepare('')
+        tool = self.pe / f'src-{A[:12]}/linux/tools/linux-pack.sh'; tool.parent.mkdir(parents=True, exist_ok=True); tool.write_text('#!/bin/sh\necho "packer $DM_PACKER_COMMIT"; exit 1\n'); tool.chmod(0o755)
+        self.assertIn(f'packer {A[:12]}\n', subprocess.run(['sh', '-c', script], capture_output=True, text=True).stdout)
 
     def whole_prepare(self, m):
         """Window.prepare to its end, through the real script with stand-in tools → what the window said"""

@@ -181,7 +181,7 @@ case "$*" in *--file-selection*) ls "$HOME"/Games/*.nup ;; *--list*) [ -e "$HOME
 *--progress*) [ "$CASE" = cancel ] && { while [ ! -e "$HOME/pids" ]; do sleep 0.1; done; exit 1; }; cat > "$HOME/told"; [ "$CASE" = late ] && exit 1; exit 0 ;; *) echo "$*" >> "$HOME/said" ;; esac
 ''', **{f'bin/{x}': '#!/bin/sh\nwhile case "$1" in --*) ;; *) false ;; esac; do shift; done; exec "$@"\n' for x in ('kde-inhibit', 'systemd-inhibit')}})
         put(h / 'data/banananative/packer' / src, {'linux/tools/linux-pack.sh': f'''#!/bin/sh
-while [ "$1" != --out ]; do shift; done; mkdir -p "$2"; echo "progress 1 2 translate"; echo "stage: a step"
+while [ "$1" != --out ]; do shift; done; mkdir -p "$2"; echo "$DM_PACKER_COMMIT" > "$HOME/packer"; echo "progress 1 2 translate"; echo "stage: a step"
 if [ "$CASE" = cancel ]; then   # (silent, deaf to TERM, and with a process in a session of its own that outlives its parent)
   trap "" TERM; (setsid sh -c 'trap "" TERM; echo $$ >> "$HOME/pids.part"; while :; do mkdir -p "$0/late"; sleep 0.1; done' "$2" &); while [ ! -s "$HOME/pids.part" ]; do sleep 0.1; done
   echo $$ >> "$HOME/pids.part"; mv "$HOME/pids.part" "$HOME/pids"; while :; do sleep 1; done
@@ -205,7 +205,7 @@ fi
                 if linked: P.shutil.rmtree(self.out); self.out.symlink_to(sd / 'pk')
                 else: put(self.out, {'pack.tsv': TSV % 'Old', 'holiday.jpg': '', 'layer/built': ''})
                 for case, says, name in (('fails', 'Preparing failed', 'Old'), ('cancel', 'Preparing stopped', 'Old'), ('late', 'Preparing stopped', 'Old'), ('', 'New is ready', 'New')):
-                    self.assertIn(says, self.prepare(case))
+                    self.assertIn(says, self.prepare(case)); self.assertEqual((self.home / 'packer').read_text(), 'a' * 12 + '\n')
                     if case == 'cancel':
                         pids = (self.home / 'pids').read_text().split(); (self.home / 'pids').unlink(); self.assertEqual(len(pids), 2); self.assertFalse([n for n in pids if Path('/proc', n).exists()])
                     else: self.assertIn('# Shaders: 1 of 2\n# a step\n', (self.home / 'told').read_text())
