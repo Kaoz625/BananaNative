@@ -56,7 +56,7 @@ typedef struct {
     uint64_t fps_target_ptr;   // a target frame rate the game steps by, an int32 at [main + fps_target_ptr] + fps_target_field (patch_nso.py, fps_target.py; hle_fpslock.c); 0 = none
     uint32_t fps_target_field;
     uint8_t fps_target_f32;
-    struct { char name[48]; uint64_t off; } ue_cvar[16];   // Unreal console variables found by their registered names (patch_nso.py, ue_cvar.py; UE_CVAR:<name>): each one's TAutoConsoleVariable
+    struct { char name[48]; uint64_t off; } ue_cvar[24];   // Unreal console variables found by their registered names (patch_nso.py, ue_cvar.py; UE_CVAR:<name>): each one's TAutoConsoleVariable
     int n_ue_cvar;
     uint64_t monolith_interval; // Monolith's native frame interval, an int32 at main + this (monolith_fps.py; hle_fpslock.c); 0 = not found
     uint64_t fromsoft_flipper_table;   // FromSoftware's CSFlipper target frame-time table, floats of seconds in main's rodata (patch_nso.py, fps_target.py; hle_fpslock.c); 0 = none

@@ -835,6 +835,11 @@ final class GameSettings {
     }
 
     static String windowChoiceLabel(Profile p, String choice) {
+        if (p != null && p.unrealResolution()) {
+            String size = p.windowChoice(choice);
+            if ("original".equals(size)) return Prefs.windowName(size, false);
+            return Tx.s(R.string.render_res_height, Integer.parseInt(size.substring(size.indexOf('x') + 1)));
+        }
         if (p != null && p.displayTiers()) {
             switch (p.windowChoice(choice)) {
                 case "1280x720": return Tx.s(R.string.game_performance) + " (720p)";

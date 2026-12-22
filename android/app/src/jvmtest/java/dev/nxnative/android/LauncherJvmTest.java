@@ -94,6 +94,16 @@ public final class LauncherJvmTest {
         check(win.hasResolution() && win.resolutionEnv("1280x720").equals(List.of("DM_WINDOW_SIZE=1280x720"))
                 && win.resolutionEnv("original").equals(List.of("DM_WINDOW_SIZE=original")), "window_fn: DM_WINDOW_SIZE as before: " + win.resolutionEnv("original"));
         String[] all = {"original", "2560x1440", "1920x1080", "1600x900", "1280x720", "960x540", "848x480"};
+        Profile ue = Profile.parse("0400245021D2C000\tY\t0\tx\t\t\t\t\t\tue:1536x864,1280x720,960x540,854x480,768x432").get(0);
+        check(ue.hasResolution() && !ue.resolutionLive() && java.util.Arrays.equals(ue.windowChoices(all),
+                new String[]{"original", "1536x864", "1280x720", "960x540", "854x480", "768x432"}), "Unreal scene sizes");
+        check(ue.resolutionEnv("original").isEmpty() && ue.resolutionEnv("1920x1080").isEmpty()
+                && ue.resolutionEnv("1536x864").equals(List.of("DM_UE_RES_1536X864=1"))
+                && ue.resolutionEnv("848x480").equals(List.of("DM_UE_RES_854X480=1"))
+                && ue.resolutionEnv("854x480").equals(List.of("DM_UE_RES_854X480=1"))
+                && ue.resolutionEnv("768x432").equals(List.of("DM_UE_RES_768X432=1"))
+                && ue.resolutionEnv("1280x720").equals(List.of("DM_UE_RES_1280X720=1"))
+                && ue.resolutionEnv("960x540").equals(List.of("DM_UE_RES_960X540=1")), "Unreal scene switches");
         Profile disp = Profile.parse("0400E88025B1A000\tS\t0\tx\t\t\t\t\t\tdisplay").get(0);
         check(disp.hasResolution() && java.util.Arrays.equals(disp.windowChoices(all),
                 new String[]{"original", "2560x1440", "1920x1080", "1280x720"}), "display tiers only");

@@ -98,7 +98,8 @@ final class Profile {
     // down to a supported tier, with 720p as the minimum. Original keeps the host default.
     boolean displayTiers() { return resolution.equals("display"); }
 
-    boolean hasResolution() { return displayTiers() || resolution.equals("window") || resolution.startsWith("window:") || resolution.startsWith("scale:"); }
+    boolean unrealResolution() { return resolution.startsWith("ue:"); }
+    boolean hasResolution() { return unrealResolution() || displayTiers() || resolution.equals("window") || resolution.startsWith("window:") || resolution.startsWith("scale:"); }
 
     /**
      * A window_row game whose 3D scene is a part of its frame (game.tsv window_scene; resolution "window:<n>:<the game's own WxH>:<the largest WxH>", build.gradle
@@ -155,7 +156,11 @@ final class Profile {
 
     List<String> resolutionEnv(String choice, int mode) {
         List<String> env = new ArrayList<>();
-        if (displayTiers()) {
+        if (unrealResolution()) {
+            String size = windowChoice(choice);
+            if (!"original".equals(size)) env.add("DM_UE_RES_" + size.replace('x', 'X') + "=1");
+        }
+        else if (displayTiers()) {
             String tier = windowChoice(choice);
             if (!"original".equals(tier)) env.add("DM_DISPLAY_RES=" + tier.substring(tier.indexOf('x') + 1));
         }
@@ -365,6 +370,7 @@ final class Profile {
      * several sizes give one result), else all of the launcher's (all)
      */
     String[] windowChoices(String[] all) {
+        if (unrealResolution()) return ("original," + resolution.substring(3)).split(",");
         if (displayTiers()) return new String[]{"original", "2560x1440", "1920x1080", "1280x720"};
         if (windowChoices.isEmpty()) return all;
         List<String> out = new ArrayList<>();
@@ -374,6 +380,13 @@ final class Profile {
 
     /** The offered choice a stored Game resolution value gives (a res_choice row that names it as giving the same), else the value itself */
     String windowChoice(String v) {
+        if (unrealResolution()) {
+            // The global 480p preset is 848 pixels wide. Unreal rounds the scene width independently.
+            if (v == null || !v.matches("[0-9]+x[0-9]+")) return "original";
+            String height = v.substring(v.indexOf('x'));
+            for (String size : resolution.substring(3).split(",")) if (size.endsWith(height)) return size;
+            return "original";
+        }
         if (displayTiers()) {
             if ("2560x1440".equals(v) || "1920x1080".equals(v)) return v;
             if ("1280x720".equals(v) || "1600x900".equals(v) || "960x540".equals(v) || "848x480".equals(v)) return "1280x720";
