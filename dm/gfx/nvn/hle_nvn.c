@@ -2468,13 +2468,23 @@ void nvn_rec_blk_free(void *p) {
     size_t cap = plat_malloc_size(p);
     if (cap >= 4096 && cap <= (8u << 20)) {
         pthread_mutex_lock(&g_rec_pool_mu);
-        if (g_rec_pool_n < REC_POOL_N) {
-            g_rec_pool[g_rec_pool_n].buf = (uint8_t *)p;
-            g_rec_pool[g_rec_pool_n].cap = cap;
+        void *discard = NULL;
+        int slot = g_rec_pool_n;
+        if (slot < REC_POOL_N) {
             g_rec_pool_n++;
-            pthread_mutex_unlock(&g_rec_pool_mu);
-            return;
+        } else {
+            // A pool filled by small startup submissions would otherwise miss forever on larger frames.
+            slot = 0;
+            for (int i = 1; i < REC_POOL_N; i++)
+                if (g_rec_pool[i].cap < g_rec_pool[slot].cap) slot = i;
+            if (cap > g_rec_pool[slot].cap) discard = g_rec_pool[slot].buf;
+            else discard = p;
         }
+        if (discard != p) {
+            g_rec_pool[slot].buf = p;
+            g_rec_pool[slot].cap = cap;
+        }
+        p = discard;
         pthread_mutex_unlock(&g_rec_pool_mu);
     }
     free(p);
