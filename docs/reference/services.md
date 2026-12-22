@@ -1863,3 +1863,10 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** The host used a name in a string lookup or copied it into a fixed-size slot before checking that it was present and fit.
 - **Fix:** Validate names before registering a mount, acquiring a save or committing. Refuse an invalid list before publishing any entry.
 - **Found on:** [Peanuts Native #3491](https://github.com/igawa6/peanuts-native/commit/6b83e89cf3f111863beb305901a2eff76c42dd85) and the synthetic save fixture in `t_fs_commit_list.c`.
+
+### The Switch 2 Vulkan surface disagrees with the selected display
+
+- **Symptom:** A handheld game sizes the swapchain for 720p or docked output stays at 1080p.
+- **Cause:** Both guest Vulkan capability queries used fixed Switch 1 dimensions.
+- **Fix:** Share the VI tier for docked Switch 2 Vulkan and OE, expose 1080p handheld Vulkan and keep the maximum at least as large as the current extent.
+- **Found on:** Super Mario Galaxy 2 Switch 2 Edition upstream. Checked with the VI mode matrix.

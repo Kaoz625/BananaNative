@@ -587,6 +587,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A save with hundreds of files stalls gameplay when only a few files change. → [Long save commits on Android shared storage](../reference/services.md#long-save-commits-on-android-shared-storage)
 - A one-byte output buffer can crash the host on confirmation. A short buffer can end in half a surrogate pair. → [Software keyboard output in a short UTF-16 buffer](../reference/services.md#software-keyboard-output-in-a-short-utf-16-buffer)
 - A missing mount name can crash a mount or commit. An empty name can register an inaccessible mount and a long name can alias a shorter one. → [Invalid mount names reach save handling](../reference/services.md#invalid-mount-names-reach-save-handling)
+- A handheld game sizes the swapchain for 720p or docked output stays at 1080p. → [The Switch 2 Vulkan surface disagrees with the selected display](../reference/services.md#the-switch-2-vulkan-surface-disagrees-with-the-selected-display)
 
 ## Movies
 
