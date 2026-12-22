@@ -2523,3 +2523,10 @@ The opcode fixtures exercise these forms and check the emitted SPIR-V.
 - **Cause:** In a shared-memory reduction, lanes returned between rounds while the remaining lanes reached workgroup barriers. Qualcomm waited for the retired lanes.
 - **Fix:** When loading a linear SPIR-V reduction, accumulate exit predicates and guard the work in each round. Keep barriers unconditional. Reject unsupported control flow and dependencies across guarded rounds.
 - **Found on:** [Mario Tennis Fever](../../dm/games/0400D4201C6EA000/README.md#found-on-this-game)
+
+### NVN2 compute spills exceed a fixed 4 KiB private array
+
+- **Symptom:** A shader declaring 4,752 bytes gets space for only 1,024 words.
+- **Cause:** Compute jobs omitted the per-thread byte count, leaving the translator at its default.
+- **Fix:** Read the per-thread value at control offset 0x68 and size the private array accordingly. Zero or missing sizes retain the fallback.
+- **Found on:** Synthetic Ampere local stores and loads in `test_dmsh_cs_lmem.py`.

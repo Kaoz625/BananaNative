@@ -1515,6 +1515,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A generic ZIP scan misses shader records and can read multi-gigabyte media files during preparation. → [Visual Concepts archives and embedded shader ZIPs](../reference/shaders.md#visual-concepts-archives-and-embedded-shader-zips)
 - a shader that writes an output vector from registers that run into RZ left the components from RZ on as they were: in a geometry shader that emits in a loop, the previous emit's values, or undefined values on the first emit. Xenoblade Chronicles 3 - Nintendo Switch 2 Edition's particle spawn geometry shader writes its new particles this way: where its points are captured by transform feedback, new particles take garbage positions and parameters. → [Vector attribute stores from RZ kept the old components](../reference/shaders.md#vector-attribute-stores-from-rz-kept-the-old-components)
 - The GPU stalls on a compute dispatch early in startup. → [Workgroup barriers after lane exits](../reference/shaders.md#workgroup-barriers-after-lane-exits)
+- A shader declaring 4,752 bytes gets space for only 1,024 words. → [NVN2 compute spills exceed a fixed 4 KiB private array](../reference/shaders.md#nvn2-compute-spills-exceed-a-fixed-4-kib-private-array)
 
 ## Cheats on a Switch
 
