@@ -1237,6 +1237,11 @@ public final class MainActivity extends Activity {
         selectedTile = null;
         if (addFab != null) addFab.setVisibility(View.VISIBLE);   // Add game is always there: with no game it is the only way in (#381: it was hidden and the welcome card had no button)
         List<Game> visible = shownGames();
+        // Hidden cards have no tile to request metadata. A switched edition may make one visible.
+        if (visible.size() < games.size()) for (Game g : games) {
+            if (!visible.contains(g) && Edition.on(this, g.titleId))
+                GameMeta.load(this, g, ignored -> {}, id -> editionResolved(g, id));
+        }
         boolean empty = visible.isEmpty() && !Ondevice.showing();
         if (addFab != null) addFab.setFocusedByDefault(empty);   // where a controller's first press lands (startSelection): Add game only when there is no game
         if (empty) {   // no game: one line, the button has the focus
@@ -1279,8 +1284,19 @@ public final class MainActivity extends Activity {
     /** Home's games in the player's order; a game not in it goes last */
     private List<Game> orderedGames() { return GameOrder.sort(games, Prefs.gameOrder(this), Game::orderId); }
 
+    // Never open a game archive to lay out Home. The icon worker resolves the edition for us.
+    private final java.util.Map<String, String> homeEditions = new java.util.HashMap<>();
+
     private boolean experimentalCard(Game g) {
-        return ExperimentalGames.contains(ExperimentalGames.selectedId(this, g));
+        String id = Edition.on(this, g.titleId) ? homeEditions.get(g.gameDir) : null;
+        return ExperimentalGames.contains(id != null ? id : g.titleId);
+    }
+
+    private void editionResolved(Game g, String id) {
+        if (isFinishing() || isDestroyed() || !games.contains(g) || !Edition.on(this, g.titleId)) return;
+        boolean before = experimentalCard(g);
+        homeEditions.put(g.gameDir, id);
+        if (before != ExperimentalGames.contains(id)) refresh();
     }
 
     private List<Game> shownGames() {
@@ -1673,7 +1689,7 @@ public final class MainActivity extends Activity {
             TileInfo ti = (TileInfo) c.getTag();
             ti.version = m.version;
             HomeLayout.caption(ti);   // the grid's and the list's second line
-        });   // with the edition switch on, program 1's icon
+        }, id -> editionResolved(g, id));   // with the edition switch on, program 1's icon
         if (Profile.of(g.titleId) == null) {   // no profile in this APK: it cannot run here (Profile.missing says why); the page still has its folders, saves and Remove
             state(st, Tx.s(R.string.common_not_in_this_app_version), R.color.bn_danger, 0);
             return c;
