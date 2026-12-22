@@ -1225,6 +1225,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Compiling the multi-game host reports a redefinition of `dm_vk_compute_first` or `dm_vk_compute_builds`. → [Duplicate prewarm symbols in the Android catalog](../reference/rendering.md#duplicate-prewarm-symbols-in-the-android-catalog)
 - `FSR 3.1 depth flip: the shaders are not in this build` appears when FSR first runs. Calls with forward depth use the fallback upscaler. → [Android builds omit the FSR depth conversion shader](../reference/rendering.md#android-builds-omit-the-fsr-depth-conversion-shader)
 - A docked title spends most of its GPU time on one neural dispatch. The log says `not replaced (DM_VK_NDSR)` even with SGSR selected. Forcing one input encoding across games can darken or wash out the scene. → [Android NDSR output formats and input encoding](../reference/rendering.md#android-ndsr-output-formats-and-input-encoding)
+- Shrine passes lose colour data when multiple attachment slots name one view. → [Duplicate colour views lose the written tile](../reference/rendering.md#duplicate-colour-views-lose-the-written-tile)
 
 ## Shaders
 
