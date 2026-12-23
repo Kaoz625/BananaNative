@@ -70,6 +70,9 @@ static int convert(const uint32_t *w, size_t nw, int gl, const char *tag, vka_me
 // A batch's entries matched to the draws replayed (vka_memu_order.h): a record met twice in one look-ahead (one command list called for the depth prepass, then for
 // the colour pass, another program bound between) has an entry per meeting, taken in order; the old lookup (the record's first entry) gave the second meeting the first's
 static void t_order(void) {
+    CHECK(vka_memu_words(8, 128u << 20) == (8u << 18), "respect the configured budget");
+    CHECK(vka_memu_words(16384, 128u << 20) == (128u << 18), "bound large budgets before narrowing");
+    CHECK(vka_memu_words(-1, UINT32_MAX) == (256u << 18), "invalid budget uses the default");
     CHECK(vka_memu_next_limit(128, 0) == 128, "no overflow");
     CHECK(vka_memu_next_limit(128, ~17u) == 9, "split the actual oversized batch");
     CHECK(vka_memu_next_limit(9, ~17u) == 9, "an older submission does not shorten batches again");

@@ -9,7 +9,7 @@
 // Each emulated draw of a batch has a record of VKA_MEMU_REC_WORDS words in the batch's records buffer (host-visible scratch). The replay fills the "in" words
 // (and copies an indirect draw's {count, first} into COUNT / FIRST on the GPU), the setup pass and the distribution pass fill the "out" words; the record's
 // dispatch and draw words are the arguments of the draw's vkCmdDispatchIndirect and vkCmdDraw[Indexed]Indirect.
-// The arena (one device-local buffer per submission, vka_memu.c) holds every draw's task payloads, task mesh-workgroup counts (then their offsets), vertices and
+// The arena (a shared device-local buffer, vka_memu.c) holds every draw's task payloads, task mesh-workgroup counts (then their offsets), vertices and
 // primitives; each batch reuses the storage after its opening barrier. Only demand feedback survives until the submission fence.
 //
 // This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software

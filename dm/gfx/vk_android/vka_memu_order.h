@@ -13,6 +13,11 @@
 #include <stdint.h>
 
 enum { VKA_MEMU_ORDER_MAX = 128 };
+// Limit the byte range before converting to words, even for an oversized live setting.
+static inline uint32_t vka_memu_words(int mib, uint32_t range) {
+    uint64_t words = (uint64_t)(mib > 0 ? mib : 256) << 18;
+    return words < range / 4 ? (uint32_t)words : range / 4;
+}
 // A fenced arena reports the smallest multi-draw batch that overflowed, complemented
 // so the GPU can use atomicMax against a zeroed word. Older submissions can finish
 // after we already shortened the walk. Never halve the new limit for stale feedback.
