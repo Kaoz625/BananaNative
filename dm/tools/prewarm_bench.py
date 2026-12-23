@@ -39,6 +39,12 @@ def samples(log):
             current.update(logged_underruns=audio_checks, underruns_with_slow_lookups=audio_with_stalls)
         elif m := re.search(r'prepare: the game goes on .*after ([\d.]+) s', line):
             current['hold_s'] = float(m[1])
+        elif m := re.search(r'audio #\d+ PCM: (\d+)/(\d+) boundary jumps, (\d+)/(\d+) internal jumps, '
+                            r'(\d+) repeated, (\d+) silent, (\d+) excluded', line):
+            fields = ('boundary_jumps', 'boundary_samples', 'internal_jumps', 'internal_samples',
+                      'repeated_blocks', 'silent_blocks', 'excluded_blocks')
+            for key, value in zip(fields, m.groups()):
+                current[key] = current.get(key, 0) + int(value)
         elif m := re.search(r'audio #\d+: (\d+) AAudio xruns since previous report', line):
             current['device_xruns'] = current.get('device_xruns', 0) + int(m[1])
         elif m := re.search(r'in these (\d+), (\d+) underruns', line):

@@ -38,6 +38,18 @@ class Benchmark(unittest.TestCase):
         self.assertEqual(frames[300]["logged_stalls"], {"graphics unseen shaders": {"count": 2, "ms": 96.4}})
         self.assertEqual(frames[600]["logged_stalls"]["compute exact record"]["ms"], 19.1)
 
+    def test_pcm_continuity(self):
+        line = "audio #1 PCM: 1/100 boundary jumps, 3/500 internal jumps, 1 repeated, 2 silent, 4 excluded\n"
+        _, frames = bench.samples(HEADER + line + STATS + line + STATS.replace("frame 300", "frame 600"))
+        self.assertEqual(frames[300]["boundary_jumps"], 1)
+        self.assertEqual(frames[600]["boundary_samples"], 200)
+        self.assertEqual(frames[600]["internal_jumps"], 6)
+        self.assertEqual(frames[600]["internal_samples"], 1000)
+        self.assertEqual(frames[600]["repeated_blocks"], 2)
+        self.assertEqual(frames[600]["silent_blocks"], 4)
+        self.assertEqual(frames[600]["excluded_blocks"], 8)
+        self.assertNotIn("boundary_samples", bench.samples(HEADER + STATS)[1][300])
+
     def test_device_xruns(self):
         line = "audio #0: 2 AAudio xruns since previous report\n"
         result = bench.compare(HEADER + STATS, HEADER + line * 2 + STATS)

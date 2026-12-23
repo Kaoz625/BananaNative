@@ -393,7 +393,7 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 
 - **Symptom:** AAudio reports almost a full preparation window of underruns at startup. Queued audio plays before the guest resumes.
 - **Cause:** Graphics preparation blocks guest clock reads. The producer stops advancing while the device and feeder continue to drain the queue on wall time.
-- **Fix:** Publish the active clock wait reasons atomically. During graphics holds (3 and 4), keep the device heartbeat running and return silence without advancing the queue, ring or resampler. Pause the feeder and silent sink too. The watchdog reports held callbacks separately from active playback underruns. Lifecycle pauses retain their own handling.
+- **Fix:** Publish the active clock wait reasons atomically. During graphics holds (3 and 4), keep the device heartbeat running and return silence without advancing the queue, ring or resampler. Pause the feeder and silent sink too. The watchdog reports held callbacks separately from active playback underruns. With `DM_AUDIO_CONTINUITY=1`, the device callback also checks resampled PCM before muting. It compares steps within each channel at callback boundaries and inside each buffer. Holds and underruns break the comparison. The callback keeps at most 4,096 samples for exact repeat detection and publishes aggregate counts through the existing watchdog snapshot. Lifecycle pauses retain their own handling.
 - **Check:** `t_audio_feed.c` checks the queue across a hold and release. `test_cnt_fast.py` covers overlapping clock holds.
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game).
 

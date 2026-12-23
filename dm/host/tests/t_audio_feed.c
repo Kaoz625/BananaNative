@@ -101,6 +101,20 @@ static unsigned run(uint32_t target, int burst, int *bad_samples) {   // every 2
 static int preparing;
 int guest_clock_preparing(void) { return preparing; }
 int main(void) {
+    struct aa_out probe = {.ch = 2};
+    int16_t wave[] = {20000, -20000, 20001, -20001};
+    int16_t zero[4] = {0};
+    pcm_check(&probe, wave, 2, 0);
+    pcm_check(&probe, wave, 2, 0);
+    assert(probe.pcm.repeats == 1 && probe.pcm.edges == 2 && !probe.pcm.jumps && !probe.pcm.inside);
+    pcm_check(&probe, zero, 2, 0);
+    pcm_check(&probe, zero, 2, 0);
+    assert(probe.pcm.jumps == 2 && probe.pcm.silent == 2 && probe.pcm.repeats == 1);
+    pcm_check(&probe, zero, 2, 1);
+    pcm_check(&probe, wave, 2, 0);
+    pcm_check(&probe, wave, INT32_MAX, 0);
+    assert(probe.pcm.jumps == 2 && probe.pcm.excluded == 2 && !probe.previous);
+
     setup(0);
     audio_report report;
     A.au = &O;

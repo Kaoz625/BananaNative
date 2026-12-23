@@ -25,7 +25,8 @@ typedef struct { void *ptr; uint64_t cap, size; } gbuf;     // The first 24 byte
 static _Atomic uint64_t g_audio_starved;
 uint64_t dm_audio_starved(void) { return atomic_load_explicit(&g_audio_starved, memory_order_relaxed); }
 
-typedef struct { uint64_t calls, count, qsum, underruns, zero_bytes; uint32_t fmin, fmax; uint64_t held; } audio_stats;
+typedef struct { uint32_t checked, edges, jumps, inside, repeats, silent, excluded; } pcm_stats;
+typedef struct { uint64_t calls, count, qsum, underruns, zero_bytes; uint32_t fmin, fmax; uint64_t held; pcm_stats pcm; } audio_stats;
 typedef struct {
     pthread_mutex_t m;
     void *event;                       // Guest SystemEvent: signaled whenever a buffer is released
@@ -357,7 +358,7 @@ static uint32_t aa_feed_target(int on, int host_out, int low_latency, int32_t bu
     if (on < 0 ? host_out || !slow : !on) return 0;
     return (b < FEED_MIN_BURST && !low_latency ? FEED_MIXER : b) + RATE / 200;
 }
-struct aa_out { AAudioStream *s; aout *a; int rate, ch, xruns; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
+struct aa_out { AAudioStream *s; aout *a; int rate, ch, xruns, trace_pcm, previous; pcm_stats pcm; int16_t block[4096]; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
                 int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; };   // the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
     struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CHUNK * FEED_MAXCH];
@@ -401,6 +402,31 @@ static void aa_take(struct aa_out *o, uint8_t *dst, uint64_t frames) {
         if (atomic_load_explicit(&a->state, memory_order_acquire) == STATE_STARTED) { atomic_fetch_add_explicit(&g_audio_starved, 1, memory_order_relaxed); atomic_fetch_add(&a->under_n, 1); atomic_fetch_add(&a->under_b, (frames - n) * 2 * (uint64_t)a->ch); }
     }
 }
+// Optional device-side continuity measurements after resampling. An abrupt
+// transient in the game can also produce a large step. Compare boundaries
+// against the same threshold inside blocks before attributing a click.
+static void pcm_check(struct aa_out *o, const int16_t *data, int frames, int padded) {
+    pcm_stats *p = &o->pcm;
+    int ch = o->ch;
+    if (padded || ch <= 0 || frames <= 0 || frames > (int)(sizeof o->block / sizeof *o->block) / ch) {
+        p->excluded++;
+        o->previous = 0;
+        return;
+    }
+    int n = frames * ch, active = 0;
+    for (int i = 0; i < n; i++) {
+        active |= data[i] != 0;
+        if (i < ch && !o->previous) continue;
+        int prev = i < ch ? o->block[o->previous - ch + i] : data[i - ch];
+        int jump = abs((int)data[i] - prev) >= 16384;
+        if (i < ch) { p->edges++; p->jumps += jump; }
+        else { p->checked++; p->inside += jump; }
+    }
+    if (!active) p->silent++;
+    else if (n == o->previous && !memcmp(data, o->block, n * sizeof *data)) p->repeats++;
+    memcpy(o->block, data, n * sizeof *data);
+    o->previous = n;
+}
 static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void *data, int32_t frames) {
     (void)s; struct aa_out *o = ctx; aout *a = o->a;
     atomic_fetch_add_explicit(&g_render_calls, 1, memory_order_relaxed); atomic_fetch_add_explicit(&a->cb_n, 1, memory_order_relaxed);
@@ -409,6 +435,7 @@ static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void 
     // resampler phase until the guest can produce the next sample.
     if (guest_clock_preparing()) {
         memset(data, 0, (size_t)frames * 2 * o->ch);
+        o->previous = 0;
         a->st_held++;
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
     }
@@ -416,13 +443,8 @@ static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void 
         uint32_t qd = atomic_load(&a->q_tail) - atomic_load(&a->q_head), fr = (uint32_t)frames;
         if (!a->st_calls || fr < a->st_fmin) a->st_fmin = fr; if (fr > a->st_fmax) a->st_fmax = fr; a->st_qsum += qd;
         a->st_count++;
-        if (++a->st_calls % 2000 == 0 && !atomic_load_explicit(&a->st_pending, memory_order_acquire)) {
-            uint64_t un = atomic_load(&a->under_n), ubb = atomic_load(&a->under_b);
-            a->st_report = (audio_stats){a->st_calls, a->st_count, a->st_qsum, un - a->st_u0, ubb - a->st_ub0, a->st_fmin, a->st_fmax, a->st_held};
-            a->st_held = 0;
-            atomic_store_explicit(&a->st_pending, 1, memory_order_release);
-            a->st_fmin = ~0u; a->st_fmax = 0; a->st_qsum = a->st_count = 0; a->st_u0 = un; a->st_ub0 = ubb;
-        } }
+    }
+    uint64_t before = o->trace_pcm ? atomic_load(&a->under_n) : 0;
     uint64_t fb = 2u * (uint64_t)o->ch;
     if (o->rate == RATE) aa_take(o, data, (uint64_t)frames);   // from the ring
     else {
@@ -434,6 +456,15 @@ static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void 
             rs_run(&o->rs, o->scratch, need, d, n);
             d += (size_t)n * o->ch; left -= n;
         }
+    }
+    if (o->trace_pcm) pcm_check(o, data, frames, before != atomic_load(&a->under_n));
+    if (++a->st_calls % 2000 == 0 && !atomic_load_explicit(&a->st_pending, memory_order_acquire)) {
+        uint64_t un = atomic_load(&a->under_n), ubb = atomic_load(&a->under_b);
+        a->st_report = (audio_stats){a->st_calls, a->st_count, a->st_qsum, un - a->st_u0, ubb - a->st_ub0, a->st_fmin, a->st_fmax, a->st_held, o->pcm};
+        o->pcm = (pcm_stats){0};
+        a->st_held = 0;
+        atomic_store_explicit(&a->st_pending, 1, memory_order_release);
+        a->st_fmin = ~0u; a->st_fmax = 0; a->st_qsum = a->st_count = 0; a->st_u0 = un; a->st_ub0 = ubb;
     }
     { static int mute = -1; if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }
       if (mute) memset(data, 0, (size_t)frames * fb); }
@@ -473,6 +504,9 @@ static aaudio_result_t aa_open(struct aa_out *o) {
     if (r != AAUDIO_OK) { aaudio_result_t r0 = r; r = aa_try(o, 0); if (r == AAUDIO_OK) LOG("[RED] audio #%d: no 48 kHz stream (%s): resampling to the device's rate", o->a->id, AAudio_convertResultToText(r0)); }
     if (r != AAUDIO_OK) { LOG("[RED] audio #%d: AAudio cannot open an output stream (%s)", o->a->id, AAudio_convertResultToText(r)); atomic_store(&o->lost, 1); return r; }
     o->xruns = 0;
+    o->previous = 0;
+    const char *trace = getenv("DM_AUDIO_CONTINUITY");
+    o->trace_pcm = trace && atoi(trace);
     o->rate = AAudioStream_getSampleRate(o->s);
     if (o->rate != RATE) {
         rs_init(&o->rs, RATE, o->rate, o->ch);
@@ -614,6 +648,10 @@ static int stats_take(aout *a, audio_report *r) {
 static void stats_log(const audio_report *r) {
     const audio_stats *s = &r->stats;
     if (r->xruns >= 0) LOG("audio #%d: %d AAudio xruns since previous report", r->id, r->xruns);
+    const pcm_stats *p = &s->pcm;
+    if (p->checked || p->edges || p->excluded)
+        LOG("audio #%d PCM: %u/%u boundary jumps, %u/%u internal jumps, %u repeated, %u silent, %u excluded", r->id,
+            p->jumps, p->edges, p->inside, p->checked, p->repeats, p->silent, p->excluded);
     if (s->held) LOG("audio #%d: %llu callbacks held during graphics preparation", r->id, (unsigned long long)s->held);
     LOG("audio #%d device callbacks %llu: %u–%u frames each, %.1f blocks queued on average at callback; in these %llu, %llu underruns, %.1f ms zero-padded", r->id,
         (unsigned long long)s->calls, s->fmin, s->fmax, (double)s->qsum / s->count, (unsigned long long)s->count,
