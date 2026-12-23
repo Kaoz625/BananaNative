@@ -664,6 +664,13 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Resolved** on Android by [The controller applet as a join screen](#the-controller-applet-as-a-join-screen): there the applet itself assigns the players, as on a console.
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md) on an AYN Thor (the built-in Odin Controller and an Xbox Wireless Controller over Bluetooth); the controller listed again also on [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md) (device 18 on player 2, device 19 on player 3: Wonder reads players 1 to 4, and asked for three players).
 
+### Confirm and back reversed in the Android side menu
+
+- **Symptom:** A and B work in the game but trade places in the in-game menu.
+- **Cause:** The launcher chose one pair of keys at startup. It missed the controller's label layout and device mapping when resolving the game's A and B.
+- **Fix:** The drawer and its confirmation dialogs use the key event's device. GameActivity resolves the layout with OdinPad and the A/B swap setting, then applies the device map if present or the game's mapping otherwise.
+- **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) on an AYN Thor with the built-in controller reporting face buttons by label.
+
 ### A controller a remapper lists again under its own name
 
 - **Symptom:** a controller connected while the game runs is never played: the log has `input: device 15 (GameSir-G7 Pro) is player 2`, `input: device 15 (player 2) removed`, then `input: device 16 (GameSir-G7 Pro (Wayfinder)) is player 3` and `hid: player 3's controller is not used: the game supports no npad 2`; closing the game and starting it again with the controller connected gives it player 2.

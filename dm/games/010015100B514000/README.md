@@ -106,6 +106,7 @@ Game-specific findings; the general host changes they led to are listed under [F
 
 ## Found on this game
 
+- [Confirm and back reversed in the Android side menu](../../../docs/reference/services.md#confirm-and-back-reversed-in-the-android-side-menu)
 - [Floating-point simulation steps on Android](../../../docs/reference/frame-rate.md#floating-point-simulation-steps-on-android)
 - [Other versions' pixel shaders return during Android translation](../../../docs/reference/shaders.md#other-versions-pixel-shaders-return-during-android-translation): Prepare stopped at 18 % on a one-version dump.
 - **Resolved: button icons as "?" on Android** ("Press ? + ? to start"): [Button icons drawn as "?" on Android](../../../docs/reference/services.md#button-icons-drawn-as--on-android).
