@@ -87,6 +87,14 @@ int main(void) {
             with zipfile.ZipFile(src, 'w') as archive:
                 prefix = 'dm/games/01004D300C5AE000/'
                 rows = [f'x.bin\t{i}\tvertex\t{i:016x}\t{"a" * 300}/{i}\n' for i in (0, 1, 200)]
+                rows += ['y.bin\t0\tpixel\tffffffffffffffff\tfile001#0x00ff\n',
+                         'x.bin\t201\tvertex\t00000000000000c9\tfile000#0x000a\n',
+                         'y.bin\t1\tpixel\t00000000000000ca\traw\0path\n']
+                pairs = ''.join(f'{v:016x}\t{f:016x}\n' for v, f in [(200, 1), (0, 200), (1, 0), (2**64 - 1, 201), (999, 200)])
+                archive.writestr(prefix + 'pso_pairs.tsv', pairs)
+                archive.writestr(prefix + 'shader_seen.tsv', 'ffffffffffffffff\n0000000000000001')
+                archive.writestr(prefix + 'shader_facts.tsv', '0000000000000001\t{"shared":32}\n')
+                archive.writestr('dm/games/0400000000010000/shader_pairs.tsv', pairs)
                 archive.writestr(prefix + 'shader_map.tsv', '# test\r\n' + ''.join(rows) + 'no newline')
                 archive.writestr(prefix + 'shader_pairs.tsv', '0123456789abcdef\t0123456789abcdef\n')
                 archive.writestr('other', 'ordinary')
@@ -100,11 +108,12 @@ import java.util.zip.*;
 class Check {
     public static void main(String[] args) throws IOException {
         try (ZipFile src = new ZipFile(args[0]); ZipInputStream in = new ZipInputStream(new FileInputStream(args[1]))) {
+            ProfileTables tables = new ProfileTables();
             int n = 0;
             for (ZipEntry e; (e = in.getNextEntry()) != null; n++) {
                 String name = e.getName();
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
-                if (name.endsWith(".bnt")) ProfileTables.restore(in, out);
+                if (name.endsWith(".bnt")) tables.restore(name, in, out);
                 else in.transferTo(out);
                 try (InputStream ref = src.getInputStream(src.getEntry(name.replace(".bnt", "")))) {
                     if (!Arrays.equals(ref.readAllBytes(), out.toByteArray())) throw new AssertionError(name);

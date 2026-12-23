@@ -261,6 +261,13 @@
 
 ## Packing on the phone
 
+### The Android APK exceeds 100 MiB with one shared host
+
+- **Symptom:** the full preview grows to 155 MiB. The compressed tools archive alone takes 129 MiB.
+- **Cause:** the APK carries graphics warm-up tables both in the native catalog and as text. Random shader keys interrupt compression of paths and repeat in the two pair tables.
+- **Fix:** Gradle leaves host-only warm-up tables, game notes and outdated Vulkan delta manifests out of the tools archive. In `compact_profiles.py`, BNT2 separates map keys from numeric changes and repeated source paths. Package and stage pairs have independent row counters. Each game's map precedes its pair tables in the ZIP. `ProfileTables` restores the map in its original order, then sorts its keys for pair references. Keys absent from the map travel literally. Compare restored bytes with the original ZIP before checking the shader input digests.
+- **Found on:** the full Android catalog including [Fast Fusion](../../dm/games/040041E0212AE000/README.md).
+
 ### Final assembly restarts during Android memory pressure
 
 - **Symptom:** After all shaders finish, Android kills the packer and its replacement. The launcher asks for Retry.

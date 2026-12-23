@@ -86,6 +86,8 @@ The v262144 full scan on the AYN Thor matched the profile and found [555 shader 
 
 ## Found on this game
 
+- [Android APK size with one shared host](../../../docs/reference/packing.md#the-android-apk-exceeds-100-mib-with-one-shared-host) (resolved).
+
 - [Targeted scan fell back on legacy mesh pairs](../../../docs/reference/packing.md#legacy-mesh-pairs-trigger-a-full-shader-scan-android).
 
 - [NVN2 task and mesh shaders fail on primitive IDs and narrow payloads](../../../docs/reference/shaders.md#nvn2-task-and-mesh-shaders-fail-on-primitive-ids-and-narrow-payloads).
@@ -103,6 +105,9 @@ The v262144 full scan on the AYN Thor matched the profile and found [555 shader 
 - [NVN2 draws with 32 vertex attributes](../../../docs/reference/rendering.md#nvn2-draws-with-32-vertex-attributes-android) (Android): `BindVertexAttribState` with `n=32` recorded and replayed on Android Vulkan (Android app on the Odin 3, system driver and Turnip v32).
 
 ## Open
+
+- **Open, v262144 on AYN Thor (Android 13).** With a 391-shader starter layer and on-demand compilation, the 0.4.1 test build reached the menu, then crashed on the system driver at race entry. Android killed a packer process under critical memory pressure. The replay thread later read `0x8000047` inside `vulkan.adreno.so` at `+0x1eb72c`, under `vkUpdateDescriptorSets`. The matching host symbols lead through `vka_dispatch`, `bind_sets` and `sets_push` after `set_no_nulls`. The failing descriptor and the relationship to memory pressure are unknown. With the same starter keys on 0.4.0, the device stopped responding during race entry. A matching native crash has not been confirmed.
+- **Current, full library.** The 0.4.1 test build entered the race on the system driver and Turnip v27.0.0-R3 using the 0.4.0 test settings (2,976 prebuilt shaders, 720p, Strong RAM saver and file-backed shader and texture pools). These runs do not isolate which setting matters.
 
 - Later courses, a complete race, multiplayer, online modes and frame generation have not been tested.
 - The log still reports an unbound vertex uniform slot in the startup effect (`eb5ec3e356bf7ad1`, slot 1), two unimplemented DLSS overlay setters called with zero, and a cube view of a one-face texture. Their effects outside the tested route are not established; none was hidden with a profile switch or stub.

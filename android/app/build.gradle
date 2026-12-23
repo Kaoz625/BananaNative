@@ -552,6 +552,11 @@ if (nxPackEngine == 'native') {
     tasks.named('preBuild') { dependsOn surveyHooks }
     def toolsZip = tasks.register('nxPackTools', Zip) {
         from(repo) {
+            // Prepare ignores manifests for a different Vulkan chain.
+            exclude { entry -> entry.name == 'vk_delta.tsv' && !entry.file.readLines().contains("version\t" + defineOf('dm/gfx/nvn/dmsh_chain_vk.h', 'DMSH_VK_CHAIN')) }
+            exclude 'dm/games/*/README.md'
+            // The host catalog embeds these warm-up tables. Prepare does not read them.
+            exclude "dm/games/*/vk_prewarm_graphics.tsv", "dm/games/*/vk_prewarm_compute.tsv", "dm/games/*/vk_graphics_costs.tsv"
             include 'scripts/*.py', 'dm/tools/*.py', 'dm/games/*.py', 'dm/gfx/nvn/*.h'
             include 'dm/tools/rewriter_equiv/*'   // earlier rewriter files of identical output: their pack keys still count (pack_android.py EQUIV, RewriteKey)
             packProfiles.each { include "dm/games/$it/**" }
