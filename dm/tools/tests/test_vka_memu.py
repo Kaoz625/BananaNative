@@ -107,6 +107,77 @@ int main() {
                            input=harness, text=True, check=True)
             subprocess.run([str(exe)], check=True)
 
+    @unittest.skipUnless(shutil.which('cc'), 'needs a C compiler')
+    def test_batch_lifetime(self):
+        # Run the recording code with a fake allocator and feedback arriving
+        # during setup. Neither a Vulkan device nor a real memory shortage is needed.
+        arena = (VKA / 'vka_memu.c').read_text()
+        replay = (VKA / 'vka_exec.c').read_text()
+        prepare = arena[arena.index('static uint32_t g_failed_words;'):arena.index('static int control_make')]
+        retire = arena[arena.index('void vka_memu_retire'):arena.index('// ---------- The helper passes')]
+        scan = replay[replay.index('static void memu_scan('):replay.index('static void memu_before_draw')]
+        harness = r"""
+#include <assert.h>
+#include <stddef.h>
+#include "vka_memu_order.h"
+#include "vka_retire.h"
+#define VLOG(...) ((void)0)
+typedef struct { uint32_t words; } output;
+static output pool[8], *g_output;
+static struct { uint64_t fence; int used; } g_ar[1];
+static int g_cur = -1, allocations;
+static uint32_t available;
+static uint64_t reserved, retired;
+static uint64_t vka_fence_last(void) { return 7; }
+static uint64_t vka_exec_cur_fence(void) { return vka_retire_at(reserved, vka_fence_last); }
+static void output_free(void *p) { (void)p; }
+static void vka_after(uint64_t f, void (*fn)(void *), void *p) {
+    assert(p == g_output && fn == output_free);
+    retired = f;
+}
+static output *output_make(uint32_t words) {
+    assert(++allocations < 8);
+    if (words > available) return NULL;
+    pool[allocations].words = words;
+    return &pool[allocations];
+}
+enum { MEMU_BEGIN, MEMU_ADD, MEMU_SETUP, MEMU_TASK, MEMU_DIST, MEMU_MESH, MEMU_END };
+static struct { int rc_skip; } S;
+static int g_memu_cover, limit = 128, counts[7];
+static int vka_memu_batch_limit(void) { return limit; }
+static int memu_walk(const uint8_t *p, int phase, int max) {
+    if (phase < 0) return 1;
+    return counts[phase] = max < 8 ? max : 8;
+}
+static void vka_memu_batch(int phase, void *d, void *dw, void *p, int i, int bars) {
+    if (phase == MEMU_SETUP) limit = vka_memu_next_limit(limit, ~8u);
+}
+""" + prepare + retire + scan + r"""
+int main(void) {
+    const uint32_t mib = 1u << 18, budget = 128 * mib;
+    available = 16 * mib;
+    assert(output_prepare(mib, budget));
+    assert(output_prepare(UINT32_MAX, budget));
+    assert(g_output->words == available && retired == 8 && allocations == 3);
+    available = budget;
+    assert(output_prepare(UINT32_MAX, budget) && allocations == 3);
+    assert(output_prepare(32 * mib, budget) && g_output->words == 32 * mib);
+    vka_memu_retire(8);
+    reserved = 12;
+    assert(output_prepare(UINT32_MAX, budget));
+    assert(g_output->words == budget && retired == 12 && allocations == 5);
+    memu_scan(NULL);
+    assert(limit == 4 && counts[MEMU_ADD] == 8 && counts[MEMU_TASK] == 8 && counts[MEMU_MESH] == 8);
+    memu_scan(NULL);
+    assert(counts[MEMU_ADD] == 4 && counts[MEMU_TASK] == 4 && counts[MEMU_MESH] == 4);
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            exe = Path(td) / 'lifetime'
+            subprocess.run(['cc', '-std=c11', '-I', str(VKA), '-x', 'c', '-', '-o', str(exe)],
+                           input=harness, text=True, check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_switches_documented(self):
         env = (REPO / 'docs/env_switches.tsv').read_text()
         for name in ('DM_VK_MESH_EMU', 'DM_VK_MESH_EMU_MB'):

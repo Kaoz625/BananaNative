@@ -2123,7 +2123,7 @@ static int memu_allowed(uint32_t op) {
 }
 // One walk from record p; phase MEMU_ADD counts the mesh draws it hands over (the later walks meet the same ones in the same order, and pass over those MEMU_ADD did not
 // take); phase -1 only says whether there is one, without the state. Game barriers are crossed when memu_cross (counted: each draw's entry keeps how many it crossed)
-static int memu_walk(const uint8_t *p, int phase) {
+static int memu_walk(const uint8_t *p, int phase, int limit) {
     const uint8_t *ret[17]; int nret = g_nxret, n = 0, bars = 0, cross = memu_cross(), stop = -1; memcpy(ret, g_xret, sizeof(ret[0]) * (size_t)nret);
     if (phase >= 0) memcpy(&g_memu_st, &S.d, sizeof g_memu_st);
     for (int guard = 0; guard < 200000; guard++) {
@@ -2135,7 +2135,7 @@ static int memu_walk(const uint8_t *p, int phase) {
         if (!memu_allowed(h.op) || h.size < 8) { stop = memu_stop_kind(h.op); break; }
         if (h.op == OP_DRAW) { p_draw t; const p_draw *d = draw_rec(a, h.size, &t);
             if (d->prim == NVN_PRIM_MESH && !d->mdi_cnt) {
-                if (n && n >= vka_memu_batch_limit()) { stop = MEMU_STOP_LIMIT; break; }
+                if (n >= limit) { stop = MEMU_STOP_LIMIT; break; }
                 if (phase < 0) return 1;
                 if (!vka_memu_batch(phase, &g_memu_st, d, p, n, bars)) { stop = MEMU_STOP_HOIST; break; }
                 n++; } }
@@ -2148,12 +2148,15 @@ static int memu_walk(const uint8_t *p, int phase) {
 static void memu_scan(const uint8_t *p) {
     g_memu_cover = 1;
     vka_memu_batch(MEMU_BEGIN, NULL, NULL, NULL, 0, 0);   // (also with no mesh draw ahead: an entry of the last batch the replay passed over is not taken later)
-    if (S.rc_skip || !memu_walk(p, -1)) return;   // (most passes have no mesh draw: no state copied for them)
-    if (!memu_walk(p, MEMU_ADD)) return;
+    if (S.rc_skip || !memu_walk(p, -1, 1)) return;   // (most passes have no mesh draw: no state copied for them)
+    // Setup can consume fenced overflow feedback and lower the next batch's limit.
+    // Finish every record already collected, including repeated calls of the same list.
+    int count = memu_walk(p, MEMU_ADD, vka_memu_batch_limit());
+    if (!count) return;
     vka_memu_batch(MEMU_SETUP, NULL, NULL, NULL, 0, 0);
-    memu_walk(p, MEMU_TASK);
+    memu_walk(p, MEMU_TASK, count);
     vka_memu_batch(MEMU_DIST, NULL, NULL, NULL, 0, 0);
-    memu_walk(p, MEMU_MESH);
+    memu_walk(p, MEMU_MESH, count);
     vka_memu_batch(MEMU_END, NULL, NULL, NULL, 0, 0);
 }
 static void memu_before_draw(const uint8_t *p, const p_draw *d) {

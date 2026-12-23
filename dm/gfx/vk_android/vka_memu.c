@@ -201,16 +201,15 @@ static output *output_make(uint32_t words) {
     vka_mem_grew(mr.size);
     return a;
 }
+// A refused allocation says nothing about the next submission. Avoid repeating
+// it for every batch while recording this one, but still allow smaller growth.
+static uint32_t g_failed_words;
 static int output_prepare(uint32_t bound, uint32_t limit) {
-    static uint32_t requested, budget;
-    if (g_output && budget == limit && (bound <= requested || requested == limit)) return 1;
+    if (g_output && g_output->words <= limit && (bound <= g_output->words || g_output->words == limit)) return 1;
     uint32_t want = vka_memu_reserve(bound, limit);
-    if (g_output && g_output->words >= want && g_output->words <= limit) {
-        requested = g_output->words;
-        budget = limit;
-        return 1;
-    }
+    if (g_failed_words && want >= g_failed_words) return g_output != NULL;
     output *next = output_make(want);
+    if (!next) g_failed_words = want;
     // Preserve mesh rendering on devices that cannot allocate the full range.
     // A small direct draw may already have allocated less than the old
     // initial capacity when the first GPU-generated batch arrives.
@@ -218,11 +217,11 @@ static int output_prepare(uint32_t bound, uint32_t limit) {
         next = output_make(16u << 18);
     if (!next && !g_output) return 0;
     if (next) {
-        if (g_output) vka_after(vka_fence_last(), output_free, g_output);
+        // Inline replay reserves its fence only at commit. Earlier batches in
+        // this command buffer can still reference the old output.
+        if (g_output) vka_after(vka_exec_cur_fence(), output_free, g_output);
         g_output = next;
     }
-    budget = limit;
-    requested = want;
     VLOG("mesh draws through compute: shared output %.1f MiB, requested %.1f MiB",
          g_output->words / 262144.0, want / 262144.0);
     return 1;
@@ -305,7 +304,10 @@ int vka_memu_arena(VkCommandBuffer cb, uint32_t bound, VkBuffer *buf, VkBuffer *
     arena *a = &g_ar[g_cur]; a->words = capacity; *buf = g_output->buf; *ctl = a->ctl; *cap = a->words;
     return 1;
 }
-void vka_memu_retire(uint64_t fence) { if (g_cur >= 0) { g_ar[g_cur].fence = fence; g_ar[g_cur].used = 0; g_cur = -1; } }
+void vka_memu_retire(uint64_t fence) {
+    g_failed_words = 0;
+    if (g_cur >= 0) { g_ar[g_cur].fence = fence; g_ar[g_cur].used = 0; g_cur = -1; }
+}
 
 // ---------- The helper passes ----------
 int vka_memu_helpers(VkPipeline *setup, VkPipeline *dist, VkPipelineLayout *layout) {
