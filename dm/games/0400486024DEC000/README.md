@@ -259,6 +259,8 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- [Short sleeps and multi-site yield rings](../../../docs/reference/threads.md#exact-20-µs-barrier-sleeps-and-multi-site-yield-rings)
+
 - [Exact frame limits with an independent update clock](../../../docs/reference/frame-rate.md#exact-frame-limits-with-an-independent-update-clock)
 - [Per-vertex pool-table searches in straight-line raw-load vertex shaders](../../../docs/reference/shaders.md#per-vertex-pool-table-searches-in-straight-line-raw-load-vertex-shaders): `preamble_raw_loads` rewrites 713 of the 802 `GMEM_MAP` vertex shaders (all straight-line light-probe shaders; 89 skipped: 67 multi-block, 21 `Function` locals, 1 raw-store). Measured on an AYN Odin 3 (Adreno 830, 1100 MHz, Kokiri Forest balcony lookout, 2x2 interleaved warmed runs): Turnip Gen8 V39 22.20 -> 30.85 fps (+39.0%, GPU busy p50 43.70 -> 30.85 ms, -29.4%, PSS -27.1 MiB); Qualcomm System 28.55 -> 29.60 fps (+3.7%, GPU busy p50 29.95 -> 28.70 ms, -4.2%, PSS +15.7 MiB).
 
