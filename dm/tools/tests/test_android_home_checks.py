@@ -1,5 +1,6 @@
 """Home's checks of its games after an app update: a kept verdict stands while the rewriter and the game's profile are the same (RewriteKey.judge), the checks run on a few
 threads with the selected game first (CheckLine), and Home says that they run. The JVM part is HomeChecksJvmTest; skipped without a JDK."""
+import hashlib
 import re
 import shutil
 import subprocess
@@ -12,7 +13,34 @@ SRC = REPO / 'android/app/src/main/java/dev/nxnative/android'
 TEST = REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/HomeChecksJvmTest.java'
 
 
+# The code that decides PackCheck.code, besides the files RewriteKey.judge hashes: {file: methods}
+JUDGES = {'RewriteKey.java': ('buildRows', 'strip', 'keys', 'part'), 'PackCheck.java': ('codeNow', 'uiStamp', 'uiStampOf', 'variantModules'),
+          'VariantState.java': ('noneSuffix', 'suffix', 'current')}
+CHECKED = ('1', 'fd595324a7e0e363')   # RewriteKey.CHECK and the digest of that code
+
+
+def method(src, name):
+    """A static method's text without its comments and white space (strings are kept as they are)"""
+    m = re.search(r'^    (?:private )?static [^\n=;]*?\b%s\(.*?(?:\}\n|^    \}\n)' % name, src, re.S | re.M)
+    first = m.group(0).split('\n', 1)[0]
+    text = first if first.endswith('}') else src[m.start():src.index('\n    }\n', m.start()) + 7]
+    return re.sub(r'("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\')|//[^\n]*|/\*.*?\*/|\s+', lambda t: t.group(1) or '', text, flags=re.S)
+
+
 class HomeChecks(unittest.TestCase):
+    def test_a_changed_check_raises_its_version(self):
+        h = hashlib.sha256()
+        for f, names in JUDGES.items():
+            src = (SRC / f).read_text(encoding='utf-8')
+            for n in names: h.update((method(src, n) + '\n').encode())
+        version = re.search(r'String CHECK = "(\w+)";', (SRC / 'RewriteKey.java').read_text(encoding='utf-8')).group(1)
+        self.assertEqual((version, h.hexdigest()[:16]), CHECKED, 'the code behind PackCheck.code changed: raise RewriteKey.CHECK if a verdict can differ (kept ones '
+                         'would outlive the app update), then write the new pair into CHECKED')
+
+    def test_a_destroyed_home_leaves_the_checks_alone(self):
+        main = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+        self.assertRegex(main, r'void refresh\(\) \{\n\s*if \(isDestroyed\(\)\) return;')
+
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
     def test_judge_and_line(self):
         with tempfile.TemporaryDirectory(prefix='homechecks_') as td:

@@ -102,7 +102,7 @@ final class PackCheck {
         String slot = Verdict.stamp(p.dir.getPath() + "|" + game.getPath(), "slot").substring(0, 24);
         Boolean stored = judge == null ? null : Verdict.read(k -> Prefs.open(c, "packcheck").getString(k, null), slot, stamp);
         if (stored != null) { synchronized (codeCache) { codeCache.put(id.toString(), stored); } return stored; }
-        // One check at a time: every game card checks on its own thread, and each hashes whole modules (streamed, but a ~33 MiB compressed extent and the zstd window
+        // One check at a time: Home's checks (Background.CODE) and a picked dump's run on threads of their own, and each hashes whole modules (streamed, but a ~33 MiB compressed extent and the zstd window
         // are in the heap per check). An out-of-memory is "cannot judge" (null), not a crash: a last net for a heap too small even for one streamed module, not the fix
         // (the fix is Nup.hashTo, which keeps no whole module); it is not cached or stored, so a later launch tries again
         Boolean r;

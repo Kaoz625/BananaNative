@@ -1452,6 +1452,7 @@ public final class MainActivity extends Activity {
 
     /** Home's games: one artwork tile per game in a row that scrolls sideways (also a progress tile while a game is being prepared); with none, a single welcome */
     void refresh() {
+        if (isDestroyed()) return;   // a late callback of an activity made again (a fold, the dark mode): the queues of the checks are shared, and it would drop the new Home's
         updating.clear();
         checksRestart();
         sampleSig = Ondevice.sampleSignature();

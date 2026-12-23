@@ -100,7 +100,10 @@ final class RewriteKey {
         return out;
     }
 
-    /** Raise it when the check itself changes (keys above, PackCheck.codeNow), so that verdicts of an earlier app version are made again */
+    /**
+     * Raise it when the check itself changes (keys above, PackCheck.codeNow and what it calls, VariantState.current), so that verdicts of an earlier app version are made
+     * again. test_android_home_checks.py keeps a digest of that code and fails when it changes
+     */
     private static final String CHECK = "1";
 
     /**
