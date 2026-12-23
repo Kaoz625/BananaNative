@@ -113,6 +113,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Add game reports that a recognized update has no `exefs/main.npdm` and offers a pack folder. The Python packer also fails to read the update's program ID. → [NUP update omits main.npdm](../reference/packing.md#nup-update-omits-mainnpdm)
 - After switching APKs, resuming a shared preparation job fails when writing the pack under another package's Android/data directory. → [Prepare resumes a job owned by another Android app](../reference/packing.md#prepare-resumes-a-job-owned-by-another-android-app)
 - An Edition fails to initialize its heap when launched from NX with a folder-prepared pack. → [Duplicate program trees in an NX archive](../reference/packing.md#duplicate-program-trees-in-an-nx-archive)
+- Prepare offers a decoder retry for the same unreadable shader archive on every attempt. → [A rejected compressed block starts with zeros](../reference/packing.md#a-rejected-compressed-block-starts-with-zeros)
 
 ## Rewriter
 

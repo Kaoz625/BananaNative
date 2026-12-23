@@ -828,3 +828,10 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** The launcher dropped a folder-style program mount. The Edition also found base resources in its own tree and skipped the original and upgrade mounts. Its NVN2 heap definition was then missing.
 - **Fix:** Resolve the pack row against the matching archive program. For profiles with a single private file, compare both trees in the same archive generation. Narrow the mounted view only when the directory layouts match and every other file shares its block references. Leave the archive unchanged.
 - **Found on:** [Super Mario Bros. Wonder Edition](../../dm/games/040015100B514001/README.md#found-on-this-game)
+
+### A rejected compressed block starts with zeros
+
+- **Symptom:** Prepare offers a decoder retry for the same unreadable shader archive on every attempt.
+- **Cause:** A hole in the file supplied zeros where a compressed stream should begin.
+- **Fix:** After a decoder refusal, distinguish a nonempty all-zero block or a 16-byte zero prefix. Name its container in Prepare and keep the member and decoder details in the log. Other failures retain the decoder diagnosis.
+- **Found on:** Demon Slayer The Hinokami Chronicles 2 in [Peanuts Native #2706](https://github.com/igawa6/peanuts-native/issues/2706).

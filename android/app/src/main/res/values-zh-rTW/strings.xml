@@ -1141,6 +1141,7 @@
     <string name="prepare_a_game">一個遊戲</string>
     <string name="prepare_simulated">（模擬）</string>
     <string name="prepare_starting">正在開始…</string>
+    <string name="prepare_empty_block">%1$s 含有損壞的壓縮區塊。請重新複製或傾印遊戲，然後再次匯入。</string>
     <string name="prepare_decoder_failed">遊戲的解碼器無法解開部分著色器封存檔。請點選重試。解碼器錯誤請見詳細資料。</string>
     <string name="prepare_tool_stalled">配置已停止推進。</string>
     <string name="prepare_step_log_detail">詳細資料請參閱該步驟的記錄。</string>

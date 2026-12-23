@@ -1155,6 +1155,7 @@
     <string name="prepare_a_game">un gioco</string>
     <string name="prepare_simulated">" (simulato)"</string>
     <string name="prepare_starting">Avvio…</string>
+    <string name="prepare_empty_block">%1$s contiene un blocco compresso danneggiato. Copia o estrai di nuovo il gioco, poi importalo di nuovo.</string>
     <string name="prepare_decoder_failed">Il decoder del gioco non ha potuto estrarre alcuni archivi di shader. Tocca Riprova. L’errore del decoder è nei dettagli.</string>
     <string name="prepare_tool_stalled">La configurazione non avanza più.</string>
     <string name="prepare_step_log_detail">Consulta il registro del passaggio per i dettagli.</string>

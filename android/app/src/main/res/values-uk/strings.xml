@@ -1162,6 +1162,7 @@
     <string name="prepare_a_game">гра</string>
     <string name="prepare_simulated">" (симуляція)"</string>
     <string name="prepare_starting">Запуск…</string>
+    <string name="prepare_empty_block">Файл %1$s містить пошкоджений стиснений блок. Скопіюйте гру або зробіть її дамп ще раз, а потім знову імпортуйте її.</string>
     <string name="prepare_decoder_failed">Декодер гри не зміг розпакувати деякі архіви шейдерів. Натисніть Повторити. Помилка декодера є в подробицях.</string>
     <string name="prepare_tool_stalled">Налаштування перестало просуватися.</string>
     <string name="prepare_step_log_detail">Подробиці дивіться в журналі етапу.</string>
