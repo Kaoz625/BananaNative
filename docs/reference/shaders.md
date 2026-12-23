@@ -1,5 +1,14 @@
 # Shaders
 
+## Android library updates
+
+### Slow background checks of older shader libraries
+
+- **Symptom:** Checking shaders holds up the next game even when most entries have changed.
+- **Cause:** The check built the entire sample before comparing any entries. Each request and result also passed through shared storage on the volume holding the pack.
+- **Fix:** For a fresh draw of at least 64 shaders, first build up to eight of its entries, including the pixel partners each vertex needs. Only a confirmed hash difference ends the check early. Otherwise expand the same layer to the full draw and apply the usual acceptance rules. Interrupted checks resume directly with the full draw. Android keeps requests and results in private storage across interruptions and removes them after a verdict.
+- **Found on:** [Nintendo Switch 2 Welcome Tour](../../dm/games/040057C02159A000/README.md#found-on-this-game).
+
 ## Containers by engine
 
 ### NVN2 task and mesh shaders fail on primitive IDs and narrow payloads

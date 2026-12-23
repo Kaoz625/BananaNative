@@ -243,6 +243,7 @@ public final class LayerService extends Service {
         int code;
         try {
             code = engine.runWithDecoder(this, game, pack, "dm/gfx/tools/shader_sample.py", new String[] {"--game", game, "--pack", pack.getPath(), "--old", old, "--abi", BuildConfig.NX_DMSH_VK_ABI, "--same-abis", BuildConfig.NX_DMSH_VK_ABI_SAME, "--inputs", prof.shaderInputs,
+                "--scratch", new File(getNoBackupFilesDir(), "shader-sample/" + game).getPath(),
                 "--work", work.getPath(), "--romfs", DumpCheck.versionPath(dump, version, "romfs"), "--main", DumpCheck.versionPath(dump, version, "exefs/main"), "--n", Integer.toString(n), "--first", Integer.toString(first)},
                 new File(work, "sample.log"));
         } finally { sampleEngine = null; }
