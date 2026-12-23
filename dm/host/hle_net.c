@@ -71,7 +71,8 @@ HLE_FORCE("nnsslFinalize", "pairs with nnsslInitialize (cut)", Result, h_ssl_Fin
 // Not cut: Inet* / nnsocketInet* byte order and address text conversion (pure computation).
 #define SK_ENETDOWN 50                  // Horizon sockets use FreeBSD error codes
 static __thread int t_skerr = SK_ENETDOWN;
-static int sk_fail(void) { t_skerr = SK_ENETDOWN; return -1; }
+static int efd_err(int sk, int libc);
+static int sk_fail(void) { return efd_err(SK_ENETDOWN, 100); }   // BSD ENETDOWN 50, guest libc ENETDOWN 100
 void dm_sk_seterr(int e) { t_skerr = e; }
 int dm_sk_geterr(void) { return t_skerr; }   // hle_coop.c: the co-op module's BSD errno
 #define SKF(m, cname, ...) HLE_FORCE(m, "bsd socket service (cut): returns -1/ENETDOWN", int, cname, __VA_ARGS__)
@@ -97,7 +98,8 @@ static pthread_mutex_t g_efd_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_efd_cv = PTHREAD_COND_INITIALIZER;   // broadcast on every change of a counter
 static int efd_slot(int fd) { int i = fd - EFD_BASE; return i >= 0 && i < EFD_MAX && g_efd[i].used ? i : -1; }   // caller holds g_efd_mu
 static int efd_err(int sk, int libc) {   // -1 with the socket error code and the guest's errno
-    static int *(*loc)(void); t_skerr = sk;
+    static _Thread_local int *(*loc)(void);
+    t_skerr = sk;
     if (!loc) loc = guest_sym("__errno_location");
     if (loc) *loc() = libc;
     return -1;
@@ -289,6 +291,60 @@ HLE_FORCE("_ZN2nn6socket11GetAddrInfoEPKcS2_PKNS0_8AddrInfoEPPS3_", "name resolu
 }
 HLE_FORCE("_ZN2nn6socket12FreeAddrInfoEPNS0_8AddrInfoE", "pairs with GetAddrInfo (cut)", void, h_sk_FreeAddrInfo, void *ai) { dm_onl_freeaddrinfo(ai); }
 HLE_FORCE("_ZN2nn6socket16GetHostEntByNameEPKcPKNS0_14ResolverOptionEm", "name resolution (cut): NULL", void *, h_sk_GetHostEnt, const char *n, const void *o, unsigned long c) { (void)n; (void)o; (void)c; t_skerr = SK_ENETDOWN; return NULL; }
+// Host descriptors occupy ranges above nnmusl's table. Unity uses POSIX operations
+// on them, but ordinary files and stdio must still go through the SDK.
+static int sk_owns_open(int fd) {
+    if (fd >= EFD_BASE && fd < EFD_BASE + EFD_MAX) {
+        pthread_mutex_lock(&g_efd_mu);
+        int open = efd_slot(fd) >= 0;
+        pthread_mutex_unlock(&g_efd_mu);
+        return open;
+    }
+    return dm_onl_fd(fd) || dm_coop_vfd(fd);
+}
+HLE_FORCE("close", "close host descriptors or forward to the SDK", int, h_libc_Close, int fd) {
+    if (sk_owns_open(fd)) return h_sk_Close(fd);
+    int (*fn)(int) = guest_sym("close");
+    return fn ? fn(fd) : efd_err(SK_EBADF, LIBC_EBADF);
+}
+HLE_FORCE("fcntl", "control host descriptors or forward to the SDK", int, h_libc_Fcntl, int fd, int cmd, intptr_t arg) {
+    if (sk_owns_open(fd)) {
+        // libc uses Linux flags. The socket service uses BSD flags for eventfd.
+        enum { LIBC_NONBLOCK = 0x800 };
+        if (cmd == SK_F_SETFL && (arg & LIBC_NONBLOCK)) arg = (arg & ~LIBC_NONBLOCK) | SK_O_NONBLOCK;
+        int result = h_sk_Fcntl(fd, cmd, arg);
+        if (cmd == SK_F_GETFL && result >= 0 && (result & SK_O_NONBLOCK))
+            result = (result & ~SK_O_NONBLOCK) | LIBC_NONBLOCK;
+        return result;
+    }
+    int (*fn)(int, int, intptr_t) = guest_sym("fcntl");
+    return fn ? fn(fd, cmd, arg) : efd_err(SK_EBADF, LIBC_EBADF);
+}
+HLE_FORCE("read", "read host descriptors or forward to the SDK", long, h_libc_Read, int fd, void *buf, unsigned long n) {
+    if (!sk_owns_open(fd)) {
+        long (*fn)(int, void *, unsigned long) = guest_sym("read");
+        return fn ? fn(fd, buf, n) : efd_err(SK_EBADF, LIBC_EBADF);
+    }
+    if (fd < EFD_BASE || fd >= EFD_BASE + EFD_MAX) return h_sk_Read(fd, buf, n);
+    uint64_t value;
+    if (n < sizeof value) return efd_err(SK_EINVAL, LIBC_EINVAL);
+    if (!buf) return efd_err(14, 14);   // EFAULT
+    if (h_sk_EventFdRead(fd, &value)) return -1;
+    memcpy(buf, &value, sizeof value);
+    return sizeof value;
+}
+HLE_FORCE("write", "write host descriptors or forward to the SDK", long, h_libc_Write, int fd, const void *buf, unsigned long n) {
+    if (!sk_owns_open(fd)) {
+        long (*fn)(int, const void *, unsigned long) = guest_sym("write");
+        return fn ? fn(fd, buf, n) : efd_err(SK_EBADF, LIBC_EBADF);
+    }
+    if (fd < EFD_BASE || fd >= EFD_BASE + EFD_MAX) return h_sk_Write(fd, buf, n);
+    uint64_t value;
+    if (n < sizeof value) return efd_err(SK_EINVAL, LIBC_EINVAL);
+    if (!buf) return efd_err(14, 14);   // EFAULT
+    memcpy(&value, buf, sizeof value);
+    return h_sk_EventFdWrite(fd, value) ? -1 : 8;
+}
 HLE_FORCE("_ZN2nn6socket12GetLastErrorEv", "socket error code kept by the host", int, h_sk_GetLastError, void) { return t_skerr; }
 // C interface
 SKF("nnsocketSocket", h_nsk_Socket, int a, int b, int c) { return h_sk_Socket(a, b, c); }
