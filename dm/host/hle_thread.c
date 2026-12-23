@@ -1020,18 +1020,19 @@ static uint64_t poll_mix(uint64_t sig, uint64_t value) {
 
 // A barrier can visit several call sites or repeat one before returning to the others.
 // Keep a smaller history for zero-timeout waits so a changing wait target still counts as progress.
-static int yrun_match(thr_t *me, uint64_t sig, unsigned cap, int continuing) {
+static int yrun_match(thr_t *me, uint64_t sig, int zero_wait, int continuing) {
+    unsigned cap = zero_wait ? 2 : sizeof me->yrun_sigs / sizeof me->yrun_sigs[0];
     unsigned n = continuing ? me->yrun_nsig : 0;
-    if (n > cap) n = cap;
-    unsigned i = 0;
-    while (i < n && me->yrun_sigs[i] != sig) i++;
-    int hit = i < n;
-    if (!hit && n < cap) n++;
-    if (i == cap) i--;
-    for (; i; i--) me->yrun_sigs[i] = me->yrun_sigs[i - 1];
-    me->yrun_sigs[0] = sig;
-    me->yrun_nsig = n;
-    return hit;
+    me->yrun_nsig = n < cap ? n : cap;
+    uint64_t next = sig;
+    for (unsigned i = 0; i < me->yrun_nsig; i++) {
+        uint64_t old = me->yrun_sigs[i];
+        me->yrun_sigs[i] = next;
+        if (old == sig) return 1;
+        next = old;
+    }
+    if (me->yrun_nsig < cap) me->yrun_sigs[me->yrun_nsig++] = next;
+    return 0;
 }
 
 static void thr_yield(thr_t *me, const uint64_t *regs) {
@@ -1039,7 +1040,7 @@ static void thr_yield(thr_t *me, const uint64_t *regs) {
     uint64_t y0 = now_ns(), sig = 0xcbf29ce484222325ull;
     for (int i = 19; i <= 28; i++) sig = (sig ^ regs[i]) * 0x100000001b3ull;
     int continuing = me->yrun_svc && me->yrun_svc + 1 == me->nsvc;
-    int known = yrun_match(me, sig, 4, continuing);
+    int known = yrun_match(me, sig, 0, continuing);
     int moved = continuing && !known;
     if (!known) me->yrun_t0 = y0;
     me->nyield++; me->yrun_svc = me->nsvc;
@@ -1101,7 +1102,7 @@ static void poll_wait_end(int64_t ns, int64_t r, const uint64_t *regs, uint64_t 
         uint64_t sig = poll_mix(poll_mix(0xcbf29ce484222325ull, target), regs[30]);
         for (int i = 19; i <= 28; i++) sig = poll_mix(sig, regs[i]);
         int continuing = me->yrun_svc && me->yrun_svc + 1 == me->nsvc && now - me->poll_ret <= SPIN_GAP_NS;
-        if (!yrun_match(me, sig, 2, continuing)) me->yrun_t0 = now;
+        if (!yrun_match(me, sig, 1, continuing)) me->yrun_t0 = now;
         me->yrun_svc = me->nsvc;
         uint64_t backoff = yield_backoff_ns(now - me->yrun_t0);
         if (backoff) {
