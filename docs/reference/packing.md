@@ -764,6 +764,14 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Check:** the log line `Home: <n> game(s) checked in <ms> ms`. 37 games on an AYN Thor (Android 13): a restart 15.2 s before the Manifest change, 2.8 s after it; an app update with the same rewriter 26.0 s and 4.8 s. `dm/tools/tests/test_nx.py` (damaged archives are refused as before), `test_android_home_checks.py`.
 - **Found on:** an AYN Thor after the update to 0.4.1 Preview; a launcher mechanism, for every game from an `.nx`.
 
+### Home is built again during its checks and the controller lands on the top row (Android)
+
+- **Symptom:** after an app update with another shader chain, Home shows the small ring on some games, then builds all its tiles again seconds after the start, and the controller's focus is on a button at the top right instead of the row of games.
+- **Cause:** two. Home's own check of a game with an older shader library puts it into the line of quick shader checks (`Ondevice.sampledKeep`), and `sampleTick` built Home again whenever that line changed, which also started every game's check over. A rebuild (`refresh`) removes the focused tile; Android then gives the focus to the first button of the top row, and `startSelection` took it back only when nothing had the focus.
+- **Fix:** a change of the line updates the tiles in place (`updateTick`); a game whose quick check ended is checked again on its own tile (`TileInfo.recheck`). Every rebuild notes the selected game and whether the focus was on the tiles or the buttons under them before it removes them, and puts both back; a focus on the top row stays there.
+- **Check:** `dm/tools/tests/test_android_home_checks.py` (the source only). Not yet run on a phone.
+- **Found on:** the first start of 0.4.1 Preview after an update, on an AYN Thor with a controller; a launcher mechanism, for every game with an older shader library.
+
 ## Diagnostic reports
 
 ### A large log can retain key material after redaction
