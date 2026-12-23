@@ -29,7 +29,7 @@ def generate(ids, out):
     seeds = []
     # Optional profile macros: a row without the key takes the host's default (the game_profile.h lines the key omits)
     defaults = {'DLSS_INPUT_LOWER_DIV': '0', 'DLSS_INPUT_UPPER_DIV': '0',
-                'PLACE_PART_MB': '0', 'LOW_RAM_ADDR_NOPLACE': '0',
+                'PLACE_PART_MB': '0', 'LOW_RAM_ADDR_NOPLACE': '0', 'LOW_RAM_TEX_SOFT': '0',
                 'TWB_TARGET_W': '0', 'TWB_TARGET_H': '0', 'TWB_TARGET_FORMAT': '0', 'TWB_TARGET_FLAGS': '0',
                 'WINDOW_TABLE': '{{"", 0, 0, {0}, {0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {{0, 0, 0, 0}}, 0, {0}, 0, 0, {{0, 0, 0, {0}}}}}',
                 'NWINDOW_TABLE': '0', 'XFB_GS': '0'}

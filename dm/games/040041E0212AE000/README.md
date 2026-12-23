@@ -38,7 +38,7 @@ Played with the Android app on the AYN Odin 3 (Adreno 830, 24 GB), on the phone'
 
 - **Pack (resolved, #566).** The Vulkan build for v262144 now translates all 2,976 shaders, including the 31 task and 31 mesh programs previously excluded by [the delta manifest](vk_delta.tsv). The tested gameplay route made no mesh draws, so rendering on that path remains unverified.
 - **Choices.** Docked (1080p) and Handheld from the `graphics_scale` rows, and the Upscaler row (`dlss_standin`): see [Graphics on Android](#graphics-on-android).
-- **Starter set.** [shader_first.tsv](shader_first.tsv): the 391 shaders a first start with no library asked for, from one run on the phone's driver. Without a library the picture is black for the whole first route while they build.
+- **Starter set.** [shader_first.tsv](shader_first.tsv): 393 shaders. The original 391 keys came from a first start without a library. Race entry on v262144 also requested the particle pair `ec41166d4d5a8ca0` and `0eec1ef78f99a784`. Seeding both avoids starting translation for that pair while the race loads. Without a library the picture is black for the whole first route while they build.
 - **Not in the profile.** A prewarm seed: the key lists of runs on both drivers (254 pipelines) were made and play their keys back in 0.1 s; the seed is a binary file built from them.
 
 ### Graphics on Android
@@ -68,6 +68,8 @@ Measured on build `454aab61` (2026-12-04, one race a mode, the same route; the l
 
 ## Rendering and memory
 
+**Android, v262144 on AYN Thor (12 GB).** Race entry placed 17 pools of 128 MiB and reached 2,355 MiB of images. Just before the stall the Normal zone had 9,955 free pages (39 MiB) and Movable had 563,057 (2.15 GiB). With all 393 starter keys, both drivers still stalled. Placing pools by parts saved only 16 MiB at the title screen. The profile uses `low_ram_tex_soft on` because full-detail compressed textures exceed this device's budget during the load. Omitting their finest mip saved 980 MiB across the first 128 eligible images. This keeps 1080p output and costs texture detail on smaller devices. The 24 GB Odin 3 keeps full detail.
+
 The race evaluates DLSS at 960x540 to 1920x1080; the shared MetalFX temporal scaler answers it. The window's captured surface is 3840x2160. Resident memory settled around 6.7–7.0 GB during the first race; GPU allocation about 6.3–6.6 GB, with no sustained growth over the observed interval. On the M6 above, the final run's frame-3000 sample reports frame time p50 34.19 ms (about 29 fps), p95 59.81 ms; GPU time p50 20.30 ms, p95 32.77 ms. This is a diagnostic run with the Metal HUD, shader/pipeline recording and frame captures, not a controlled performance benchmark; the capture at frame 2400 caused a roughly one-second hitch. No performance optimization or comparison against a correctly rendered earlier build is claimed.
 
 ## Validation
@@ -85,6 +87,10 @@ The v262144 targeted scan now reads 445 of 3,355 files. Its tables and shader pa
 The v262144 full scan on the AYN Thor matched the profile and found [555 shader source files](shader_files.tsv).
 
 ## Found on this game
+
+- [Race entry stalls with free memory in the Movable zone](../../../docs/reference/memory.md#race-entry-stalls-with-free-memory-in-the-movable-zone-android) (Android).
+
+- [Cached placeholder views after image eviction](../../../docs/reference/rendering.md#cached-placeholder-views-after-image-eviction-android) (Android, v262144, AYN Thor). At race entry with the 391-shader starter layer, the system driver read through a stale image view in `vkUpdateDescriptorSets` six milliseconds after 36 images were evicted. The fault at `vulkan.adreno.so+0x1eb72c` read offset `0x48` from `0x7ffffff`. The dump did not identify which view failed, so the link to this cache is inferred.
 
 - [Android APK size with one shared host](../../../docs/reference/packing.md#the-android-apk-exceeds-100-mib-with-one-shared-host) (resolved).
 
@@ -106,7 +112,7 @@ The v262144 full scan on the AYN Thor matched the profile and found [555 shader 
 
 ## Open
 
-- **Open, v262144 on AYN Thor (Android 13).** With a 391-shader starter layer and on-demand compilation, the 0.4.1 test build reached the menu, then crashed on the system driver at race entry. Android killed a packer process under critical memory pressure. The replay thread later read `0x8000047` inside `vulkan.adreno.so` at `+0x1eb72c`, under `vkUpdateDescriptorSets`. The matching host symbols lead through `vka_dispatch`, `bind_sets` and `sets_push` after `set_no_nulls`. The failing descriptor and the relationship to memory pressure are unknown. With the same starter keys on 0.4.0, the device stopped responding during race entry. A matching native crash has not been confirmed.
+- **Open, 0.4.0 on AYN Thor (Android 13).** With the original 391 starter keys, the device stopped responding during race entry. A matching native crash has not been confirmed.
 - **Current, full library.** The 0.4.1 test build entered the race on the system driver and Turnip v27.0.0-R3 using the 0.4.0 test settings (2,976 prebuilt shaders, 720p, Strong RAM saver and file-backed shader and texture pools). These runs do not isolate which setting matters.
 
 - Later courses, a complete race, multiplayer, online modes and frame generation have not been tested.

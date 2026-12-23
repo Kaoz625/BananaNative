@@ -412,6 +412,13 @@ class LowRam(unittest.TestCase):
             self.assertNotEqual(rc, 0, rows)
             self.assertIn(msg, out, rows)
 
+    def test_low_ram_tex_soft(self):
+        for value, flag in [('on', 1), ('off', 0)]:
+            self.assertIn(f'#define DM_GAME_LOW_RAM_TEX_SOFT {flag}', self.macros(f'low_ram_tex_soft\t{value}\n'))
+        rc, out = header('low_ram_tex_soft\tyes\n')
+        self.assertNotEqual(rc, 0)
+        self.assertIn('low_ram_tex_soft must be on or off', out)
+
     def test_addr_noplace(self):   # on / off only (vka_mem.c mtl_addr_noplace); it counts as a low-RAM key for the device line (vka_tex.c vka_low_ram)
         self.assertEqual(self.macros('low_ram_addr_noplace\ton\n')[0], '#define DM_GAME_LOW_RAM_ADDR_NOPLACE 1')
         self.assertEqual(self.macros('low_ram_addr_noplace\toff\n')[0], '#define DM_GAME_LOW_RAM_ADDR_NOPLACE 0')
