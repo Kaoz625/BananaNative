@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nso_match import validate_stub
 
 spec = importlib.util.spec_from_file_location('xc3ns2_patches', Path(__file__).resolve().parents[2] / 'games/040074F013262001/patches.py')
+assert spec is not None and spec.loader is not None
 patch = importlib.util.module_from_spec(spec); spec.loader.exec_module(patch)
 
 BASE = 0x1000000
