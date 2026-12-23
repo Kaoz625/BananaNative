@@ -525,6 +525,7 @@ public final class MainActivity extends Activity {
         ImageView mark;   // the corner badge: an update waits, or the game needs something before it plays
         Ui.Action act;   // what the game needs first (check sets its label and click), else Play
         Runnable update;   // the update the game can do without, null: none
+        Runnable recheck;   // checks this game again on its tile (check), null: no check
         TileInfo(String name, TextView st, View.OnClickListener open) { this.name = name; this.st = st; this.open = open; }
     }
 
@@ -1390,7 +1391,8 @@ public final class MainActivity extends Activity {
     private final Runnable updateRun = this::updateTick;
     private String updateDone;
     // ---- The quick shader check (Ondevice.sampledKeep, SampleQueue): on Home its pack's tile shows the corner ring with the check's progress (updateTick; its words are the ring's
-    // description), on the game's page a card with the bar and Skip (GameSettings.shaderCheckCard). Home is rebuilt when the line changes, a check starts, ends or is skipped ----
+    // description), on the game's page a card with the bar and Skip (GameSettings.shaderCheckCard). When the line changes the tiles stay: their words follow (updateTick), and a
+    // game whose check ended is checked again on its tile. Home's own checks put the games into the line, so building it again would start all of them over ----
     private final java.util.Set<TextView> sampleSeen = new java.util.HashSet<>();   // tiles that showed the quick check of the shaders
     private String sampleSig = "";
     private final Runnable sampleRun = this::sampleTick;
@@ -1398,7 +1400,11 @@ public final class MainActivity extends Activity {
     private void sampleTick() {
         updateUi.removeCallbacks(sampleRun);
         if (!resumed) return;
-        if (!Ondevice.sampleSignature().equals(sampleSig)) { refresh(); return; }   // a check started, ended, was skipped, or the line moved: the tiles are built again
+        if (!Ondevice.sampleSignature().equals(sampleSig)) {   // a check started, ended, was skipped, or the line moved
+            if (gameBox == null) { refresh(); return; }   // Home is away: it is built again when it comes back
+            sampleSig = Ondevice.sampleSignature();
+            updateTick();
+        }
         if (Ondevice.sampleAny()) updateUi.postDelayed(sampleRun, 2000);
     }
 
@@ -1406,6 +1412,7 @@ public final class MainActivity extends Activity {
         updateUi.removeCallbacks(updateRun);
         if (!resumed || updating.isEmpty()) return;
         boolean done = false;
+        List<TextView> ended = new ArrayList<>();   // tiles whose quick check of the shaders ended
         for (java.util.Map.Entry<TextView, Game> e : updating.entrySet()) {
             if (e.getKey().getParent() == null) continue;   // a card of an older list
             Game g = e.getValue();
@@ -1420,7 +1427,7 @@ public final class MainActivity extends Activity {
             }
             if (j == null && sampleSeen.remove(e.getKey())) {   // the quick check ended: kept (the library is this version's: the card is checked again, "Ready") or not (the update goes on as before)
                 if (Pack.libraryOf(new File(g.packDir)) != null) Toast.makeText(this, PrepareText.SHADERS_UP_TO_DATE(), Toast.LENGTH_SHORT).show();
-                done = true;
+                ended.add(e.getKey());
                 continue;
             }
             if (j == null) {   // no update runs for this card: say why instead of "updating" with no count
@@ -1441,7 +1448,23 @@ public final class MainActivity extends Activity {
             state(e.getKey(), ShaderLibs.updatingText(java.util.Locale.getDefault(), j.shadersDone(), j.shadersTotal(), Job.etaText(j.shadersEta()), !s.equals("running")), R.color.bn_leaf, s.equals("running") ? ST_SOFT | ST_WORKING : ST_SOFT);
         }
         if (done) { refresh(); return; }   // the new library is in: the cards' states are checked again ("Ready")
+        for (TextView st : ended) {
+            updating.remove(st);
+            TileInfo ti = tileOf(st);
+            if (ti != null && ti.recheck != null) ti.recheck.run();
+        }
         updateUi.postDelayed(updateRun, 2000);
+    }
+
+    /** The tile whose state st is (artTile: the state is in the tile's hidden column), null: none */
+    private static TileInfo tileOf(TextView st) {
+        for (android.view.ViewParent p = st.getParent(); p instanceof View; p = p.getParent()) if (((View) p).getTag() instanceof TileInfo) return (TileInfo) ((View) p).getTag();
+        return null;
+    }
+
+    private static boolean inside(View v, View box) {
+        for (Object p = v; p instanceof View; p = ((View) p).getParent()) if (p == box) return box != null;
+        return false;
     }
 
     private void pickSound() {
@@ -1467,6 +1490,11 @@ public final class MainActivity extends Activity {
             merged = true;
             new Thread(() -> { if (Game.collapse(this)) runOnUiThread(() -> { if (!isFinishing()) refresh(); }); }, "nx-list-merge").start();
         }
+        // Built again under the player (a job started, a cover changed): the same game stays selected, and a controller that was on the tiles or the buttons under them stays on
+        // it. Read before the views go: Android then gives the focus to the first button of the top row
+        View focus = getCurrentFocus();
+        boolean onTiles = inside(focus, gameBox) || inside(focus, about), asked = keepSelected != null;
+        if (!asked && selected() != null && selected().game != null) keepSelected = selected().game.orderId();
         gameBox.removeAllViews();
         selectedTile = null;
         aboutUpdate();
@@ -1492,7 +1520,7 @@ public final class MainActivity extends Activity {
             noFocusTint(gameBox);
             boolean first = !tilesShown;
             tilesShown = true;
-            if (addFab != null) addFab.post(() -> { if (addFab.isAttachedToWindow() && !addFab.isInTouchMode() && (first || getCurrentFocus() == null)) addFab.requestFocus(); });
+            if (addFab != null) addFab.post(() -> { if (addFab.isAttachedToWindow() && !addFab.isInTouchMode() && (first || onTiles || getCurrentFocus() == null)) addFab.requestFocus(); });
             aboutUpdate();
             hintUpdate();
             return;
@@ -1510,12 +1538,12 @@ public final class MainActivity extends Activity {
             if (prep && Ondevice.shows(g)) workTile(t);
             if (g.orderId().equals(keepSelected)) keep = layoutNow == HomeLayout.ROW ? t : (View) t.getParent();   // the grid's and the list's item holds the tile
         }
-        startSelection(row);
-        if (keep != null) {   // after a move the selection stays on the moved game and the row scrolls to it (once the tiles are laid out)
+        startSelection(row, onTiles);
+        if (keep != null) {   // the selection stays on the game (a move: the moved one) and the row scrolls to it (once the tiles are laid out)
             final View moved = keep;
-            if (!moved.isInTouchMode()) moved.requestFocus();
+            if (!moved.isInTouchMode() && (asked || onTiles || inside(getCurrentFocus(), gameBox))) moved.requestFocus();   // a controller on the top row stays there
             selectTile(moved, false);
-            gameBox.postDelayed(() -> { if (moved.isAttachedToWindow()) selectTile(moved, true); }, 250);
+            gameBox.postDelayed(() -> { if (moved.isAttachedToWindow() && selectedTile == moved) selectTile(moved, true); }, 250);
         }
         keepSelected = null;
         if (moveId != null && keep != null) { keep.setTranslationY(-dp(10)); keep.setScaleX(1.06f); keep.setScaleY(1.06f); keep.setTranslationZ(dp(12)); }   // the lifted game
@@ -1558,6 +1586,7 @@ public final class MainActivity extends Activity {
             d.dismiss();
             if (w == Prefs.SORT_OWN && Prefs.gameOrderOwn(this).isEmpty()) Prefs.gameOrderOwn(this, GameOrder.write(orderedIds()));
             Prefs.homeSort(this, w);
+            selectedTile = null;   // a new order starts at its first game
             refresh();
         }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
@@ -1787,8 +1816,8 @@ public final class MainActivity extends Activity {
      * window's default focus (setFocusedByDefault; Add game is when there is no game: refresh). Out of touch mode, the first build since the screen was made (the
      * app opened) moves the focus to the first game even when the window already gave it to another view; a later build only when nothing has the focus
      */
-    private void startSelection(ViewGroup row) {
-        boolean first = !tilesShown;
+    private void startSelection(ViewGroup row, boolean focus) {
+        boolean first = !tilesShown || focus;
         tilesShown = true;
         if (gameBox != null) noFocusTint(gameBox);   // the tiles were made after the page was
         for (int k = 0; k < row.getChildCount(); k++)
@@ -1980,7 +2009,14 @@ public final class MainActivity extends Activity {
         // The action a state needs (check sets its label and click), else Play: the main button under the row and the controller's A run it (primary)
         Ui.Action act = Ui.action(this, 0, "", Ui.Kind.PRIMARY, v -> launch(g));
         ((TileInfo) c.getTag()).act = act;
-        check(g, st, act, meta, (TileInfo) c.getTag());
+        TileInfo info = (TileInfo) c.getTag();
+        info.recheck = () -> {
+            while (meta.getChildCount() > 1) meta.removeViewAt(1);   // the chips of the last check
+            info.update = null;
+            shaderProgress.remove(st);
+            check(g, st, act, meta, info);
+        };
+        check(g, st, act, meta, info);
         return c;
     }
 
@@ -2024,7 +2060,7 @@ public final class MainActivity extends Activity {
             addTile(row, c);
             if (d[1].startsWith("Setting up")) workTile(c);   // the sample of a game being prepared: a ring that goes round
         }
-        startSelection(row);
+        startSelection(row, false);
     }
 
     /** Why a game cannot start as it is, in a few words (unfinished or busy pack code, another game build, no current shader library), and whether Prepare fixes it */
@@ -2152,11 +2188,8 @@ public final class MainActivity extends Activity {
         Background.CODE.clear();
         checks.clear();
         checksShown.clear();
-        checksAll = 0;
-        checksFrom = android.os.SystemClock.elapsedRealtime();
         checksSlow = false;
         updateUi.removeCallbacks(checksReveal);
-        updateUi.postDelayed(checksReveal, 800);
         checksSay();
     }
 
@@ -2189,8 +2222,14 @@ public final class MainActivity extends Activity {
      * hashes the modules (Background.CODE)
      */
     private void check(Game card, TextView st, Ui.Action play, LinearLayout info, TileInfo ti) {
-        checks.add(ti);
-        checksAll++;
+        if (checks.isEmpty()) {   // the first of a round: all of Home's, or one tile's again (TileInfo.recheck)
+            checksAll = 0;
+            checksFrom = android.os.SystemClock.elapsedRealtime();
+            checksSlow = false;
+            updateUi.removeCallbacks(checksReveal);
+            updateUi.postDelayed(checksReveal, 800);
+        }
+        if (checks.add(ti)) checksAll++;
         Background.STATE.add(ti, () -> {
             Game g = Folders.repack(this, card);   // a remembered pack folder that is gone: the usual search instead (app storage first)
             // An APK update whose shaders did not change: the pack's older library becomes this version's by its header (Pack.restamp), before anything else is decided
@@ -2209,7 +2248,7 @@ public final class MainActivity extends Activity {
                 if (problem == null) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);
                 else if (problem.onDemand) state(st, problem.label, R.color.bn_leaf, ST_HIDDEN);   // Play starts it; the layer builds the shaders as it runs
                 else if (problem.playable && !problem.prepare) state(st, PrepareText.READY_OLDER(), R.color.bn_leaf, ST_SOFT);   // not a dump: nothing is updated on the phone (the page says where new ones come from)
-                else if (problem.playable && Ondevice.sampling(new File(g.packDir))) { state(st, PrepareText.CHECKING_SHADERS(), R.color.bn_leaf, ST_SOFT | ST_WORKING); updating.put(st, g); updateTick(); updateUi.removeCallbacks(sampleRun); updateUi.postDelayed(sampleRun, 2000); }   // the quick check of the older library (Ondevice.sampledKeep): the card follows it
+                else if (problem.playable && Ondevice.sampling(new File(g.packDir))) { state(st, PrepareText.CHECKING_SHADERS(), R.color.bn_leaf, ST_SOFT | ST_WORKING); updating.put(st, g); sampleSeen.add(st); updateTick(); updateUi.removeCallbacks(sampleRun); updateUi.postDelayed(sampleRun, 2000); }   // the quick check of the older library (Ondevice.sampledKeep): the card follows it
                 else if (problem.playable && Pack.shaderLayerFills(new File(g.packDir), g.titleId, Prefs.layerEnv(this, g.titleId))) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);   // the layer builds what the older library lacks: no "update" to nag about
                 else if (problem.playable && !Pack.deltaAutomatic(new File(g.packDir), g.titleId)) state(st, Tx.s(R.string.home_ready_update), R.color.bn_accent, ST_SOFT);   // an optional shader update (no manifest row, or a large delta): the game's page offers it (GameSettings.shaderUpdateCard)
                 else if (problem.playable && !Prefs.autoShaderUpdate(this) && !Ondevice.busy(this)) state(st, Tx.s(R.string.home_ready_update), R.color.bn_accent, ST_SOFT);   // Update shaders automatically is off: nothing started, the game's page updates them

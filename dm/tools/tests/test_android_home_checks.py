@@ -49,6 +49,20 @@ class HomeChecks(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.startswith('ok '), r.stdout)
 
+    def test_the_shader_check_line_does_not_build_home_again(self):
+        """Home's own checks put games into the line: a rebuild for it started all of them over and took the controller off the tiles"""
+        main = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+        tick = re.search(r'private void sampleTick\(\).*?\n    \}\n', main, re.S).group(0)
+        self.assertEqual(re.findall(r'.*refresh\(\).*', tick), [tick[tick.index('            if (gameBox == null)'):].split('\n', 1)[0]])
+        self.assertIn('ti.recheck.run()', main)
+
+    def test_a_rebuild_keeps_the_selected_game_and_the_focus(self):
+        main = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+        refresh = main[main.index('void refresh() {'):]
+        self.assertLess(refresh.index('boolean onTiles = inside(focus, gameBox)'), refresh.index('gameBox.removeAllViews()'))
+        self.assertLess(refresh.index('keepSelected = selected().game.orderId()'), refresh.index('gameBox.removeAllViews()'))
+        self.assertIn('startSelection(row, onTiles)', refresh)
+
     def test_verdict_is_not_tied_to_the_install_time(self):
         code = (SRC / 'PackCheck.java').read_text(encoding='utf-8')
         self.assertIn('Verdict.stamp(id.toString(), judge)', code)
