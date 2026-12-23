@@ -174,7 +174,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         root.addView(panel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         controls.openSettings = panel::open;
         combo = new PadPanel.Combo(Prefs.panelPad(this, id));   // Settings › Controller: in-game panel
-        panel.padButtons(PadPanel.confirmBack(Prefs.padMap(this, id), Prefs.xboxButtons(this, id) == 2 ? 2 : 0));   // the game's own A and B, as the host maps them from this start
+        panelMap = Prefs.padMap(this, id);
+        panelSwapAB = Prefs.xboxButtons(this, id) == 2;
         panel.onOpen = this::releaseGameInput;
         // The layout editor needs the whole screen: the panel closes, and Paused (over the controls: its first tap would continue the game) hides while it is open;
         // the game stays paused
@@ -2206,11 +2207,28 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         deviceAxes.remove(id);
     }
     @Override public void onInputDeviceRemoved(int id) {
-        Native.deviceRemoved(id); deviceAxes.remove(id);
+        Native.deviceRemoved(id); deviceAxes.remove(id); panelBindings.remove(id);
         if (padMotion != null) padMotion.detach(id);
         if (order != null) order.removed(id);
         if (pads.remove(id)) controls.setGamepad(!pads.isEmpty());
     }
+    private String panelMap;
+    private boolean panelSwapAB;
+    private final android.util.SparseArray<int[]> panelBindings = new android.util.SparseArray<>();
+
+    // A controller can open the drawer before it has sent a key to the game.
+    // Match input_android.c take() and device_map() even in that case.
+    int[] panelButtons(int id) {
+        int[] buttons = panelBindings.get(id);
+        if (buttons == null) {
+            InputDevice d = InputDevice.getDevice(id);
+            String key = d != null ? PadMap.deviceKey(d.getVendorId(), d.getProductId(), d.getName()) : "";
+            buttons = PadPanel.confirmBack(panelMap, Prefs.padMapForDevice(this, key), panelSwapAB, odinLabelled(id));
+            panelBindings.put(id, buttons);
+        }
+        return buttons;
+    }
+
     private void padConnected(int id) {
         if (!pads.add(id)) return;
         InputDevice d = InputDevice.getDevice(id);
@@ -2220,7 +2238,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (rumble != null) rumble.route(id);
         if (padMotion != null) padMotion.attach(id);
     }
-    @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); }
+    @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); panelBindings.remove(id); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (panel == null) return super.dispatchKeyEvent(e);   // no host for this game (onCreate): only the message is shown

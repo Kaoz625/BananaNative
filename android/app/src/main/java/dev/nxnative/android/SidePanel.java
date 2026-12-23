@@ -156,7 +156,12 @@ final class SidePanel extends FrameLayout {
     }
 
     /** The controller's confirm and back keys (PadPanel.confirmBack: the buttons that are the Switch's A and B in this game) */
-    void padButtons(int[] cb) { confirm = cb[0]; back = cb[1]; }
+    private void padButtons(KeyEvent e) {
+        if (!(act instanceof GameActivity)) return;
+        int[] cb = ((GameActivity) act).panelButtons(e.getDeviceId());
+        confirm = cb[0];
+        back = cb[1];
+    }
 
     /** The drawer shows: the game gets no pad input (GameActivity) */
     boolean isOpen() { return open || menuOpen; }
@@ -419,6 +424,7 @@ final class SidePanel extends FrameLayout {
      * Every key but Back is the drawer's: false lets Back through
      */
     boolean padKey(KeyEvent e) {
+        padButtons(e);
         int k = e.getKeyCode();
         if (k == KeyEvent.KEYCODE_BACK) return false;   // the activity's Back (back())
         padUse();
@@ -612,6 +618,7 @@ final class SidePanel extends FrameLayout {
      */
     private AlertDialog padDialog(AlertDialog d) {
         d.setOnKeyListener((di, k, e) -> {
+            padButtons(e);
             if (k != confirm && k != back) return false;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 if (k == back) di.cancel();
