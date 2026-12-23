@@ -45,15 +45,20 @@ def _overwrites_reg(module, addr, names):
     return bool(written & names) and not (read & names)
 
 
-def _compares_with(fn, target):
+def _compares_with(fn, target, site):
     """True when fn forms target's address (adrp xN; add xN,xN,#lo) and then compares with it (cmp xM,xN or cmp xN,xM), as before a copy of target inlined in place of a virtual call."""
     for i, w in enumerate(fn.words[:-1]):
         rd = w & 31
         if rd == 31 or w & 0x9f000000 != 0x90000000 or fn.words[i + 1] & 0xffc003ff != 0x91000000 | rd << 5 | rd: continue
         page = (fn.start + 4 * i & ~0xfff) + (_signed((w >> 5 & 0x7ffff) << 2 | w >> 29 & 3, 21) << 12)
         if page + (fn.words[i + 1] >> 10 & 0xfff) != target: continue
-        for u in fn.words[i + 2:i + 6]:
+        # A later comparison or a redefined register cannot identify this inlined site.
+        for j in range(i + 2, min(i + 6, site // 4)):
+            u = fn.words[j]
+            if _is_branch_or_call(u): break
             if u & 0xfffffc1f == 0xeb00001f | rd << 16 or u & 0xffe0ffff == 0xeb00001f | rd << 5: return True
+            at = fn.start + 4 * j
+            if rd in _fn_written_regs(fn.module, at, at + 4)[1][0]: break
     return False
 
 
@@ -283,7 +288,7 @@ def find_frame_step(fn):
         if 4 * i + 4 in fade_fn.branch_targets(): continue
         fade_hits.append((fade_fn, (4 * i - s, base, dst)))
     # The function itself: the one hit every other hit's function compares a virtual call's target with (1.5.0 inlined it into its caller).
-    owners = [hit for hit in fade_hits if all(other is hit or _compares_with(other[0], hit[0].start) for other in fade_hits)]
+    owners = [hit for hit in fade_hits if all(other is hit or _compares_with(other[0], hit[0].start, other[1][0]) for other in fade_hits)]
     if len(owners) != 1:
         raise MatchError(f'{len(fade_hits)} D-pad menu fade sites in main (need one function and its inlined copies)')
     (fade_fn, fade_info), = owners
