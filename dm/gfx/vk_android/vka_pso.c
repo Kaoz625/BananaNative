@@ -2853,12 +2853,17 @@ static void retire_pipelines(const VkPipeline *retired, const uint64_t *uses, si
 }
 static unsigned age_bucket(uint64_t age) { return age < TRIM_AGES ? (unsigned)age : TRIM_AGES - 1; }
 
-static uint64_t pipeline_rank(gval *g, uint64_t now, unsigned interval, unsigned keep, int pressure, uint64_t available, size_t *fresh) {
+static uint64_t pipeline_rank(gval *g, uint64_t now, unsigned interval, unsigned keep, int pressure,
+                              uint64_t available, size_t *fresh, uint64_t done, unsigned *pending) {
     uint64_t used = atomic_load_explicit(&g->used, memory_order_relaxed);
     uint64_t age = vkpg_pipeline_age(now, used, interval);
     if (pressure && (vkpg_keep_fresh(age, g->created, used, available) ||
                      vkpg_keep_rebuilt(age, g->rebuilt, available) ||
                      age < vkpg_reuse_window(available, g->large, g->slow, g->reused, g->rebuilt, g->small))) return 0;
+    if (pressure && keep == 1 && vkpg_pending_use(age, g->last_fence, done)) {
+        (*pending)++;
+        return 0;
+    }
     if (pressure && age == 1 && g->large && g->created == used && keep == 1) {
         if (!*fresh) return 0;
         (*fresh)--;
@@ -2874,6 +2879,9 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
     uint64_t uses[TRIM_BATCH];
     int track = V.qcom_old && map == &g_gfx;
     int pressure = track && interval == 1;
+    // Use the same completed fence in both passes over the map.
+    uint64_t done = pressure ? vka_done() : 0;
+    unsigned pending = 0, ignored = 0;
     if (map->n > (size_t)limit) {
         size_t aged[TRIM_AGES] = {0};
         // Apply the same quota in map order to both the histogram and selection.
@@ -2885,7 +2893,7 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
             if (!g || !g->p) continue;
             live++;
             if (g->busy || g->optimizing) continue;
-            uint64_t age = pipeline_rank(g, epoch, interval, min_age, pressure, available, &fresh);
+            uint64_t age = pipeline_rank(g, epoch, interval, min_age, pressure, available, &fresh, done, &pending);
             aged[age_bucket(age)]++;
         }
         if (live > (size_t)limit) {
@@ -2899,7 +2907,7 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
             for (size_t i = 0; i < map->cap && nr < target; i++) {
                 gval *g = map->e[i].val;
                 if (!g || !g->p || g->busy || g->optimizing) continue;
-                unsigned rank = age_bucket(pipeline_rank(g, epoch, interval, min_age, pressure, available, &fresh));
+                unsigned rank = age_bucket(pipeline_rank(g, epoch, interval, min_age, pressure, available, &fresh, done, &ignored));
                 if (rank < age_cutoff) continue;
                 if (pressure && rank == age_cutoff) {
                     if (!ties) continue;
@@ -2918,12 +2926,12 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
         }
     }
     pthread_mutex_unlock(&g_mu);
-    if (pressure && nr) {
+    if (pressure && (nr || pending)) {
         static unsigned reports;
         int log_limit = VKA_ENV("DM_VK_PREWARM_WHY", 64);
         if (log_limit > 0 && reports++ < (unsigned)log_limit)
-            VLOG("graphics pressure frame %llu: %zu retired of %zu live at %llu MiB available, keep %u",
-                 (unsigned long long)epoch, nr, live, (unsigned long long)available, min_age);
+            VLOG("graphics pressure frame %llu: %zu retired of %zu live at %llu MiB available, keep %u, %u still in flight",
+                 (unsigned long long)epoch, nr, live, (unsigned long long)available, min_age, pending);
     }
     retire_pipelines(retired, track ? uses : NULL, nr, live, type, limit);
 }

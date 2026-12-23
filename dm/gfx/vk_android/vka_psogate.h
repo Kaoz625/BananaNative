@@ -331,6 +331,12 @@ static inline uint64_t vkpg_retire_rank(uint64_t age, unsigned keep, int large, 
 }
 
 enum { VKPG_GFX_PRESSURE_TARGET = 64 };
+// Evicting a handle still referenced by a recent submission cannot return
+// memory yet. A second lookup would allocate another handle in the meantime.
+// Only wait through the next replay frame, even on a stalled queue.
+static inline int vkpg_pending_use(uint64_t age, uint64_t fence, uint64_t done) {
+    return age == 1 && fence > done;
+}
 // Do not retire a freshly compiled scene as soon as the next submission
 // starts. Under critical pressure the previous frame is eligible again.
 static inline int vkpg_keep_fresh(uint64_t age, uint64_t created, uint64_t last, uint64_t available_mb) {

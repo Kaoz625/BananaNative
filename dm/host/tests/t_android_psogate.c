@@ -108,6 +108,9 @@ int main(void) {
     CHECK(vkpg_reuse_window(2048, 0, 0, 1, 0, 0) == 4, "low headroom shortens reuse");
     CHECK(vkpg_reuse_window(2560, 0, 1, 1, 0, 0) == 16, "expensive active state");
     CHECK(vkpg_reuse_window(3072, 0, 1, 1, 1, 0) == 32, "bounded rebuild window");
+    CHECK(vkpg_pending_use(1, 23, 22), "do not duplicate a live handle during a burst");
+    CHECK(!vkpg_pending_use(1, 23, 23) && !vkpg_pending_use(2, 23, 22) &&
+          !vkpg_pending_use(1, 0, 0), "completed, older and never-bound handles remain reclaimable");
     CHECK(vkpg_keep_rebuilt(7, 1, 2048) && !vkpg_keep_rebuilt(8, 1, 4096), "bounded retention after a rebuild");
     CHECK(!vkpg_keep_rebuilt(2, 0, 2048) && !vkpg_keep_rebuilt(2, 1, 2047), "only proven reuse above the reserve");
     CHECK(vkpg_fresh_quota(1535, 128) == 128 && vkpg_fresh_quota(1536, 128) == 32, "emergency and low headroom");
