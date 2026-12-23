@@ -50,6 +50,63 @@ class Memu(unittest.TestCase):
                 for name in re.findall(r'VKA_MEMU_\w+', src.read_text()):
                     self.assertIn(name, abi, '%s uses %s' % (src.name, name))
 
+    @unittest.skipUnless(shutil.which('c++'), 'needs a C++ compiler')
+    def test_batch_allocations(self):
+        # Exercise the helper source directly, with serial equivalents of the GPU
+        # atomics. SPIR-V validation cannot tell whether two draw ranges overlap.
+        src = (VKA / 'memu/memu_common.glsl').read_text()
+        body = src[src.index('uint allocGroups('):].replace('inout uint ', 'uint &')
+        harness = r"""
+#include "vka_memu_abi.h"
+#include <algorithm>
+#include <cassert>
+using std::min;
+using std::max;
+using uint = unsigned;
+struct { uint first, n, cap; } pc = {0, 2, 36};
+uint r[4 * VKA_MEMU_REC_WORDS], ctl[2];
+uint atomicAdd(uint &u, uint v) { uint old = u; u += v; return old; }
+void atomicMax(uint &u, uint v) { u = max(u, v); }
+uint atomicCompSwap(uint &u, uint cmp, uint v) { uint old = u; if (old == cmp) u = v; return old; }
+""" + body + r"""
+int main() {
+    // A task payload, then an indexed draw whose vertices and indices fit exactly.
+    uint tasks = 1;
+    assert(allocGroups(tasks, 5, 1) == 0);
+    r[VKA_MEMU_R_FLAGS] = VKA_MEMU_F_INDEXED;
+    r[VKA_MEMU_R_VW] = 4;
+    r[VKA_MEMU_R_VSTRIDE] = 8;
+    r[VKA_MEMU_R_PSTRIDE] = 6;
+    r[VKA_MEMU_R_DRAWV] = 6;
+    place(0, 2);
+    assert(r[VKA_MEMU_R_TOTAL] == 2 && r[VKA_MEMU_R_VBASE] == 8);
+    assert(r[VKA_MEMU_R_PBASE] == 24 && r[VKA_MEMU_R_DRAW] == 12);
+    assert(ctl[VKA_MEMU_CTL_ASKED] == 36 && ctl[VKA_MEMU_CTL_OVERFLOW] == 0);
+    // A fresh batch keeps submission feedback and has the entire arena again.
+    pc.first = 2;
+    uint base = pc.first * VKA_MEMU_REC_WORDS;
+    r[base + VKA_MEMU_R_FLAGS] = VKA_MEMU_F_INTERLEAVED;
+    r[base + VKA_MEMU_R_VSTRIDE] = 12;
+    r[base + VKA_MEMU_R_MAXV] = 2;
+    r[base + VKA_MEMU_R_VW] = 4;
+    place(base, 4);
+    assert(r[base + VKA_MEMU_R_TOTAL] == 3 && r[base + VKA_MEMU_R_PBASE] == 8);
+    assert(ctl[VKA_MEMU_CTL_ASKED] == 48 && ctl[VKA_MEMU_CTL_OVERFLOW] == ~2u);
+    // A large count must never wrap and let later work overwrite earlier output.
+    uint n = ~0u;
+    allocGroups(n, 12, 12);
+    assert(!n && ctl[VKA_MEMU_CTL_ASKED] == ~0u);
+    n = 1;
+    allocGroups(n, 4, 4);
+    assert(!n);
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            exe = Path(td) / 'alloc'
+            subprocess.run(['c++', '-std=c++17', '-I', str(VKA), '-x', 'c++', '-', '-o', str(exe)],
+                           input=harness, text=True, check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_switches_documented(self):
         env = (REPO / 'docs/env_switches.tsv').read_text()
         for name in ('DM_VK_MESH_EMU', 'DM_VK_MESH_EMU_MB'):

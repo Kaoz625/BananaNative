@@ -70,6 +70,11 @@ static int convert(const uint32_t *w, size_t nw, int gl, const char *tag, vka_me
 // A batch's entries matched to the draws replayed (vka_memu_order.h): a record met twice in one look-ahead (one command list called for the depth prepass, then for
 // the colour pass, another program bound between) has an entry per meeting, taken in order; the old lookup (the record's first entry) gave the second meeting the first's
 static void t_order(void) {
+    CHECK(vka_memu_next_limit(128, 0) == 128, "no overflow");
+    CHECK(vka_memu_next_limit(128, ~17u) == 9, "split the actual oversized batch");
+    CHECK(vka_memu_next_limit(9, ~17u) == 9, "an older submission does not shorten batches again");
+    CHECK(vka_memu_next_limit(9, ~2u) == 1, "two draws can run separately");
+    CHECK(vka_memu_next_limit(9, ~1u) == 9, "one oversized draw cannot be split at a draw boundary");
     static const char rec[4] = {0};   // three draw records: a, b, c
     const void *a = &rec[0], *b = &rec[1], *c = &rec[2];
     vka_memu_order o; vka_memu_order_reset(&o);

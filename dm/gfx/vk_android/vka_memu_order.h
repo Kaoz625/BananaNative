@@ -13,6 +13,13 @@
 #include <stdint.h>
 
 enum { VKA_MEMU_ORDER_MAX = 128 };
+// A fenced arena reports the smallest multi-draw batch that overflowed, complemented
+// so the GPU can use atomicMax against a zeroed word. Older submissions can finish
+// after we already shortened the walk. Never halve the new limit for stale feedback.
+static inline int vka_memu_next_limit(int limit, uint32_t overflow) {
+    uint32_t n = ~overflow;
+    return n >= 2 && n <= (uint32_t)limit ? (int)((n + 1) / 2) : limit;
+}
 typedef struct { const void *p[VKA_MEMU_ORDER_MAX]; int n, next; } vka_memu_order;   // the records in walk order; next: the replay's cursor
 
 static inline void vka_memu_order_reset(vka_memu_order *o) { o->n = o->next = 0; }
