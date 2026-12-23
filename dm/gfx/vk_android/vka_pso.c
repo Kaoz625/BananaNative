@@ -2542,7 +2542,7 @@ static void rank_request(gval *g, vka_shader *const sh[VKA_NSTAGE], const vka_gk
         if (!pw_identity(kind, s5, (uint32_t)(len - offsetof(gkey_full, k)), &r)) return;
         rank_use *u = &g_run[i];
         u->hash = vka_pw_hash(&r, k);
-        u->first = (uint32_t)vka_frame();
+        u->first = (uint32_t)vka_exec_frame();
         if (g_prior && kind == VKA_PW_GFX) {
             const vkpr_row *row = vkpr_find(g_prior, u->hash);
             if (row && !row->age && row->first != UINT32_MAX) atomic_store(&g_hint, ((uint64_t)u->first << 32) | (row->first + 1));
@@ -2601,10 +2601,13 @@ static inline VkPipeline gval_use(gval *g) {
         if (fence > g->last_fence) g->last_fence = fence;
     }
     if (g->activity) {
-        uint64_t frame = vka_frame();
+        uint64_t frame = vka_exec_frame();
         if (frame != g->last_frame) {
             g->last_frame = frame;
-            atomic_fetch_add_explicit(&g->activity->frames, 1, memory_order_relaxed);
+            // Priority counts up to 300 distinct frames per key. A scene can
+            // reuse only existing pipelines between two periodic saves.
+            uint32_t seen = atomic_fetch_add_explicit(&g->activity->frames, 1, memory_order_relaxed);
+            if (seen < 300 && !(seen & (seen - 1))) atomic_store(&g_rank_dirty, 1);
         }
     }
     uint64_t epoch = gfx_clock();

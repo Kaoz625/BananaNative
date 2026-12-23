@@ -24,6 +24,17 @@ Build time sums individual library calls across both runs. These can overlap gam
 
 **Adaptive retirement (1.9.0, current).** On the same system driver at frame 600 the new run built 903 pipelines for 638 distinct requests with 29.6 seconds in graphics lookups of 1 ms or more. Sampled KGSL peaked at 2718 MiB. Of 812 retirements, 265 were requested again and 167 of those returned within eight frames. In an intermediate run, 697 of 861 rebuilds followed retirement below 2 GiB available. The final run stayed above 2 GiB. Headroom and scene mix varied, so the effect of the [low-memory retention window](../../../docs/reference/memory.md#graphics-pipeline-memory-during-scene-changes-on-older-qualcomm-drivers-android) remains open.
 
+**Recipe comparison (1.9.0, 2026-12-23).** Two test APKs from the same source differed only in the draw table. Each start used a fresh copy of the same save, Turnip R4 cache, key list and 1,058-row history on an Adreno 740 with 2× LSFG and a five-second hold. The same input script entered Mario Bros. Circuit. Counts below cover launch through replay checkpoint 3,900. Graphics time sums lookups of at least 1 ms. Slow lookups took at least 16 ms.
+
+| Run | Recipes | Ready at first use | Slow graphics | Graphics time | Slow compute |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A1 | 626 | 760/1,011 | 62 | 7,383 ms | 1 |
+| B1 | 837 | 731/849 | 16 | 2,517 ms | 0 |
+| B2 | 837 | 741/925 | 31 | 4,021 ms | 1 |
+| A2 | 626 | 716/899 | 61 | 8,888 ms | 0 |
+
+Both 837-recipe runs had fewer slow graphics lookups and lower lookup time. The scenes varied. Of 678 shared keys in the four final timing snapshots after excluding stale and unchanged prior rows, only one belonged to the additional recipes. Its recorded wait stayed below 1 ms. On those 678 keys the four runs had 3, 5, 3 and 3 slow lookups respectively. The aggregate difference cannot be assigned entirely to recipe coverage. No device xruns or pipeline failures were reported. B2 recorded two extra queue underruns at frame 2,080 with no slow lookup in that interval.
+
 **Race stalls and playback (1.9.0, open, 2026-12-23).** On an Adreno 740 with Turnip R4, 2× LSFG and a five-second startup hold, a three-lap Mario Bros. Circuit run reached the results screen with 688 draw recipes. At frame 9,000, 794 of 1,159 distinct graphics pipelines were ready on first use. All 96 graphics lookups of at least 16 ms were accounted for.
 
 | Reason | Lookups | Total time |

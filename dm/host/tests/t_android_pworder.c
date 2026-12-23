@@ -320,6 +320,19 @@ static void test_learn(void) {
     CHECK(vkpr_fits(0, 3000, 0) && vkpr_fits(2400, 3000, 4), "sample jobs and admit exact fit");
     CHECK(!vkpr_fits(2500, 3000, 4) && vkpr_fits(2500, 3000, 6), "adjust to measured throughput");
     CHECK(!vkpr_fits(3001, 3000, 0), "no budget underflow");
+    vkpr_row expensive = {.first = 301, .frames = 1, .build_us = 100000};
+    vkpr_row cheap = {.first = 298, .frames = 1};
+    CHECK(vkpr_start(&expensive) == 295 && vkpr_priority(&expensive) < vkpr_priority(&cheap),
+          "start costly draws across a window boundary");
+    CHECK(vkpr_start(&(vkpr_row){.first = 1, .blocked_us = UINT32_MAX}) == 0 &&
+          vkpr_start(&(vkpr_row){.first = 500, .build_us = UINT32_MAX}) == 380, "bounded compile lead");
+    vkpo_item pending = {.kind = VKA_PW_GFX, .first = 302, .priority = vkpr_priority(&expensive)};
+    vkpo_queue near = {.items = &pending, .n = 1, .limit = 1};
+    vkpr_cursor edge = {0};
+    CHECK(!vkpr_follow(&near, &edge, 301, 0, &picked) && vkpr_follow(&near, &edge, 301, 0, &picked),
+          "a shifted draw remains reachable by its actual first use");
+    vkpr_row warm = vkpr_update(expensive, (vkpr_row){.frames = 2, .build_us = 30}, 600);
+    CHECK(warm.build_us == 100000, "a driver cache hit retains the measured compile cost");
     vkpr_row prior = {.first = 1000, .frames = 4, .blocked_us = 60000, .skips = 8};
     CHECK(!vkpr_update(prior, (vkpr_row){0}, 550).age, "menu exit preserves later scene");
     CHECK(vkpr_update(prior, (vkpr_row){0}, 1500).age == 1, "unused history loses priority");
@@ -345,6 +358,16 @@ static void test_learn(void) {
     CHECK(q.items[0].off == off[4], "filter retains original history offset");
     CHECK(vkpr_filter(&q, buf, 1, 0) == 4 && q.n == 1 && q.limit == 1 && q.items[0].kind == VKA_PW_CS,
           "exclude wrong vertex mode before applying budget");
+    vkpo_free(&q);
+
+    // A replacement draw list after a game update retains only exact matches.
+    memcpy(f->rows, out, 3 * sizeof *out);
+    vkpr_seal(f, 3, uuid);
+    keys[4] += 100;  // The mesh prefix and compute suffix put this record at off[3].
+    make_list(buf, kinds, keys, 6);
+    CHECK(vkpo_init(&q, buf, 6, 3, 1, 1, 1), "updated queue");
+    CHECK(vkpr_order(&q, buf, f) == 2, "updated shader loses its old timing");
+    CHECK(q.items[1].off == off[4] && q.items[2].off == off[2], "unchanged draws retain priority");
     vkpo_free(&q);
     free(f);
 }

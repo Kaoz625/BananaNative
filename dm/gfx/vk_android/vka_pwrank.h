@@ -71,16 +71,29 @@ static inline const vkpr_row *vkpr_find(const vkpr_file *f, uint64_t hash) {
 }
 static inline uint32_t vkpr_max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 // Merge once per launch, always against the original snapshot. A cache hit
-// gradually discounts the cold cost. Quitting in the menu does not age a race.
+// gradually discounts frame-path stalls. Quitting in the menu does not age a race.
 static inline vkpr_row vkpr_update(vkpr_row prior, vkpr_row run, uint64_t frame) {
     if (!run.frames) {
         if (frame > (uint64_t)prior.first + VKPR_WINDOW) prior.age++;
         return prior;
     }
     run.blocked_us = vkpr_max(run.blocked_us, prior.blocked_us / 2);
-    run.build_us = vkpr_max(run.build_us, prior.build_us / 2);
+    // Warm driver-cache hits say little about the cost of a cold build.
+    // Keep that high-water mark while the exact key and device UUID match.
+    // The blocking and skip penalties above and below still decay.
+    run.build_us = vkpr_max(run.build_us, prior.build_us);
     run.skips = vkpr_max(run.skips, prior.skips / 2);
     return run;
+}
+// Estimate when compilation must start to finish before first use at 60 Hz.
+// Preserve the observed frame for scene alignment. Never reach further back
+// than the existing lookahead, even for an outlier or a corrupt duration.
+enum { VKPR_AHEAD = 120 };
+static inline uint32_t vkpr_start(const vkpr_row *r) {
+    uint64_t us = vkpr_max(r->blocked_us, r->build_us);
+    uint32_t lead = (uint32_t)(us * 60 / 1000000);
+    if (lead > VKPR_AHEAD) lead = VKPR_AHEAD;
+    return r->first > lead ? r->first - lead : 0;
 }
 // Window first, then observed frame-path stalls, skipped draws, build cost
 // and recurrence. Unknown records keep their relative order. Never mix the
@@ -89,7 +102,7 @@ static inline uint64_t vkpr_priority(const vkpr_row *r) {
     if (!r) return UINT64_C(1) << 62;
     uint64_t cost = (uint64_t)r->blocked_us * 4 + (uint64_t)r->skips * 1000 + r->build_us +
                     (r->frames < 300 ? r->frames : 300) * 50;
-    return ((uint64_t)r->age << 62) | ((uint64_t)(r->first / VKPR_WINDOW) << 37) |
+    return ((uint64_t)r->age << 62) | ((uint64_t)(vkpr_start(r) / VKPR_WINDOW) << 37) |
            (((UINT64_C(1) << 37) - 1) - (cost < (UINT64_C(1) << 37) ? cost : (UINT64_C(1) << 37) - 1));
 }
 static inline int vkpr_item_cmp(const void *a, const void *b) {
@@ -195,7 +208,8 @@ static inline int vkpr_follow(vkpo_queue *q, vkpr_cursor *c, uint32_t hint, int 
     if (c->anchor != hint) {
         c->anchor = hint;
         c->left = 8;
-        uint64_t window = (hint - 1) / VKPR_WINDOW;
+        // A pending draw may have moved into the preceding start window.
+        uint64_t window = (vkpr_max(hint - 1, VKPR_AHEAD) - VKPR_AHEAD) / VKPR_WINDOW;
         uint32_t lo = q->head, hi = q->limit;
         while (lo < hi) {
             uint32_t mid = lo + (hi - lo) / 2;
@@ -210,8 +224,8 @@ static inline int vkpr_follow(vkpo_queue *q, vkpr_cursor *c, uint32_t hint, int 
     while (c->cursor < q->limit) {
         uint32_t i = c->cursor++;
         vkpo_item *it = &q->items[i];
-        if (it->kind != VKA_PW_GFX || (it->priority >> 37) > ((uint64_t)hint - 1 + 120) / VKPR_WINDOW) break;
-        if (it->state || it->first < hint || it->first - hint > 120) continue;
+        if (it->kind != VKA_PW_GFX || (it->priority >> 37) > ((uint64_t)hint - 1 + VKPR_AHEAD) / VKPR_WINDOW) break;
+        if (it->state || it->first < hint || it->first - hint > VKPR_AHEAD) continue;
         it->state = 1;
         q->slots[tid] = (vkpo_slot){.active = 1};
         while (q->head < q->limit && q->items[q->head].state) q->head++;
