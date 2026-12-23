@@ -494,6 +494,7 @@ static void read_layout(module_t *m, const char *dir) {
 uint8_t *dm_fps_state;
 uint32_t *dm_fps_limit_state;
 int dm_fps_variable;
+int dm_fps_elapsed_update;   // the loaded update hook measures its own elapsed time independently of the integer window rate
 static int fps_state_variable;
 int dm_fps_step_max;   // the largest step the stubs give the game (STEP_MAX in its fixups table; 0 = FSTEP_MAX): the frame step holds frames and pays back within it (hle_nvn.c)
 static const char *g_fps_mod;   // the module holding the state page (for the log)
@@ -515,6 +516,7 @@ static void oot_patches_apply(void) {
     int pool_x2 = max_res || (pool && !strcmp(pool, "1"));
     int fps_unlock = unlock && !strcmp(unlock, "1");
     uint32_t flags = (uint32_t)(max_res | pool_x2 << 1 | fps_unlock << 2);
+    dm_fps_elapsed_update = PLAT_ANDROID && g_oot_patches && fps_unlock;
     if (!g_oot_patches) {
         if (flags) LOG("[RED] Ocarina add-ons require a rewritten main with OOT_PATCHES support");
         return;

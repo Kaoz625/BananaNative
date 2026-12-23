@@ -11,6 +11,8 @@
 #define DM_FPS_NVMODE_ROWS 1
 #define DM_TEST_PIN 1   // sead_pin runs on the Mac here, so the start-up path of the pin is tested, not only sead_pin_wanted
 #include "../hle_fpslock.c"
+static int movie_hz;
+int dm_movie_hz(void) { return movie_hz; }
 #include <assert.h>
 #include <math.h>
 #include <sys/mman.h>
@@ -22,8 +24,9 @@ module_t *g_mod = test_modules;
 int g_nmod;
 static int writes;
 void dm_guest_write_prepare(void *p, size_t n) { (void)p; assert(n == 1 || n == 4 || n == 8); writes++; }
-static void (*g_ctl_gate)(uint64_t *, int), (*g_sead_gate)(uint64_t *, int), (*g_vm_iv_gate)(uint64_t *, int), (*g_vm_mode_gate)(uint64_t *, int);
+static void (*g_float_gate)(uint64_t *, int), (*g_ctl_gate)(uint64_t *, int), (*g_sead_gate)(uint64_t *, int), (*g_vm_iv_gate)(uint64_t *, int), (*g_vm_mode_gate)(uint64_t *, int);
 void gate_obs_set(int id, void (*fn)(uint64_t *, int)) {
+    if (id == OBS_SEAD_STEP) g_float_gate = fn;
     if (id == OBS_SEAD_CTL) g_ctl_gate = fn;
     if (id == OBS_SEAD_RATE) g_sead_gate = fn;
     if (id == OBS_FPS_VMODE_IV) g_vm_iv_gate = fn;
@@ -315,6 +318,29 @@ static double run(double fps, int frames, int *lo, int *hi) {   // frames at a s
     }
     return game;
 }
+static void sead_step_check(void) {
+    assert(g_float_gate == sead_step);
+    uint64_t regs[100] = {0};
+    regs[32] = 0x123456783f800000ull;
+    regs[33] = 0x55aa;
+    nxhost_fps_decouple_set(0);
+    sead_step_at(regs, at(1));
+    nxhost_fps_decouple_set(1);
+    sead_step_at(regs, at(3));
+    assert(regs[32] == 0x123456783f800000ull);
+    sead_step_at(regs, at(3.025));
+    assert(regs[32] == 0x123456783fc00000ull && regs[33] == 0x55aa);   // 40 Hz, step 1.5
+    atomic_fetch_add(&g_presents, 2);
+    sead_step_at(regs, at(3.075));
+    assert(regs[32] == 0x123456783fc00000ull);
+    regs[32] = 0;
+    sead_step_at(regs, at(4));
+    assert(!regs[32] && !g_sr.last.tv_sec);
+    regs[32] = 0x40000000;
+    nxhost_fps_decouple_set(0);
+    sead_step_at(regs, at(6));
+    assert(regs[32] == 0x40000000);
+}
 static void sead_rate_check(void) {
     int lo, hi;
     for (int tenths = 100; tenths <= 600; tenths += 7) {   // 10 to 60 at awkward rates: the game's time follows real time within one frame's step
@@ -361,6 +387,19 @@ static void step_check(void) {
     assert(step_page(page) == 30 && dm_fps_limit_step() == 30 && nxhost_fps_limit_get() == 30);   // 2 vsyncs a frame; the limiter does not wait as well
     nxhost_fps_limit_set(45); assert(step_page(page) == 30 && dm_fps_limit_step() == 30 && nxhost_fps_limit_get() == 30);   // between whole-vsync rates: the one below
     nxhost_fps_limit_set(40); assert(step_page(page) == 30 && dm_fps_limit_step() == 30);
+    dm_fps_elapsed_update = 1;
+    dm_fps_step_fold();
+    assert(step_page(page) == 60 && dm_fps_limit_step() == 40 && dm_fps_cap_get() == 40);
+    nxhost_fps_limit_set(45);
+    assert(step_page(page) == 60 && nxhost_fps_limit_get() == 45 && dm_fps_cap_get() == 45);
+    dm_fps_target_set(30, "test");
+    assert(step_page(page) == 30 && dm_fps_limit_step() == 30);
+    dm_fps_target_set(0, "test");
+    assert(step_page(page) == 60 && dm_fps_limit_step() == 45);
+    dm_fps_target_set(60, "test");
+    nxhost_fps_limit_set(30);
+    assert(step_page(page) == 30 && dm_fps_limit_step() == 30);
+    dm_fps_elapsed_update = 0;
     nxhost_fps_limit_set(20); assert(step_page(page) == 30 && dm_fps_limit_step() == 20 && nxhost_fps_limit_get() == 20);   // the stubs see 30; the host holds 3 vsyncs
     nxhost_fps_limit_set(15); assert(step_page(page) == 60 && dm_fps_limit_step() == 0 && nxhost_fps_limit_get() == 15);   // below 20: the limiter waits, the step keeps the cap
     nxhost_fps_limit_set(0); assert(step_page(page) == 60 && dm_fps_limit_step() == 0 && nxhost_fps_limit_get() == 0);   // no limit: the cap
@@ -407,15 +446,44 @@ static void steps_check(int which) {
     nxhost_fps_limit_set(45); assert(dm_fps_limit_step() == 30); dm_fps_lock_tick(); assert(*mode == 2 && writes == 10);
     dm_fps_target_set(20, "test"); dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && *count == 3);   // the lower of the cap and the limit
     nxhost_fps_limit_set(0); dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(*mode == 0 && dm_fps_limit_step() == 0);
-    // Hold 60 fps: one step a frame where the game's own mode is 0 (it would drop to 2 steps after a long frame); the game's own 30 fps form (2) stays; off gives 0 back
-    int w = writes;
-    nxhost_fps_hold60_set(1); dm_fps_lock_tick(); assert(*mode == 1 && writes == w + 1);
-    dm_fps_lock_tick(); assert(writes == w + 1);
-    dm_fps_target_set(30, "test"); dm_fps_lock_tick(); assert(*mode == 2);   // a cap of 30 still wins
-    dm_fps_target_set(60, "test"); dm_fps_lock_tick(); assert(*mode == 1);   // back to 60: held again (the game's own was 0)
-    *mode = 2; dm_fps_lock_tick(); assert(*mode == 2);   // the game picks its own 30 fps form (three or four players): left as it is
-    *mode = 0; dm_fps_lock_tick(); assert(*mode == 1);   // and back to its 0: held again
-    nxhost_fps_hold60_set(0); dm_fps_lock_tick(); assert(*mode == 0);   // off: the game's own 0
+    // Hold 60: one refresh per present, with extra updates as time accrues.
+    for (int fps = 30; fps <= 60; fps += 5) {
+        steps_state st = {0};
+        uint64_t now = 0;
+        int total = 0;
+        for (int i = 0; i < fps * 60; i++) {
+            now = 1000000000ull + i * 1000000000ull / fps;
+            int n = steps_next(&st, now);
+            assert(n == 1 || n == 2);
+            total += n;
+        }
+        assert(total >= 3598 && total <= 3600);
+        assert(steps_next(&st, now + 2000000000ull) == 1 && st.clock.debt == 0);
+    }
+    nxhost_fps_hold60_set(1); dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && *count == 1 && dm_fps_steps_fast());
+    nxhost_fps_limit_set(45); dm_fps_lock_tick(); assert(dm_fps_limit_step() == 0 && nxhost_fps_limit_get() == 45 && dm_fps_steps_fast());
+    movie_hz = 60; dm_fps_lock_tick(); assert(dm_fps_limit_step() == 60 && !dm_fps_steps_fast() && *mode == 1);
+    movie_hz = 0; dm_fps_lock_tick(); assert(dm_fps_limit_step() == 0 && dm_fps_steps_fast());
+    nxhost_fps_limit_set(0);
+    dm_fps_target_set(30, "test"); dm_fps_lock_tick(); assert(*mode == 2 && !dm_fps_steps_fast());
+    dm_fps_target_set(60, "test"); dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && dm_fps_steps_fast());
+    *mode = 2; dm_fps_lock_tick(); assert(*mode == 2 && !dm_fps_steps_fast());
+    *mode = 0; dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && dm_fps_steps_fast());
+    movie_hz = 60; dm_fps_lock_tick(); assert(*mode == 1 && !dm_fps_steps_fast());
+    movie_hz = 0; dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && dm_fps_steps_fast());
+    nxhost_fps_hold60_set(0); dm_fps_lock_tick(); assert(*mode == 0 && !dm_fps_steps_fast());
+    // A movie consumes a picture per present. The cap comes back immediately
+    // after stop, including a change made during playback.
+    dm_fps_target_set(30, "test"); dm_fps_lock_tick(); assert(*mode == 2);
+    movie_hz = 60; dm_fps_lock_tick(); assert(*mode == 1);
+    dm_fps_target_set(20, "test"); dm_fps_lock_tick(); assert(*mode == 1);
+    movie_hz = 30; dm_fps_lock_tick(); assert(*mode == 2);
+    movie_hz = 0; dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && *count == 3);
+    dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(*mode == 0);
+    nxhost_fps_limit_set(30); movie_hz = 59; dm_fps_lock_tick(); assert(*mode == 1);
+    movie_hz = 0; dm_fps_lock_tick(); assert(*mode == 2);
+    nxhost_fps_limit_set(0); dm_fps_lock_tick(); assert(*mode == 0);
+    *mode = 2; movie_hz = 60; dm_fps_target_set(30, "test"); dm_fps_lock_tick(); assert(*mode == 2);
     munmap(base, len);
 }
 
@@ -597,6 +665,7 @@ int main(void) {
     for (int i = 0; i < 3; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { steps_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     for (int i = 0; i < 5; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { sead_ctl_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     sead_rate_check();
+    sead_step_check();
     for (int i = 0; i < 6; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { vmode_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     { pid_t p = fork(); assert(p >= 0); if (!p) { step_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     for (int i = 62; i <= 73; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { flipper_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }

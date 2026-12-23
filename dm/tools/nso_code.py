@@ -251,6 +251,29 @@ def _sead_regs(ins, which):
     return out
 
 
+def _sead_branch_kills(w, k, n):
+    """Check both exits of a conditional branch after the quotient store.
+    Accept a plain load over N on the taken path. On fallthrough follow only
+    a store, a register move and a direct call that starts by replacing N.
+    A call alone proves nothing about the callee's inputs (including x8).
+    """
+    def target(pc, bits, width):
+        sign = 1 << (width - 1)
+        return pc + ((bits ^ sign) - sign)
+
+    def replaces(pc):
+        if not 0 <= pc < len(w): return False
+        u = w[pc]
+        return u & 0xffc00000 in (0xb9400000, 0xf9400000) and u & 31 == n and _sead_rn(u) != n
+
+    if w[k] & 0xff000010 != 0x54000000 or k + 3 >= len(w): return False
+    if not replaces(target(k, w[k] >> 5 & 0x7ffff, 19)): return False
+    store, move, call = w[k + 1:k + 4]
+    if store & UIMM_M != STRW or n in (store & 31, _sead_rn(store)): return False
+    if move & 0xffe0ffe0 != 0xaa0003e0 or (move >> 16 & 31) == n: return False
+    return call >> 26 == 0x25 and replaces(target(k + 3, call & 0x3ffffff, 26))
+
+
 def sead_site(w, i, md=None, observe=False):
     """(N, M, C) when word index i is the controller's sdiv with its surroundings (the comment above), else None. w: the text's words. observe: the place is only looked
     at, so what becomes of the dividend after the sdiv does not matter, and the interval's offset in the controller comes fourth"""
@@ -282,7 +305,7 @@ def sead_site(w, i, md=None, observe=False):
         if not dead and n in wr: dead = True
         if d in wr and not stored: return None
         if stored and observe: return n, m, base, interval
-        if stored and dead: return n, m, base
+        if stored and (dead or _sead_branch_kills(w, k, n)): return n, m, base
         if any(ins.group(g) for g in (1, 2, 3, 7)): return None   # a jump, a call or a return: the window ends
     return None
 
@@ -292,6 +315,39 @@ def sead_controller(w, lo, hi, base):
     seg = w[lo:hi]
     return (any(u & LDPW0_M == LDPW0 and _sead_rn(u) == base for u in seg) and any(u & F60_M == F60 for u in seg)
             and any(u & FCVTZS_M == FCVTZS_WS for u in seg))
+
+
+OBS_SEAD_STEP = 47   # dm/host/dm.h
+
+
+def sead_step_find(img, text_end):
+    """The unique store of a 60 Hz simulation step in an opted-in framework.
+    Match the complete conversion and global address calculation. Only the
+    page, its low offset and the destination of the following call may vary.
+    """
+    w = _sead_words(img, text_end)
+    hits = []
+    # scvtf s0, s0. Both forms use x19 for the framework and x8 for the global.
+    pos = img.find(b'\x00\xd8\x21\x5e', 0, text_end)
+    while pos >= 0:
+        i = pos // 4
+        if not pos % 4 and i >= 4 and i + 2 < len(w):
+            # Interval -> float. The framework copies the same interval to
+            # its window and +0x88, then stores the float through ADRP.
+            if (w[i-4] == 0xd63f0100 and w[i-3] == 0xbd426260 and w[i-2] & 0x9f00001f == 0x90000008
+                    and w[i-1] == 0xb9008a74 and w[i+1] & 0xffc003ff == 0xbd000100
+                    and w[i+2] == 0x394a9268):
+                hits.append(pos + 4)
+            # Rate -> 60.0f / float(rate). The window setter has already
+            # selected a supported refresh rate before this calculation.
+            if (i >= 6 and i + 3 < len(w) and w[i-6] == 0xbd42c260 and w[i-5] == 0x52a84e08 and w[i-4] == 0x910bc260
+                    and w[i-3] == 0x1e270101 and w[i-2] & 0x9f00001f == 0x90000008
+                    and w[i-1] & 0xffc003ff == 0x91000108 and w[i+1] == 0x1e201820
+                    and w[i+2] == 0xbd000100 and w[i+3] >> 26 == 0x25):
+                hits.append(pos + 8)
+        pos = img.find(b'\x00\xd8\x21\x5e', pos + 1, text_end)
+    if len(hits) != 1: return None, f'expected one floating-point step store, found {len(hits)}'
+    return hits[0], None
 
 
 def sead_observe(img, text_end):

@@ -317,9 +317,11 @@ final class Profile {
         return env;
     }
 
-    /** Environment lines ("<ENV>=1") for options enabled for this profile */
-    List<String> optionsEnv(java.util.function.Predicate<String> isOptionOn) {
-        return buildOptionsEnv(options, isOptionOn);
+    /** A recommendation can apply before the pack has been rebuilt with the required hook. */
+    List<String> optionsEnv(File packDir, java.util.function.Predicate<String> isOptionOn) {
+        List<Option> supported = new ArrayList<>();
+        for (Option opt : options) if (opt.isSupported(packDir)) supported.add(opt);
+        return buildOptionsEnv(supported, isOptionOn);
     }
 
     /** Whether a pack's main.fixups.tsv has "# <marker> 1" */
@@ -340,10 +342,10 @@ final class Profile {
         String target = "# " + marker.trim();
         try (BufferedReader r = Files.newBufferedReader(f.toPath(), StandardCharsets.UTF_8)) {
             String line;
-            while ((line = r.readLine()) != null) {
+            while ((line = r.readLine()) != null && line.startsWith("#")) {
                 if (line.startsWith(target)) {
                     String[] parts = line.split("\\s+");
-                    if (parts.length >= 3 && "1".equals(parts[2])) return true;
+                    if (parts.length >= 3 && marker.trim().equals(parts[1]) && "1".equals(parts[2])) return true;
                 }
             }
         } catch (IOException e) {

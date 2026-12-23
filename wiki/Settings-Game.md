@@ -42,7 +42,7 @@ Ocarina of Time has these, each with a line saying what it does. They apply at t
 | **Unlocked frame rate** | Game logic follows real time, so speed holds when fps changes. Does not raise fps | |
 | **Keep cave walls (Qualcomm)** | Fixes walls, rocks and trees that vanish with Qualcomm's driver (Death Mountain Trail, the Deku Tree, Hyrule Field). Costs about 3 fps in the field on an Odin 3; try it if you see holes. No effect on Turnip | |
 
-Default for all: off. See the game's page in [Games](Games) for the current state.
+**Unlocked frame rate** is on by default for compatible packs. It lets you choose 40 or 45 fps without the cap rounding down to 30. The other options start off. Your saved choices take precedence. See the game's page in [Games](Games) for the current state.
 
 ### Cheats
 Every game has a **Cheats** row: import a cheat file for it. A game with cheats (some come with the app, such as Ocarina of Time's) has a **Cheats** switch (off by default) and a **Cheat files** sheet. See [Cheats](Cheats).

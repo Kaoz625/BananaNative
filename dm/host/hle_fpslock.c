@@ -11,6 +11,7 @@
 // fixups UNITY_*). Monolith's native interval controls both the wait and the simulation's elapsed-time step; monolith_fps.py recognizes reviewed engine implementations and derives its
 // global (MONOLITH_INTERVAL: Xenoblade Chronicles 2 and 3, X DE). FromSoftware's CSFlipper frame-time table is found by its readers (fps_target.py, FROMSOFT_FLIPPER_TABLE). These came from upstream nxnative (f5f6d4b5, bd979ced, 62f6a52c, 50aefc12, aa9e0ff7)
 #include "hle.h"
+#include "../gfx/nvn/nvn_fstep.h"
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <time.h>
@@ -653,6 +654,7 @@ static int vmode_row(void) { pthread_once(&g_found, lock_find); for (int r = 0; 
 static int target_ok(int t) { return t == 0 || t == 15 || t == 20 || t == 30 || t == 40 || t == 45 || t == 60; }
 static _Atomic int g_target = -1, g_target_gen; static const char *g_target_src;
 __attribute__((weak)) uint32_t *dm_fps_limit_state;
+__attribute__((weak)) int dm_fps_elapsed_update;   // loader.c, zero without a verified elapsed-time hook
 __attribute__((weak)) uint8_t *dm_fps_state;   // loader.c: the frame step state page (NULL without a frame step); the unit tests have no loader
 void dm_fps_step_fold(void);   // below: the frame limit folded into the frame step's cap
 int dm_fps_target(void) {
@@ -766,29 +768,58 @@ static int sead_rate_on(void) {
     return atomic_load(&g_decouple);
 }
 int dm_fps_decouple_on(void) { return sead_rate_on(); }   // the same setting for a game's own speed gate, read at every frame (android/mtf_speed.c: Mario Tennis Fever's draw flag)
-// The gate's work at time now (the unit tests call it with their own clock): regs x0..x29 as the gate saved them, param N | M << 5 | C << 10
-static void sead_rate_at(uint64_t *r, int param, struct timespec now) {
-    int n = param & 31, m = (param >> 5) & 31, c = (param >> 10) & 31; static int nlog;
-    if (n > 28 || m > 28 || c > 28) return;
-    int32_t interval = (int32_t)r[m];
-    g_sr.ctl = r[c];
+// The two gates share the same elapsed-time clock. Exactly one gate is
+// installed per game. A zero result leaves the game's first frame alone.
+static int sead_measure(struct timespec now, int valid) {
     uint32_t pr = atomic_load(&g_presents), frames = pr - g_sr.presents; g_sr.presents = pr;
     struct timespec last = g_sr.last; g_sr.last = now;
-    if (!last.tv_sec && !last.tv_nsec) { g_sr.last_log = now; return; }   // the first frame: its own 60 / interval
-    if (interval < 1 || interval > 8) return;   // not an interval: the game's own division
+    if (!last.tv_sec && !last.tv_nsec) { g_sr.last_log = now; return 0; }
+    if (!valid) return 0;
     double dt = (double)(now.tv_sec - last.tv_sec) + (now.tv_nsec - last.tv_nsec) / 1e9;
     if (frames > 1) dt /= frames;
     int32_t rate = sead_rate_pick(dt, &g_sr.debt);
-    r[n] = (uint32_t)(rate * interval);   // sdiv wD, wN, wM: rate * interval / interval
     g_sr.rate = rate; g_sr.frames++; g_sr.game_s += 1.0 / rate; g_sr.wall_s += dt * (frames > 1 ? frames : 1);
-    if (!nlog++) LOG("main: frame rate decoupled from the present interval: sead's controller (%#llx) hands the game the measured rate (now %d fps, interval %d) instead of 60 / interval (DM_FPS_DECOUPLE)",
-                     (unsigned long long)g_sr.ctl, rate, interval);
     double since = (double)(now.tv_sec - g_sr.last_log.tv_sec) + (now.tv_nsec - g_sr.last_log.tv_nsec) / 1e9;
     if (since >= 10) {   // the check of full speed: game time = wall time, whatever the frame rate
         LOG("main: sead rate: %.2f s of game time in %.2f s (%.1f%%), %u frames, %.1f fps, rate now %d", g_sr.game_s, g_sr.wall_s, g_sr.wall_s > 0 ? 100 * g_sr.game_s / g_sr.wall_s : 0,
             g_sr.frames, g_sr.wall_s > 0 ? g_sr.frames / g_sr.wall_s : 0, rate);
         g_sr.game_s = g_sr.wall_s = 0; g_sr.frames = 0; g_sr.last_log = now;
     }
+    return rate;
+}
+// The gate's work at time now (the unit tests call it with their own clock): regs x0..x29 as the gate saved them, param N | M << 5 | C << 10
+static void sead_rate_at(uint64_t *r, int param, struct timespec now) {
+    int n = param & 31, m = (param >> 5) & 31, c = (param >> 10) & 31; static int nlog;
+    if (n > 28 || m > 28 || c > 28) return;
+    int32_t interval = (int32_t)r[m];
+    g_sr.ctl = r[c];
+    int rate = sead_measure(now, interval >= 1 && interval <= 8);
+    if (!rate) return;
+    r[n] = (uint32_t)(rate * interval);   // sdiv wD, wN, wM: rate * interval / interval
+    if (!nlog++) LOG("main: frame rate decoupled from the present interval: sead's controller (%#llx) hands the game the measured rate (now %d fps, interval %d) instead of 60 / interval (DM_FPS_DECOUPLE)",
+                     (unsigned long long)g_sr.ctl, rate, interval);
+}
+
+// Some frameworks publish a float in sixtieths of a second after they set
+// the window interval. Change only the low word of q0 before the original
+// str s0 (entry.S). In particular, keep the window's integer divisor valid.
+static void sead_step_at(uint64_t *r, struct timespec now) {
+    float step;
+    memcpy(&step, &r[32], sizeof step);
+    if (!sead_rate_on() || !(step > 0 && step <= 60.0f / SEAD_RATE_MIN)) {
+        memset(&g_sr, 0, sizeof g_sr);
+        return;
+    }
+    int rate = sead_measure(now, 1);
+    if (!rate) return;
+    step = 60.0f / rate;
+    memcpy(&r[32], &step, sizeof step);
+}
+static void sead_step(uint64_t *r, int param) {
+    if (!PLAT_ANDROID || param) return;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    sead_step_at(r, now);
 }
 // OBS_SEAD_RATE: on the game's main thread, once a frame, before the controller's sdiv. Also holds the controller's longest interval at 1 where the interval does not
 // pace the game (sead_pin)
@@ -824,7 +855,10 @@ static void sead_rate(uint64_t *r, int param) {
     struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
     sead_rate_gate(r, param, now);
 }
-__attribute__((constructor)) static void sead_rate_attach(void) { gate_obs_set(OBS_SEAD_RATE, sead_rate); }
+__attribute__((constructor)) static void sead_rate_attach(void) {
+    gate_obs_set(OBS_SEAD_RATE, sead_rate);
+    gate_obs_set(OBS_SEAD_STEP, sead_step);
+}
 
 // Without a cap (the uncapped mode and the frame limiter's caps: presents on the host's own tick, the limiter pacing) the controller kept the game's tuning: two late
 // frames moved it to a longer interval, six frames later it tried the shortest again. Each switch back to interval 1 let the game start its next frame without waiting:
@@ -919,9 +953,24 @@ static int limit_raw(void) { int l = atomic_load(&g_fps_limit); if (l < 0) l = f
 static int limit_step(int l) { return l >= 60 ? 60 : l >= 30 ? 30 : l >= 20 ? 20 : 0; }
 // A frame interval with a mode (vmode_tick) holds a limit of 30 to 59 in the game's own 30 fps form and 60 in its own pair, so the limiter does not wait as well there; below 30
 // the form stays 30 fps and the limiter waits (0)
+static int hold60_on(void);
 int dm_fps_limit_step(void) {
     int l = limit_raw();
-    if (dm_fps_state || steps_row()) return limit_step(l);
+    if (dm_fps_state) {
+        // With an independent update clock the NVN pacer can use an exact
+        // period between one and two refreshes. Keep a lower engine cap.
+        if (dm_fps_elapsed_update && l > 30 && l < 60 && dm_fps_target() != 30) return l;
+        return limit_step(l);
+    }
+    if (steps_row()) {
+        // The wall clock limiter can pace fractional intervals while the framework catches up.
+        if (l > 30 && l < 60 && hold60_on()) {
+            int target = dm_fps_target();
+            // A 60 Hz movie still needs one present per picture.
+            if (!target || target == 60) return dm_movie_hz() >= 50 ? 60 : 0;
+        }
+        return limit_step(l);
+    }
     return vmode_row() && l >= 30 ? (l >= 60 ? 60 : 30) : 0;
 }
 // The frame step's cap in the state page (+0, float; 0 = the stubs run the game's own logic): the frame rate cap (fps_target, the in-game panel's cap) and the frame limit's
@@ -931,13 +980,16 @@ void dm_fps_step_fold(void) {
     if (!dm_fps_state) return;
     uint32_t b = __atomic_load_n((uint32_t *)dm_fps_state, __ATOMIC_RELAXED); float was; memcpy(&was, &b, sizeof was);
     int t = dm_fps_target(), l = dm_fps_limit_step(), c = t == 30 || t == 60 ? t : 0;
-    if (l && (!c || l < c)) c = l;
+    // A fractional present period still uses the stub's 60 Hz mode.
+    int rate = l > 30 ? 60 : l;
+    if (rate && (!c || rate < c)) c = rate;
     float f = c ? (c < 30 ? 30.0f : (float)c) : 0.0f;
     __atomic_store_n((uint32_t *)dm_fps_state, *(uint32_t *)&f, __ATOMIC_RELAXED);
     if (f != was || l) {
         static int n; if (n++ < 16) {
             int raw = limit_raw();
-            if (l) LOG("main: frame limit %d fps held by the frame step at %d fps (%d vsync%s a frame%s; frame rate cap %d)", raw, l, 60 / l, l == 60 ? "" : "s", raw != l ? ", the whole-vsync rate below the limit" : "", t);
+            if (l > 30 && l < 60) LOG("main: frame limit %d fps held by the NVN pacer (elapsed-time updates)", l);
+            else if (l) LOG("main: frame limit %d fps held by the frame step at %d fps (%d vsync%s a frame%s; frame rate cap %d)", raw, l, 60 / l, l == 60 ? "" : "s", raw != l ? ", the whole-vsync rate below the limit" : "", t);
             else LOG("main: frame step cap %g (%s)", f, f ? "fps" : "the game's own");
         }
     }
@@ -953,7 +1005,7 @@ int dm_fps_cap_get(void) {
 // above its floor (a slower base does not slow the game), where a game held by the limiter alone steps as it would at that rate
 int nxhost_fps_decoupled(void) {
     pthread_once(&g_found, lock_find);
-    return PLAT_ANDROID && gate_obs_present(OBS_SEAD_RATE) && sead_rate_on();   // live: the in-game panel may turn it off
+    return PLAT_ANDROID && (gate_obs_present(OBS_SEAD_RATE) || gate_obs_present(OBS_SEAD_STEP)) && sead_rate_on();   // live: the in-game panel may turn it off
 }
 static void fps_limit_wait(void) {
     if (!PLAT_ANDROID) return;   // only the Android launcher sets a frame limit
@@ -972,8 +1024,7 @@ static void fps_limit_wait(void) {
 // values; README of the game). The mode the game had is given back when the cap goes up again; one it sets meanwhile (a scene's setup) is the one given back, and the host's
 // goes in again over it while the cap holds. One frame may run the game's own pick at a change: the gate is the game's own procFrame, which reads the mode before the count
 // Hold 60 fps (DM_FPS_HOLD60=1 at start, the Android launcher's Game settings; its in-game panel live: nxhost_fps_hold60_set): with no cap below 60, where the game's own
-// mode is 0 (2 steps on a frame its work overran: a drop to 30 fps at the first long frame, Mario Kart World's free roam), the host writes mode 1, one step every frame. A long
-// frame then plays slower (one 1/60 s step for a longer frame) instead of halving the frame rate. The game's own other modes stay (2: its 30 fps form for three or four players)
+// mode is 0, keep presenting every refresh and let the framework run a second fixed update when the previous presents fell behind.
 // On a game with sead's interval controller (dm_fps_hold60_ok) the host holds the controller's longest interval at 1 instead (sead_pin): a frame that measures a little over 16.7 ms
 // no longer makes the next one last two vsyncs. The controller measures from a frame's start to the end of its GPU work, which two frames in flight stretch although each vsync
 // still gets its frame, so on a phone it flips between 60 and 30 in scenes that hold 60 (Super Mario Bros. Wonder - Nintendo Switch 2 Edition: 219 flips in 146 s)
@@ -989,21 +1040,74 @@ static int hold60_on(void) {
 // The host's frame step (hle_nvn.c fstep_hold, a game with FRAME_STEP stubs: Ocarina of Time) takes Hold 60 fps as fps_hold off: frames are not held longer than the cap's
 // vsyncs, each shown as soon as it is ready, and a late frame's time is paid back one extra step a frame (game time = real time down to 30 fps) instead of the hold going to 2
 int dm_fps_hold60(void) { return PLAT_ANDROID && hold60_on(); }
-static struct { int32_t game, mine; uint8_t ours; int nlog; } g_st[NROWS];   // ours: the mode in is the host's (mine); game: the game's own, given back
-static int steps_cap(int target) { int c = limit_step(target), l = limit_step(limit_raw()); return l && (!c || l < c) ? l : c; }
+// A count can drive both updates and the next window interval. Only detach the
+// latter while the host owns an automatic scene. Preserve the game's readback.
+static _Atomic int g_steps_fast;
+int dm_fps_steps_fast(void) { return atomic_load(&g_steps_fast); }
+typedef struct {
+    int32_t game, mine;
+    int ours, nlog;
+    uint64_t object, last_ns, start_ns;
+    unsigned frames, updates;
+    nvn_fstep clock;
+} steps_state;
+static steps_state g_st[NROWS];
+static int steps_next(steps_state *s, uint64_t now) {
+    double shown = s->last_ns ? (now - s->last_ns) * 60e-9 : 0;
+    if (!s->last_ns) {
+        s->start_ns = now;
+        s->frames = s->updates = 0;
+    } else {
+        s->frames++;
+        s->updates += s->clock.step;
+        if (now - s->start_ns >= 10000000000ull) {
+            LOG("main: fixed steps: scheduled %u updates in %u frames over %.3f s", s->updates, s->frames, (now - s->start_ns) * 1e-9);
+            s->start_ns = now;
+            s->frames = s->updates = 0;
+        }
+    }
+    // A load or suspension must not produce a burst of double updates.
+    if (!s->last_ns || shown >= FSTEP_STALL) s->clock = (nvn_fstep){ .smax = 2 };
+    s->last_ns = now;
+    return nvn_fstep_next(&s->clock, shown, shown, 1, 1, 0, 0);
+}
+static int steps_cap(int target) { int c = limit_step(target), l = dm_fps_limit_step(); return l && (!c || l < c) ? l : c; }
 static void steps_tick(const lock_t *L, int r, int target, const char *src) {
     uint64_t obj = row_obj(L); int32_t cur, cnt;
-    if (!obj || !rd(obj + L->scale, &cur, sizeof cur) || !rd(obj + L->field, &cnt, sizeof cnt)) return;   // not made yet
+    if (!obj || !rd(obj + L->scale, &cur, sizeof cur) || !rd(obj + L->field, &cnt, sizeof cnt)) {
+        g_st[r] = (steps_state){0};
+        atomic_store(&g_steps_fast, 0);
+        return;
+    }
+    if (obj != g_st[r].object) g_st[r] = (steps_state){ .object = obj };
     int c = steps_cap(target), n = c ? 60 / c : 1, want = n == 2 ? 2 : STEPS_HOLD;
     int32_t *mode = (int32_t *)(uintptr_t)(obj + L->scale), *count = (int32_t *)(uintptr_t)(obj + L->field);
-    if (g_st[r].ours && cur != g_st[r].mine) g_st[r].ours = 0;   // the game set its own since (a scene's setup): that is the one to give back
+    if (g_st[r].ours && cur != g_st[r].mine) { g_st[r].ours = 0; g_st[r].last_ns = 0; }   // the game set its own since (a scene's setup): that is the one to give back
     if (!g_st[r].ours) g_st[r].game = cur;
-    if (n <= 1) want = hold60_on() && g_st[r].game == 0 ? 1 : -1;   // 60 or no cap: the game's own mode, or one step a frame where its own is 0 (Hold 60 fps)
+    // This framework consumes one movie picture per present even when it takes
+    // multiple simulation steps. A host-imposed two-step mode starves the audio
+    // stream of a 60 Hz movie. Leave the game's own multiplayer mode alone.
+    int hold = n == 1 && g_st[r].game == 0 && hold60_on();
+    int movie = (hold || n > 1) && g_st[r].game != 2 ? dm_movie_hz() : 0;
+    int fast = hold && !movie;
+    if (movie >= 50) { c = 60; n = 1; want = 1; }
+    else if (movie >= 25 && n > 2) { c = 30; n = 2; want = 2; }
+    else {
+        movie = 0;
+        if (n <= 1) want = hold ? 1 : -1;
+    }
+    if (fast) {
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        n = steps_next(&g_st[r], (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec);
+        want = STEPS_HOLD;
+    } else g_st[r].last_ns = 0;
+    atomic_store(&g_steps_fast, fast);
     if (want >= 0) {
         if (want == STEPS_HOLD && cnt != n) { dm_guest_write_prepare(count, sizeof *count); __atomic_store_n(count, n, __ATOMIC_RELAXED); }   // the count before the mode that keeps it
         if (cur != want) {
             dm_guest_write_prepare(mode, sizeof *mode); __atomic_store_n(mode, want, __ATOMIC_RELAXED); g_st[r].ours = 1; g_st[r].mine = want;
-            if (g_st[r].nlog < 16) { g_st[r].nlog++; LOG("main: %s %d a frame at %d fps: its mode %d → %d (%s%s%s)", L->what, n, c ? c : 60, cur, want, src, want == 1 ? ", hold 60 fps" : "", c != limit_step(target) ? "; held by the frame limit" : ""); }
+            if (g_st[r].nlog < 16) { g_st[r].nlog++; LOG("main: %s %d a frame at %d fps: its mode %d → %d (%s%s%s)", L->what, n, c ? c : 60, cur, want, src, movie ? ", movie playback" : fast ? ", hold 60 fps with fixed updates" : want == 1 ? ", hold 60 fps" : "", !movie && c != limit_step(target) ? ", held by the frame limit" : ""); }
         }
     } else if (g_st[r].ours) {
         dm_guest_write_prepare(mode, sizeof *mode); __atomic_store_n(mode, g_st[r].game, __ATOMIC_RELAXED); g_st[r].ours = 0;
