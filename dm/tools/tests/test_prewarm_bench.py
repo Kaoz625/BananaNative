@@ -27,11 +27,30 @@ class Benchmark(unittest.TestCase):
         self.assertEqual(result["after"]["parts_used"], 4)
         self.assertEqual(result["after"]["parts_built"], 6)
 
+    def test_stall_intervals(self):
+        startup = "audio underruns at replay frame 1: 4 since previous check, 0 slow lookups, preparation 0\n"
+        hit = "pipeline stall frame 30: graphics 48.2 ms, unseen shaders, shaders a b, new libraries 0x6\n"
+        late = "audio underruns at replay frame 31: 1 since previous check, 2 slow lookups, preparation 0\n"
+        cs = "pipeline stall frame 345: compute 19.1 ms, exact record, shader a\n"
+        _, frames = bench.samples(HEADER + startup + hit * 2 + late + STATS + cs + STATS.replace("frame 300", "frame 600"))
+        self.assertEqual(frames[300]["logged_underruns"], 5)
+        self.assertEqual(frames[300]["underruns_with_slow_lookups"], 1)
+        self.assertEqual(frames[300]["logged_stalls"], {"graphics unseen shaders": {"count": 2, "ms": 96.4}})
+        self.assertEqual(frames[600]["logged_stalls"]["compute exact record"]["ms"], 19.1)
+
+    def test_device_xruns(self):
+        line = "audio #0: 2 AAudio xruns since previous report\n"
+        result = bench.compare(HEADER + STATS, HEADER + line * 2 + STATS)
+        self.assertNotIn("device_xruns", result["before"])
+        self.assertEqual(result["after"]["device_xruns"], 4)
+        self.assertIsNone(result["after"]["underruns"])
+
     def test_retirement(self):
-        line = "graphics retirement: 70 retired, 32 demanded again, 4 large, 15 within 8 frames, 11 retired below reserve\n"
+        line = "graphics retirement: 70 retired, 32 demanded again, 4 large, 15 within 8 frames, 11 retired below reserve, 122.5 ms rebuilding\n"
         result = bench.compare(HEADER + STATS, HEADER + line + STATS)
         self.assertNotIn("rebuilds", result["before"])
         self.assertEqual(result["after"]["rebuilds"], 32)
+        self.assertEqual(result["after"]["rebuild_ms"], 122.5)
         self.assertEqual(result["after"]["critical_rebuilds"], 11)
 
     def test_common_frame(self):

@@ -25,9 +25,22 @@ def samples(log):
     snapshots = {}
     graphics = scheduling = None
     allocations = set()
+    stalls = {}
+    audio_checks = audio_with_stalls = 0
     for line in log.splitlines():
-        if m := re.search(r'prepare: the game goes on .*after ([\d.]+) s', line):
+        if m := re.search(r'pipeline stall frame (\d+): (graphics|compute) ([\d.]+) ms, ([^,]+),', line):
+            key = f'{m[2]} {m[4]}'
+            n, ms = stalls.get(key, (0, 0))
+            stalls[key] = (n + 1, ms + round(float(m[3]) * 10))
+        elif m := re.search(r'audio underruns at replay frame (\d+): (\d+) since previous check, (\d+) slow lookups', line):
+            audio_checks += int(m[2])
+            if int(m[3]):
+                audio_with_stalls += int(m[2])
+            current.update(logged_underruns=audio_checks, underruns_with_slow_lookups=audio_with_stalls)
+        elif m := re.search(r'prepare: the game goes on .*after ([\d.]+) s', line):
             current['hold_s'] = float(m[1])
+        elif m := re.search(r'audio #\d+: (\d+) AAudio xruns since previous report', line):
+            current['device_xruns'] = current.get('device_xruns', 0) + int(m[1])
         elif m := re.search(r'in these (\d+), (\d+) underruns', line):
             if not current['audio_callbacks']:
                 current['first_audio_underruns'] = int(m[2])
@@ -42,6 +55,8 @@ def samples(log):
         elif m := re.search(r'graphics retirement: (\d+) retired, (\d+) demanded again, (\d+) large, (\d+) within 8 frames, (\d+) retired below reserve', line):
             current.update(retired=int(m[1]), rebuilds=int(m[2]), large_rebuilds=int(m[3]),
                            quick_rebuilds=int(m[4]), critical_rebuilds=int(m[5]))
+            if timing := re.search(r'([\d.]+) ms rebuilding', line):
+                current['rebuild_ms'] = float(timing[1])
         elif m := re.search(r'prewarm scene: (\d+) registered pairs tried in ([\d.]+) ms', line):
             current.update(scene_pairs=int(m[1]), scene_ms=float(m[2]))
         elif m := re.search(r'prewarm graphics: \d+ prepared, (\d+) ready at first use, \d+ in progress, (\d+) distinct requests, ([\d.]+) ms in lookups >=1 ms, (\d+) lookups', line):
@@ -52,6 +67,8 @@ def samples(log):
             if parts := re.search(r'prepared shader parts used (\d+)/(\d+)', line):
                 current.update(parts_used=int(parts[1]), parts_built=int(parts[2]))
             if graphics and scheduling:
+                if stalls:
+                    current['logged_stalls'] = {k: dict(count=n, ms=ms / 10) for k, (n, ms) in stalls.items()}
                 snapshots[int(m[1])] = dict(current, **graphics, **scheduling, builds=int(m[2]), failed=int(m[3]))
             graphics = scheduling = None
     return base, snapshots

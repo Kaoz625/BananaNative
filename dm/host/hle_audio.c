@@ -357,7 +357,7 @@ static uint32_t aa_feed_target(int on, int host_out, int low_latency, int32_t bu
     if (on < 0 ? host_out || !slow : !on) return 0;
     return (b < FEED_MIN_BURST && !low_latency ? FEED_MIXER : b) + RATE / 200;
 }
-struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
+struct aa_out { AAudioStream *s; aout *a; int rate, ch, xruns; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
                 int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; };   // the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
     struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CHUNK * FEED_MAXCH];
@@ -472,6 +472,7 @@ static aaudio_result_t aa_open(struct aa_out *o) {
     aaudio_result_t r = aa_try(o, RATE);
     if (r != AAUDIO_OK) { aaudio_result_t r0 = r; r = aa_try(o, 0); if (r == AAUDIO_OK) LOG("[RED] audio #%d: no 48 kHz stream (%s): resampling to the device's rate", o->a->id, AAudio_convertResultToText(r0)); }
     if (r != AAUDIO_OK) { LOG("[RED] audio #%d: AAudio cannot open an output stream (%s)", o->a->id, AAudio_convertResultToText(r)); atomic_store(&o->lost, 1); return r; }
+    o->xruns = 0;
     o->rate = AAudioStream_getSampleRate(o->s);
     if (o->rate != RATE) {
         rs_init(&o->rs, RATE, o->rate, o->ch);
@@ -590,16 +591,29 @@ static uint64_t wd_stall_ns(void) {
     }
     return ns;
 }
-typedef struct { audio_stats stats; int id, ch; } audio_report;
+typedef struct { audio_stats stats; int id, ch, xruns; } audio_report;
 // Both consumers hold g_aos_lock. A local copy owns every log argument, so a slow log cannot hold up registry changes or retain a closed output.
 static int stats_take(aout *a, audio_report *r) {
     if (!atomic_load_explicit(&a->st_pending, memory_order_acquire)) return 0;
-    *r = (audio_report){a->st_report, a->id, a->ch};
+    *r = (audio_report){a->st_report, a->id, a->ch, -1};
+#if PLAT_ANDROID
+    // A filled guest queue can still miss a device deadline. Sample here
+    // under the stream lifetime lock, never in the real-time callback.
+    struct aa_out *o = a->au;
+    if (o && o->s) {
+        int n = AAudioStream_getXRunCount(o->s);
+        if (n >= 0) {
+            r->xruns = n >= o->xruns ? n - o->xruns : n;
+            o->xruns = n;
+        }
+    }
+#endif
     atomic_store_explicit(&a->st_pending, 0, memory_order_release);
     return 1;
 }
 static void stats_log(const audio_report *r) {
     const audio_stats *s = &r->stats;
+    if (r->xruns >= 0) LOG("audio #%d: %d AAudio xruns since previous report", r->id, r->xruns);
     if (s->held) LOG("audio #%d: %llu callbacks held during graphics preparation", r->id, (unsigned long long)s->held);
     LOG("audio #%d device callbacks %llu: %u–%u frames each, %.1f blocks queued on average at callback; in these %llu, %llu underruns, %.1f ms zero-padded", r->id,
         (unsigned long long)s->calls, s->fmin, s->fmax, (double)s->qsum / s->count, (unsigned long long)s->count,

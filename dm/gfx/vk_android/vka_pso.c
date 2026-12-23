@@ -326,6 +326,7 @@ static _Atomic int g_pair_probe;
 static char g_rank_path[1120];
 static _Atomic uint32_t g_run_n, g_early, g_late, g_ready, g_slow;
 static _Atomic uint64_t g_blocked_ns;
+static _Atomic uint64_t g_rebuild_ns;
 static _Atomic uint32_t g_retired, g_rebuilds, g_rebuild_large, g_rebuild_soon, g_rebuild_critical;
 static _Atomic uint64_t g_hint;
 static _Atomic uint32_t g_followed, g_cs_slow, g_pace_backoffs;
@@ -490,9 +491,9 @@ void mtl_pso_line(char *out, size_t n) {
                    atomic_load(&g_ready), atomic_load(&g_early), atomic_load(&g_late), seen,
                    atomic_load(&g_blocked_ns) / 1e6, atomic_load(&g_slow));
     if (V.qcom_old && atomic_load(&g_retired))
-        VLOG("graphics retirement: %u retired, %u demanded again, %u large, %u within 8 frames, %u retired below reserve",
+        VLOG("graphics retirement: %u retired, %u demanded again, %u large, %u within 8 frames, %u retired below reserve, %.1f ms rebuilding",
              atomic_load(&g_retired), atomic_load(&g_rebuilds), atomic_load(&g_rebuild_large),
-             atomic_load(&g_rebuild_soon), atomic_load(&g_rebuild_critical));
+             atomic_load(&g_rebuild_soon), atomic_load(&g_rebuild_critical), atomic_load(&g_rebuild_ns) / 1e6);
     if (seen) VLOG("prewarm scheduling: %u predicted picks, %u cadence backoffs, %u compute lookups >=16 ms",
                    atomic_load(&g_followed), atomic_load(&g_pace_backoffs), atomic_load(&g_cs_slow));
     int k = snprintf(out, n, "%llu graphics + %llu compute pipelines (%llu failed, %llu compute (program, layout) pairs not made for shared memory, %llu on the frame path), %llu set layouts, %.0f ms creating", (unsigned long long)g_ngfx, (unsigned long long)g_ncs,
@@ -2436,6 +2437,9 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
     }
     if (kept) atomic_fetch_add(&g_as_kept, 1);
     gfx_build(g, len, sh, lay, k, prewarm, 0, t_make);
+    // Evicted handles on these drivers always rebuild synchronously, even
+    // when the user has disabled the device-local timing history.
+    if (!prewarm && V.qcom_old && g->rebuilt) atomic_fetch_add(&g_rebuild_ns, now_ns() - t_make);
     *made = 1;
     return g;
 }
@@ -2563,7 +2567,7 @@ static void rank_request(gval *g, vka_shader *const sh[VKA_NSTAGE], const vka_gk
                     const char *why = g->rebuilt ? "evicted" : !made ? (g->pw ? "waiting for prewarm" : "waiting for async") :
                         vkpr_reason(g_pw_load, g_pw_load_len, &r, k);
                     VLOG("pipeline stall frame %llu: graphics %.1f ms, %s, shaders %016llx %016llx, new libraries 0x%x",
-                         (unsigned long long)vka_frame(), elapsed / 1e6, why, (unsigned long long)r.key[0],
+                         (unsigned long long)vka_exec_frame(), elapsed / 1e6, why, (unsigned long long)r.key[0],
                          (unsigned long long)r.key[1], t_lib_misses);
                 }
             }
@@ -2817,7 +2821,7 @@ static VkPipeline cs_request(vka_shader *cs, const vka_layout *lay, uint64_t uma
         uint64_t masks[2] = {umask, smask};
         pwrec r = {.kind = VKA_PW_CS, .key = {cs->key}, .klen = (umask | smask) ? VKA_PW_CS_MASKS : 0};
         VLOG("pipeline stall frame %llu: compute %.1f ms, %s, shader %016llx",
-             (unsigned long long)vka_frame(), dt / 1e6,
+             (unsigned long long)vka_exec_frame(), dt / 1e6,
              made ? vkpr_reason(g_pw_load, g_pw_load_len, &r, masks) : "existing entry or module",
              (unsigned long long)cs->key);
     }
@@ -2911,6 +2915,13 @@ static void trim_pipelines(kmap *map, int limit, uint64_t epoch, unsigned interv
         }
     }
     pthread_mutex_unlock(&g_mu);
+    if (pressure && nr) {
+        static unsigned reports;
+        int log_limit = VKA_ENV("DM_VK_PREWARM_WHY", 64);
+        if (log_limit > 0 && reports++ < (unsigned)log_limit)
+            VLOG("graphics pressure frame %llu: %zu retired of %zu live at %llu MiB available, keep %u",
+                 (unsigned long long)epoch, nr, live, (unsigned long long)available, min_age);
+    }
     retire_pipelines(retired, track ? uses : NULL, nr, live, type, limit);
 }
 
@@ -2951,9 +2962,17 @@ void vka_pso_trim(void) {
         static uint64_t audio;
         static uint32_t slow;
         uint64_t under = dm_audio_starved ? dm_audio_starved() : 0;
+        uint32_t stalls = atomic_load(&g_slow) + atomic_load(&g_cs_slow);
+        static unsigned audio_reports;
+        int log_limit = under != audio ? VKA_ENV("DM_VK_PREWARM_WHY", 64) : 0;
+        if (log_limit > 0 && audio_reports < (unsigned)log_limit) {
+            audio_reports++;
+            VLOG("audio underruns at replay frame %llu: %llu since previous check, %u slow lookups, preparation %d",
+                 (unsigned long long)vka_exec_frame(), (unsigned long long)(under - audio),
+                 stalls - slow, atomic_load(&g_prep));
+        }
         static vkpr_pace pace;
         uint64_t now = now_ns();
-        uint32_t stalls = atomic_load(&g_slow) + atomic_load(&g_cs_slow);
         int lag = vkpr_lag(&pace, now);
         if (lag && now >= atomic_load(&g_pressure_until)) atomic_fetch_add(&g_pace_backoffs, 1);
         if (lag || stalls != slow || under - audio >= 2)

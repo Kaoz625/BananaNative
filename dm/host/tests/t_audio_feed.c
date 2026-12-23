@@ -49,6 +49,8 @@ aaudio_result_t AAudioStream_requestStart(AAudioStream *s) { (void)s; return 0; 
 aaudio_result_t AAudioStream_requestStop(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getBufferCapacityInFrames(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getDeviceId(AAudioStream *s) { (void)s; return 0; }
+static int xruns;
+int32_t AAudioStream_getXRunCount(AAudioStream *s) { (void)s; return xruns; }
 int32_t AAudioStream_getFramesPerBurst(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getPerformanceMode(AAudioStream *s) { (void)s; return 0; }
 int32_t AAudioStream_getSampleRate(AAudioStream *s) { (void)s; return 0; }
@@ -100,6 +102,18 @@ static int preparing;
 int guest_clock_preparing(void) { return preparing; }
 int main(void) {
     setup(0);
+    audio_report report;
+    A.au = &O;
+    O.s = (AAudioStream *)&O;
+    xruns = 3; A.st_pending = 1;
+    assert(stats_take(&A, &report) && report.xruns == 3 && !report.stats.underruns);
+    xruns = 5; A.st_pending = 1;
+    assert(stats_take(&A, &report) && report.xruns == 2);
+    xruns = 1; A.st_pending = 1;
+    assert(stats_take(&A, &report) && report.xruns == 1);
+    O.s = NULL; A.st_pending = 1;
+    assert(stats_take(&A, &report) && report.xruns == -1);
+    A.au = NULL;
     int16_t hold[BURST * 2];
     memset(hold, 0x55, sizeof hold);
     preparing = 1;
