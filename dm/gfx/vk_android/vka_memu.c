@@ -165,7 +165,7 @@ int vka_memu_vs_feeds(vka_shader *vs, vka_shader *fs) {
 // ---------- The arena ----------
 // Every batch starts with the full MEMU_SETUP barrier on V.q, including the first
 // batch of a new submission. All reads of the previous batch finish before reuse.
-// Only feedback must survive to the fence. Reserve the output budget once, because
+// Only feedback must survive to the fence. Reserve the whole budget for generated counts, because
 // a GPU-generated dispatch can exceed a smaller buffer before any feedback arrives.
 enum { NARENA = 6 };
 typedef struct { VkBuffer buf; VkDeviceMemory mem; uint32_t words; } output;
@@ -201,17 +201,27 @@ static output *output_make(uint32_t words) {
     vka_mem_grew(mr.size);
     return a;
 }
-static int output_prepare(uint32_t want) {
-    static uint32_t requested;
-    if (g_output && requested == want) return 1;
+static int output_prepare(uint32_t bound, uint32_t limit) {
+    static uint32_t requested, budget;
+    if (g_output && budget == limit && (bound <= requested || requested == limit)) return 1;
+    uint32_t want = vka_memu_reserve(bound, limit);
+    if (g_output && g_output->words >= want && g_output->words <= limit) {
+        requested = g_output->words;
+        budget = limit;
+        return 1;
+    }
     output *next = output_make(want);
     // Preserve mesh rendering on devices that cannot allocate the full range.
-    if (!next && !g_output && want > (16u << 18)) next = output_make(16u << 18);
+    // A small direct draw may already have allocated less than the old
+    // initial capacity when the first GPU-generated batch arrives.
+    if (!next && want > (16u << 18) && (!g_output || g_output->words < (16u << 18)))
+        next = output_make(16u << 18);
     if (!next && !g_output) return 0;
     if (next) {
         if (g_output) vka_after(vka_fence_last(), output_free, g_output);
         g_output = next;
     }
+    budget = limit;
     requested = want;
     VLOG("mesh draws through compute: shared output %.1f MiB, requested %.1f MiB",
          g_output->words / 262144.0, want / 262144.0);
@@ -240,7 +250,14 @@ static int control_make(arena *a) {
     a->cp = p; a->cp[VKA_MEMU_CTL_OVERFLOW] = a->cp[VKA_MEMU_CTL_ASKED] = 0;
     return 1;
 }
-int vka_memu_arena(VkCommandBuffer cb, VkBuffer *buf, VkBuffer *ctl, uint32_t *cap) {
+int vka_memu_arena(VkCommandBuffer cb, uint32_t bound, VkBuffer *buf, VkBuffer *ctl, uint32_t *cap) {
+    static uint32_t limit_words;
+    if (g_cur < 0) limit_words = vka_memu_words(VKA_ENV("DM_VK_MESH_EMU_MB", 256), V.props.limits.maxStorageBufferRange);
+    if (!output_prepare(bound, limit_words)) {
+        VRED_ONCE("mesh draws through compute: no output buffer, skipping mesh draws");
+        return 0;
+    }
+    uint32_t capacity = g_output->words < limit_words ? g_output->words : limit_words;
     if (g_cur < 0) {
         uint64_t done = vka_done(); int k = -1;
         for (int i = 0; i < NARENA && k < 0; i++) if (g_ar[i].ctl && !g_ar[i].used && g_ar[i].fence <= done) k = i;
@@ -253,12 +270,18 @@ int vka_memu_arena(VkCommandBuffer cb, VkBuffer *buf, VkBuffer *ctl, uint32_t *c
         }
         if (k < 0) { VRED_ONCE("mesh draws through compute: more than %d submissions in flight with them; the draws of this one are skipped", NARENA); return 0; }
         arena *a = &g_ar[k];
-        uint32_t want = vka_memu_words(VKA_ENV("DM_VK_MESH_EMU_MB", 256), V.props.limits.maxStorageBufferRange);
-        if (!output_prepare(want) || (!a->ctl && !control_make(a))) {
-            VRED_ONCE("mesh draws through compute: no output or control buffer, skipping mesh draws");
+        if (!a->ctl && !control_make(a)) {
+            VRED_ONCE("mesh draws through compute: no control buffer, skipping mesh draws");
             return 0;
         }
-        uint32_t capacity = g_output->words < want ? g_output->words : want;
+        static uint32_t peak;
+        uint32_t asked = a->cp[VKA_MEMU_CTL_ASKED];
+        if (asked > peak) {
+            if (!peak || (asked >> 18) != (peak >> 18))
+                VLOG("mesh peak at replay frame %llu: %.2f MiB requested, %.2f MiB reserved",
+                     (unsigned long long)a->frame, asked / 262144.0, a->words / 262144.0);
+            peak = asked;
+        }
         // Use the capacity and frame of the submission that actually lost work.
         if (a->cp[VKA_MEMU_CTL_ASKED] > a->words) {
             static unsigned reports;
@@ -275,12 +298,11 @@ int vka_memu_arena(VkCommandBuffer cb, VkBuffer *buf, VkBuffer *ctl, uint32_t *c
             VRED_ONCE("mesh draws through compute: a batch asked for %.1f MiB of arena, more than the %u MiB limit: some mesh workgroups were not drawn",
                       a->cp[VKA_MEMU_CTL_ASKED] / 262144.0, a->words >> 18);
         }
-        a->words = capacity;
         a->frame = vka_exec_frame();
         a->used = 1; g_cur = k;
         vk.vkCmdFillBuffer(cb, a->ctl, 0, 64, 0);   // (outside a pass; the batch's barrier after it)
     }
-    arena *a = &g_ar[g_cur]; *buf = g_output->buf; *ctl = a->ctl; *cap = a->words;
+    arena *a = &g_ar[g_cur]; a->words = capacity; *buf = g_output->buf; *ctl = a->ctl; *cap = a->words;
     return 1;
 }
 void vka_memu_retire(uint64_t fence) { if (g_cur >= 0) { g_ar[g_cur].fence = fence; g_ar[g_cur].used = 0; g_cur = -1; } }
