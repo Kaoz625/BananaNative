@@ -471,6 +471,14 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Check:** With the test app's runtime on the AYN Thor, Princess Peach: Showtime! from `.nx` split in 60 s at 2.44 GiB peak RSS and matched the profile's tables for all 56,594 shaders. Synthetic gzip, Zstandard and loose inputs give identical shader tables with the spool threshold forced low.
 - **Found on:** [Princess Peach: Showtime!](../../dm/games/01007A3009184000/README.md#files-and-shaders).
 
+### Comparing large shader maps runs out of Java heap (Android)
+
+- **Symptom:** Prepare finishes the split and the pack process stops before translation. The packer can exhaust the Java heap while comparing the two maps.
+- **Cause:** `splitMatchesProfile` kept both maps as lists of strings, plus the bytes and text being split. Two maps of 104,058,780 bytes each exhausted the 512 MiB Java heap.
+- **Fix:** `ShaderLibs.sameMap` reads one row from each map at a time. It skips comment lines and checks every other row in order, as `shader_split.py` does in `tables_data`. A difference still goes through the checks for optional and runtime shaders.
+- **Check:** `dm/tools/tests/test_android_shader_delta.py` covers comments, line endings, changed and missing rows and row order. Upstream, the same two maps matched with a 32 MiB heap on the JVM.
+- **Found on:** Overcooked! All You Can Eat 1.0.12 on AYN Thor, [#2637](https://github.com/igawa6/peanuts-native/issues/2637).
+
 ### A null-pool buffer from a game heap that ran out
 
 - **Symptom:** a null-pool buffer even with virtual pools working ([Virtual memory pools mapped onto one physical pool](nvn-objects.md#virtual-memory-pools-mapped-onto-one-physical-pool)).
