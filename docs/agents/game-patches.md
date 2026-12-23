@@ -201,7 +201,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Ocarina of Time](#the-legend-of-zelda-ocarina-of-time) | 2 | 18 | 4 | 0 | 4 | `build` → `game` ×13 |
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 23 | 0 | 0 | `game` ×3 |
 | [Xenoblade Chronicles 3](#xenoblade-chronicles-3) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
-| [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](#xenoblade-chronicles-3---nintendo-switch-2-edition) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
+| [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](#xenoblade-chronicles-3---nintendo-switch-2-edition) | 0 | 0 | 12 | 0 | 1 | `game`, `build` → `game` |
 | [Xenoblade Chronicles X: Definitive Edition](#xenoblade-chronicles-x-definitive-edition) | 6 | 0 | 1 | 1 | 0 | `game` ×2 |
 | [Xenoblade Chronicles X: Definitive Edition - Nintendo Switch 2 Edition](#xenoblade-chronicles-x-definitive-edition---nintendo-switch-2-edition) | 0 | 2 | 0 | 0 | 0 | `build` → `game` ×2 |
 
@@ -1185,12 +1185,14 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 ### Xenoblade Chronicles 3 - Nintendo Switch 2 Edition
 
-[Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](../../dm/games/040074F013262001/README.md), `040074F013262001`.
+[Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](../../dm/games/040074F013262001/README.md), `040074F013262001`, [patches.py](../../dm/games/040074F013262001/patches.py).
 
+- **`game`**, frame rate, at goal, checked: complete functions and callees, each matched once, in update v786432; the rewritten words equal those measured on one phone at 30-58 fps: frame-time steps below 60 fps (frame step, environment player, 30 Hz tick countdown). The game's own fixed per-frame steps at frame rate mode 60 and its tick countdown; found by function fingerprints, each word checked
 - **`build` → `game`**, rendering, blocked: one build on hand, judgement: Xenoblade Chronicles 3 - Nintendo Switch 2 Edition docked spatial-ratio index and render factor (DM_DOCKED_SR_IDX, DM_DOCKED_RENDER_PCT; the window_table quality rows send them) in main v786432. The game's fixed docked index 7 sits in three movz words and a DRS-level table, and its render factor 1/3 in two words before its store, at addresses of this build (docked_sr.h DSR_ROWS), checked word by word before any write
 
 - **3.0.0 `main`** `d93b70bc…`
   - host [docked_sr.h:33](../../dm/host/docked_sr.h#L33): build check
+- **function-matched stub** (`main` of builds without STUBS): frame-time steps below 60 fps: a function of 0x160 bytes, `+0x8c`, `+0x90`, `+0x94`, `+0x98`, `+0x9c`, `+0xa0`, `+0xa4` in it; native frame targets require the complete correction
 
 ### Xenoblade Chronicles X: Definitive Edition
 
