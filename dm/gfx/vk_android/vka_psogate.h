@@ -82,6 +82,11 @@ typedef struct { int busy, heavy_busy, frame_wait, frame_heavy_wait, spec_wait, 
 //  - a known long compile runs alone: none starts beside it, and it starts only once the others are done; no new compile starts while one of the frame's waits for that;
 //  - a frame compile starts while a slot is free;
 //  - a speculative one only while no frame compile waits and no long one waits to run alone
+// During a burst of audio starvation or a long graphics lookup, let only
+// one speculative job occupy the gate. Work needed by a draw keeps its slots.
+static inline int vkpg_pressure_slots(int slots, int frame, int preparing, uint64_t now, uint64_t until) {
+    return !frame && !preparing && now < until && slots > 1 ? 1 : slots;
+}
 static inline int vkpg_may_enter(const vkpg_state *s, int slots, int frame, int heavy) {
     if (slots < 1) slots = 1;
     if (s->heavy_busy > 0) return 0;
@@ -326,6 +331,38 @@ static inline uint64_t vkpg_retire_rank(uint64_t age, unsigned keep, int large, 
 }
 
 enum { VKPG_GFX_PRESSURE_TARGET = 64 };
+// Do not retire a freshly compiled scene as soon as the next submission
+// starts. Under critical pressure the previous frame is eligible again.
+static inline int vkpg_keep_fresh(uint64_t age, uint64_t created, uint64_t last, uint64_t available_mb) {
+    return age == 1 && created == last && available_mb >= VKPG_MEM_FREE_MB;
+}
+// A second request after eviction demonstrates reuse across the trim
+// interval. Protect a few alternating frames unless memory is critical.
+static inline int vkpg_keep_rebuilt(uint64_t age, int rebuilt, uint64_t available_mb) {
+    return rebuilt && age < 8 && available_mb >= VKPG_MEM_FREE_MB;
+}
+// A count target alone treats a small state change like a 24 MiB allocation.
+// Give recently active handles with no large growth a bounded reuse window.
+// Just below the reserve, only protect a proven repeat with measured
+// sub-MiB growth. Drop that exception one compiler share below reserve.
+static inline unsigned vkpg_reuse_window(uint64_t available, int large, int slow, int reused, int rebuilt, int small) {
+    if (large) return 0;
+    if (available < VKPG_MEM_FREE_MB)
+        return available >= VKPG_MEM_FREE_MB - VKPG_MEM_PER_MB && small && rebuilt && reused ? 4 : 0;
+    unsigned window = rebuilt ? 16 : reused ? 8 : 2;
+    if (slow) window *= 2;
+    return available < VKPG_MEM_FREE_MB + VKPG_MEM_PER_MB ? window / 2 : window;
+}
+// A large burst can briefly dip below the reserve. Limit the number of
+// fresh, large handles sacrificed in one pass to the measured deficit,
+// using the lower bound of a large allocation. At emergency pressure
+// the ordinary batch limit still applies.
+static inline size_t vkpg_fresh_quota(uint64_t available, size_t batch) {
+    if (available < VKPG_MEM_FREE_MB - VKPG_MEM_PER_MB) return batch;
+    if (available >= VKPG_MEM_FREE_MB) return 0;
+    size_t need = (VKPG_MEM_FREE_MB - available + 15) / 16;
+    return need < batch ? need : batch;
+}
 static inline unsigned vkpg_gfx_keep_frames(uint64_t new_keys) {
     return new_keys >= VKPG_GFX_PRESSURE_TARGET ? 1 : 2;
 }
