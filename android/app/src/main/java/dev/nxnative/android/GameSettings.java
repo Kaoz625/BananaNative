@@ -15,7 +15,9 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A game's page (MainActivity.gameSettings: ⋯ on its card, or a long press; Back returns to Home): the game's name with Play, then tabs. **Performance** is the game's
@@ -33,26 +35,25 @@ import java.util.List;
 final class GameSettings {
     private GameSettings() {}
 
-    static final String PERFORMANCE = "performance", GAME = "game", SAVES = "saves", STORAGE = "storage";
+    static final String PICTURE = "picture", SPEED = "speed", CONTROLS = "controls", GAME = "game", SAVES = "saves", STORAGE = "storage";
 
     /** The tab, the section the rail shows on a wide window, and whether Advanced is open on a narrow one: kept while the app runs, so the page built again after a choice keeps its place */
-    private static String tab = PERFORMANCE;
+    private static String tab = PICTURE;
     private static String shown = "picture";
-    private static boolean advancedOpen;
+    private static final Set<String> opened = new HashSet<>();   // the folded sections (Section.key: more, advanced) the player opened, kept while the app runs
     private static boolean custom;   // the player picked Custom while nothing was changed yet (else the choice follows the changed count)
     private static String customFor;
 
     /** Opens a game's page (a tap on its tile) at its first tab */
     static void open(MainActivity a, Game g) {
-        tab = Profile.missing(g.titleId, g.name) == null ? PERFORMANCE : SAVES;   // a game this app has no profile for has no settings
+        tab = Profile.missing(g.titleId, g.name) == null ? PICTURE : SAVES;   // a game this app has no profile for has no settings
         a.gameSettings(g);
     }
 
     /**
-     * An optional shader update (Pack.shaderUpdateAvailable): this app version makes its games' shaders in a newer way; the game plays with the ones it has until the player
-     * updates them. Shown on every tab of the game's page, under the tabs. When the older library is one the shader layer covers (Pack.shaderUpdateOptional) it is a small
-     * row the player can dismiss (kept per game and shader library version, Prefs.shaderUpdateDismissed): the game plays now and what the library lacks is built while it
-     * runs. Otherwise (an older ABI's library, other shader tables, a game the layer does not serve, the layer switched off) the card as before, with no way to hide it
+     * The page's shader state, on its first tab and on Files and setup. An older library the game plays on (Pack.shaderUpdateAvailable) is one line with Update, which the
+     * player can hide until the shader library version changes (Prefs.shaderUpdateDismissed): Play is never held for it. The other states have their own cards: the quick
+     * check, shaders built while playing, shaders needed, an older library of a game the phone cannot update
      */
     private static void shaderUpdateCard(MainActivity a, LinearLayout content, Game g, Runnable again) {
         // (a .nup picked in place has a stand-in path with nothing at it: PickedNup; a game file that is gone shows as such on its card)
@@ -65,27 +66,23 @@ final class GameSettings {
         if (!Pack.isDump(new File(g.gameDir))) { olderShadersRow(a, content, g, again); return; }   // the update is made on the phone from a dump only
         if (!Pack.shaderUpdateAvailable(new File(g.packDir), g.titleId)) return;
         if (Pack.isDump(new File(g.gameDir)) && Ondevice.sampleSkipHolds(new File(g.packDir)) && Pack.sampledKeepCandidate(new File(g.packDir), g.titleId, Prefs.layerEnv(a, g.titleId)) != null) shaderCheckSkippedRow(a, content, g, again);
-        boolean optional = Pack.shaderUpdateOptional(new File(g.packDir), g.titleId, Prefs.layerEnv(a, g.titleId));
         // one small row for every older library the game plays on (same ABI and inputs, or another ABI or tables the host still plays): never a big card that stays on top.
-        // Not now hides it until the shader library version changes (the card says "Ready · update"; the game page › Storage › Prepare again updates them)
+        // Not now hides it until the shader library version changes (Home still says that an update waits; Files and setup has it too)
         if (Prefs.shaderUpdateDismissed(a, g.titleId, BuildConfig.NX_DMSH_VK_CHAIN)) return;
-        LinearLayout card = Ui.add(content, Ui.card(a), 12);
-        card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
-        boolean fills = Pack.shaderLayerFills(new File(g.packDir), g.titleId, Prefs.layerEnv(a, g.titleId));   // the layer builds what the older library lacks: a small row, Play never held
-        card.addView(Ui.text(a, fills ? PrepareText.OLDER_LAYER_TITLE() : Tx.s(R.string.game_shaders_can_be_updated), 14, R.color.bn_text, 700));
-        TextView t = Ui.add(card, Ui.small(a, fills ? PrepareText.olderLayerText(optional, true)
-                : Tx.s(R.string.game_older_shaders_update_text)), 4);
-        t.setTextSize(12);
-        // the buttons sit one under the other: side by side "Update shaders" was cut to "Update sh"
-        LinearLayout b = Ui.add(card, new LinearLayout(a), 8);
-        b.setOrientation(LinearLayout.VERTICAL);
-        b.addView(Ui.action(a, 0, Tx.s(R.string.game_update_shaders), Ui.Kind.TONAL, v -> Ui.explain(a, Tx.s(R.string.game_update_shaders_2),
-                Tx.s(R.string.game_this_makes_the_whole_shader), null)
-                .setPositiveButton(Tx.s(R.string.game_update_shaders), (d, w) -> a.updateShaders(g)).setNegativeButton(Tx.s(R.string.common_cancel), null).show()),
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(a, 6);
-        b.addView(Ui.action(a, 0, Tx.s(R.string.game_not_now), Ui.Kind.QUIET, v -> { Prefs.dismissShaderUpdate(a, g.titleId, BuildConfig.NX_DMSH_VK_CHAIN); again.run(); }), lp);
+        Profile prof = Profile.of(g.titleId);
+        int[] min = ShaderLibs.jobMinutes(prof == null ? 0 : prof.shaderTotal);
+        LinearLayout card = Ui.add(content, Ui.card(a), 12);   // one line: what waits, how long it takes, Update, and a cross that hides it
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        card.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(Ui.text(a, Tx.s(R.string.home_ready_update), 14, R.color.bn_text, 700));
+        Ui.add(words, Ui.small(a, prof == null || prof.shaderTotal <= 0 ? Tx.s(R.string.game_update_row_text) : Tx.s(R.string.game_update_row_minutes, min[0], min[1])), 1);
+        card.addView(words, Ui.weight());
+        card.addView(Ui.button(a, Tx.s(R.string.settings_update), Ui.Kind.TONAL, v -> a.updateShaders(g)), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 44)));
+        ImageView hide = Ui.iconButton(a, R.drawable.ic_close, Tx.s(R.string.game_not_now), Ui.Kind.QUIET, v -> { Prefs.dismissShaderUpdate(a, g.titleId, BuildConfig.NX_DMSH_VK_CHAIN); again.run(); });
+        card.addView(hide);
     }
 
     /**
@@ -259,9 +256,24 @@ final class GameSettings {
         return ShaderState.neededText(off, Pack.libraryOf(dir) != null, dump, Pack.deltaShaders(dir, titleId), total, ShaderLibs.minutesText(total));
     }
 
+    /** The page's tabs; a game this app has no profile for has no settings */
+    private static String[] tabs(Game g) {
+        return Profile.missing(g.titleId, g.name) == null ? new String[] {PICTURE, SPEED, CONTROLS, GAME, SAVES, STORAGE} : new String[] {SAVES, STORAGE};
+    }
+
+    private static String tabLabel(String key) {
+        return Tx.s(key.equals(PICTURE) ? R.string.game_picture : key.equals(SPEED) ? R.string.game_speed : key.equals(CONTROLS) ? R.string.common_controls
+                : key.equals(GAME) ? R.string.game_game : key.equals(SAVES) ? R.string.game_saves : R.string.game_storage);
+    }
+
+    private static String tabEmoji(String key) {
+        return key.equals(PICTURE) ? "\uD83D\uDDBC\uFE0F" : key.equals(SPEED) ? "\u26A1" : key.equals(CONTROLS) ? "\uD83D\uDD79\uFE0F" : key.equals(GAME) ? "\uD83C\uDFB2"
+                : key.equals(SAVES) ? "\uD83D\uDCBE" : "\uD83D\uDCE6";
+    }
+
     /** A controller's L1 / R1: the next (+1) or previous (-1) tab of the game's page, round; false when there is nothing to switch to */
     static boolean stepTab(Game g, int delta) {
-        String[] keys = Profile.missing(g.titleId, g.name) == null ? new String[] {PERFORMANCE, GAME, SAVES, STORAGE} : new String[] {SAVES, STORAGE};
+        String[] keys = tabs(g);
         int cur = Math.max(0, Arrays.asList(keys).indexOf(tab));
         int next = PadPanel.tab(cur, delta, keys.length);
         if (next == cur) return false;
@@ -284,45 +296,44 @@ final class GameSettings {
     }
 
     /** Builds the page into content (Ui.page's column); again builds it once more after a choice (keeping the place), close returns to Home */
-    static void build(MainActivity a, LinearLayout outer, Game g, Runnable again, Runnable close) {
+    static void build(MainActivity a, LinearLayout outer, Game card, Runnable again, Runnable close) {
+        Game g = Edition.forSettings(a, card);   // the settings below are those of the program Play starts; the page's top, its files and its saves are the card's
         String id = g.titleId;
         if (!id.equals(customFor)) { customFor = id; custom = Prefs.customPicked(a, id); }
         boolean wide = a.getResources().getConfiguration().screenWidthDp >= 600;
-        String missing = Profile.missing(id, g.name);
-        String[] keys = missing == null ? new String[] {PERFORMANCE, GAME, SAVES, STORAGE} : new String[] {SAVES, STORAGE};
-        String[] labels = missing == null ? new String[] {Tx.s(R.string.game_performance), Tx.s(R.string.game_game), Tx.s(R.string.game_saves), Tx.s(R.string.game_storage)} : new String[] {Tx.s(R.string.game_saves), Tx.s(R.string.game_storage)};
+        String missing = Profile.missing(card.titleId, card.name);
+        String[] keys = tabs(card);
+        String[] labels = new String[keys.length];
+        for (int k = 0; k < keys.length; k++) labels[k] = tabLabel(keys[k]);
         int t = Math.max(0, Arrays.asList(keys).indexOf(tab));
         tab = keys[t];
         final LinearLayout content;
-        if (wide) content = split(a, outer, g, missing == null, keys, labels, t, close);   // the game and its tabs at the left, the tab's page at the right
+        if (wide) content = split(a, outer, card, missing == null, keys, labels, t, close);   // the game and its tabs at the left, the tab's page at the right
         else {
-            topBar(a, outer, g, missing == null, close);
+            topBar(a, outer, card, missing == null, close);
             Ui.add(outer, Ui.tabs(a, labels, t, k -> { tab = keys[k]; a.gameSettingsTop(); }), 4);
             content = outer;
         }
         if (missing != null) Ui.add(content, Ui.small(a, missing), 12);
-        if (Edition.offered(g)) {   // a set with a Switch 2 Edition (program 1) whose profile this APK has: which one Play starts (Edition); one save for both
+        if ((tab.equals(GAME) || missing != null) && Edition.offered(card)) {   // a set with a Switch 2 Edition (program 1) whose profile this APK has: which one Play starts (Edition); one save for both
             LinearLayout ed = Ui.add(content, Ui.listCard(a), 12);
-            boolean on = Edition.on(a, id);
+            boolean on = Edition.on(a, card.titleId);
             Ui.Setting s = new Ui.Setting(a, "🎮", Tx.s(R.string.game_switch_2_edition), null)
                     .value(on ? Tx.s(R.string.game_play_starts_the_switch_2) : Tx.s(R.string.game_play_starts_the_switch_game))
-                    .toggle(a, on, (b, x) -> { Edition.set(a, id, x); again.run(); });
+                    .toggle(a, on, (b, x) -> { Edition.set(a, card.titleId, x); again.run(); });
             ed.addView(s.view);
         }
         if (tab.equals(GAME) && ExperimentalGames.available()) {
-            String selected = ExperimentalGames.selectedId(a, g);
+            String selected = ExperimentalGames.selectedId(a, card);
             if (ExperimentalGames.contains(selected)) {
                 LinearLayout feedback = Ui.add(content, Ui.listCard(a), 12);
                 feedback.addView(new Ui.Setting(a, "📨", Tx.s(R.string.compat_report),
-                        v -> CompatibilityReport.show(a, g, selected, v)).chevron(a).view);
+                        v -> CompatibilityReport.show(a, card, selected, v)).chevron(a).view);
             }
         }
-        shaderUpdateCard(a, content, g, again);
-        if (!tab.equals(PERFORMANCE) && !tab.equals(GAME)) { a.gameTab(content, g, tab.equals(SAVES)); return; }
-        boolean perf = tab.equals(PERFORMANCE);
-        if (perf) Ui.add(content, Ui.statusChip(a, chipText(a, id)), 12, Ui.wrap());
-        TextView hint = Ui.add(content, Ui.small(a, Tx.s(R.string.game_for_this_game_only_default)), 6);
-        hint.setPadding(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+        if (t == 0 || tab.equals(STORAGE)) shaderUpdateCard(a, content, card, again);   // where the page opens, and where the game's files are: not over every tab
+        if (tab.equals(SAVES) || tab.equals(STORAGE)) { a.gameTab(content, card, tab.equals(SAVES)); return; }
+        if (tab.equals(SPEED)) Ui.add(content, Ui.statusChip(a, chipText(a, id)), 12, Ui.wrap());
 
         // Recommended settings for this phone (game.tsv recommend rows: Recommend, Prefs.recommended): Recommended / Custom over the recommended values in a line, and on each
         // row of such a setting a tag (Recommended, or Changed with a "Recommended: …" line), kept current by refresh after every toggle. Without a recommendation, no choice
@@ -331,22 +342,27 @@ final class GameSettings {
         List<Recommend.State> states = Prefs.recStates(a, id);
         String recLine = Recommend.line(states, (s, v) -> Prefs.recCardName(a, id, s, v));
         if (recLine != null) {
-            // the card shows on Performance; on Game it is built off the page, so the rows it tags (Full vegetation) keep their Recommended / Changed tags
-            LinearLayout card = Ui.add(perf ? content : new LinearLayout(a), Ui.card(a), 12);
-            card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
-            card.addView(Ui.text(a, Tx.s(R.string.game_recommended_for_this_phone), 15, R.color.bn_text, 700));
+            // the card shows on Picture, where the page opens; on the other tabs it is built off the page, so the rows it tags keep their Recommended / Changed tags
+            LinearLayout recCard = Ui.add(tab.equals(PICTURE) ? content : new LinearLayout(a), Ui.card(a), 12);
+            recCard.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
+            LinearLayout head = wide ? Ui.row(a) : new LinearLayout(a);   // its title, with the choice at the end of the line on a wide window, else under it
+            if (!wide) head.setOrientation(LinearLayout.VERTICAL);
+            TextView headTitle = Ui.text(a, Tx.s(R.string.game_recommended_for_this_phone), 15, R.color.bn_text, 700);
+            head.addView(headTitle, wide ? Ui.weight() : Ui.fill());
+            recCard.addView(head);
             Ui.Segmented[] seg = new Ui.Segmented[1];
-            seg[0] = Ui.add(card, new Ui.Segmented(a, new String[] {Tx.s(R.string.game_recommended), Tx.s(R.string.game_custom)}, 0, k -> {
+            seg[0] = new Ui.Segmented(a, new String[] {Tx.s(R.string.game_recommended), Tx.s(R.string.game_custom)}, 0, k -> {
                 if (k == 1) { custom = true; Prefs.customPicked(a, id, true); refresh[0].run(); return; }   // Custom keeps the player's values: nothing to change
                 if (Recommend.changedCount(Prefs.recStates(a, id)) == 0) { custom = false; Prefs.customPicked(a, id, false); refresh[0].run(); return; }
                 new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_title_for, Tx.s(R.string.game_use_recommended), g.name))
                         .setMessage(Tx.s(R.string.game_the_settings_you_changed_for))
                         .setPositiveButton(Tx.s(R.string.game_use_recommended), (x, w) -> { Prefs.backToRecommended(a, id); custom = false; again.run(); })
                         .setNegativeButton(Tx.s(R.string.common_cancel), (x, w) -> seg[0].select(1)).setOnCancelListener(x -> seg[0].select(1)).show();
-            }), 10);
-            TextView values = Ui.add(card, Ui.body(a, recLine), 8);
-            values.setTextSize(14);
-            TextView changed = Ui.add(card, Ui.small(a, ""), 2);
+            });
+            if (wide) head.addView(seg[0], new LinearLayout.LayoutParams(Ui.dp(a, 280), ViewGroup.LayoutParams.WRAP_CONTENT));
+            else Ui.add(head, seg[0], 10);
+            TextView values = Ui.add(recCard, Ui.small(a, recLine), 8);
+            TextView changed = Ui.add(recCard, Ui.small(a, ""), 2);
             refresh[0] = () -> {
                 List<Recommend.State> now = Prefs.recStates(a, id);
                 for (Recommend.State st : now) { Ui.Setting r = recRows.get(st.setting); if (r != null) decorate(a, id, r, st); }
@@ -362,7 +378,9 @@ final class GameSettings {
 
         Section picture = new Section(a, "picture", "🖼️", Tx.s(R.string.game_picture)), speed = new Section(a, "speed", "⏱️", Tx.s(R.string.game_speed)),
                 options = new Section(a, "options", "🌿", Tx.s(R.string.game_game_options)), controls = new Section(a, "controls", "🕹️", Tx.s(R.string.common_controls)),
-                advanced = new Section(a, "advanced", "🧪", Tx.s(R.string.settings_advanced));
+                advanced = new Section(a, "advanced", "🧪", Tx.s(R.string.settings_advanced)),
+                more = new Section(a, "more", "", Tx.s(R.string.home_more));   // the open tab's rows that are rarely changed, folded under it (only the shown tab's go in: rare())
+        java.util.function.BiConsumer<String, Ui.Setting> rare = (key, row) -> { if (tab.equals(key)) more.add(row); };
         picture.info = Tx.s(R.string.game_the_in_game_panel_changes_2);
         speed.info = Tx.s(R.string.game_the_in_game_panel_changes);
         Profile prof = Profile.of(id);
@@ -414,21 +432,26 @@ final class GameSettings {
             if (GameUpscaler.mode(a, id) == GameUpscaler.MODE_FSR)   // only with FSR 1 chosen
                 picture.add(new Ui.Setting(a, "✨", Tx.s(R.string.common_fsr_sharpness), v -> sharpness(a, g, again)).value(dflt(GameUpscaler.ownSharp(a, id), GameUpscaler.sharpName(a, id))).chevron(a).sub());
         }
-        picture.add(new Ui.Setting(a, "📺", Tx.s(R.string.common_display), v -> display(a, g, again)).value(ownLabel(Prefs.ownStretch(a, id), Tx.arr(R.array.arr_display)[Prefs.stretch(a, id) ? 1 : 0])).chevron(a));
+        picture.add(new Ui.Setting(a, "📺", Tx.s(R.string.game_screen_fit), v -> display(a, g, again)).value(ownLabel(Prefs.ownStretch(a, id), Tx.arr(R.array.arr_display)[Prefs.stretch(a, id) ? 1 : 0])).chevron(a));
         // The rest of the in-game panel's settings, each this game's own or Settings' default (the panel writes the game's own): Picture size, the overlay, the shaders label
-        picture.add(new Ui.Setting(a, "🔲", Tx.s(R.string.common_picture_size), v -> ownChoice(a, g, Tx.s(R.string.common_picture_size), sizeNames(), Prefs.ownPictureSize(a, id) ? sizeIndex(Prefs.pictureSize(a, id)) : -1,
+        rare.accept(PICTURE, new Ui.Setting(a, "🔲", Tx.s(R.string.common_picture_size), v -> ownChoice(a, g, Tx.s(R.string.common_picture_size), sizeNames(), Prefs.ownPictureSize(a, id) ? sizeIndex(Prefs.pictureSize(a, id)) : -1,
                 sizeNames()[sizeIndex(Prefs.pictureSize(a))], w -> Prefs.pictureSizeOwn(a, id, w < 0 ? null : sizeOfIndex(w)), again))
                 .value(ownLabel(Prefs.ownPictureSize(a, id), sizeNames()[sizeIndex(Prefs.pictureSize(a, id))])).chevron(a));
         picture.add(new Ui.Setting(a, "👀", Tx.s(R.string.settings_overlay), v -> overlay(a, g, again)).value(ownLabel(Prefs.ownOverlay(a, id), overlayValue(a, id))).chevron(a));
         if (ShaderLibs.layerCovers(id, null))   // the label over a game the shader layer covers (the panel shows it only then)
-            picture.add(new Ui.Setting(a, "🔨", Tx.s(R.string.settings_building_shaders_label), v -> ownChoice(a, g, Tx.s(R.string.settings_building_shaders_label), Overlay.labelChoices(),
+            rare.accept(PICTURE, new Ui.Setting(a, "🔨", Tx.s(R.string.settings_building_shaders_label), v -> ownChoice(a, g, Tx.s(R.string.settings_building_shaders_label), Overlay.labelChoices(),
                     Prefs.ownLayerLabel(a, id) ? Prefs.layerLabel(a, id) : -1, Overlay.labelChoices()[Prefs.layerLabel(a)], w -> Prefs.layerLabel(a, id, w < 0 ? null : w), again))
                     .value(ownLabel(Prefs.ownLayerLabel(a, id), Overlay.labelChoices()[Prefs.layerLabel(a, id)])).chevron(a));
         if (!aspects(prof).isEmpty())   // a profile with a native aspect mod (game.tsv variant rows labelled w:h)
             aspectState(a, g, prof, picture.add(new Ui.Setting(a, "🔳", Tx.s(R.string.game_aspect_ratio), v -> aspect(a, g, again)).value(aspectLabel(a, id)).chevron(a)));
+        // turning the screen: the picture with it
+        rare.accept(PICTURE, new Ui.Setting(a, "🔄", Tx.s(R.string.common_screen_rotation), v -> ownChoice(a, g, Tx.s(R.string.common_screen_rotation), Tx.arr(R.array.arr_rotation), Prefs.ownRotationAuto(a, id) ? (Prefs.rotationAuto(a, id) ? 1 : 0) : -1,
+                Tx.arr(R.array.arr_rotation)[Prefs.rotationAuto(a) ? 1 : 0], w -> Prefs.rotationAuto(a, id, w < 0 ? null : w == 1), again))
+                .value(ownLabel(Prefs.ownRotationAuto(a, id), Tx.arr(R.array.arr_rotation)[Prefs.rotationAuto(a, id) ? 1 : 0])).chevron(a));
 
         // ---- Speed ----
-        if (!Prefs.limited(id) && Prefs.ownRate(a, id)) {   // the host found no limiter it can hold for this game: choices would do nothing (the host's frame limiter holds a limited game)
+        boolean ctl = Prefs.seadCtl(pack(g));   // this pack's main has sead's frame-rate controller: the cap works, whatever a run before the gate noted (ownRate)
+        if (!Prefs.limited(id) && Prefs.ownRate(a, id) && !ctl) {   // the host found no limiter it can hold for this game: choices would do nothing (the host's frame limiter holds a limited game)
             Ui.Setting fixed = speed.add(new Ui.Setting(a, "⏱️", Tx.s(R.string.common_frame_rate_cap), null).value(Tx.s(R.string.game_this_game_picks_its_own)));
             fixed.view.setClickable(false);
             fixed.view.setAlpha(0.6f);
@@ -436,7 +459,9 @@ final class GameSettings {
             Ui.Setting cap = speed.add(track(recRows, Recommend.FPS_CAP, new Ui.Setting(a, "⏱️", Tx.s(R.string.common_frame_rate_cap), v -> cap(a, g, again)).value(capLabel(a, id)).chevron(a)));
             if (Prefs.limited(id) && Prefs.presentOnly(id)) { cap.badge(Tx.s(R.string.game_experimental)); speed.info += " " + Prefs.PRESENT_ONLY_NOTE(); }   // fps_limit_present: the limit paces the presents only
         }
-        if (Prefs.steps(id)) {   // a framework of whole steps a frame (fps_steps): Hold 60 fps keeps one step at the cap of 60. The in-game panel changes it live
+        int capNow = Prefs.fpsCap(a, id);
+        if (Prefs.canHold60(id, pack(g)) && (capNow <= 0 || capNow >= 60)) {   // (a cap below 60 leaves it nothing to do: no row)
+            // a framework of whole steps a frame (fps_steps): Hold 60 fps keeps one step at the cap of 60; or sead's frame-rate controller, held at 60. The in-game panel changes it live
             Ui.Setting hold = new Ui.Setting(a, "🎯", Tx.s(R.string.game_hold_60_fps), null).toggle(a, Prefs.hold60(a, id), (b, on) -> { Prefs.hold60(a, id, on); refresh[0].run(); });
             hold.says(Tx.s(R.string.game_never_drops_to_30_less), Tx.s(R.string.game_drops_to_30_when_60));
             speed.add(track(recRows, Recommend.HOLD60, hold));
@@ -453,7 +478,7 @@ final class GameSettings {
         // The ADPF reports against the game's shortest period with any GPU clock floor (DM_VK_ADPF_SPAN_ANY): fixes a game stuck at a low frame rate after a menu on a phone whose
         // system caps the GPU from those reports, at the cost of a higher GPU clock in menus (heat), so off unless the player turns it on or the profile recommends it. On a
         // host-DCVS Adreno with the KGSL floor it is the floor itself instead, without those reports (vka_dev.c floor_def, vka_perf.c span_pct)
-        speed.add(track(recRows, Recommend.KEEP_GPU, new Ui.Setting(a, "🌡️", Tx.s(R.string.game_keep_gpu_clock_up), null).toggle(a, Prefs.keepGpuUp(a, id), (b, on) -> { Prefs.keepGpuUp(a, id, on); refresh[0].run(); })
+        advanced.add(track(recRows, Recommend.KEEP_GPU, new Ui.Setting(a, "🌡️", Tx.s(R.string.game_keep_gpu_clock_up), null).toggle(a, Prefs.keepGpuUp(a, id), (b, on) -> { Prefs.keepGpuUp(a, id, on); refresh[0].run(); })
                 .says(Tx.s(R.string.game_keep_gpu_clock_up_on), Tx.s(R.string.game_keep_gpu_clock_up_off))));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", Tx.s(R.string.common_gpu_driver), v -> driver(a, g, again)).value(driverShort(a, id)).chevron(a)));
 
@@ -514,24 +539,26 @@ final class GameSettings {
             updateRows.run();
         }
 
-        if (Prefs.cheatsGame(id)) CheatsUi.rows(a, g, options::add, again);   // a profile with cheat files (game.tsv cheats): the switch, off by default, and the files
-        { Profile mp = Profile.of(id); if (mp != null && mp.mods) ModsUi.row(a, g, options::add, again); }   // game.tsv mods 1: folders of replacement files over the RomFS
         if (LinkPlay.has(id))
             options.add(new Ui.Setting(a, "🔗", Tx.s(R.string.game_link_play), v -> LinkPlay.dialog(a, g, again)).value(LinkPlay.label(a, id)).chevron(a));
-        options.add(Covers.row(a, g, again));
         options.add(new Ui.Setting(a, "🌐", Tx.s(R.string.game_game_language), v -> language(a, g, again)).value(GameLanguage.label(Prefs.gameLang(a, id), phoneTag())).chevron(a));   // not a tester's knob: with the game's options, never folded
         options.add(new Ui.Setting(a, "🔊", Tx.s(R.string.common_volume), v -> volume(a, g, again))
                 .value(ownLabel(Prefs.ownVolume(a, id), AppVolume.label(Prefs.volume(a, id)))).chevron(a));
+        // files the player adds: with the main rows once there are some (or the profile brings a cheat file), else one short line each under More
+        CheatsUi.rows(a, g, CheatsUi.used(a, id) ? options::add : row -> rare.accept(GAME, row), again);
+        ModsUi.row(a, g, ModsUi.used(a, id) ? options::add : row -> rare.accept(GAME, row), again);
+        rare.accept(GAME, Covers.row(a, card, again));
         if (prof != null && prof.timeOfDay)   // the one global setting (Prefs.timeOverride → DM_TIME), here for a game whose day/night cycle follows the user clock
-            options.add(new Ui.Setting(a, "🕒", Tx.s(R.string.common_time_of_day), v -> TimeOfDay.dialog(a, again)).value(TimeOfDay.label(a)).chevron(a));
+            rare.accept(GAME, new Ui.Setting(a, "🕒", Tx.s(R.string.common_time_of_day), v -> TimeOfDay.dialog(a, again)).value(TimeOfDay.label(a)).chevron(a));
+        rare.accept(GAME, new Ui.Setting(a, "⏸️", Tx.s(R.string.game_pause_on_return), v -> ownChoice(a, g, Tx.s(R.string.game_pause_on_return), new String[] {Tx.s(R.string.game_on), Tx.s(R.string.game_off)},
+                Prefs.ownPauseOnReturn(a, id) ? (Prefs.pauseOnReturn(a, id) ? 0 : 1) : -1, Prefs.pauseOnReturn(a) ? Tx.s(R.string.game_on) : Tx.s(R.string.game_off), w -> Prefs.pauseOnReturnOwn(a, id, w < 0 ? null : w == 0), again))
+                .value(ownLabel(Prefs.ownPauseOnReturn(a, id), Prefs.pauseOnReturn(a, id) ? Tx.s(R.string.game_back_from_the_background_paused) : Tx.s(R.string.game_back_from_the_background_runs))).chevron(a));
 
         // ---- Controls ----
-        controls.add(new Ui.Setting(a, "📳", Tx.s(R.string.common_rumble), v -> ownChoice(a, g, Tx.s(R.string.common_rumble), new String[] {Tx.s(R.string.game_on), Tx.s(R.string.game_off)}, Prefs.ownRumble(a, id) ? (Prefs.rumble(a, id) ? 0 : 1) : -1,
-                Prefs.rumble(a) ? Tx.s(R.string.game_on) : Tx.s(R.string.game_off), w -> Prefs.rumbleOwn(a, id, w < 0 ? null : w == 0), again))
-                .value(ownLabel(Prefs.ownRumble(a, id), Prefs.rumble(a, id) ? Tx.s(R.string.game_on) : Tx.s(R.string.game_off))).chevron(a));
         controls.add(new Ui.Setting(a, "🎮", Tx.s(R.string.common_on_screen_controls), v -> ownChoice(a, g, Tx.s(R.string.common_on_screen_controls), Tx.arr(R.array.arr_touch_mode), TouchControls.ownMode(a, id) ? TouchControls.mode(a, id) : -1,
                 Tx.arr(R.array.arr_touch_mode)[TouchControls.mode(a)], w -> TouchControls.mode(a, id, w < 0 ? null : w), again))
                 .value(ownLabel(TouchControls.ownMode(a, id), Tx.arr(R.array.arr_touch_mode)[TouchControls.mode(a, id)])).chevron(a));
+        rare.accept(CONTROLS, new Ui.Setting(a, "🎨", Tx.s(R.string.settings_touch_look), v -> touchLook(a, g, again)).value(ownLabel(TouchControls.ownLook(a, id), touchLookValue(a, id))).chevron(a));
         if (TouchControls.touchMouseGame(id))   // game.tsv touch_mouse: the game reads a mouse; Mouse drives it by touch and hides the on-screen controls, Off leaves the touchscreen (also in the in-game panel)
             controls.add(new Ui.Setting(a, "🖱️", Tx.s(R.string.game_touch_input), v -> touchInput(a, g, again))   // a setting of the game alone (Settings has no row): the value, as Screen scaling
                     .value(dflt(TouchControls.ownTouchInput(a, id), Tx.arr(R.array.arr_touch_input)[TouchControls.touchInput(a, id)])).chevron(a));
@@ -543,16 +570,15 @@ final class GameSettings {
             controls.add(new Ui.Setting(a, "⏱️", Tx.s(R.string.game_mouse_window), v -> mouseChoice(a, g, TouchControls.MOUSE_WINDOW, R.string.game_mouse_window, mouseWindows(), again))
                     .value(Tx.s(R.string.game_n_ms, TouchControls.mouseSetting(a, id, TouchControls.MOUSE_WINDOW))).chevron(a));
         }
-        controls.add(new Ui.Setting(a, "🔄", Tx.s(R.string.common_screen_rotation), v -> ownChoice(a, g, Tx.s(R.string.common_screen_rotation), Tx.arr(R.array.arr_rotation), Prefs.ownRotationAuto(a, id) ? (Prefs.rotationAuto(a, id) ? 1 : 0) : -1,
-                Tx.arr(R.array.arr_rotation)[Prefs.rotationAuto(a) ? 1 : 0], w -> Prefs.rotationAuto(a, id, w < 0 ? null : w == 1), again))
-                .value(ownLabel(Prefs.ownRotationAuto(a, id), Tx.arr(R.array.arr_rotation)[Prefs.rotationAuto(a, id) ? 1 : 0])).chevron(a));
-        controls.add(new Ui.Setting(a, "🎛️", Tx.s(R.string.game_controller_panel), v -> ownChoice(a, g, Tx.s(R.string.common_open_the_in_game_panel), Tx.arr(R.array.arr_pad_open), Prefs.ownPanelPad(a, id) ? Prefs.panelPad(a, id) : -1,
+        controls.add(new Ui.Setting(a, "🕹️", Tx.s(R.string.common_button_mapping), v -> PadMapUi.forGame(a, g, again)).value(PadMapUi.label(a, id)).chevron(a));
+        rare.accept(CONTROLS, new Ui.Setting(a, "🅰️", Tx.s(R.string.game_xbox_button_labels), v -> xbox(a, g, again)).value(ownLabel(Prefs.ownXboxButtons(a, id), Prefs.xboxLabel(Prefs.xboxButtons(a, id)))).chevron(a));
+        controls.add(new Ui.Setting(a, "📳", Tx.s(R.string.common_rumble), v -> ownChoice(a, g, Tx.s(R.string.common_rumble), new String[] {Tx.s(R.string.game_on), Tx.s(R.string.game_off)}, Prefs.ownRumble(a, id) ? (Prefs.rumble(a, id) ? 0 : 1) : -1,
+                Prefs.rumble(a) ? Tx.s(R.string.game_on) : Tx.s(R.string.game_off), w -> Prefs.rumbleOwn(a, id, w < 0 ? null : w == 0), again))
+                .value(ownLabel(Prefs.ownRumble(a, id), Prefs.rumble(a, id) ? Tx.s(R.string.game_on) : Tx.s(R.string.game_off))).chevron(a));
+        rare.accept(CONTROLS, new Ui.Setting(a, "🎯", Tx.s(R.string.game_motion_sensitivity), v -> motionSens(a, g, again)).value(ownLabel(Prefs.ownMotionSens(a, id), Prefs.MOTION_NAMES[Prefs.motionSens(a, id)])).note(Tx.s(R.string.game_how_far_the_phone_s)).chevron(a));
+        rare.accept(CONTROLS, new Ui.Setting(a, "🎛️", Tx.s(R.string.game_controller_panel), v -> ownChoice(a, g, Tx.s(R.string.common_open_the_in_game_panel), Tx.arr(R.array.arr_pad_open), Prefs.ownPanelPad(a, id) ? Prefs.panelPad(a, id) : -1,
                 Tx.arr(R.array.arr_pad_open)[Prefs.panelPad(a)], w -> Prefs.panelPad(a, id, w < 0 ? null : w), again))
                 .value(ownLabel(Prefs.ownPanelPad(a, id), Tx.arr(R.array.arr_pad_open)[Prefs.panelPad(a, id)])).chevron(a));
-        controls.add(new Ui.Setting(a, "🕹️", Tx.s(R.string.common_button_mapping), v -> PadMapUi.forGame(a, g, again)).value(PadMapUi.label(a, id)).chevron(a));
-        controls.add(new Ui.Setting(a, "🎨", Tx.s(R.string.settings_touch_look), v -> touchLook(a, g, again)).value(ownLabel(TouchControls.ownLook(a, id), touchLookValue(a, id))).chevron(a));
-        controls.add(new Ui.Setting(a, "🎯", Tx.s(R.string.game_motion_sensitivity), v -> motionSens(a, g, again)).value(ownLabel(Prefs.ownMotionSens(a, id), Prefs.MOTION_NAMES[Prefs.motionSens(a, id)])).note(Tx.s(R.string.game_how_far_the_phone_s)).chevron(a));
-        controls.add(new Ui.Setting(a, "🅰️", Tx.s(R.string.game_xbox_button_labels), v -> xbox(a, g, again)).value(Prefs.xboxLabel(Prefs.xboxButtons(a, id))).chevron(a));
 
         // ---- Advanced: for testers ----
         advanced.add(new Ui.Setting(a, "⏲️", Tx.s(R.string.game_gpu_timing), v -> gpuTiming(a, g, again)).value(gpuTsLabel(a, id)).note(Tx.s(R.string.game_what_the_game_s_gpu)).chevron(a));
@@ -576,9 +602,6 @@ final class GameSettings {
                 .says(Tx.s(R.string.game_ram_saver_strong_on), Tx.s(R.string.game_ram_saver_strong_off)));
         advanced.add(new Ui.Setting(a, "⚡", Tx.s(R.string.common_use_fast_cores), null).toggle(a, Prefs.pinThreads(a, id), (b, on) -> Prefs.pinThreads(a, id, on))
                 .says(Tx.s(R.string.game_busy_threads_off_the_small), Tx.s(R.string.game_android_places_the_threads)));
-        advanced.add(new Ui.Setting(a, "⏸️", Tx.s(R.string.game_pause_on_return), v -> ownChoice(a, g, Tx.s(R.string.game_pause_on_return), new String[] {Tx.s(R.string.game_on), Tx.s(R.string.game_off)},
-                Prefs.ownPauseOnReturn(a, id) ? (Prefs.pauseOnReturn(a, id) ? 0 : 1) : -1, Prefs.pauseOnReturn(a) ? Tx.s(R.string.game_on) : Tx.s(R.string.game_off), w -> Prefs.pauseOnReturnOwn(a, id, w < 0 ? null : w == 0), again))
-                .value(ownLabel(Prefs.ownPauseOnReturn(a, id), Prefs.pauseOnReturn(a, id) ? Tx.s(R.string.game_back_from_the_background_paused) : Tx.s(R.string.game_back_from_the_background_runs))).chevron(a));
         Ui.Setting advRow = new Ui.Setting(a, "🛠️", Tx.s(R.string.game_advanced_switches), null).chevron(a);   // every switch for this game, by area, with search (AdvancedPage.java)
         advRow.view.setOnClickListener(v -> AdvancedPage.show(a, id, g.name, again));
         advRow.value(AdvancedSettings.count(a, id) == 0 ? Tx.s(R.string.common_search_every_switch_each_starts) : Tx.n(R.plurals.common_n_set, AdvancedSettings.count(a, id), AdvancedSettings.count(a, id)));
@@ -588,21 +611,22 @@ final class GameSettings {
         advanced.add(new Ui.Setting(a, "📝", Tx.s(R.string.game_extra_environment), v -> env(a, g, again))
                 .value(envLines == 0 ? Tx.s(R.string.game_none) : Tx.n(R.plurals.game_n_lines, envLines, envLines, env.replace('\n', ' '))).chevron(a));
 
-        Section[] all = perf ? new Section[] {picture, speed, advanced} : new Section[] {options, controls};   // Performance: what changes speed and picture; Game: the game's own options, language and controls
+        Section[] all = tab.equals(PICTURE) ? new Section[] {picture, more} : tab.equals(SPEED) ? new Section[] {speed, advanced} : tab.equals(CONTROLS) ? new Section[] {controls, more} : new Section[] {options, more};
         View reset = recLine != null ? null : Ui.button(a, Tx.s(R.string.game_reset_to_defaults), Ui.Kind.SOFT, v -> new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_title_for, Tx.s(R.string.game_reset_to_defaults), g.name))
                 .setMessage(Tx.s(R.string.game_the_game_will_follow_global))
                 .setPositiveButton(Tx.s(R.string.game_reset), (x, w) -> { Prefs.resetGame(a, id); again.run(); }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
         column(a, content, all, reset);
+        info(a, content, Tx.s(R.string.game_for_this_game_only_default));
         refresh[0].run();   // the tags, the Recommended: lines and the choice's changed line
     }
 
-    /** A phone: the sections one under the other, each a label over its card and its line; Advanced folded under its label until opened (Show / Hide) */
+    /** A phone: the sections one under the other, each a label over its card and its line; More and Advanced folded under its label until opened (Show / Hide) */
     private static void column(MainActivity a, LinearLayout content, Section[] all, View reset) {
         for (Section s : all) {
             if (s.empty()) continue;
-            if (!s.key.equals("advanced")) {
-                Ui.add(content, Ui.section(a, s.label), 20);
-                Ui.add(content, s.rows, 6);
+            if (!s.key.equals("advanced") && !s.key.equals("more")) {
+                if (s != all[0]) Ui.add(content, Ui.section(a, s.label), 20);   // the first is what its tab says already
+                Ui.add(content, s.rows, s != all[0] ? 6 : 12);
                 if (s.info != null) info(a, content, s.info);
                 continue;
             }
@@ -620,26 +644,31 @@ final class GameSettings {
             head.setClickable(true);
             head.setFocusable(true);
             Ui.add(content, head, 12);
-            TextView sum = info(a, content, s.info + " " + String.join(", ", s.titles) + ".");
+            boolean adv = s.key.equals("advanced");
+            String has = (s.info == null ? "" : s.info + " ") + String.join(", ", s.titles) + (adv ? "." : "");
+            TextView sum = info(a, content, has);
             Ui.add(content, s.rows, 6);
             Runnable show = () -> {
-                s.rows.setVisibility(advancedOpen ? View.VISIBLE : View.GONE);
-                sum.setText(advancedOpen ? s.info : s.info + " " + String.join(", ", s.titles) + ".");
-                act.setText(advancedOpen ? Tx.s(R.string.common_hide) : Tx.s(R.string.game_show_n, s.titles.size()));
-                ch.setRotation(advancedOpen ? -90 : 90);
-                head.setContentDescription(advancedOpen ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
+                boolean open = opened.contains(s.key);
+                s.rows.setVisibility(open ? View.VISIBLE : View.GONE);
+                sum.setText(open ? s.info : has);
+                sum.setVisibility(open && s.info == null ? View.GONE : View.VISIBLE);
+                act.setText(open ? Tx.s(R.string.common_hide) : Tx.s(R.string.game_show_n, s.titles.size()));
+                ch.setRotation(open ? -90 : 90);
+                head.setContentDescription(!adv ? s.label + ": " + act.getText() : open ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
             };
-            head.setOnClickListener(v -> { advancedOpen = !advancedOpen; show.run(); });
+            head.setOnClickListener(v -> { if (!opened.remove(s.key)) opened.add(s.key); show.run(); });
             show.run();
         }
         if (reset != null) Ui.add(content, reset, 20, Ui.wrap());
     }
 
     /**
-     * The top bar of a game's page, wide or narrow: Back, the game's picture and its name (with its version and publisher once read) in 48 dp; on a narrow window
-     * Play ends the bar (a wide window has it in the left column)
+     * The top bar of a game's page, wide or narrow: Back, the game's picture and its name (with its version and publisher once read) in 48 dp; Play ends
+     * the bar (a round button on a narrow window)
      */
     private static void topBar(MainActivity a, LinearLayout outer, Game g, boolean play, Runnable close) {
+        boolean wide = a.getResources().getConfiguration().screenWidthDp >= 600;
         LinearLayout bar = Ui.row(a);
         bar.addView(Ui.back(a, v -> close.run()), new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
         TextView tile = Ui.tile(a, g.name, 40);
@@ -648,19 +677,27 @@ final class GameSettings {
         bar.addView(tile);
         LinearLayout names = new LinearLayout(a);
         names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding(Ui.dp(a, 10), 0, 0, 0);
+        names.setPaddingRelative(Ui.dp(a, 10), 0, 0, 0);
         TextView name = Ui.text(a, g.name, play ? 16 : 17, R.color.bn_text, 800);
         name.setMaxLines(play ? 2 : 1);   // Play ends a narrow bar: the name may take two lines
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setAccessibilityHeading(true);
+        name.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);   // a Latin name on a right-to-left page too
         names.addView(name);
         TextView meta = Ui.small(a, "");
+        meta.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         meta.setTextSize(11);
         meta.setSingleLine(true);
         meta.setVisibility(View.GONE);
         names.addView(meta);
         bar.addView(names, Ui.weight());
-        if (play) {   // Play: a round banana button, so the name keeps the room
+        if (play && wide) {
+            android.widget.Button b = Ui.button(a, Tx.s(R.string.common_play), Ui.Kind.PRIMARY, v -> a.launch(g));
+            b.setCompoundDrawablesRelativeWithIntrinsicBounds(Ui.icon(a, R.drawable.ic_play, R.color.bn_on_banana), null, null, null);
+            b.setCompoundDrawablePadding(Ui.dp(a, 4));
+            b.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 24), 0);
+            bar.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 44)));
+        } else if (play) {   // a narrow window: a round banana button, so the name keeps the room
             ImageView b = new ImageView(a);
             b.setImageDrawable(Ui.icon(a, R.drawable.ic_play, R.color.bn_on_banana));
             b.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 6), Ui.dp(a, 10));   // the triangle looks centred a little right of its box
@@ -684,11 +721,11 @@ final class GameSettings {
     }
 
     /**
-     * A wide window: a left column with Back and Play, the game's picture, name and version, and the tabs as a list; the right pane (MainActivity.newPane, which
+     * A wide window: the top bar over a left column with the tabs as a list; the right pane (MainActivity.newPane, which
      * scrolls on its own) is returned for the tab's page
      */
     private static LinearLayout split(MainActivity a, LinearLayout outer, Game g, boolean play, String[] keys, String[] labels, int sel, Runnable close) {
-        topBar(a, outer, g, false, close);   // Back, the game's picture and its name; under it the left column and the page
+        topBar(a, outer, g, play, close);   // Back, the game's picture, its name and Play; under it the left column and the page
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.HORIZONTAL);
         Ui.add(outer, body, 8, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -698,18 +735,12 @@ final class GameSettings {
         ls.setVerticalScrollBarEnabled(false);
         ls.addView(left);
         body.addView(ls, new LinearLayout.LayoutParams(Ui.dp(a, 180), ViewGroup.LayoutParams.MATCH_PARENT));
-        if (play) {
-            android.widget.Button b = Ui.button(a, Tx.s(R.string.common_play), Ui.Kind.PRIMARY, v -> a.launch(g));
-            b.setCompoundDrawablesRelativeWithIntrinsicBounds(Ui.icon(a, R.drawable.ic_play, R.color.bn_on_banana), null, null, null);
-            b.setCompoundDrawablePadding(Ui.dp(a, 4));
-            left.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 44)));
-        }
         for (int k = 0; k < keys.length; k++) {
             int i2 = k;
-            String e = keys[k].equals(PERFORMANCE) ? "\u26A1" : keys[k].equals(GAME) ? "\uD83C\uDFAE" : keys[k].equals(SAVES) ? "\uD83D\uDCBE" : "\uD83D\uDCE6";
-            TextView n = Ui.navItem(a, e, labels[k], k == sel, v -> { tab = keys[i2]; a.gameSettingsTop(); });
+            String e = tabEmoji(keys[k]);
+            TextView n = Ui.navItem(a, e, labels[k], k == sel, v -> { if (a.paneEnter(v, i2 == sel)) return; tab = keys[i2]; a.gameSettingsTop(); });
             n.setMinHeight(Ui.dp(a, 38));
-            Ui.add(left, n, k == 0 ? 10 : 0);
+            Ui.add(left, n, k == 0 ? 4 : 0);
         }
         return a.newPane(body);
     }
@@ -815,7 +846,7 @@ final class GameSettings {
                 w -> pick.accept(p.wtNormal(cur.out, cur.pct, w == 0)))).value(l.gfx[cur.quality ? 0 : 1]).chevron(a));
     }
     static int indexOfPct(int pct) { for (int i = 0; i < Profile.RENDER_PCTS.length; i++) if (Profile.RENDER_PCTS[i] == pct) return i; return -1; }
-    /** "As in Settings: x" while the game has no value of its own, else the value */
+    /** "Default (x)" while the game has no value of its own, else the value */
     static String ownLabel(boolean own, String value) { return own ? value : Tx.s(R.string.game_as_in_settings, value); }
 
     /** A choice list whose first entry is Default (Settings: x), which removes the game's own value (picked gets -1); checked -1: no own value */
@@ -832,7 +863,7 @@ final class GameSettings {
     }
 
     private static void radio(MainActivity a, String title, String[] labels, int checked, java.util.function.IntConsumer picked) {
-        new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(labels, checked, (x, w) -> { x.dismiss(); picked.accept(w); }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+        new PadFocus.Builder(a).setTitle(title).setSingleChoiceItems(labels, checked, (x, w) -> { x.dismiss(); picked.accept(w); }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
     static String windowLabel(MainActivity a, String id) {
@@ -1074,7 +1105,7 @@ final class GameSettings {
 
     /** Display: Fit keeps the game's 16:9 picture with bars on a screen of another shape; Stretch fills the screen (DM_VK_STRETCH), the touch mapping with it */
     private static void display(MainActivity a, Game g, Runnable done) {   // Fit / Stretch: Default (Settings' choice) first, then the game's own
-        ownChoice(a, g, Tx.s(R.string.common_display), Tx.arr(R.array.arr_display), Prefs.ownStretch(a, g.titleId) ? (Prefs.stretch(a, g.titleId) ? 1 : 0) : -1,
+        ownChoice(a, g, Tx.s(R.string.game_screen_fit), Tx.arr(R.array.arr_display), Prefs.ownStretch(a, g.titleId) ? (Prefs.stretch(a, g.titleId) ? 1 : 0) : -1,
                   Tx.arr(R.array.arr_display)[Prefs.stretch(a) ? 1 : 0], w -> Prefs.stretchOwn(a, g.titleId, w < 0 ? null : w == 1), done);
     }
 
@@ -1091,8 +1122,9 @@ final class GameSettings {
     static String overlayValue(android.content.Context a, String id) {
         if (!Prefs.overlay(a, id)) return Tx.s(R.string.game_off);
         int n = 0;
-        for (String k : Prefs.OVERLAY_KEYS) if (Prefs.overlayItem(a, k, id)) n++;
-        return Tx.s(R.string.home_on_n_of_m_items, n, Prefs.OVERLAY_KEYS.length);
+        if (Overlay.simple(a, id)) return Tx.s(R.string.game_overlay_simple_value);
+        for (String[] it : Overlay.ITEMS) if (Prefs.overlayItem(a, it[0], id)) n++;
+        return Tx.s(R.string.home_on_n_of_m_items, n, Overlay.ITEMS.length);
     }
     /** The controls look row's value: opacity and size */
     static String touchLookValue(android.content.Context a, String id) {
@@ -1162,7 +1194,7 @@ final class GameSettings {
         labels.add(firstLabel(rc != null ? capName(id, rc) : null, Prefs.ownRateCap(id, sv) ? Tx.s(R.string.game_n_fps, Prefs.fpsOwn(id)) : capName(id, sv)));
         vals.add(null);
         boolean merged = Prefs.fpsOwn(id) > 0;
-        if (!merged) { labels.add(MainActivity.capLabel(-1)); vals.add(-1); }
+        if (!merged && !(rc == null && sv == -1)) { labels.add(MainActivity.capLabel(-1)); vals.add(-1); }   // (the first choice says Default already when Settings' is)
         for (int v : Prefs.FPS_CAPS) {
             if (merged && v == Prefs.fpsOwn(id)) continue;   // in Default, <fps> fps
             labels.add(capName(id, v));

@@ -102,7 +102,7 @@ final class PackUi {
         File pack = new File(g.packDir), shaders = new File(pack, "shaders"), tmp = new File(shaders, ".import-dmsh_vk.lib.tmp");
         Profile prof = Profile.of(g.titleId);
         run(a, g, Tx.s(R.string.prepare_importing_the_shader_library), () -> {
-            if (!pack.isDirectory()) throw new IOException("the game has no pack folder yet (" + pack + "): prepare it, or import a whole pack, first");
+            if (!pack.isDirectory()) throw new IOException("the game has no setup yet (" + pack + "): set it up, or import a game setup, first");
             if (!shaders.isDirectory() && !shaders.mkdirs()) throw new IOException("the pack's shaders folder cannot be made (" + shaders + ")");
             long size = -1;
             try (android.database.Cursor c = a.getContentResolver().query(doc, new String[] {android.provider.OpenableColumns.SIZE}, null, null, null)) {
