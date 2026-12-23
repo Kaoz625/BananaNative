@@ -800,6 +800,9 @@ static void sead_rate_at(uint64_t *r, int param, struct timespec now) {
                      (unsigned long long)g_sr.ctl, rate, interval);
 }
 
+// Only skip the window wait for a frame whose simulation time the host supplies.
+// A floating-step gate and a fixed-step framework are alternative timing paths.
+static _Atomic int g_steps_fast;
 // Some frameworks publish a float in sixtieths of a second after they set
 // the window interval. Change only the low word of q0 before the original
 // str s0 (entry.S). In particular, keep the window's integer divisor valid.
@@ -808,9 +811,11 @@ static void sead_step_at(uint64_t *r, struct timespec now) {
     memcpy(&step, &r[32], sizeof step);
     if (!sead_rate_on() || !(step > 0 && step <= 60.0f / SEAD_RATE_MIN)) {
         memset(&g_sr, 0, sizeof g_sr);
+        atomic_store(&g_steps_fast, 0);
         return;
     }
     int rate = sead_measure(now, 1);
+    atomic_store(&g_steps_fast, rate != 0);
     if (!rate) return;
     step = 60.0f / rate;
     memcpy(&r[32], &step, sizeof step);
@@ -964,10 +969,14 @@ int dm_fps_limit_step(void) {
     }
     if (steps_row()) {
         // The wall clock limiter can pace fractional intervals while the framework catches up.
-        if (l > 30 && l < 60 && hold60_on()) {
+        if (l > 30 && hold60_on()) {
             int target = dm_fps_target();
-            // A 60 Hz movie still needs one present per picture.
-            if (!target || target == 60) return dm_movie_hz() >= 50 ? 60 : 0;
+            if (!target || target == 60) {
+                int movie = dm_movie_hz();
+                if (movie >= 50) return 60;
+                if (movie >= 25) return 30;
+                if (l < 60) return 0;
+            }
         }
         return limit_step(l);
     }
@@ -1042,7 +1051,6 @@ static int hold60_on(void) {
 int dm_fps_hold60(void) { return PLAT_ANDROID && hold60_on(); }
 // A count can drive both updates and the next window interval. Only detach the
 // latter while the host owns an automatic scene. Preserve the game's readback.
-static _Atomic int g_steps_fast;
 int dm_fps_steps_fast(void) { return atomic_load(&g_steps_fast); }
 typedef struct {
     int32_t game, mine;
@@ -1091,7 +1099,7 @@ static void steps_tick(const lock_t *L, int r, int target, const char *src) {
     int movie = (hold || n > 1) && g_st[r].game != 2 ? dm_movie_hz() : 0;
     int fast = hold && !movie;
     if (movie >= 50) { c = 60; n = 1; want = 1; }
-    else if (movie >= 25 && n > 2) { c = 30; n = 2; want = 2; }
+    else if (movie >= 25) { c = 30; n = 2; want = 2; }
     else {
         movie = 0;
         if (n <= 1) want = hold ? 1 : -1;

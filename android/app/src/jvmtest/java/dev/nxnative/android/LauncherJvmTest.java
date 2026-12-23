@@ -205,6 +205,11 @@ public final class LauncherJvmTest {
         wtQuality();
         otherGames();
         // The default frame limit (build.gradle fpsLimitOf, the 16th column): game.tsv fps_limit, 0 without the column, an empty one or a bad value
+        String prefix = "010015100B514000\tWonder\t0\tx" + "\t".repeat(10);
+        Profile step = Profile.parse(prefix + "step").get(0);
+        Profile rate = Profile.parse(prefix + "1").get(0);
+        check(step.decoupled && step.floatStep, "floating step needs game interval fallback");
+        check(rate.decoupled && !rate.floatStep, "rate division keeps display pacing");
         Profile lim = Profile.parse("0400486024DEC000\tO\t0\tx\t\t\t\t\t\t\t\t\t\t\t\t30").get(0);
         check(lim.fpsLimit == 30 && !lim.decoupled && !lim.drs, "fps_limit column: " + lim.fpsLimit);
         check(l.get(0).fpsLimit == 0 && Profile.parse("0400486024DEC000\tO\t0\tx\t\t\t\t\t\t\t\t\t\t1\t\t").get(0).fpsLimit == 0
