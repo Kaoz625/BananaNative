@@ -4145,6 +4145,23 @@ void vka_tex_id_check(int id) {
     }
     pthread_mutex_unlock(&g_tmu); nvn_pool_use(0);
 }
+// Copy metadata under the registry lock. Following descriptors must not
+// instantiate images, change layouts or retain a pointer after unlocking.
+uint64_t vka_tex_trace_id(int id, int all, uint32_t shape[3]) {
+    if (id <= 0) return 0;
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *e = treg_lookup(id);
+    uint64_t serial = e->t.serial;
+    if (serial) {
+        shape[0] = e->t.d.width;
+        shape[1] = e->t.d.height;
+        shape[2] = e->t.d.depth;
+        // Depth also counts array layers. The shader dimension identifies volumes.
+        if (!all && (shape[0] != 1 || shape[1] != 1)) serial = 0;
+    }
+    pthread_mutex_unlock(&g_tmu);
+    return serial;
+}
 // What texture ID id is, for a report: its texture, the registration's view and the image (or why there is none)
 void vka_tex_id_desc(int id, char *b, size_t n) {
     pthread_mutex_lock(&g_tmu);

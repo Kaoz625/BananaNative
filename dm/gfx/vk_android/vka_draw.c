@@ -2581,7 +2581,56 @@ static int bind_log_hit(uint64_t a, uint64_t b) {
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != gen) { gen = g; nk = 0; for (const char *q = VKA_ENV_STR("DM_VK_BIND_LOG"); q && *q && nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e == ',' ? e + 1 : e; } }
     for (int i = 0; i < nk; i++) if ((a && keys[i] == a) || (b && keys[i] == b)) return 1;
-    return 0;
+    return nk ? 0 : -1;  // no filter, trace volumes and scalar textures
+}
+
+// Compare registered volume and scalar textures across consecutive replay
+// frames. A descriptor can be rebound without changing its texture ID.
+// Include all texture shapes for explicitly selected stages.
+static void trace_bindings(vka_shader *const *sh, int compute, int selected) {
+    int count = VKA_ENV("DM_VK_BIND_FRAMES", 0);
+    if (count <= 0) return;
+    uint64_t frame = vka_exec_frame();
+    int from = VKA_ENV("DM_VK_BIND_FROM", 0);
+    if (from < 0 || frame < (uint64_t)from || frame - from >= (uint64_t)count) return;
+    typedef struct { uint64_t key, serial; int stage, binding, elem, tid, what; } observation;
+    static observation seen[128];
+    static uint64_t last = UINT64_MAX;
+    static unsigned n;
+    if (frame != last) {
+        last = frame;
+        n = 0;
+        VLOG("texture trace frame %llu", (unsigned long long)frame);
+    }
+    if (!selected || n > 128) return;
+    for (int st = compute ? 5 : 0; st < (compute ? 6 : VKA_NSTAGE); st++) {
+        if (!sh[st]) continue;
+        for (int i = 0; i < g_wk.n[st]; i++) {
+            const vka_res *x = &g_wk.r[st][i];
+            if (x->what != VKA_R_TEX && x->what != VKA_R_IMG) continue;
+            uint32_t shape[3] = {0};
+            int all = selected > 0 || (x->dim & DMSH_VK_DIM_MASK) == 2;
+            uint64_t serial = vka_tex_trace_id(x->tid, all, shape);
+            if (!serial && !all) continue;
+            observation obs = {sh[st]->key, serial, st, x->binding, x->elem, x->tid, x->what};
+            unsigned j = 0;
+            for (; j < n; j++) {
+                const observation *v = &seen[j];
+                if (v->key == obs.key && v->serial == serial && v->stage == st && v->binding == obs.binding &&
+                    v->elem == obs.elem && v->tid == obs.tid && v->what == obs.what) break;
+            }
+            if (j < n) continue;
+            if (n == 128) {
+                VLOG("texture trace frame %llu truncated", (unsigned long long)frame);
+                n++;
+                return;
+            }
+            seen[n++] = obs;
+            VLOG("texture trace frame %llu stage %d shader %016llx binding %u[%u] %s tid %d serial %llu %ux%ux%u",
+                 (unsigned long long)frame, st, (unsigned long long)obs.key, x->binding, x->elem,
+                 x->what == VKA_R_IMG ? "storage" : "sampled", x->tid, (unsigned long long)serial, shape[0], shape[1], shape[2]);
+        }
+    }
 }
 
 // DM_VK_BISECT=<stage>:<mask hex>:<value hex> (live): drops the draws (stages 0-4) or dispatches (stage 5) whose shader of that stage has
@@ -3139,7 +3188,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     walk_all(d, sh);
     {   // DM_VK_BIND_LOG: a draw whose vertex or pixel shader is one of those keys logs its stages' bindings too, as a dispatch does (the first 12 draws in all)
         static _Atomic int nb; int hit = bind_log_hit(sh[0] ? sh[0]->key : 0, sh[1] ? sh[1]->key : 0);
-        if (hit && atomic_fetch_add(&nb, 1) < 12)
+        trace_bindings(sh, 0, hit);
+        if (hit > 0 && atomic_fetch_add(&nb, 1) < 12)
             for (int st = 0; st < VKA_NSTAGE; st++) if (sh[st]) for (int i = 0; i < g_wk.n[st]; i++) { const vka_res *x = &g_wk.r[st][i]; char why[320] = "";
                 if ((x->what == VKA_R_TEX || x->what == VKA_R_IMG) && x->tid) vka_tex_id_desc(x->tid, why, sizeof why);
                 VLOG("bindings of draw %016llx stage %d: binding %u elem %u what %u desc %u dim %#x flags %#x tid %d sid %d addr %#llx size %#llx %s", (unsigned long long)sh[st]->key, st,
@@ -4187,7 +4237,8 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
     ind_note_dispatch(sh[5]->key, g_wk.r[5], g_wk.n[5]);   // DM_VK_IND_PEEK=4: who may write indirect arguments
     {   // DM_VK_BIND_LOG=<hex key>[,…]: the binding records of those compute shaders' dispatches (the first 12 in all) (what each binding is bound to), to follow a pass's inputs and outputs
         static _Atomic int nb; int hit = bind_log_hit(sh[5]->key, 0);
-        if (hit && atomic_fetch_add(&nb, 1) < 12)
+        trace_bindings(sh, 1, hit);
+        if (hit > 0 && atomic_fetch_add(&nb, 1) < 12)
             for (int i = 0; i < g_wk.n[5]; i++) { const vka_res *x = &g_wk.r[5][i]; char why[320] = "";
                 if ((x->what == VKA_R_TEX || x->what == VKA_R_IMG) && x->tid) vka_tex_id_desc(x->tid, why, sizeof why);
                 VLOG("bindings of %016llx: binding %u elem %u what %u desc %u dim %#x flags %#x tid %d sid %d addr %#llx size %#llx %s", (unsigned long long)sh[5]->key, x->binding, x->elem, x->what, x->desc,

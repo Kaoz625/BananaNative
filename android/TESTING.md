@@ -305,6 +305,12 @@ On older Qualcomm drivers, compare `rebuild_ms` with the number of rebuilt handl
 
 Set `DM_AUDIO_CONTINUITY=1` before launch. The benchmark sums `boundary_jumps` and `internal_jumps` with their respective sample counts. Compare rates, since there are many more internal samples. A jump is an absolute change of at least 16,384 between consecutive signed 16-bit samples of one channel. Music can produce genuine transients. Repeated non-silent blocks are consecutive identical callbacks of equal length. Silence, padded callbacks and oversized buffers have separate counts. Compare these with queue underruns and device xruns before attributing a sound to scheduling.
 
+### Tracking lighting resources
+
+Set `DM_VK_BIND_FROM` to a replay frame near the scene of interest and `DM_VK_BIND_FRAMES` to a short duration such as 12 frames. The trace records texture IDs, registration serials and shapes for volume and 1×1 textures on draws and compute dispatches. Use `DM_VK_BIND_LOG` with a comma-separated list of shader keys to restrict the trace to matching draws and dispatches and include all texture shapes. If the log reports truncation, choose shader keys from that frame and repeat the capture. A serial of zero means the selected descriptor lacked a registered texture. A binding can legitimately alternate between resources.
+
+Run `python3 dm/tools/vk_texture_trace.py <log>` to list each change as JSON. Each row groups all resources seen at the same stage, shader, binding and array element. Missing frames and the 128-record limit start a new baseline. A missing pass and an absent descriptor can both remove an observation. This trace only observes bindings. Use `DM_VK_TEX_STATS` for fragment input values where supported. Disable tracing for timings because looking up descriptors and writing logs adds work.
+
 ## Live control
 
 While the game runs, an agent can change the replay's switches, take screenshots and read frame statistics without restarting it: the launcher sets `DM_CTL=<app files>/ctl.txt` (`/sdcard/Android/data/dev.nxnative.android/files/ctl.txt`), the host reads each line appended to it within 100 ms (`dm/host/hle_hid.c`, the Mac's `DM_CTL`; on Android it starts at the file's end, so an old run's lines are not replayed), and `android/tools/nxctl.sh` appends a line with adb and prints the log lines that answer it (`[vk] ctl: …`):
