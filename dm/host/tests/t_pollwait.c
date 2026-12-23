@@ -145,6 +145,16 @@ int main(void) {
         assert((backoffs() > before) == (sites <= 4));
         uint64_t args[32] = {0, me_handle}; svc_thread(0x0C, args);
     }
+    {   // Only two distinct zero-timeout targets can belong to a repeated poll.
+        thr_t *self = pthread_getspecific(g_keythr);
+        uint64_t before = backoffs();
+        for (unsigned i = 0; i < 160; i++) {
+            self->nsvc++;
+            poll_wait_end(0, R_TIMEOUT, r, i % 3);
+            atomic_fetch_add(&poll_clock, 20000);
+        }
+        assert(backoffs() == before);
+    }
     puts("PASS: 20 us sleeps park and up to four recurring yield signatures back off");
     return 0;
 }

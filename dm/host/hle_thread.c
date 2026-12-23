@@ -1081,7 +1081,7 @@ static int64_t poll_wait_begin(int64_t ns) {
     if (ns <= 0 || ns >= 20000 || dm_detclock_enabled()) return ns;
     thr_t *me = pthread_getspecific(g_keythr); if (!me) return ns;
     uint64_t now = now_ns();
-    if (me->yrun_svc + 1 != me->nsvc || now - me->poll_ret > SPIN_GAP_NS) { me->yrun_t0 = now; me->yrun_nsig = 0; }   // a new run
+    if (!me->yrun_svc || me->yrun_svc + 1 != me->nsvc || now - me->poll_ret > SPIN_GAP_NS) { me->yrun_t0 = now; me->yrun_nsig = 0; }   // a new run
     me->yrun_svc = me->nsvc;
     uint64_t bo = yield_backoff_ns(now - me->yrun_t0);
     if (bo <= (uint64_t)ns) return ns;
@@ -1270,7 +1270,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         if ((ns > 0 && dm_detclock_enabled()) || ns >= 20000) {
             uint64_t t0 = now_ns();
             thr_t *me = pthread_getspecific(g_keythr);
-            int poll = me && ns < 100000 && !dm_detclock_enabled();
+            int poll = me && ns < (int64_t)g_bo_cap && !dm_detclock_enabled();
             if (poll) {
                 if (!me->yrun_svc || me->yrun_svc + 1 != me->nsvc || t0 - me->poll_ret > SPIN_GAP_NS) {
                     me->yrun_t0 = t0; me->yrun_nsig = 0;
