@@ -96,6 +96,23 @@ Frame limits above 60 (`guest_vk high_rate`, the launcher's 120 and 90 fps), mea
 - **Cause [V, disassembly and the Thor].** The frame-time function `main+0xaf13e0` snaps each frame to whole periods of a vsync clock (`main+0x140b510`: rate 60.0 and snap flag 1 from its init at `0xaf1540`), and nothing writes the clock's "now". So every frame is exactly 1/60 s of game time, and the game runs at fps / 60 of real speed: 1.73x at the slot list's 103.6 fps, 0.50x at a 30 cap, about 0.88x in the house at 53 fps. Music runs on its own clock. The game's `vsync`, `update_rate` and `framerate_cap` settings do not reach it.
 - **Fix (`patches.py`, `dm/host/android/mewg_clock.c`).** An observation gate on the function's first read of the clock (`0xaf13ec`). While the profile has `guest_vk high_rate`, at every frame limit (60 and none included), the host writes the clock's rate as 1 / the real time since the last frame (1 to 100 ms; a longer gap, a pause or a load, counts as 1/60 s), so the game's own path gives each frame its real length. At the 60 cap (the profile's default) a frame that comes late gets its real length, so a phone that reaches only 54 fps runs the game at real speed, not at 0.9x; at a full 60 fps the rate is 60.0 within the frames' jitter and game time equals real time, as before. If the clock is not in the game's own state when the gate turns on, the gate stays off for the session and writes nothing. `DM_MEWG_CLOCK=off` turns the gate off; `DM_MEWG_CLOCK_LOG=1` logs the game time against real time every 300 frames. A second arm that wrote real time into the clock and let the game's own smoothed path run was tried and dropped: it replays a long gap (a load) afterwards, up to 1.093x real speed over 300 frames with a 134 ms frame.
 
+## Memory
+
+- **What uses it [V, disassembly].** The game unpacks its 44 boot files (3,750 MiB) one after the other through one load buffer (160 MiB), parses them only when all are unpacked, on three threads, and copies everything out (3,717 MiB kept, 1,752 MiB of it bitmaps). It frees each unpacked block after its parse, but freed blocks and the load buffer stay resident, and most of the kept data is not touched for minutes: about 5.1 GB of heap in RAM.
+- **RAM saver** (Game settings, off by default; for the heap Strong does the same; `patches.py`, `dm/host/android/mewg_ram.c`) parses each file right after its unpack, gives back the freed blocks and the load buffer, moves the bitmaps to an unlinked file in the cache folder, and pages out what is finished during the load and the whole heap once after it. `DM_MEWG_RAM=off` leaves the game's memory as it is with RAM saver on.
+- **Measured, AYN Thor (12 GB), Turnip R4, cold starts, off and on (an earlier build of the same method):**
+
+  | | off | on |
+  |---|---|---|
+  | heap in RAM, most during the load | about 5,040 MiB | 815 MiB |
+  | heap in the house: in RAM / in swap | 5,107 / 0 MiB | 315 / 2,371 MiB |
+  | launch to title | 55 s | 64 s |
+  | longest stop when the slot list opens | 0.35-0.39 s | 1.0 s |
+
+- **8 GB, Retroid Pocket Nova (4 GB of zram):** without RAM saver Android stopped the game during the load (one start). With it the game loads and plays there, but Android may still stop background apps during the load.
+- **Cost:** about 1.7 GB is written to the cache folder at every start. With less than about 3 GB of free storage the bitmaps go to swap instead (about 4 GB of swap in all, too much for a phone with 4 GB of it). The page-out waits while less than 400 MiB of swap is free, and the last one gives up after 30 s of that.
+- **The pack needs the gates:** a pack from before them runs as without RAM saver, with a `[RED] mewg ram:` line in the log, until Prepare again.
+
 ## Found on this game
 
 - **Black frames but for the cursor:** [Resolve attachments of a pass that draws nothing](../../../docs/reference/rendering.md#resolve-attachments-of-a-pass-that-draws-nothing) (`guest_vk resolve_again`).

@@ -17,7 +17,7 @@ SDK = REPO / 'dm/tools/sdk_patches.py'
 HOST = ['dm/host', 'dm/gfx', 'dm/ios']   # tracked files only: dm/host/gen and other build output are git-ignored
 HOST_EXT = ('.c', '.m', '.mm', '.h', '.inc', '.swift')
 # What a build-keyed host table does (the table's name in the source; a row of another table is listed under its own name)
-TABLES = {'k_locks': 'engine frame limit set to fps_target', 'k_ue': "Unreal's allocator on a host malloc zone", 'k_nier_dr': 'frame interval and dynamic-resolution floor'}
+TABLES = {'k_locks': 'engine frame limit set to fps_target', 'k_ue': "Unreal's allocator on a host malloc zone", 'k_nier_dr': 'frame interval and dynamic-resolution floor', 'k_mewg_ram': 'build check'}
 # Profile keys that are not behaviour switches: per-game data or controls, not something the host does differently
 NOT_SWITCHES = {'pad_layout', 'depth_mode', 'mem_used', 'sys_resource', 'core_mask', 'fastboot_env', 'devtools', 'romfs_substitute', 'romfs_program_file', 'shader_versions', 'shader_covers'}   # fastboot_env: a test-run preset (DM_FASTBOOT), not a change to how the game runs
 
@@ -80,6 +80,9 @@ HOST_BINDING = [
     ('', '', '250a510a934129cb38e930c9a29082b6', {'what': 'Mario Tennis Fever scene size callback (Phone 540p), frame skip callback and camera and 2D layer aspect callback in nro0 1.1.1', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
      'why': "the size callback writes the scene's size record the game's own size function fills, the frame skip callback the game's draw flag after reading its job table, and the aspect callback the camera aspect its display layout setter stores, the fovy its projection builders load and the layout projection its setup copies; all are layouts of this build at fixed gate addresses (the two nn::ui2d sites are SDK code)",
      'blocked': 'one build on hand; the join of the size function (the 4/5 and 2/3 multiplies after GetCurrentGraphicsScale) and the layout setter (its two aspect stores into the camera array) could be found by function fingerprint'}),
+    ('k_mewg_ram', '', '2b5b50dd34e74ff21c7488a7507523bd', {'what': 'Mewgenics RAM saver callback in main 2b5b50dd', 'now': 'build', 'goal': 'game', 'purpose': 'memory',
+     'why': "the callback reads the Flash loader's and the parser's registers and the fields they point to at its gates, and checks five words beside the parse gates",
+     'blocked': 'one build on hand'}),
     ('', '', '2b5b50dd34e74ff21c7488a7507523bd', {'what': 'Mewgenics game clock callback in main 2b5b50dd (real-time frame length at every frame limit)', 'now': 'build', 'goal': 'game', 'purpose': 'frame rate',
      'why': "the callback writes the rate of the game's vsync clock and reads its timer at fixed offsets of this build, and checks the clock's GOT slot and the gate's x9",
      'blocked': 'one build on hand; the frame-time function could be found by fingerprint (fmov d1,#0.75, scvtf d1,x14,#2 and the unsigned csinc after fcvtas)'}),
