@@ -15,8 +15,20 @@ static int test_sync(int fd) {
     return -1;
 }
 #define fsync test_sync
+#ifdef __linux__
+#include <errno.h>
+#include <sys/syscall.h>
+// The writer's only direct system call is sync_file_range: call number fail_range_at (0: none) answers with fail_range
+static int fail_range, fail_range_at, ranges;
+static long test_range(long nr, int fd, long long at, long long n, unsigned flags) {
+    if (++ranges == fail_range_at) { errno = fail_range; return -1; }
+    return syscall(nr, fd, at, n, flags);
+}
+#define syscall test_range
+#endif
 #include "../../gfx/vk_android/vka_psogate.h"
 #undef fsync
+#undef syscall
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -353,6 +365,25 @@ int main(void) {
         }
         fail_sync = 1; atomic_store(&hurry, 0);
         CHECK(!vkpg_write_paced(path, tmp, v1, strlen(v1), 1, &pc, NULL), "a paced write whose sync fails is refused"); fail_sync = 0;
+#ifdef __linux__
+        // The storage refuses a piece (first or later): the write fails with and without a sync, the file there stays and the next write goes through. A refused call is no error
+        bd[0] ^= 1;   // (the new contents differ from the file's)
+        for (int k = 0; k < 6; k++) {
+            ranges = 0; fail_range_at = 1 + k % 3 * 2; fail_range = k % 2 ? ENOSPC : EIO;
+            CHECK(!vkpg_write_paced(path, tmp, bd, big, k / 3, &pc, NULL) && ranges == fail_range_at, "a piece the storage refuses fails the write at once (case %d)", k);
+            CHECK(access(tmp, F_OK) != 0, "tmp removed");
+            FILE *pf = fopen(path, "rb"); CHECK(pf && fread(rd, 1, big, pf) == big && rd[0] != bd[0] && !memcmp(rd + 1, bd + 1, big - 1), "the file there before is kept");
+            if (pf) fclose(pf);
+        }
+        static const int none[] = {ENOSYS, EINVAL, ESPIPE, EOPNOTSUPP, EPERM, EINTR};
+        for (size_t k = 0; k < sizeof none / sizeof *none; k++) {
+            ranges = 0; fail_range_at = 1; fail_range = none[k]; bd[0] = (unsigned char)k;
+            CHECK(vkpg_write_paced(path, tmp, bd, big, 0, &pc, NULL) && ranges == 5 + (none[k] == EINTR), "errno %d is no write error", none[k]);
+            FILE *pf = fopen(path, "rb"); CHECK(pf && fread(rd, 1, big, pf) == big && !memcmp(rd, bd, big), "the next write replaces the file");
+            if (pf) fclose(pf);
+        }
+        fail_range_at = 0;
+#endif
         free(bd); free(rd);
     }
     // A failure after the temporary file was written (the rename refused: path is a directory that holds a file): 0, the temporary file removed, the directory kept

@@ -11,6 +11,7 @@
 //  - lets a shader known to compile long (the .heavy list) run alone, as pw_heavy_hold did, without letting two of them pass at once.
 #ifndef VKA_PSOGATE_H
 #define VKA_PSOGATE_H
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -226,7 +227,7 @@ static inline void vkpg_lib_known(vkpg_lib_stamp *s, const void *txt, size_t len
 }
 
 typedef struct { uint64_t write, sync, paced; } vkpg_write_ns;   // time spent by the writer below, added up: writing (close and rename included), waiting for the storage, and a paced write's waits and pauses
-// A paced write: pct of the time at most is spent writing (1-99), the rest is left to the game's own reads. *hurry (set by a thread that waits for this write): no more pauses
+// A paced write: pct of the time is meant for writing (1-99), the rest is left to the game's own reads. A target, not a bound: a rest is 1 s at most. *hurry (set by a thread that waits for this write): no more pauses
 typedef struct { int pct; _Atomic int *hurry; } vkpg_pace;
 // Forward declaration: the atomic writer below
 static inline int vkpg_write_atomic(const char *path, const char *tmp, const void *data, size_t len, int sync, vkpg_write_ns *t);
@@ -254,20 +255,30 @@ static inline uint64_t vkpg_pace_rest_ns(uint64_t took_ns, int pct) {
 }
 // A paced write that took dur_ns: seconds until the next may start, four times as long, so a slow card is not written all the time (a fast one: 0, the usual interval stands)
 static inline int vkpg_pace_gap_s(uint64_t dur_ns) { uint64_t s = dur_ns / 250000000ull; return s > 600 ? 600 : (int)s; }
-// One piece of a paced write: handed to the storage and waited for, so that never more than the piece is queued there in front of a read, then the rest
-enum { VKPG_PACE_PIECE = 1 << 20 };
-static inline void vkpg_pace_piece(int fd, size_t at, size_t n, uint64_t began, const vkpg_pace *p) {
+// One piece's bytes to the storage, waited for: 1, or 0 when the storage refused them (EIO, ENOSPC, ...). A system without the call, or a file system or sandbox that refuses
+// it, writes when it likes, as without pacing: 1
+static inline int vkpg_sync_piece(int fd, size_t at, size_t n) {
 #ifdef __linux__
-    // The system call itself: the C libraries declare sync_file_range only with _GNU_SOURCE. A file system that refuses it writes when it likes, as without pacing
-    if (syscall(SYS_sync_file_range, fd, (long long)at, (long long)n, 7u)) {}   // WAIT_BEFORE | WRITE | WAIT_AFTER
+    // The system call itself: the C libraries declare sync_file_range only with _GNU_SOURCE
+    while (syscall(SYS_sync_file_range, fd, (long long)at, (long long)n, 7u)) {   // WAIT_BEFORE | WRITE | WAIT_AFTER
+        if (errno == EINTR) continue;
+        return errno == ENOSYS || errno == EINVAL || errno == ESPIPE || errno == EOPNOTSUPP || errno == EPERM;
+    }
 #else
     (void)fd; (void)at; (void)n;
 #endif
+    return 1;
+}
+// One piece of a paced write: handed to the storage and waited for, so that never more than the piece is queued there in front of a read, then the rest. 0: not stored
+enum { VKPG_PACE_PIECE = 1 << 20 };
+static inline int vkpg_pace_piece(int fd, size_t at, size_t n, uint64_t began, const vkpg_pace *p) {
+    if (!vkpg_sync_piece(fd, at, n)) return 0;
     uint64_t rest = vkpg_pace_rest_ns(vkpg_now_ns_() - began, p->pct), end = vkpg_now_ns_() + rest, now;
     while (!(p->hurry && atomic_load(p->hurry)) && (now = vkpg_now_ns_()) < end) {
         uint64_t left = end - now; if (left > 10000000ull) left = 10000000ull;   // short sleeps: hurry is seen within 10 ms
         struct timespec ts = {0, (long)left}; nanosleep(&ts, NULL);
     }
+    return 1;
 }
 static inline int vkpg_write_paced(const char *path, const char *tmp, const void *data, size_t len, int sync, const vkpg_pace *pace, vkpg_write_ns *t);
 static inline int vkpg_write_atomic(const char *path, const char *tmp, const void *data, size_t len, int sync, vkpg_write_ns *t) { return vkpg_write_paced(path, tmp, data, len, sync, NULL, t); }
@@ -281,7 +292,7 @@ static inline int vkpg_write_paced(const char *path, const char *tmp, const void
         while (ok && pace && pace->pct > 0 && pace->pct < 100 && len - at > VKPG_PACE_PIECE && !(pace->hurry && atomic_load(pace->hurry))) {
             uint64_t p0 = vkpg_now_ns_();
             ok = fwrite((const char *)data + at, 1, VKPG_PACE_PIECE, f) == VKPG_PACE_PIECE && !fflush(f);
-            if (ok) { vkpg_pace_piece(fileno(f), at, VKPG_PACE_PIECE, p0, pace); at += VKPG_PACE_PIECE; }
+            if (ok) { ok = vkpg_pace_piece(fileno(f), at, VKPG_PACE_PIECE, p0, pace); at += VKPG_PACE_PIECE; }
             paced += vkpg_now_ns_() - p0;
         }
         if (ok && len > at && fwrite((const char *)data + at, 1, len - at, f) != len - at) ok = 0;
