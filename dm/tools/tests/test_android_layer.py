@@ -233,7 +233,7 @@ class Pending(unittest.TestCase):
         self.assertEqual(self.java('due', 40, 'false', 'false', '-', 'false', 3000, 0, 5000), 'false')
         for st in (2, 3, 4, 5): self.assertIn('- | ', self.java('pace', st, 1.2, 80, 'false', 40, 0))   # no pause under any heat
 
-    def test_label_wired(self):   # Off only hides the label: the watcher still builds; the label is at the very top and see-through
+    def test_label_wired(self):   # Off only hides the label: the watcher still builds; the label is a small see-through pill at the top
         main = J / 'main/java/dev/nxnative/android'
         lw, ga = (main / 'LayerWatch.java').read_text(encoding='utf-8'), (main / 'GameActivity.java').read_text(encoding='utf-8')
         self.assertIn('String label = gaveUp ? null : LayerStatus.shown(Prefs.layerLabel(ctx, titleId), n,', lw); self.assertIn('shown.show(label)', lw)   # computed on the work thread, shown on the main thread
@@ -241,7 +241,7 @@ class Pending(unittest.TestCase):
         self.assertLess(lw.index('LayerStatus.shown('), lw.index('if (LayerStatus.buildDue('), 'the label is decided before, and apart from, the build condition')
         self.assertNotIn('LayerStatus.shown', ga.split('private void layerShow')[0])
         show = ga.split('private void layerShow(String text)')[1].split('private void skipShow')[0]
-        self.assertIn('lp.topMargin = 0;', show); self.assertIn('bg.setColor(0x33000000)', show)
+        self.assertIn('lp.topMargin = Math.round(4 * dp);', show); self.assertIn('bg.setColor(0x66000000)', show)   # a small see-through pill
         self.assertNotIn('overlayItem', show)
         self.assertIn('Prefs.layerLabel(act, game(), w)', (main / 'SidePanel.java').read_text(encoding='utf-8'))   # the running game's own label
         self.assertIn('Prefs.layerLabel(this, w)', (main / 'MainActivity.java').read_text(encoding='utf-8'))

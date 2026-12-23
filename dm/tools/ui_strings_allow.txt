@@ -191,8 +191,9 @@ main/java/dev/nxnative/android/PanelLook.java	Large
 main/java/dev/nxnative/android/PanelLook.java	Normal
 main/java/dev/nxnative/android/PanelLook.java	Small
 main/java/dev/nxnative/android/Prefs.java	Off
-main/java/dev/nxnative/android/Prefs.java	Swap labels for X/Y and A/B
-main/java/dev/nxnative/android/Prefs.java	Swap labels for X/Y, swap buttons A/B
+main/java/dev/nxnative/android/Prefs.java	Switch
+main/java/dev/nxnative/android/Prefs.java	Xbox labels
+main/java/dev/nxnative/android/Prefs.java	Xbox labels, A confirms
 main/java/dev/nxnative/android/Prefs.java	Automatic
 main/java/dev/nxnative/android/Prefs.java	Landscape
 main/java/dev/nxnative/android/Prefs.java	Fit (keep aspect)
@@ -279,14 +280,15 @@ main/java/dev/nxnative/android/MainActivity.java	Mario Kart World
 main/java/dev/nxnative/android/MainActivity.java	Zelda: Ocarina of Time
 main/java/dev/nxnative/android/MainActivity.java	Mario Tennis Fever
 main/java/dev/nxnative/android/MainActivity.java	Not in this app version
-main/java/dev/nxnative/android/MainActivity.java	Ready \u00b7 updating shaders
-main/java/dev/nxnative/android/MainActivity.java	Ready \u00b7 checking shaders
 main/java/dev/nxnative/android/MainActivity.java	 did not finish.
 main/java/dev/nxnative/android/MainActivity.java	.android.key is missing: the rewrite of 
 main/java/dev/nxnative/android/MainActivity.java	 taken over as v-
 main/java/dev/nxnative/android/MainActivity.java	: same build IDs, same code
 main/java/dev/nxnative/android/MainActivity.java	 (shaders on demand)
 main/java/dev/nxnative/android/MainActivity.java	no usable pack
+main/java/dev/nxnative/android/MainActivity.java	Update available
+main/java/dev/nxnative/android/MainActivity.java	, not in this version 
+main/java/dev/nxnative/android/MainActivity.java	, kept beside another 
 main/java/dev/nxnative/android/MainActivity.java	 other dump(s) of it on the list
 main/java/dev/nxnative/android/MainActivity.java	 by its build IDs
 main/java/dev/nxnative/android/MainActivity.java	Game: 
@@ -300,15 +302,14 @@ main/java/dev/nxnative/android/SaveUi.java	\nSave:
 main/java/dev/nxnative/android/SaveUi.java	\nZip: 
 main/java/dev/nxnative/android/SaveUi.java	Zip: 
 main/java/dev/nxnative/android/SidePanel.java	Controls
-main/java/dev/nxnative/android/SidePanel.java	Display
-main/java/dev/nxnative/android/SidePanel.java	General
+main/java/dev/nxnative/android/SidePanel.java	Picture and overlay
+main/java/dev/nxnative/android/SidePanel.java	More
 main/java/dev/nxnative/android/SidePanel.java	Performance
 main/java/dev/nxnative/android/SidePanel.java	); it applies at the next start
 main/java/dev/nxnative/android/SidePanel.java	: no plain cheat, see the cheats lines above
 main/java/dev/nxnative/android/SidePanel.java	: no such cheat
 main/java/dev/nxnative/android/SidePanel.java	: not in this host
 main/java/dev/nxnative/android/SidePanel.java	: the host did not take it (
-ondevice/java/dev/nxnative/android/Ondevice.java	Pack: 
 ondevice/java/dev/nxnative/android/Ondevice.java	\nLogs: 
 ondevice/java/dev/nxnative/android/Ondevice.java	\nPack: 
 ondevice/java/dev/nxnative/android/Ondevice.java	\nWorking files: 

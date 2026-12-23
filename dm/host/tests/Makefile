@@ -699,8 +699,9 @@ $(B)/t_android_tiledwb: t_android_tiledwb.c $(VKA)/vka_twbtgt.h | $(B)
 run: $(B)/t_android_tiledwb
 run: nvn-replay-storage
 .PHONY: nvn-replay-storage
-nvn-replay-storage: $(B)/t_nvn_cmdarena $(B)/t_android_texcontent
+nvn-replay-storage: $(B)/t_nvn_cmdindex $(B)/t_nvn_cmdarena $(B)/t_android_texcontent
 	$(B)/t_nvn_cmdarena
+	$(B)/t_nvn_cmdindex
 	$(B)/t_android_texcontent
 $(B)/t_nvn_cmdarena: t_nvn_cmdarena.c ../../gfx/nvn/nvn_cmdarena.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -o $@ $<
@@ -750,7 +751,7 @@ $(B)/t_android_pcfile: t_android_pcfile.c $(VKA)/vka_pcfile.h $(VKA)/vka_pckeep.
 $(B)/t_android_pwlist: t_android_pwlist.c $(VKA)/vka_pwlist.h $(VKA)/vka_psogate.h $(VKA)/vka_gkey.h $(VKA)/vka_tess.h $(wildcard ../../games/*/vk_prewarm.bin) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -DGAMES_DIR='"$(abspath ../../games)"' -o $@ t_android_pwlist.c
 # Prewarm list ordering and heavy-compute lane scheduler (vka_pworder.h; vka_pso.c pw_start / pw_main)
-$(B)/t_android_pworder: t_android_pworder.c $(VKA)/vka_pworder.h $(VKA)/vka_pwlist.h $(VKA)/vka_psogate.h $(VKA)/vka_gkey.h | $(B)
+$(B)/t_android_pworder: t_android_pworder.c $(VKA)/vka_pwrank.h $(VKA)/vka_pworder.h $(VKA)/vka_pwlist.h $(VKA)/vka_psogate.h $(VKA)/vka_gkey.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_pworder.c
 # An image's format list (vka_fmtlist.h; vka_tex.c img_create, img_lists, img_storage_upgrade)
 $(B)/t_android_fmtlist: t_android_fmtlist.c $(VKA)/vka_fmtlist.h | $(B)
@@ -768,6 +769,19 @@ run: fileback
 endif
 $(B)/t_android_fileback: t_android_fileback.c $(VKA)/vka_fileback.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fileback.c -lpthread
+# Mewgenics' RAM saver: the helpers without the game (android/mewg_ram.h) and the gates (android/mewg_ram.c, with stand-ins for hle.h and dm.h in stub_mewg_ram/). Linux only
+# (fallocate, sync_file_range, a private file mapping over anonymous pages, /proc/self/pagemap; the files in TMPDIR): make mewgram, in `run` on a Linux host
+.PHONY: mewgram
+mewgram: $(B)/t_android_mewg_ram $(B)/t_mewg_ram
+	TMPDIR="$(abspath $(B))" $(B)/t_android_mewg_ram
+	TMPDIR="$(abspath $(B))" $(B)/t_mewg_ram
+ifeq ($(shell uname -s),Linux)
+run: mewgram
+endif
+$(B)/t_android_mewg_ram: t_android_mewg_ram.c ../android/mewg_ram.h $(VKA)/vka_fileback.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_mewg_ram.c -lpthread
+$(B)/t_mewg_ram: t_mewg_ram.c stub_mewg_ram/hle.h stub_mewg_ram/dm.h ../android/mewg_ram.c ../android/mewg_ram.h $(VKA)/vka_fileback.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -Istub_mewg_ram -o $@ t_mewg_ram.c -lpthread
 # Fixed maps in the guest block merge with their neighbours again (plat_guestmap.h; hle_svc.c guest_release, vka_mem.c sw_mmap_fixed). Linux only (the kernel's merge rules,
 # counted in /proc/self/maps): make guestmap, in `run` on a Linux host
 .PHONY: guestmap
@@ -1015,3 +1029,6 @@ threadname: $(B)/t_android_thread_name
 run: threadname
 $(B)/t_android_thread_name: t_android_thread_name.c ../plat/plat_thread_name.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_thread_name.c -lpthread
+
+$(B)/t_nvn_cmdindex: t_nvn_cmdindex.c ../../gfx/nvn/nvn_cmdindex.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ $<

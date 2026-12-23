@@ -35,6 +35,9 @@ No game-specific executable cuts. `dm/tools/sdk_patches.py`'s SDK-wide rules cut
 
 ## Frame rate
 
+- **Current, Android (2026-12-23).** `fps_decouple step`. The framework converts its display interval directly to a float. The store is at `main+0xe16bc` in 1.0.0 and `main+0xcfdf4` in 1.2.1. The [Switch 2 edition](../040015100B514001/README.md#game-speed) has a separate rate division.
+- **Verified on Android, 1.2.1.** On AYN Thor with the 40 fps cap, both Turnip v27.0.0-R4 and Qualcomm reached Scram, Skedaddlers! and accepted movement. In the course the gate reported 10.02 s of updates in 10.02 s on Turnip and 10.00 s in 10.00 s on Qualcomm. Long loading frames lost time. The 1.0.0 check covered the rewriter only.
+
 - **Current:** 60 fps with a dynamic present interval. The game times every frame (`main+0xcfd24`); after a frame that ran past one vertical sync it sets present interval 2 for the next frame and sets its own time step to the interval (a float at `main+0x36ceff0`), so that frame catches up 2/60 s (Mario 1.2.1 on the iPhone). A user's 2-minute iPhone session switched 123 times, mostly for one frame.
 - **Resolved:** in `display` mode those frames were shown for 16.7 ms and the game visibly jumped ahead ("sometimes the speed increases when jumping"). In `game` mode (the default since 2026-10-15) the display link keeps a frame whose period is over 25 ms on screen for its whole period (`g_link_hold_until` in `nvn_mtl.m`), and the 30 fps target waits until interval 2 has held for a full second (`nvn_game_fps` in `hle_nvn.c`), so one-frame switches no longer flip the display-link mode. `DM_TEST_PRESENT_LAG=90,30` (30 ms before every 90th present) makes Mario do this on the Mac; run it with `DM_WINDOW=1` to get the display link.
 - `core_preempt` stays off: with it Mario's loader threads waited for busy decompression threads and its first frame moved from 0.6 to 2.9 s. The shared [wake-triggered handoff](../../../docs/reference/threads.md#same-core-wake-handoffs) applies with it off: a 2026-10-26 boot smoke check reached the first frame in 1.36–1.56 s versus 1.31–1.50 s with the old host (three fresh saves each, no current shader libraries; this checks startup scheduling, not rendering performance). Logs are in the NSP work folder's `wake-handoff-check/`.
@@ -103,6 +106,7 @@ Game-specific findings; the general host changes they led to are listed under [F
 
 ## Found on this game
 
+- [Floating-point simulation steps on Android](../../../docs/reference/frame-rate.md#floating-point-simulation-steps-on-android)
 - [Other versions' pixel shaders return during Android translation](../../../docs/reference/shaders.md#other-versions-pixel-shaders-return-during-android-translation): Prepare stopped at 18 % on a one-version dump.
 - **Resolved: button icons as "?" on Android** ("Press ? + ? to start"): [Button icons drawn as "?" on Android](../../../docs/reference/services.md#button-icons-drawn-as--on-android).
 - **One save file only:** its save files are per user, and a new one is made for a user the user selector offers without a save; the host had one user. [More than one user, each with a save of its own](../../../docs/reference/services.md#more-than-one-user-each-with-a-save-of-its-own) (the launcher's Settings › Users); not yet checked in the game.

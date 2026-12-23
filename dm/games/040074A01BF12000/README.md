@@ -150,6 +150,8 @@ Current (2026-11-13, branch `dkb-wide`): the 3D camera and the 2D layer follow t
 
 ## Found on this game
 
+- [Short sleeps and multi-site yield rings](../../../docs/reference/threads.md#exact-20-µs-barrier-sleeps-and-multi-site-yield-rings)
+
 - [Masked depth prepasses on older Qualcomm drivers](../../../docs/reference/rendering.md#masked-depth-prepasses-on-older-qualcomm-drivers-android)
 - [Partial descriptor pushes across graphics pipeline changes](../../../docs/reference/rendering.md#partial-descriptor-pushes-across-graphics-pipeline-changes-on-older-qualcomm-drivers-android).
 - [Depth copy interpolation on older Qualcomm drivers](../../../docs/reference/rendering.md#depth-copy-interpolation-on-older-qualcomm-drivers-android).

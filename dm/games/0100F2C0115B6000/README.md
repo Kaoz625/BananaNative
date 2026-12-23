@@ -1,6 +1,6 @@
 # The Legend of Zelda: Tears of the Kingdom (`0100F2C0115B6000`)
 
-Update 1.4.3 (v720896) over the base game, SDK 20.5.22. Nintendo EPD's engine (sead / agl / gsys, NintendoWare G3d2 / Ui2d / Vfx2, Havok) on NVN. Modules `main`, `subsdk0` (the movie library) and `sdk`; `subsdk0` and `sdk` are the same builds as Breath of the Wild 1.9.0's ([01007EF00011E000](../01007EF00011E000/README.md)). Plays on the iPhone; 60 fps (30 on the Switch) through the host's frame step.
+Update 1.4.3 (v720896) over the base game, SDK 20.5.22; 1.5.0 (v786432) ships the same `sdk` and `subsdk0`. Nintendo EPD's engine (sead / agl / gsys, NintendoWare G3d2 / Ui2d / Vfx2, Havok) on NVN. Modules `main`, `subsdk0` (the movie library) and `sdk`; `subsdk0` and `sdk` are the same builds as Breath of the Wild 1.9.0's ([01007EF00011E000](../01007EF00011E000/README.md)). Plays on the iPhone; 60 fps (30 on the Switch) through the host's frame step.
 
 ## What it needs
 
@@ -34,7 +34,7 @@ The frame-step matcher locates all six functions from the caller of `nn::oe::Try
 
 ## Screen picking in Ultrahand and Recall
 
-**Open on Android.** The Switch 1 1.4.3 rule checks all five functions on main `277178b7dba1b6d4949a84778d4abc58` before rewriting. A pick from frame F can still be consumed on F+3, after model teardown. The fix keeps the three model paths alive through consumption, clears each readback slot on read and retires matching callbacks under the picker mutex. See [the upstream analysis and revision](https://github.com/seedds/nxnative/commit/33ba9ee64ed02b3e0b05b0c33d8b15f50c37b127). The synthetic tests cover changed registers and rejected layouts. A long Android session with both abilities remains to be checked.
+**Open on Android.** The previous five-site rule left stale actor pointers in the readback ring. A new callback could read a slot before its first draw. The seven-site rule waits for both slots, checks the readback layout and clears matching pointers on model and pre-actor teardown. Synthetic tests cover changed registers, rejected layouts and the 1.5.0 loop variant. The frame-step locator also handles the inlined menu fade in 1.5.0. The screen-pick rule stays gated to 1.4.3 until the full 1.5.0 build ID is verified. Android play with both abilities remains unchecked.
 
 ## Rendering
 

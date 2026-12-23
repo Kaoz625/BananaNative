@@ -18,7 +18,7 @@ builds) stays MIT. `./gradlew apk -PnxLsfg=false` builds an APK without LSFG or 
 
 The in-host online services link [Mbed TLS 4.3.0 and its bundled TF-PSA-Crypto](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.3.0) under the Apache-2.0 option and [nghttp2 1.71.0](https://github.com/nghttp2/nghttp2/releases/tag/v1.71.0) under MIT. The release archives verified by `scripts/fetch_online_deps.py` carry their license and copyright notices.
 
-**nxnative compute keys.** The `vk_prewarm_compute.tsv` tables adapt [nxnative](https://github.com/seedds/nxnative) manifests under the [MIT license](../LICENSE). Copyright (c) 2026 seedds. Each table identifies the original manifest by commit and SHA-256. Banana Native normalizes and deduplicates compute keys, filters them against the local shader map and restricts them to matching main builds.
+**nxnative shader keys.** The `vk_prewarm_compute.tsv` and `vk_prewarm_graphics.tsv` tables adapt [nxnative](https://github.com/seedds/nxnative) manifests under the [MIT license](../LICENSE). Copyright (c) 2026 seedds. Each table identifies the original manifest by commit and SHA-256. Banana Native normalizes and deduplicates compute keys, filters them against the local shader map and restricts them to matching main builds. Graphics tables group captured vertex and pixel pairs by sample count and alpha-to-coverage. The host checks both stages against the loaded game library.
 
 **Asterwake pipeline recipes.** Builds containing the [adapted tables](PREWARM-NOTICE.txt) are distributed under [GPL-3.0-or-later](../dm/gfx/vk_android/lsfg/COPYING) even if LSFG and the packer are disabled. Provide the complete corresponding source for the distributed build, including the editable tables, generator and build scripts, alongside the binaries. The APK carries the notices under `assets/notices/prewarm`.
 
@@ -48,6 +48,7 @@ atomics in `AstOptimizer.cs`, of else-ifs for SPIR-V and of TMML's negative LOD,
 [nx2android](https://github.com/shirai91/nx2android) by Tung Pham (MIT, as nxnative: "Copyright (c) 2026 seedds" and the MIT permission notice in
 [LICENSE](../LICENSE)), with the TMML finding from yuzu #10234 (no yuzu code); the changes are listed in
 [dm/third_party/ryujinx/README.md](../dm/third_party/ryujinx/README.md). Thanks to them.
+Mewgenics' RAM saver (`dm/host/android/mewg_ram.c`) follows [Ounce2NX](https://github.com/traumzip/Ounce2NX) by traumzip (MIT) in two ideas, with none of its code: the load buffer is dead after the unpack, and cold data can leave RAM. Thanks to them.
 
 The Legend of Zelda: Ocarina of Time's cheat file (`dm/games/0400486024DEC000/cheats/E0F3CCFAF50065AE.txt`) takes its list of game-data keys (which records hold the
 rupees, the ammunition and the tokens) from [NX2navi-Trainer](https://github.com/Miragui/NX2navi-Trainer) by Miragui (MIT); no code of it is used: the pointer chain,

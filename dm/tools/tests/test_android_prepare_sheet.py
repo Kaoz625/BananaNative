@@ -34,10 +34,14 @@ class PrepareSheet(unittest.TestCase):
         self.assertRegex(ONDEVICE, r'view\.setVisibility\(View\.GONE\);[^\n]*closeSheet\(\)')
 
     def test_sheet_is_a_closable_bottom_sheet(self):
-        self.assertIn('Tx.s(R.string.common_close)', ONDEVICE)
+        self.assertIn('Tx.s(R.string.work_back)', ONDEVICE)
         self.assertIn('setCanceledOnTouchOutside(true)', ONDEVICE)
         self.assertIn('Gravity.BOTTOM', ONDEVICE)
-        self.assertIn('R.string.home_tile_details', MAIN)
+
+    def test_buttons_stay_in_sight_under_the_scrolling_card(self):
+        self.assertIn('Ui.add(box, panel.actions, 12);', ONDEVICE)
+        for b in ('buttons', 'goOn', 'anyway', 'skip', 'update'):
+            self.assertRegex(ONDEVICE, r'Ui\.add\(actions, %s, \d+\);' % b)
 
     def test_a_started_prepare_opens_the_sheet_but_an_automatic_update_does_not(self):
         self.assertIn('userAsked = !card;', ONDEVICE)

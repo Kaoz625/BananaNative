@@ -409,7 +409,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('DM_SHADER_SAMPLE\t', self.text('docs/env_switches.tsv'))
         self.assertIn('Sampled keep', self.text('android/SHADERS.md'))
         pt = self.text('android/app/src/main/java/dev/nxnative/android/PrepareText.java')
-        self.assertRegex(pt, r'CHECKING_SHADERS\(\) \{ return Words\.s\("[a-z0-9_]+", "Ready \\u00b7 checking shaders'); self.assertIn('"Shaders up to date"', pt)   # the words the player reads: neither says "older"
+        self.assertRegex(pt, r'CHECKING_SHADERS\(\) \{ return Words\.s\("[a-z0-9_]+", "Checking shaders'); self.assertIn('"Shaders up to date"', pt)   # the words the player reads: neither says "older"
 
 
 if __name__ == '__main__':

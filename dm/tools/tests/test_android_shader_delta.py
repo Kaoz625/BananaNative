@@ -488,11 +488,11 @@ class Launcher(unittest.TestCase):
 
     def test_card_updating_text(self):
         # the game card's state while the background shader update runs (MainActivity.updateTick)
-        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 0), 'Ready \u00b7 updating shaders 1,234 / 22,852 \u00b7 about 12 min left')
-        self.assertEqual(self.java('updating', 1234, 22852, '-', 0), 'Ready \u00b7 updating shaders 1,234 / 22,852')
-        self.assertEqual(self.java('updating', 0, 0, '-', 0), 'Ready \u00b7 updating shaders')                      # no count from the job yet
-        self.assertEqual(self.java('updating', 500, 400, '-', 0), 'Ready \u00b7 updating shaders 400 / 400')         # never more than the total
-        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 1), 'Ready \u00b7 shader update paused 1,234 / 22,852')
+        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 0), 'Updating shaders 1,234 / 22,852 \u00b7 about 12 min left')
+        self.assertEqual(self.java('updating', 1234, 22852, '-', 0), 'Updating shaders 1,234 / 22,852')
+        self.assertEqual(self.java('updating', 0, 0, '-', 0), 'Updating shaders')                      # no count from the job yet
+        self.assertEqual(self.java('updating', 500, 400, '-', 0), 'Updating shaders 400 / 400')         # never more than the total
+        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 1), 'Update paused 1,234 / 22,852')
 
     def test_header_as_python_reads_it(self):
         p = self.tmp / 'h/v-222222222222/dmsh_vk.lib'
@@ -720,6 +720,16 @@ class Launcher(unittest.TestCase):
         f = self.tmp / 'keys.txt'; f.write_text('00000000000000aa\n\n00000000000000bb\n')
         self.assertEqual(vk_android_win.expand_args(['--target', 'vulkan', 'pkg', 'out', '@' + str(f)]),
                          ['--target', 'vulkan', 'pkg', 'out', '00000000000000aa', '00000000000000bb'])
+
+    def test_same_map_rows(self):
+        want, have = self.tmp / 'profile.tsv', self.tmp / 'split.tsv'
+        want.write_bytes(b'# older header\npackage\tindex\na.bin\t0\nb.bin\t1\n')
+        have.write_bytes(b'package\tindex\r\n# new wording\r\na.bin\t0\r\nb.bin\t1')
+        self.assertEqual(self.java('same', want, have), 'true')
+        for rows in (b'a.bin\t0', b'b.bin\t1\na.bin\t0', b'a.bin\t0\nb.bin\t2', b'a.bin\t0\n\nb.bin\t1'):
+            have.write_bytes(b'package\tindex\n' + rows + b'\n')
+            self.assertEqual(self.java('same', want, have), 'false')
+            self.assertEqual(self.java('same', have, want), 'false')
 
     def test_absent_optional(self):
         """A split that lacks only keys of the profile's shader_optional.tsv is the profile's (PackService splitMatchesProfile), and the shaders step leaves those out;

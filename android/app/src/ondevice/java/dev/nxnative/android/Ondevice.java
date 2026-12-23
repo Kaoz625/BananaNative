@@ -82,7 +82,7 @@ final class Ondevice {
      * A required delta can start once per process. A playable older library leaves the choice to the player.
      * Only the card's own pack is updated (card = true): never the pack Folders.packFor would pick
      * (a game added with another pack, e.g. the play app's beside the dump), never a whole job, never a job for another pack folder. Nothing starts, not even the quick
-     * check, when Settings › System › Update shaders automatically is off (Prefs.autoShaderUpdate): the card says "Ready · update", the game's page updates them
+     * check, when Settings › App updates › Update shaders automatically is off (Prefs.autoShaderUpdate): the card says "Update available", the game's page updates them
      */
     static void autoUpdate(MainActivity a, File dump, File packDir, String titleId) { autoUpdate(a, dump, packDir, titleId, isDump(dump)); }
     /** isDump: whether dump is a dump Prepare can start from (isDump), worked out by the caller off the main thread (a .nup is opened to say: Home's check) */
@@ -507,23 +507,27 @@ final class Ondevice {
         if (panel == null || panel.a != a || panel.view.getVisibility() != View.VISIBLE) return;
         closeSheet();
         View v = panel.view;
-        if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
-        // A rounded sheet at the bottom over Home: the card (game, one progress bar, the step in words, Pause / Resume / Retry / Play, ⋯ Manage, details smaller below) and a Close button.
-        // A tap outside, Back (B on a controller) or Close closes it; the job keeps running behind it
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        for (View x : new View[] {v, panel.actions, panel.close})
+            if (x.getParent() instanceof ViewGroup) ((ViewGroup) x.getParent()).removeView(x);
+        // One rounded sheet at the bottom over Home: the job (game, one progress bar, the step in words, ⋯ Manage, details smaller below) scrolls, and its buttons (Pause / Resume /
+        // Retry, Play, Back to Home) stay in sight under it however short the screen is. A tap outside, Back (B on a controller) or Back to Home closes it; the job keeps running behind it
+        LinearLayout box = Ui.card(a);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(v);
         box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        AlertDialog[] dlg = new AlertDialog[1];
-        Button close = Ui.button(a, Tx.s(R.string.common_close), Ui.Kind.QUIET, x -> dlg[0].dismiss());
-        Ui.add(box, close, 8);
-        dlg[0] = sheetDialog = new PadFocus.Builder(a).setView(box).create();
+        Ui.add(box, panel.actions, 12);
+        android.content.res.Configuration cf = a.getResources().getConfiguration();
+        if (cf.screenWidthDp > cf.screenHeightDp) {   // a wide screen is short: one row of buttons
+            LinearLayout.LayoutParams lp = Ui.weight();
+            lp.setMarginEnd(Ui.dp(a, 10));
+            panel.buttons.addView(panel.close, 0, lp);
+        } else Ui.add(box, panel.close, 8);
+        sheetDialog = new PadFocus.Builder(a).setView(box).create();
         sheetDialog.setCanceledOnTouchOutside(true);
         sheetDialog.setOnDismissListener(d -> { sv.removeAllViews(); box.removeAllViews(); });
         android.view.Window w = sheetDialog.getWindow();
         if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));   // the card brings its own rounded corners
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));   // box brings its own rounded corners
             w.setGravity(android.view.Gravity.BOTTOM);
         }
         sheetDialog.show();
@@ -643,13 +647,16 @@ final class Ondevice {
 
     private static final class Panel implements ServiceConnection {
         final MainActivity a;
-        final LinearLayout view, card;
+        final LinearLayout view, card, actions, buttons;
         final TextView head, title, status, detail, tile;
         final ProgressBar bar;
-        final Button go, goOn, anyway, update, skip;
+        final Button go, goOn, anyway, update, skip, close;
         final Ui.Details why;   // a failed job's technical part (the tool's error, the folders, the logs), closed by default
         final Ui.Action play;
         final View more;
+        final TextView big, percent;   // the time left or the state in a few words, and the share done
+        final TextView[] stepMark = new TextView[Job.STEPS.length], stepName = new TextView[Job.STEPS.length], stepCount = new TextView[Job.STEPS.length];
+        final LinearLayout steps;
         /** The job (file and creation time) whose game this app put into the list ("added" in the ondevice prefs): once per job, so a game the user removed stays removed */
         static String addedKey(Job j) { return j.file.getPath() + "@" + j.created(); }
         final Handler h = new Handler(Looper.getMainLooper());
@@ -669,8 +676,12 @@ final class Ondevice {
             // A card while there is a job: its heading, a line on what preparing is, then the job in a soft inner card: its name and ⋯ Manage at the top right,
             // the state, the progress, then Pause / Resume / Retry and Play. Forget and the deletes are in Manage, never beside Play. No job, no card: "+ Add game"
             // is where preparing starts
-            view = Ui.card(a);
-            card = view;   // one card: the heading and ⋯ Manage, the state, the progress, the buttons
+            view = new LinearLayout(a);   // the sheet (Ondevice.sheet) brings the card's edge and padding
+            view.setOrientation(LinearLayout.VERTICAL);
+            card = view;   // what scrolls: the heading and ⋯ Manage, the state, the progress
+            actions = new LinearLayout(a);   // what stays under it: the buttons
+            actions.setOrientation(LinearLayout.VERTICAL);
+            close = Ui.button(a, Tx.s(R.string.work_back), Ui.Kind.QUIET, v -> closeSheet());
             LinearLayout top = Ui.row(a);
             top.setGravity(android.view.Gravity.TOP);
             // laid out as a game card (MainActivity.gameCard): the game's tile, its name and state line, ⋯; MainActivity puts it into the game list
@@ -692,13 +703,34 @@ final class Ondevice {
             mp.leftMargin = dp(8);
             top.addView(more, mp);
             card.addView(top);
-            status = Ui.body(a, "");
+            LinearLayout line = Ui.row(a);
+            big = Ui.text(a, "", 20, R.color.bn_text, 800);
+            line.addView(big, Ui.weight());
+            percent = Ui.text(a, "", 15, R.color.bn_text_2, 700);
+            line.addView(percent);
+            Ui.add(card, line, 14);
+            status = Ui.small(a, "");
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // what the job does, said when it changes (step, pause, stop)
-            Ui.add(card, status, 10);
             bar = Ui.progress(a);
             bar.setMax(1000);
-            Ui.add(card, bar, 10);
+            Ui.add(card, bar, 8);
+            Ui.add(card, status, 8);
+            steps = new LinearLayout(a);
+            steps.setOrientation(LinearLayout.VERTICAL);
+            int[] names = {R.string.step_check, R.string.step_code, R.string.step_find, R.string.step_shaders, R.string.step_finish};   // Job.STEPS, for the player
+            for (int k = 0; k < Job.STEPS.length; k++) {
+                LinearLayout r = Ui.row(a);
+                stepMark[k] = Ui.text(a, "", 14, R.color.bn_text_2, 800);
+                r.addView(stepMark[k], new LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+                stepName[k] = Ui.text(a, Tx.s(names[k]), 14, R.color.bn_text_2, 600);
+                r.addView(stepName[k], Ui.weight());
+                stepCount[k] = Ui.small(a, "");
+                r.addView(stepCount[k]);
+                Ui.add(steps, r, k == 0 ? 0 : 5);
+            }
+            Ui.add(card, steps, 12);
             detail = Ui.small(a, "");
+            detail.setTextSize(12);
             Ui.add(card, detail, 8);
             why = Ui.details(a, "");
             Ui.add(card, why, 4);
@@ -707,23 +739,24 @@ final class Ondevice {
             go.setMinHeight(dp(56));
             go.setMinimumHeight(dp(56));
             play = Ui.action(a, R.drawable.ic_play, Tx.s(R.string.common_play), Ui.Kind.PRIMARY, v -> play());
-            Ui.add(card, Ui.pair(a, go, play), 16);
+            buttons = Ui.pair(a, go, play);
+            Ui.add(actions, buttons, 0);
             // a heat pause (PackPolicy): the phone may report heat it does not have (a thermal HAL that says SEVERE on a cool handheld, GitHub #38)
             goOn = Ui.button(a, Tx.s(R.string.prepare_go_on_anyway), Ui.Kind.SOFT, v -> goOnAnyway("launcher"));
             goOn.setVisibility(View.GONE);
-            Ui.add(card, goOn, 8);
+            Ui.add(actions, goOn, 8);
             // a failed job whose check can be relaxed (PrepareText.FIX_ANYWAY): asked first, with what may go wrong
             anyway = Ui.button(a, Tx.s(R.string.prepare_try_anyway), Ui.Kind.SOFT, v -> tryAnyway());
             anyway.setVisibility(View.GONE);
-            Ui.add(card, anyway, 8);
+            Ui.add(actions, anyway, 8);
             // a whole Prepare of a game the layer covers that stopped in its shader translation: finish with the code only and play (canSkip)
             skip = Ui.button(a, PrepareText.SKIP_SHADERS(), Ui.Kind.SOFT, v -> { if (canSkip(job)) skipShaders(job); });
             skip.setVisibility(View.GONE);
-            Ui.add(card, skip, 8);
+            Ui.add(actions, skip, 8);
             // a failed job that this app build cannot finish (PrepareText.FIX_UPDATE): the release app's updater, where it has one
             update = Ui.button(a, Tx.s(R.string.common_check_for_updates), Ui.Kind.SOFT, v -> Updater.checkNow(a));
             update.setVisibility(View.GONE);
-            Ui.add(card, update, 8);
+            Ui.add(actions, update, 8);
             load();
             show();
         }
@@ -891,13 +924,17 @@ final class Ondevice {
             boolean failed = "failed".equals(st);
             title.setText((metaLine != null ? metaLine + " \u00b7 " : "") + (notIncluded != null ? Tx.s(R.string.common_not_in_this_app_version) : "done".equals(st) ? Tx.s(R.string.prepare_prepared) : "pending".equals(st) ? Tx.s(R.string.prepare_ready_to_prepare) : failed ? Tx.s(R.string.prepare_could_not_prepare)
                     : "paused".equals(st) ? Tx.s(R.string.prepare_paused) : Tx.s(R.string.common_preparing)) + (job.tryAnyway() ? Tx.s(R.string.prepare_tried_anyway) : "") + sim);
-            status.setText(notIncluded != null ? notIncluded : job.statusText(alive));
+            status.setText(notIncluded != null ? notIncluded : words(alive));
             int pct = (int) Math.round(job.overall() * 1000);
             bar.setProgress(pct);
             bar.setStateDescription((pct / 10) + " percent");
-            detail.setText(job.detailText());
+            detail.setText(alive && "running".equals(st) ? job.stepText() + job.quietText() : "");
+            percent.setText(notIncluded != null || "done".equals(st) ? "" : (pct / 10) + " %");
+            big.setText(notIncluded != null ? Tx.s(R.string.common_not_in_this_app_version) : headline(alive));
+            showSteps(alive);
+            steps.setVisibility(notIncluded != null || failed || "done".equals(st) ? View.GONE : View.VISIBLE);
             bar.setVisibility(notIncluded != null ? View.GONE : View.VISIBLE);
-            detail.setVisibility(notIncluded != null ? View.GONE : View.VISIBLE);
+            detail.setVisibility(notIncluded != null || detail.length() == 0 ? View.GONE : View.VISIBLE);
             why.set(failed || notIncluded != null ? job.errorDetail() : "");
             boolean running = alive && ("running".equals(st) || "paused".equals(st) && !"user".equals(job.reason()) && !"timeout".equals(job.reason()) && !"game".equals(job.reason()));
             boolean noFix = notIncluded != null || failed && PrepareText.FIX_NONE.equals(job.fix());   // nothing in this app can make it work: no Retry that cannot succeed
@@ -913,6 +950,46 @@ final class Ondevice {
             play.setEnabled(ready && !running || !ready && playsOld(job));
             play.setVisibility(noFix ? View.GONE : View.VISIBLE);   // Play stays (disabled while it cannot start) so the card's layout does not jump; gone only when it never can
             autoSheet(needsTap(job, alive));
+        }
+
+        /** The state in a few words: the time left while it is known, else what goes on or what the job waits for */
+        private String headline(boolean alive) {
+            String st = job.state(), why = job.reason();
+            if ("done".equals(st)) return Tx.s(R.string.prepare_ready_to_play);
+            if ("failed".equals(st)) return Tx.s(R.string.work_failed);
+            if ("pending".equals(st) || "queued".equals(st)) return Tx.s(R.string.work_waiting);
+            if ("paused".equals(st)) return Tx.s(why.equals("thermal") ? R.string.work_hot : why.equals("battery") ? R.string.work_battery : why.equals("game") ? R.string.work_game : R.string.work_paused);
+            if (!alive) return Tx.s(R.string.work_interrupted);
+            String eta = Job.etaText(job.shadersEta());
+            return eta.isEmpty() ? Tx.s(R.string.work_running) : PrepareText.capital(eta);
+        }
+
+        /** What it means and what to do, under the bar: a failure's own words, a pause's cause and how it goes on, else that the phone can be used meanwhile */
+        private String words(boolean alive) {
+            String st = job.state(), why = job.reason();
+            if ("failed".equals(st) || "done".equals(st) || "pending".equals(st) || "queued".equals(st)) return job.statusText(alive);
+            if ("paused".equals(st)) {
+                int t = why.equals("thermal") ? R.string.work_hot_text : why.equals("battery") ? R.string.work_battery_text : why.equals("game") ? R.string.work_game_text
+                        : why.equals("timeout") ? R.string.work_timeout_text : why.equals("refused") ? R.string.work_refused_text : why.equals("apk") ? R.string.work_apk_text : R.string.work_paused_text;
+                return Tx.s(t);
+            }
+            return Tx.s(alive ? R.string.work_running_text : R.string.work_interrupted_text);
+        }
+
+        private void showSteps(boolean alive) {
+            int now = job.current();
+            boolean shaderSteps = job.shaderSteps();
+            for (int k = 0; k < Job.STEPS.length; k++) {
+                // a job that only redoes the code has its shader steps done from the start: ticked under the step that runs, they read as out of order
+                ((View) stepMark[k].getParent()).setVisibility(shaderSteps || !Job.STEPS[k].equals("split") && !Job.STEPS[k].equals("shaders") ? View.VISIBLE : View.GONE);
+                boolean done = "done".equals(job.stepState(Job.STEPS[k])), here = !done && k == now;
+                stepMark[k].setText(done ? "\u2713" : here ? "\u25CF" : "\u25CB");
+                stepMark[k].setTextColor(Ui.col(a, done ? R.color.bn_leaf : here ? R.color.bn_accent : R.color.bn_text_2));
+                stepName[k].setTextColor(Ui.col(a, here ? R.color.bn_text : R.color.bn_text_2));
+                boolean sh = Job.STEPS[k].equals("shaders");
+                long d = sh ? job.shadersDone() : job.stepDone(k), n = sh ? job.shadersTotal() : job.stepTotal(k);
+                stepCount[k].setText(here && sh && n > 1 ? Tx.s(R.string.step_count, String.format(Locale.getDefault(), "%,d", d), String.format(Locale.getDefault(), "%,d", n)) : "");
+            }
         }
 
         /** Try anyway…: the warning first, then the job goes on with its checks relaxed (Job.tryAnyway) from where it stopped */
@@ -1073,7 +1150,7 @@ final class Ondevice {
         void picked(File dump, boolean start, File packOverride, boolean again, boolean card, boolean anyBuild, Game confirmedShaders) {
             if (a.needAccess(dump)) return;
             userAsked = !card;
-            android.widget.Toast.makeText(a, Tx.s(R.string.home_checking_name, dump.getName()), android.widget.Toast.LENGTH_SHORT).show();
+            Ui.Working w = card ? null : new Ui.Working(a, Tx.s(R.string.scan_one_title), dump.getName(), false);   // a card's own check is not one the player waits for
             new Thread(() -> {
                 Found f = new Found();
                 boolean any = anyBuild;
@@ -1102,7 +1179,10 @@ final class Ondevice {
                         // no usable pack: the whole job
                     }
                 }
-                h.post(() -> checked(f, start, packOverride, again, card, confirmedShaders));
+                h.post(() -> {
+                    if (w != null) { w.close(); if (w.stopped) return; }
+                    checked(f, start, packOverride, again, card, confirmedShaders);
+                });
             }, "nxpack-check").start();
         }
 
@@ -1169,45 +1249,29 @@ final class Ondevice {
                 ShaderState.Need need = ShaderState.need(onLayer, older, code, shaders);
                 if (need == ShaderState.Need.NOTHING) { adopt(r, pd, false, false); return; }
                 if (card && need == ShaderState.Need.CODE_AND_SHADERS) return;   // an automatic update never starts a whole Prepare: the card says what is needed
-                String why = (f.build != null ? f.build + "\n\n" : again && code ? Tx.s(R.string.prepare_the_pack_s_game_code_2) : "") + (lp != null ? lp + "\n\n" : "");
+                String why = (f.build != null ? f.build + "\n\n" : again && code ? Tx.s(R.string.prepare_the_pack_s_game_code_2) : "") + (lp != null ? lp + "\n\n" : "") + "Pack: " + pd;
                 int delta = shaders ? deltaShaders(pd, r.titleId) : -1;
-                String minutes = ShaderLibs.minutesText(delta >= 0 ? delta : Profile.of(r.titleId).shaderTotal);
+                int count = delta >= 0 ? delta : Profile.of(r.titleId).shaderTotal;
                 if (need == ShaderState.Need.CODE_SHADERS_OPTIONAL) {
                     // a code update of a pack that plays without new shaders: the code only, keeping the pack's older library; the shaders are recommended, not forced
                     if (start) { adopt(r, pd, true, false); return; }
-                    askCode(r, pd, why, PrepareText.recommendText(minutes, builds));
+                    askUpdate(r, pd, why, count, builds);
                     return;
                 }
                 Runnable redo = () -> adopt(r, pd, code, shaders);
                 boolean confirmed = confirmedShaders != null && shaders && !code
                         && r.titleId.equals(confirmedShaders.titleId) && pd.equals(new File(confirmedShaders.packDir));
                 if (start || confirmed) { redo.run(); return; }
-                boolean optional = need == ShaderState.Need.SHADERS_OPTIONAL;   // Prepare shaders for a pack that plays without them (code only, an older library): offered, recommended
-                String what = optional ? (delta > 0 ? shadersText(pd, r.titleId) + " " : "") + PrepareText.recommendText(minutes, builds)
-                        : code && shaders ? (delta >= 0 ? Tx.s(R.string.prepare_rewriting_the_game_s_code_3) + shadersText(pd, r.titleId)
-                                : Tx.s(R.string.prepare_rewriting_the_game_s_code_2) + ShaderLibs.jobMinutesText(Profile.of(r.titleId).shaderTotal) + Tx.s(R.string.prepare_in_the_background))
-                        : code ? Tx.s(R.string.prepare_rewriting_the_game_s_code)
-                        : shadersText(pd, r.titleId);
-                Ui.explain(a, code ? Tx.s(R.string.prepare_update_the_pack) : optional ? Tx.s(R.string.prepare_build_all_shaders_now) : Tx.s(R.string.prepare_prepare_shaders), what, why + "Pack: " + pd)
-                        .setPositiveButton(code ? Tx.s(R.string.common_prepare_again) : optional ? Tx.s(R.string.prepare_build_shaders) : Tx.s(R.string.common_prepare), (d, w) -> redo.run())
-                        .setNeutralButton(Tx.s(R.string.prepare_pick_another_pack_folder), (d, w) -> Folders.pickPack(a))
-                        .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+                askWork(r, pd, why, need, code, shaders, count, builds, redo);
                 return;
             }
             Profile prof = Profile.of(r.titleId);   // DumpCheck refused a dump without one
             // A game the shader layer covers (ShaderLibs.layerCovers) is prepared without shaders: it plays when its code is done and builds shaders while it runs; the whole set
-            // is a later, optional step (or "Also build all shaders now"). Any other game keeps the whole Prepare
+            // is the other option (Full setup), or a later step. Any other game has the whole job only
             boolean covered = ShaderLibs.layerCovers(r.titleId, Prefs.layerEnv(a, r.titleId));
-            // what it makes, how long, and the space it needs, plainly; where the files go is in Details
-            String head = (r.version == 0 ? Tx.s(R.string.prepare_base_game) : "Update " + r.version) + (r.untested ? Tx.s(R.string.prepare_untested_version_try_anyway) : "") + ", " + r.dlc + " DLC.\n\n";
-            String space = Tx.s(R.string.prepare_n_nneeds_about_1_5) + String.format(Locale.getDefault(), "%.1f", r.free / 1073741824.0) + Tx.s(R.string.prepare_gb_free_now);
-            String text = covered || ShaderLibs.noShaderStep(r.titleId) ? head + PrepareText.codeOnlyText(ShaderLibs.minutesText(prof.shaderTotal), !ShaderLibs.noShaderStep(r.titleId)) + space
-                    : String.format(Locale.getDefault(), "%s, %d DLC.\n\nThe app makes the game's pack from your dump: rewrites the game's code (a few minutes) and translates %,d shaders (%s in the background, best on the charger). You can pause any time.\n\nNeeds about 1.5 GB of free space (%.1f GB free now).",
-                    (r.version == 0 ? Tx.s(R.string.prepare_base_game) : "Update " + r.version) + (r.untested ? Tx.s(R.string.prepare_untested_version_try_anyway) : ""), r.dlc, prof.shaderTotal,
-                    ShaderLibs.jobMinutesText(prof.shaderTotal), r.free / 1073741824.0);
             String where = "Dump: " + r.dump + "\nWorking files: " + r.work + "\nPack: " + AppStorage.pack(a, r.titleId)
                     + (r.build >= 0 && r.build != r.version ? Tx.s(R.string.prepare_nits_code_is) + prof.buildName(r.build) : "") + (r.buildIds.isEmpty() ? "" : "\nBuild IDs: " + r.buildIds);
-            java.util.function.Consumer<Boolean> go = all -> {   // all: the whole shader set in the same job (the checkbox)
+            java.util.function.Consumer<Boolean> go = all -> {   // all: the whole shader set in the same job (Full setup)
                 try {
                     Job j = Job.create(r, AppStorage.pack(a, r.titleId), covered && !all);
                     if (packOverride != null) j.pack(packOverride);
@@ -1220,47 +1284,96 @@ final class Ondevice {
                 }
             };
             if (start) go.accept(false);
-            else askPrepare(r, prof, text, where, covered, go);
+            else askSetup(r, prof, where, covered, go);
         }
 
+        /** The game a dump and pack belong to, for its cover and the player's own name for it: its card, else one made from the dump */
+        private Game about(DumpCheck.Result r, File pack) {
+            for (Game g : Game.load(a)) if (GameList.samePath(g.gameDir, r.dump.getPath())) return g;
+            Profile p = Profile.of(r.titleId);
+            return new Game(r.titleId, p != null ? p.name : r.titleId, r.dump.getPath(), pack.getPath());
+        }
+
+        /** What a dialog's More options opens: another way to the game's setup, then the technical part (what differs, the folders), open */
+        private LinearLayout more(CharSequence technical, View... ways) {
+            LinearLayout m = new LinearLayout(a);
+            m.setOrientation(LinearLayout.VERTICAL);
+            for (View w : ways) Ui.add(m, w, 8);
+            Ui.Details d = Ui.add(m, Ui.details(a, technical), 8);
+            d.open(true);
+            d.toggle.setVisibility(View.GONE);   // More options opened it already
+            return m;
+        }
+
+        /** The line under the choices of every job that takes a while */
+        private View background() { return Ui.small(a, Tx.s(R.string.setup_background)); }
+
         /**
-         * Prepare's question for a dump with no pack that fits: Prepare or Cancel, and the two ways to a pack made elsewhere: "Use an existing pack…" (the folder
-         * picker; the picked folder becomes the game's, MainActivity.pickPackFor) and "Import pack…" (a .zip from Export pack… or a pack folder into the app's
-         * storage, PackUi; the game gets its card first, so the import has a game to go to)
+         * A new version of the game's code for a game that plays without new shaders (ShaderState.CODE_SHADERS_OPTIONAL): Full update (the code and every shader, the default)
+         * or Quick update (the code; the shaders it has stay, builds: the missing ones are built while it runs). Both say how long they take
          */
-        void askPrepare(DumpCheck.Result r, Profile prof, String text, String where, boolean covered, java.util.function.Consumer<Boolean> go) {
+        void askUpdate(DumpCheck.Result r, File pd, String why, int shaders, boolean builds) {
+            Game g = about(r, pd);
+            int[] m = ShaderLibs.jobMinutes(shaders);
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
-            Ui.add(box, Ui.body(a, text), 0);
-            Ui.Setting all = covered && !ShaderLibs.noShaderStep(r.titleId) ? alsoShaders() : null;   // no box for a game with no NVN shaders (nothing to build)
-            if (all != null) Ui.add(box, all.view, 8);
-            Ui.add(box, Ui.details(a, where), 8);
-            Ui.add(box, Ui.small(a, Tx.s(R.string.prepare_have_a_pack_made_elsewhere)), 16);
+            Ui.Choices c = new Ui.Choices(a)
+                    .option(Tx.s(R.string.setup_full_update), Tx.s(R.string.game_recommended), Tx.s(R.string.setup_minutes, m[0], m[1]), Tx.s(R.string.setup_full_update_text))
+                    .option(Tx.s(R.string.setup_quick_update), null, Tx.s(R.string.setup_few_minutes), Tx.s(builds ? R.string.setup_quick_update_builds : R.string.setup_quick_update_keeps));
+            Ui.add(box, c, 0);
+            Ui.add(box, background(), 12);
+            updateDialog(g, Tx.s(R.string.setup_update_name, g.name), box, why, Tx.s(R.string.settings_update), () -> adopt(r, pd, true, c.picked() == 0));
+        }
+
+        /** A job with nothing to choose, for a pack that is there: a code update with or without the shaders it needs, the shaders it needs, or all shaders of a game that plays without */
+        void askWork(DumpCheck.Result r, File pd, String why, ShaderState.Need need, boolean code, boolean shaders, int count, boolean builds, Runnable go) {
+            Game g = about(r, pd);
+            boolean optional = need == ShaderState.Need.SHADERS_OPTIONAL;
+            int[] m = code ? ShaderLibs.jobMinutes(count) : ShaderLibs.minutes(count);
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            Ui.add(box, Ui.body(a, Tx.s(code && shaders ? R.string.setup_code_and_shaders_text : code ? R.string.setup_code_text
+                    : optional ? builds ? R.string.setup_all_shaders_text : R.string.setup_new_shaders_text : R.string.setup_shaders_needed_text)), 0);
+            Ui.add(box, Ui.text(a, shaders ? Tx.s(R.string.setup_takes, m[0], m[1]) : Tx.s(R.string.setup_takes_few), 15, R.color.bn_text, 700), 8);
+            Ui.add(box, background(), 2);
+            updateDialog(g, Tx.s(code ? R.string.setup_update_name : R.string.setup_shaders_name, g.name), box, why, Tx.s(code ? R.string.settings_update : R.string.setup_build_shaders), go);
+        }
+
+        private void updateDialog(Game g, String title, LinearLayout box, String why, String yes, Runnable go) {
             AlertDialog[] d = new AlertDialog[1];
-            Ui.add(box, Ui.button(a, Tx.s(R.string.prepare_use_an_existing_pack), Ui.Kind.SOFT, v -> { d[0].dismiss(); a.pickPackFor(r.dump, r.titleId); }), 8);
-            Ui.add(box, Ui.button(a, Tx.s(R.string.common_import_pack), Ui.Kind.SOFT, v -> { d[0].dismiss(); PackUi.importPick(a, a.cardFor(r.dump, r.titleId)); }), 8);
-            d[0] = Ui.sheet(a, Tx.s(R.string.prepare_prepare_name, prof.name), box).setPositiveButton(Tx.s(R.string.common_prepare), (x, w) -> go.accept(all != null && all.toggle.isChecked())).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
-        }
-
-        /** New packs and code updates both offer the full shader build by default. */
-        Ui.Setting alsoShaders() {
-            return new Ui.Setting(a, "\uD83D\uDD28", PrepareText.ALSO_SHADERS(), null).toggle(a, true, null);   // the launcher's switch row (ring, pad focus), not a stock check box
+            LinearLayout more = more(why, Ui.button(a, Tx.s(R.string.setup_use_another), Ui.Kind.SOFT, v -> { d[0].dismiss(); Folders.pickPack(a); }));
+            Ui.add(box, more, 12);
+            d[0] = Ui.showWithMore(Ui.sheet(a, a.cover(g, 56), title, Tx.s(R.string.setup_keeps), box)
+                    .setPositiveButton(yes, (x, w) -> go.run()).setNegativeButton(Tx.s(R.string.game_not_now), null), more);
         }
 
         /**
-         * Clearing the checkbox updates only the code and keeps the existing shader library.
+         * A dump with no pack that fits: Set up, or Not now. A game the shader layer covers has the choice of Full setup (every shader now) and Quick setup (the code, the
+         * shaders are built as it runs). More options has the two ways to a setup made elsewhere: a folder (the picked folder becomes the game's,
+         * MainActivity.pickPackFor) and an exported one (a .zip or a folder into the app's storage, PackUi; the game gets its card first, so the import has a game to go to)
          */
-        void askCode(DumpCheck.Result r, File pd, String why, String recommend) {
+        void askSetup(DumpCheck.Result r, Profile prof, String where, boolean covered, java.util.function.Consumer<Boolean> go) {
+            Game g = about(r, AppStorage.pack(a, r.titleId));
+            boolean none = ShaderLibs.noShaderStep(r.titleId);   // no NVN shaders: nothing to build, nothing to choose
+            int[] m = ShaderLibs.jobMinutes(prof.shaderTotal);
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
-            Ui.add(box, Ui.body(a, Tx.s(R.string.prepare_rewriting_code_few_minutes) + " " + recommend), 0);
-            Ui.Setting all = alsoShaders();
-            Ui.add(box, all.view, 8);
-            Ui.add(box, Ui.details(a, why + "Pack: " + pd), 8);
-            Ui.sheet(a, Tx.s(R.string.prepare_update_the_pack), box)
-                    .setPositiveButton(Tx.s(R.string.common_prepare_again), (x, w) -> adopt(r, pd, true, all.toggle.isChecked()))
-                    .setNeutralButton(Tx.s(R.string.prepare_pick_another_pack_folder), (x, w) -> Folders.pickPack(a))
-                    .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+            Ui.add(box, Ui.body(a, Tx.s(R.string.setup_once)), 0);
+            Ui.Choices c = covered && !none ? new Ui.Choices(a)
+                    .option(Tx.s(R.string.setup_full), Tx.s(R.string.game_recommended), Tx.s(R.string.setup_minutes, m[0], m[1]), Tx.s(R.string.setup_full_text))
+                    .option(Tx.s(R.string.setup_quick), null, Tx.s(R.string.setup_few_minutes), Tx.s(R.string.setup_quick_text)) : null;
+            if (c != null) Ui.add(box, c, 12);
+            else Ui.add(box, Ui.text(a, none ? Tx.s(R.string.setup_takes_few) : Tx.s(R.string.setup_takes, m[0], m[1]), 15, R.color.bn_text, 700), 8);
+            Ui.add(box, background(), c != null ? 12 : 2);
+            Ui.add(box, Ui.small(a, Tx.s(R.string.setup_space, String.format(Locale.getDefault(), "%.1f", r.free / 1073741824.0))), 2);
+            AlertDialog[] d = new AlertDialog[1];
+            LinearLayout more = more(where,
+                    Ui.button(a, Tx.s(R.string.setup_use_another), Ui.Kind.SOFT, v -> { d[0].dismiss(); a.pickPackFor(r.dump, r.titleId); }),
+                    Ui.button(a, Tx.s(R.string.setup_import), Ui.Kind.SOFT, v -> { d[0].dismiss(); PackUi.importPick(a, a.cardFor(r.dump, r.titleId)); }));
+            Ui.add(box, more, 12);
+            String sub = (r.version == 0 ? Tx.s(R.string.setup_base_dlc, r.dlc) : Tx.s(R.string.setup_update_dlc, r.version, r.dlc)) + (r.untested ? Tx.s(R.string.prepare_untested_version_try_anyway) : "");
+            d[0] = Ui.showWithMore(Ui.sheet(a, a.cover(g, 56), Tx.s(R.string.setup_name, g.name), sub, box)
+                    .setPositiveButton(Tx.s(R.string.setup_go), (x, w) -> go.accept(c != null && c.picked() == 0)).setNegativeButton(Tx.s(R.string.game_not_now), null), more);
         }
 
         /** A pack that is already there (PackCheck): ready (a done job pointing at it, the game added to the list), or a job that redoes its code, its shaders or both */

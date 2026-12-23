@@ -53,7 +53,7 @@ class GameSettingsPage(unittest.TestCase):
         act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
         self.assertIn('if (Prefs.keepGpuUp(this, id)) env.add("DM_VK_ADPF_SPAN_ANY=1");', act, 'only the switch on passes the env line')
         self.assertNotIn('DM_VK_ADPF_SPAN=', act, 'the launcher never sets the share itself')
-        self.assertRegex(self.gs, r'speed\.add\(track\(recRows, Recommend\.KEEP_GPU, new Ui\.Setting\(a, "[^"]+", "Keep GPU clock up", null\)\.toggle\(a, Prefs\.keepGpuUp\(a, id\)', 'a Speed row on the Performance tab, with its Recommended tag')
+        self.assertRegex(self.gs, r'advanced\.add\(track\(recRows, Recommend\.KEEP_GPU, new Ui\.Setting\(a, "[^"]+", "Keep GPU clock up", null\)\.toggle\(a, Prefs\.keepGpuUp\(a, id\)', 'a row under Advanced on the Speed tab, with its Recommended tag')
         self.assertIn('the phone runs warmer', self.gs, 'the row says the cost')
 
     def test_short_titles(self):
@@ -77,11 +77,12 @@ class GameSettingsPage(unittest.TestCase):
                   'Setting badge(CharSequence s)', 'Setting sub()'):
             self.assertIn(h, ui)
 
-    def test_one_page(self):   # ⋯ opens the game's page: Performance (the settings), Saves, Storage under tabs, Play in its header
+    def test_one_page(self):   # Options opens the game's page: the settings, Saves, Files and setup under tabs, Play in its header
         ma = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
         self.assertIn('private void manage(Game g) { GameSettings.open(this, g); }', ma, 'no floating menu')
         self.assertNotIn('Ui.sheet(this, null, box)', ma)
-        self.assertIn('{"Performance", "Game", "Saves", "Storage"}', self.gs)
+        self.assertIn('new String[] {PICTURE, SPEED, CONTROLS, GAME, SAVES, STORAGE}', self.gs)
+        for label in ('game_picture', 'game_speed', 'common_controls', 'game_game', 'game_saves', 'game_storage'): self.assertIn(label, self.gs.split('private static String tabLabel(')[1].split('}')[0])
         self.assertIn('Ui.tabs(a, labels, t, ', self.gs)
         bar = self.gs.split('private static void topBar(')[1].split('\n    }\n')[0]
         self.assertIn('v -> a.launch(g)', bar, 'Play in the top bar (a round button on a narrow window, the left column has it on a wide one)')
@@ -108,8 +109,7 @@ class GameSettingsPage(unittest.TestCase):
         self.assertLess(row.index('col.addView(value'), row.index('col.addView(tags'), 'the tags on their own line, under the text')
         self.assertIn('Setting status(CharSequence s)', ui)
         self.assertIn('s.value(opt.description);', self.gs, "an option's row always says what it does")
-        self.assertIn("Needs Prepare again: patches the game's code", self.gs, 'and why it needs Prepare again: code, not shaders')
-        self.assertNotIn('Needs Prepare again (Storage', self.gs)
+        self.assertIn('Needs an update of the game (Files and setup › Update)', self.gs, 'and what to do for it')
         self.assertIn('optionIcon(opt.env)', self.gs)
         for env, icon in (('DM_OOT_MAX_RESOLUTION', '🔭'), ('DM_OOT_TEXTURE_POOL_X2', '🧠'), ('DM_OOT_FPS_UNLOCK', '⏩')): self.assertIn(icon, self.gs, env)
         self.assertNotIn('"Default · "', (SRC / 'PadMapUi.java').read_text(encoding='utf-8'), 'Button mapping never reads Default · Default')

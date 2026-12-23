@@ -27,12 +27,19 @@ final class ModsUi {
 
     static File root(Context c, String titleId) { return Mods.root(c.getFilesDir(), titleId); }
 
+    /** Whether the game has a mod imported */
+    static boolean used(Context c, String titleId) { return !Mods.list(root(c, titleId)).isEmpty(); }
+
     /** The row, into Game settings' Game options */
     static void row(MainActivity a, Game g, java.util.function.Consumer<Ui.Setting> add, Runnable again) {
         File root = root(a, g.titleId);
         int on = Mods.on(root, Prefs.modsOff(a, g.titleId)), all = Mods.list(root).size();
+        if (all == 0) {
+            add.accept(new Ui.Setting(a, "🧩", Tx.s(R.string.game_mods), v -> sheet(a, g, again)).value(Tx.s(R.string.game_mods_none)).chevron(a));
+            return;
+        }
         add.accept(new Ui.Setting(a, "🧩", Tx.s(R.string.game_mods), v -> sheet(a, g, again))
-                .value(all == 0 ? Tx.s(R.string.game_mods_none) : Tx.s(R.string.game_mods_on_of, on, all))
+                .value(Tx.s(R.string.game_mods_on_of, on, all))
                 .badge(Tx.s(R.string.game_experimental)).note(Tx.s(R.string.game_mods_note)).chevron(a));
     }
 
@@ -88,9 +95,8 @@ final class ModsUi {
         return p == null ? "mod" : p;
     }
 
-    /** The overlay folders for a start: the mods that are on, "" when the game has none or the profile has no mods key */
+    /** The overlay folders for a start: the mods that are on, "" when the game has none */
     static String overlay(Context c, String titleId) {
-        Profile p = Profile.of(titleId);
-        return p == null || !p.mods ? "" : Mods.overlay(root(c, titleId), Prefs.modsOff(c, titleId));
+        return Mods.overlay(root(c, titleId), Prefs.modsOff(c, titleId));
     }
 }

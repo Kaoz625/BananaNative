@@ -15,8 +15,20 @@ static int test_sync(int fd) {
     return -1;
 }
 #define fsync test_sync
+#ifdef __linux__
+#include <errno.h>
+#include <sys/syscall.h>
+// The writer's only direct system call is sync_file_range: call number fail_range_at (0: none) answers with fail_range
+static int fail_range, fail_range_at, ranges;
+static long test_range(long nr, int fd, long long at, long long n, unsigned flags) {
+    if (++ranges == fail_range_at) { errno = fail_range; return -1; }
+    return syscall(nr, fd, at, n, flags);
+}
+#define syscall test_range
+#endif
 #include "../../gfx/vk_android/vka_psogate.h"
 #undef fsync
+#undef syscall
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -88,6 +100,29 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    CHECK(vkpg_reuse_window(1536, 0, 1, 1, 1, 1) == 4, "recent repeat with measured small growth");
+    CHECK(!vkpg_reuse_window(1535, 0, 1, 1, 1, 1), "emergency pressure drops every extension");
+    CHECK(!vkpg_reuse_window(1800, 1, 1, 1, 1, 1), "previous large allocation overrides new sample");
+    CHECK(!vkpg_reuse_window(2047, 0, 1, 1, 1, 0), "critical pressure overrides reuse");
+    CHECK(!vkpg_reuse_window(4096, 1, 1, 1, 1, 0), "large growth uses normal retirement");
+    CHECK(vkpg_reuse_window(2048, 0, 0, 1, 0, 0) == 4, "low headroom shortens reuse");
+    CHECK(vkpg_reuse_window(2560, 0, 1, 1, 0, 0) == 16, "expensive active state");
+    CHECK(vkpg_reuse_window(3072, 0, 1, 1, 1, 0) == 32, "bounded rebuild window");
+    CHECK(vkpg_pending_use(1, 23, 22), "do not duplicate a live handle during a burst");
+    CHECK(!vkpg_pending_use(1, 23, 23) && !vkpg_pending_use(2, 23, 22) &&
+          !vkpg_pending_use(1, 0, 0), "completed, older and never-bound handles remain reclaimable");
+    CHECK(vkpg_keep_rebuilt(7, 1, 2048) && !vkpg_keep_rebuilt(8, 1, 4096), "bounded retention after a rebuild");
+    CHECK(!vkpg_keep_rebuilt(2, 0, 2048) && !vkpg_keep_rebuilt(2, 1, 2047), "only proven reuse above the reserve");
+    CHECK(vkpg_fresh_quota(1535, 128) == 128 && vkpg_fresh_quota(1536, 128) == 32, "emergency and low headroom");
+    CHECK(vkpg_fresh_quota(2047, 128) == 1 && !vkpg_fresh_quota(2048, 128), "round up the actual deficit");
+    CHECK(vkpg_fresh_quota(1800, 7) == 7, "never exceed the trim batch");
+    CHECK(vkpg_keep_fresh(1, 21, 21, 2048), "keep the newly compiled scene for the next submission");
+    CHECK(!vkpg_keep_fresh(1, 21, 21, 2047) && !vkpg_keep_fresh(2, 21, 21, 4096) &&
+          !vkpg_keep_fresh(1, 20, 21, 4096), "critical pressure or older handles remain eligible");
+    CHECK(vkpg_pressure_slots(4, 0, 0, 9, 10) == 1, "speculation under pressure");
+    CHECK(vkpg_pressure_slots(4, 1, 0, 9, 10) == 4, "frame compiles keep their slots");
+    CHECK(vkpg_pressure_slots(4, 0, 1, 9, 10) == 4, "startup hold keeps its slots");
+    CHECK(vkpg_pressure_slots(4, 0, 0, 10, 10) == 4, "restore after pressure");
     CHECK(vkpg_prepare_seconds(1, 1, 1, 3462) == 5, "repeat Turnip imports release the frame path after five seconds");
     CHECK(vkpg_prepare_seconds(1, 1, 0, 3462) == 0, "missing, rejected or carried cache keeps the cold hold");
     CHECK(vkpg_prepare_seconds(1, 1, 1, 0) == 0 && vkpg_prepare_seconds(1, 1, 1, -1) == 0, "borrowed or unreadable history is cold");
@@ -334,6 +369,46 @@ int main(void) {
     memset(rbuf, 0, sizeof rbuf);
     CHECK(rf && fread(rbuf, 1, sizeof rbuf, rf) == strlen(v1) && strcmp(rbuf, v1) == 0, "existing file preserved on failure");
     if (rf) fclose(rf);
+    // A paced write: the same file, the rests of each piece, and none once another thread waits for it
+    {
+        CHECK(vkpg_pace_rest_ns(70000000, 25) == 210000000 && vkpg_pace_rest_ns(1000, 25) == 2000000 && vkpg_pace_rest_ns(900000000, 25) == 1000000000, "a rest is three times the piece at 25 percent, 2 ms to 1 s");
+        CHECK(!vkpg_pace_rest_ns(70000000, 0) && !vkpg_pace_rest_ns(70000000, 100), "0 and 100 percent do not rest");
+        CHECK(!vkpg_pace_gap_s(200000000) && vkpg_pace_gap_s(30000000000ull) == 120 && vkpg_pace_gap_s(900000000000ull) == 600, "the next save keeps four times the paced time, 10 min at most");
+        size_t big = 5 * (size_t)VKPG_PACE_PIECE + 123; unsigned char *bd = malloc(big), *rd = malloc(big); CHECK(bd && rd, "malloc");
+        for (size_t i = 0; i < big; i++) bd[i] = (unsigned char)(i * 131 + (i >> 11));
+        _Atomic int hurry = 0; vkpg_pace pc = {25, &hurry}; vkpg_write_ns pt = {0};
+        for (int k = 0; k < 2; k++) {
+            memset(&pt, 0, sizeof pt); atomic_store(&hurry, k);
+            CHECK(vkpg_write_paced(path, tmp, bd, big, 0, &pc, &pt), "a paced write succeeds");
+            CHECK(k ? !pt.paced : pt.paced >= 5 * 2000000ull, "five rests; none in a hurry");
+            struct stat ps; memset(rd, 0, big); FILE *pf = fopen(path, "rb");
+            CHECK(!stat(path, &ps) && (size_t)ps.st_size == big && pf && fread(rd, 1, big, pf) == big && !memcmp(rd, bd, big), "its contents are whole");
+            if (pf) fclose(pf);
+            CHECK(access(tmp, F_OK) != 0, "tmp removed after a paced write");
+        }
+        fail_sync = 1; atomic_store(&hurry, 0);
+        CHECK(!vkpg_write_paced(path, tmp, v1, strlen(v1), 1, &pc, NULL), "a paced write whose sync fails is refused"); fail_sync = 0;
+#ifdef __linux__
+        // The storage refuses a piece (first or later): the write fails with and without a sync, the file there stays and the next write goes through. A refused call is no error
+        bd[0] ^= 1;   // (the new contents differ from the file's)
+        for (int k = 0; k < 6; k++) {
+            ranges = 0; fail_range_at = 1 + k % 3 * 2; fail_range = k % 2 ? ENOSPC : EIO;
+            CHECK(!vkpg_write_paced(path, tmp, bd, big, k / 3, &pc, NULL) && ranges == fail_range_at, "a piece the storage refuses fails the write at once (case %d)", k);
+            CHECK(access(tmp, F_OK) != 0, "tmp removed");
+            FILE *pf = fopen(path, "rb"); CHECK(pf && fread(rd, 1, big, pf) == big && rd[0] != bd[0] && !memcmp(rd + 1, bd + 1, big - 1), "the file there before is kept");
+            if (pf) fclose(pf);
+        }
+        static const int none[] = {ENOSYS, EINVAL, ESPIPE, EOPNOTSUPP, EPERM, EINTR};
+        for (size_t k = 0; k < sizeof none / sizeof *none; k++) {
+            ranges = 0; fail_range_at = 1; fail_range = none[k]; bd[0] = (unsigned char)k;
+            CHECK(vkpg_write_paced(path, tmp, bd, big, 0, &pc, NULL) && ranges == 5 + (none[k] == EINTR), "errno %d is no write error", none[k]);
+            FILE *pf = fopen(path, "rb"); CHECK(pf && fread(rd, 1, big, pf) == big && !memcmp(rd, bd, big), "the next write replaces the file");
+            if (pf) fclose(pf);
+        }
+        fail_range_at = 0;
+#endif
+        free(bd); free(rd);
+    }
     // A failure after the temporary file was written (the rename refused: path is a directory that holds a file): 0, the temporary file removed, the directory kept
     {
         char dp[256], df[300], dt[300]; snprintf(dp, sizeof dp, "%s/adir", dir); snprintf(df, sizeof df, "%s/f", dp); snprintf(dt, sizeof dt, "%s/adir.tmp", dir);

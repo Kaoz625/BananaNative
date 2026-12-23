@@ -15,7 +15,7 @@ class Mods(unittest.TestCase):
     def test_wiring(self):
         self.assertIn("modsOf(g)", GRADLE.read_text(encoding='utf-8'))
         self.assertIn('p.mods = c.length > 31', (SRC / 'Profile.java').read_text(encoding='utf-8'))
-        self.assertIn('ModsUi.row(a, g, options::add, again)', (SRC / 'GameSettings.java').read_text(encoding='utf-8'))
+        self.assertIn('ModsUi.row(a, g, ModsUi.used(a, id) ? options::add : row -> rare.accept(GAME, row), again)', (SRC / 'GameSettings.java').read_text(encoding='utf-8'), 'every game; under More until it has one')
         self.assertIn('ModsUi.documentResult(this, request, data.getData())', (SRC / 'MainActivity.java').read_text(encoding='utf-8'))
         launch = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
         self.assertIn('String mods = ModsUi.overlay(this, id);', launch)

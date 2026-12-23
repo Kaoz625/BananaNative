@@ -487,12 +487,13 @@ def header_one(g):
         shp.append('{' + q(r[0]) + ', ' + q(r[1]) + ', {' + ', '.join(r[2:]) + '}}')
     # fps_decouple sead: the game's speed follows its measured frame rate through sead's frame-rate controller, which the rewriter gates in main only for a profile with this key (dm/tools/nso_code.py sead_find,
     # hle_fpslock.c sead_rate; pack_android.py build_rows keys it), and the Android launcher (build.gradle decoupleOf: a frame limit with presentation on the host's tick); a build's own place is an OBS row of its patches.py.
+    # fps_decouple step: the framework stores a float in sixtieths of a second after it chooses the window interval (nso_code.py sead_step_find).
     # fps_decouple skip: a game that counts frames skips the submit and present of frames behind real time through its own draw flag, at gates its patches.py OBS rows place (the
     # rewriter takes them only with this key; Mario Tennis Fever, android/mtf_speed.c); the launcher shows Full game speed at low frame rates and keeps the game's own interval
     dec = g.values('fps_decouple') if g.get('fps_decouple', '') else []
     for r in dec:
-        if r not in (['sead'], ['skip']): sys.exit(f"{g.id}: fps_decouple takes sead (the rewriter finds the controller; a build's own place is an OBS row of the profile's patches.py) or skip (the game's own draw flag, at OBS rows of its patches.py): {r}")
-    if len(dec) > 1: sys.exit(f"{g.id}: one fps_decouple row (sead or skip): {dec}")
+        if r not in (['sead'], ['step'], ['skip']): sys.exit(f"{g.id}: fps_decouple takes step (floating-point update), sead (the rewriter finds the controller; a build's own place is an OBS row of the profile's patches.py) or skip (the game's own draw flag, at OBS rows of its patches.py): {r}")
+    if len(dec) > 1: sys.exit(f"{g.id}: one fps_decouple row (sead, step or skip): {dec}")
     # fps_steps: the game's framework runs a whole number of fixed steps each frame and presents at that many vsyncs; the frame rate cap holds 60, 30 or 20 through it (hle_fpslock.c
     # steps_tick). One row per main build: <main build ID> <global offset> <member offsets to the framework, comma-separated, or -> <mode field> <step count field>: the framework is at
     # [main + global], then [that + each member]
@@ -886,6 +887,32 @@ COMPUTE_SEED = 'vk_prewarm_compute.tsv'
 RECIPE_MODULE = 'typedef struct { const char *name, *id; } dm_recipe_module_t;'
 
 
+def graphics_seed(g):
+    # Two little-endian shader keys followed by the sample count and coverage bit.
+    # Byte strings keep the catalog small and avoid hundreds of thousands of C initializers.
+    costs = {}
+    measured = g.table('vk_graphics_costs.tsv')
+    if measured.is_file():
+        for line in measured.read_text(encoding='utf-8').splitlines():
+            if line and not line.startswith('#'):
+                vs, fs, ms = line.split()
+                costs[vs, fs] = float(ms)
+    p = g.table('vk_prewarm_graphics.tsv')
+    rows = []
+    if p.is_file():
+        for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+            if not line or line.startswith('#'):
+                continue
+            if not re.fullmatch(r'[0-9a-f]{16}\t[0-9a-f]{16}\t[1248]\t[01]\t[1-9][0-9]*', line):
+                raise ValueError(f'{p}:{i}: invalid graphics library candidate')
+            vs, fs, samples, coverage, _ = line.split()
+            data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
+            rows.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
+    ordered = [row for _, row in sorted(rows, key=lambda pair: -pair[0])] if costs else [row for _, row in rows]
+    return ['static const unsigned char dm_vk_graphics[] =', *(ordered or ['""']), ';',
+            f'static const size_t dm_vk_graphics_count = {len(rows)};']
+
+
 def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes and compute keys for vka_pso.c
     p = g.dir / SEED
     b = p.read_bytes() if p.is_file() else b''
@@ -922,6 +949,7 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
           'static const uint64_t dm_vk_prewarm_compute[] = {',
           *(f'    UINT64_C(0x{key}),' for key in keys), *(['    0,'] if not keys else []),
           '};', f'static const size_t dm_vk_prewarm_compute_count = {len(keys)};', '']
+    L += graphics_seed(g)
     recipes = g.table('vk_prewarm.tsv')
     if recipes.is_file():
         sys.path.insert(0, str(HERE.parent / 'tools'))
@@ -931,7 +959,7 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
             L += [RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
                   '#define dm_vk_recipe_module_count (sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0])',
                   '#define dm_vk_recipes_len (sizeof dm_vk_recipes)']
-        L += ['// Build-specific recipes derived from Asterwake. See android/NOTICE.md (GPL-3.0-or-later).',
+        L += ['// Build-specific Vulkan recipes. See the profile table and android/NOTICE.md for provenance.',
               'static const dm_recipe_module_t dm_vk_recipe_modules[] = {',
               *(f'    {{"{name}", "{build}"}},' for name, build in modules.items()),
               '};', 'static const unsigned char dm_vk_recipes[] __attribute__((aligned(8))) = {']

@@ -1884,3 +1884,10 @@ The same fallback maps the sideways face-button positions into upright Joy-Con p
 - **Cause:** Both guest Vulkan capability queries used fixed Switch 1 dimensions.
 - **Fix:** Share the VI tier for docked Switch 2 Vulkan and OE, expose 1080p handheld Vulkan and keep the maximum at least as large as the current extent.
 - **Found on:** Super Mario Galaxy 2 Switch 2 Edition upstream. Checked with the VI mode matrix.
+
+### POSIX operations on host socket descriptors
+
+- **Symptom:** A game opens a socket through the SDK but libc cannot set its flags or close it. Offline calls leave libc errno unchanged.
+- **Cause:** SDK file operations look up descriptors in a table that has no entries for the host’s virtual sockets and event counters.
+- **Fix:** Route POSIX read, write, close and fcntl on live host descriptors to their owners. Forward ordinary files to the SDK. Translate the nonblocking flag and report offline errors in both numbering systems.
+- **Found on:** Chained Beasts in [nxnative](https://github.com/seedds/nxnative/commit/eda38e79607407ec371f4167045c78c9d7c794c6).

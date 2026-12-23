@@ -186,6 +186,14 @@ What the handheld needs: glibc 2.39 or newer, a Vulkan driver with `VK_EXT_map_m
 **Prepare** also needs `curl` and `spirv-val` (Ubuntu / Debian: `spirv-tools`) and downloads, once, about 130 MB of
 source plus the .NET 10 runtime into `~/.local/share/banananative/packer`.
 
+`--prepare <game file (.nup)>` does the same with no window, for a frontend or over ssh (in Steam's Game Mode a window
+started outside Steam is not shown): every shader, as AppRun's own Prepare; the tools are downloaded without asking;
+messages go to standard error and the packer's `progress <n> <of>` and `stage: <step>` lines to standard output as
+they are. Exit status: 0 with the pack in place (`~/Games/BananaNative/packs/<title ID>`), 1 when it failed, 75 when
+a signal stopped it, 2 without a game file; but for 0 the old pack stays. To stop it, signal it or its process group.
+The folder is named by the title ID in the file's name: a file that holds another game fails, once packed. The device
+is kept awake where `kde-inhibit` or `systemd-inhibit` runs a command; where neither does, the Prepare goes on.
+
 **Prepare** downloads the exact source the AppImage was built from (`<NX_SOURCE_URL>/archive/<commit>.tar.gz`), so the
 commit you built must be public there. The default is this repository, which is right for a clone of `android` or a
 release tag. If you build from your own commits, push them to your own fork on git.eden-emu.dev and build with
@@ -214,6 +222,7 @@ build. fontTools (for `nintendo_ext.ttf`) is an exact version, a wheel, not hash
 
     BananaNative-aarch64.AppImage <pack folder> [game file (.nup)]
     BananaNative-aarch64.AppImage                    (no argument, from a desktop) a game picker
+    BananaNative-aarch64.AppImage --prepare <game file (.nup)>   make the game's pack with no window (below)
     BananaNative-aarch64.AppImage --games | --install | --list | --selftest [title ID]
 
 Opened with no argument from a desktop (a double-click, no terminal), it shows the game window (`launcher.py`, PyQt6 from

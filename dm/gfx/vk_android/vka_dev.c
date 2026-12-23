@@ -190,6 +190,17 @@ static int init_once(void) {
     if (vk.vkEnumerateDeviceExtensionProperties(V.pd, NULL, &nde, de) < 0 || nde > nde_capacity) {
         free(de); VRED("invalid device extensions enumeration"); return 0;
     }
+    // Check support separately from enumeration. This query does not enable
+    // binary capture or change how the pipeline cache is used.
+#ifdef VK_KHR_pipeline_binary
+    int binaries = has_ext(de, nde, VK_KHR_PIPELINE_BINARY_EXTENSION_NAME);
+    VkPhysicalDevicePipelineBinaryFeaturesKHR bf = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_BINARY_FEATURES_KHR};
+    if (binaries) {
+        VkPhysicalDeviceFeatures2 probe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &bf};
+        vk.vkGetPhysicalDeviceFeatures2(V.pd, &probe);
+    }
+    VLOG("pipeline binary support: VK_KHR_pipeline_binary %d, pipelineBinaries %u", binaries, bf.pipelineBinaries);
+#endif
     const char *dext[32]; uint32_t ndext = 0;
     { char q[700]; size_t qn = 0; q[0] = 0;   // the vendor's own extensions (tile properties, render pass transforms ...): what a tiler-specific path could use
       for (uint32_t i = 0; i < nde && qn < sizeof q; i++) if (strstr(de[i].extensionName, "_QCOM_")) qn += (size_t)snprintf(q + qn, sizeof q - qn, " %s", de[i].extensionName + 3);
