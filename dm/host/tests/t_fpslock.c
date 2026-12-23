@@ -320,6 +320,7 @@ static double run(double fps, int frames, int *lo, int *hi) {   // frames at a s
 }
 static void sead_step_check(void) {
     assert(g_float_gate == sead_step);
+    assert(!dm_fps_steps_fast());   // no gate calls yet, as on an older pack
     uint64_t regs[100] = {0};
     regs[32] = 0x123456783f800000ull;
     regs[33] = 0x55aa;
@@ -327,19 +328,25 @@ static void sead_step_check(void) {
     sead_step_at(regs, at(1));
     nxhost_fps_decouple_set(1);
     sead_step_at(regs, at(3));
+    assert(!dm_fps_steps_fast());   // first sample keeps the original step
     assert(regs[32] == 0x123456783f800000ull);
     sead_step_at(regs, at(3.025));
+    assert(dm_fps_steps_fast());
     assert(regs[32] == 0x123456783fc00000ull && regs[33] == 0x55aa);   // 40 Hz, step 1.5
     atomic_fetch_add(&g_presents, 2);
     sead_step_at(regs, at(3.075));
     assert(regs[32] == 0x123456783fc00000ull);
     regs[32] = 0;
     sead_step_at(regs, at(4));
-    assert(!regs[32] && !g_sr.last.tv_sec);
+    assert(!regs[32] && !g_sr.last.tv_sec && !dm_fps_steps_fast());
+    regs[32] = 0x3f800000;
+    sead_step_at(regs, at(5));
+    sead_step_at(regs, at(5.025));
+    assert(dm_fps_steps_fast());
     regs[32] = 0x40000000;
     nxhost_fps_decouple_set(0);
     sead_step_at(regs, at(6));
-    assert(regs[32] == 0x40000000);
+    assert(regs[32] == 0x40000000 && !dm_fps_steps_fast());
 }
 static void sead_rate_check(void) {
     int lo, hi;
@@ -461,7 +468,16 @@ static void steps_check(int which) {
         assert(steps_next(&st, now + 2000000000ull) == 1 && st.clock.debt == 0);
     }
     nxhost_fps_hold60_set(1); dm_fps_lock_tick(); assert(*mode == STEPS_HOLD && *count == 1 && dm_fps_steps_fast());
-    nxhost_fps_limit_set(45); dm_fps_lock_tick(); assert(dm_fps_limit_step() == 0 && nxhost_fps_limit_get() == 45 && dm_fps_steps_fast());
+    const int limits[] = {0, 40, 60, 45};
+    for (unsigned i = 0; i < sizeof limits / sizeof limits[0]; i++) {
+        nxhost_fps_limit_set(limits[i]);
+        movie_hz = 30; dm_fps_lock_tick();
+        assert(*mode == 2 && !dm_fps_steps_fast());
+        if (limits[i]) assert(nxhost_fps_limit_get() == 30);
+        movie_hz = 0; dm_fps_lock_tick();
+        assert(*mode == STEPS_HOLD && dm_fps_steps_fast() && nxhost_fps_limit_get() == limits[i]);
+    }
+    assert(dm_fps_limit_step() == 0);
     movie_hz = 60; dm_fps_lock_tick(); assert(dm_fps_limit_step() == 60 && !dm_fps_steps_fast() && *mode == 1);
     movie_hz = 0; dm_fps_lock_tick(); assert(dm_fps_limit_step() == 0 && dm_fps_steps_fast());
     nxhost_fps_limit_set(0);
