@@ -102,6 +102,51 @@ class Cards(unittest.TestCase):
                               env={**os.environ, 'APPDIR': str(self.app), 'HOME': str(self.home), 'XDG_DATA_HOME': str(self.home / 'data'), 'XDG_CONFIG_HOME': str(self.home / 'cfg'),
                                    'NX_GOVERNOR': '0', 'NX_LAYER_MIN_MB': str(1 << 30)})   # (no build starts: the watcher only ends with the host)
 
+    def test_add_on_links_name_the_file_that_holds_the_add_on(self):
+        """pack.tsv's aoc rows: the file the row names, beside the game file, when it is there; else the game's own. Links of an earlier run go"""
+        self.appimage(A, OLD); self.tools(A, OLD)
+        dlc, nsp = self.home / f'Game DLC [{GAME[:-4]}3001][v0].nup', self.home / 'Game: more.nsp'; dlc.touch(); nsp.touch(); aoc = self.home / 'data/banananative' / GAME / 'aoc'
+        rows = {1: f'{dlc.name}:addon/{GAME[:-4]}3001/romfs', 2: f'{self.nup.name}:addon/{GAME[:-4]}3002/romfs', 3: f'Gone.nup:addon/{GAME[:-4]}3003/romfs', 4: f'{nsp.name}:addon/{GAME[:-4]}3004/romfs',
+                5: 'dlc/5/romfs'}
+        def links(): return {f.name: os.readlink(f) for f in aoc.iterdir()}
+        with open(self.pack / 'pack.tsv', 'a') as f: f.write(''.join(f'aoc\t{n}\t{v}\n' for n, v in rows.items()))
+        r = self.apprun(); self.assertTrue((self.home / 'started').exists(), r.stderr)
+        self.assertEqual(links(), {'1.nup': str(dlc), '2.nup': str(self.nup), '3.nup': str(self.nup), '4.nsp': str(nsp), '5.nup': str(self.nup)})
+        self.pack_tsv(); (aoc / '9.nx').symlink_to(nsp)
+        with open(self.pack / 'pack.tsv', 'a') as f: f.write(f'aoc\t4\t{dlc.name}:addon/{GAME[:-4]}3004/romfs\n')
+        subprocess.run(['sh', str(REPO / 'linux/appimage/AppRun'), str(self.pack), str(self.nup)], stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                       env={**os.environ, 'APPDIR': str(self.app), 'HOME': str(self.home), 'XDG_DATA_HOME': str(self.home / 'data'), 'XDG_CONFIG_HOME': str(self.home / 'cfg'), 'NX_GOVERNOR': '0',
+                            'NX_LAYER_MIN_MB': str(1 << 30)})
+        self.assertEqual(links(), {'4.nup': str(dlc)})
+
+    def test_add_on_links_leave_files_and_a_running_game_alone(self):
+        """A file someone put in the add-on folder stays and its index gets no link; a start that finds the game running changes no link; a game file given
+        by a relative path is linked by its full one"""
+        import fcntl
+        self.appimage(A, OLD); self.tools(A, OLD); dlc = self.home / 'Game DLC.nup'; dlc.touch(); aoc = self.home / 'data/banananative' / GAME / 'aoc'
+        def rows(*r):
+            self.pack_tsv()
+            with open(self.pack / 'pack.tsv', 'a') as f: f.write(''.join(f'aoc\t{n}\t{v}:addon/{GAME[:-4]}300{n}/romfs\n' for n, v in r))
+        def start(nup, cwd=None):
+            (self.home / 'started').unlink(missing_ok=True)
+            return subprocess.run(['sh', str(REPO / 'linux/appimage/AppRun'), str(self.pack), str(nup)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, cwd=cwd,
+                                  env={**os.environ, 'APPDIR': str(self.app), 'HOME': str(self.home), 'XDG_DATA_HOME': str(self.home / 'data'), 'XDG_CONFIG_HOME': str(self.home / 'cfg'),
+                                       'NX_GOVERNOR': '0', 'NX_LAYER_MIN_MB': str(1 << 30)})
+        def there(): return {f.name: os.readlink(f) if f.is_symlink() else f.read_text() for f in aoc.iterdir()}
+        rows((1, dlc.name), (2, dlc.name), (3, dlc.name)); aoc.mkdir(parents=True)
+        (aoc / '1.nx').write_text('mine'); (aoc / '2.nup').write_text('mine too'); (aoc / '3.nsp').symlink_to(self.nup)   # (a link of an earlier run is made again)
+        r = start(self.nup); self.assertTrue((self.home / 'started').exists(), r.stderr)
+        self.assertEqual(there(), {'1.nx': 'mine', '2.nup': 'mine too', '3.nup': str(dlc)})
+        was = there(); rows((3, self.nup.name), (4, dlc.name))
+        with open(aoc.parent / '.running', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX); r = start(self.nup)
+            self.assertIn('already running', r.stderr); self.assertFalse((self.home / 'started').exists()); self.assertEqual(there(), was)
+        r = start(self.nup); self.assertTrue((self.home / 'started').exists(), r.stderr)
+        self.assertEqual(there(), {'1.nx': 'mine', '2.nup': 'mine too', '3.nup': str(self.nup), '4.nup': str(dlc)})
+        (aoc / '1.nx').unlink(); (aoc / '2.nup').unlink(); rows((1, dlc.name), (2, 'Gone.nup'))
+        r = start(self.nup.name, cwd=self.home); self.assertTrue((self.home / 'started').exists(), r.stderr)
+        self.assertEqual(there(), {'1.nup': str(dlc), '2.nup': str(self.nup)})
+
     def ready(self):
         state, buttons = self.card()
         self.assertTrue(state.startswith('Ready to play'), state); self.assertIn('Play', buttons)

@@ -292,6 +292,8 @@ if [ -z "$NUP" ] && [ $GUI = 1 ]; then
   mkdir -p "$CONF"; printf '%s\n' "$NUP" > "$CONF/$ID.nup"
 fi
 [ -z "$NUP" ] || [ -f "$NUP" ] || die "game file not found: $NUP"
+# (from the root: the host starts in the pack folder, and the add-on links below are read from their own folder)
+[ -z "$NUP" ] || NUP="$(cd "$(dirname "$NUP")" && pwd)/$(basename "$NUP")"
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/banananative/$ID"
 mkdir -p "$CONF" "$DATA/save" "$DATA/temp" "$DATA/root" "$DATA/aoc" "$DATA/home" "$DATA/tmp" "$DATA/logs" || die "cannot create $DATA"
@@ -344,12 +346,6 @@ if [ "${NX_GAMESCOPE_WSI:-0}" != 1 ]; then unset ENABLE_GAMESCOPE_WSI; export DI
 [ "${NX_LAYER:-1}" = 0 ] && setdef DM_VK_LAYER 0
 
 [ -n "$NUP" ] && export DM_ROMFS="$NUP"
-# Add-on content the pack lists (pack.tsv "aoc <index> <folder>"): the host takes DM_AOC_DIR/<index>.nup, a link to the .nup whose addon package
-# has that index (hle_fs.c, android/NUP.md), as the Android app gives it. Links of earlier runs are made again (the .nup may have moved)
-if [ -n "$NUP" ]; then
-  find "$DATA/aoc" -maxdepth 1 -name '*.nup' -type l -delete 2>/dev/null
-  awk -F'\t' '$1=="aoc"{print $2}' "$PACK/pack.tsv" | while IFS= read -r n; do ln -sfn "$NUP" "$DATA/aoc/$n.nup"; done
-fi
 export DM_SAVE="$DATA/save" DM_TEMP="$DATA/temp" DM_ROOT="$DATA/root" DM_AOC_DIR="$DATA/aoc" TMPDIR="$DATA/tmp"
 LOG="$DATA/logs/$(date +%Y%m%d-%H%M%S).log"
 ls -t "$DATA/logs"/*.log 2>/dev/null | tail -n +10 | while IFS= read -r f; do rm -f "$f"; done   # the newest 9 stay
@@ -373,6 +369,21 @@ if command -v flock >/dev/null && ! flock -n 9; then
   [ $GUI = 1 ] && { zenity --info --timeout=6 --title=BananaNative --width=420 --text="$NAME is already running." 2>/dev/null &}   # (closes by itself: it may be behind the game)
   note "not started: $ID is already running"; echo "BananaNative: $NAME is already running" >&2
   exit 0
+fi
+# Add-on content the pack lists (pack.tsv "aoc <index> <folder>"): the host takes DM_AOC_DIR/<index>.nup, a link to the .nup whose addon package
+# has that index (hle_fs.c, android/NUP.md), as the Android app gives it. Links of earlier runs are made again (the .nup may have moved), here and
+# not before the lock: a second start would change the links of the game that runs.
+# The row names the file that holds the add-on, relative to the game file's folder: the game's own, or one beside it (pack_dump.py takes add-ons from
+# those too). That file when it is there, else the game's own (a renamed game file); the link carries the file's kind (<index>.nup, .nsp or .nx).
+# Only links are removed and made: an index that has a file of its own there (a .nup, .nsp or .nx someone put) keeps it and gets no link
+if [ -n "$NUP" ]; then
+  find "$DATA/aoc" -maxdepth 1 \( -name '*.nup' -o -name '*.nsp' -o -name '*.nx' \) -type l -delete 2>/dev/null
+  awk -F'\t' '$1=="aoc"{print $2 "\t" $3}' "$PACK/pack.tsv" | while IFS="$(printf '\t')" read -r n spec; do
+    f=$(printf '%s\n' "$spec" | sed -nE 's/^(.*\.(nup|nsp|nx)):.*$/\1/p'); f="$(dirname "$NUP")/$f"
+    [ -f "$f" ] || f=$NUP
+    case "${f##*.}" in nsp|nx) x=${f##*.} ;; *) x=nup ;; esac
+    [ -e "$DATA/aoc/$n.nup" ] || [ -e "$DATA/aoc/$n.nsp" ] || [ -e "$DATA/aoc/$n.nx" ] || ln -s "$f" "$DATA/aoc/$n.$x"
+  done
 fi
 # While the game runs, the schedutil CPU governor (NX_GOVERNOR=performance: that one; 0: none), when the helper is installed (linux/tools/install-governor-helper.sh)
 GOV=/usr/local/sbin/banananative-governor; gov=0
