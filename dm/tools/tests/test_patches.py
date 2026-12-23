@@ -154,6 +154,7 @@ class Registry(unittest.TestCase):
                             # The measured actor clocks and fades were located and verified with the frame-step reader.
                             external = found.get('variable', ()) if isinstance(found, dict) else ()
                             external = set(external[:4] + external[5:]) if external else set()
+                            if isinstance(found, dict): external.update(off for off, _, _ in found.get("fade copies", ()))
                             self.assertTrue(all(0x100000 <= off < 0x200000 or off - 0x100000 in external
                                                 for off, _ in sites), f'{p}: {rule["name"]} has an unrecognized external site')
                             moved, _, moved_others, _ = docs_patches.frame_step_sites(
