@@ -67,6 +67,7 @@ def generate(ids, out):
                           f'#define dm_vk_{name} (dm_all_{name}[dm_selected->seed])'])
 
     for name, typ in [('prewarm_seed', 'unsigned char *const'), ('prewarm_compute', 'uint64_t *const'),
+                      ('graphics', 'unsigned char *const'), ('graphics_count', 'size_t'),
                       ('prewarm_seed_len', 'size_t'), ('prewarm_compute_count', 'size_t'),
                       ('compute_first', 'size_t'), ('compute_builds', 'char *const *const')]:
         select(name, typ, '{p}' + name)
