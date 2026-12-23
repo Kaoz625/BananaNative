@@ -100,6 +100,29 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    CHECK(vkpg_reuse_window(1536, 0, 1, 1, 1, 1) == 4, "recent repeat with measured small growth");
+    CHECK(!vkpg_reuse_window(1535, 0, 1, 1, 1, 1), "emergency pressure drops every extension");
+    CHECK(!vkpg_reuse_window(1800, 1, 1, 1, 1, 1), "previous large allocation overrides new sample");
+    CHECK(!vkpg_reuse_window(2047, 0, 1, 1, 1, 0), "critical pressure overrides reuse");
+    CHECK(!vkpg_reuse_window(4096, 1, 1, 1, 1, 0), "large growth uses normal retirement");
+    CHECK(vkpg_reuse_window(2048, 0, 0, 1, 0, 0) == 4, "low headroom shortens reuse");
+    CHECK(vkpg_reuse_window(2560, 0, 1, 1, 0, 0) == 16, "expensive active state");
+    CHECK(vkpg_reuse_window(3072, 0, 1, 1, 1, 0) == 32, "bounded rebuild window");
+    CHECK(vkpg_pending_use(1, 23, 22), "do not duplicate a live handle during a burst");
+    CHECK(!vkpg_pending_use(1, 23, 23) && !vkpg_pending_use(2, 23, 22) &&
+          !vkpg_pending_use(1, 0, 0), "completed, older and never-bound handles remain reclaimable");
+    CHECK(vkpg_keep_rebuilt(7, 1, 2048) && !vkpg_keep_rebuilt(8, 1, 4096), "bounded retention after a rebuild");
+    CHECK(!vkpg_keep_rebuilt(2, 0, 2048) && !vkpg_keep_rebuilt(2, 1, 2047), "only proven reuse above the reserve");
+    CHECK(vkpg_fresh_quota(1535, 128) == 128 && vkpg_fresh_quota(1536, 128) == 32, "emergency and low headroom");
+    CHECK(vkpg_fresh_quota(2047, 128) == 1 && !vkpg_fresh_quota(2048, 128), "round up the actual deficit");
+    CHECK(vkpg_fresh_quota(1800, 7) == 7, "never exceed the trim batch");
+    CHECK(vkpg_keep_fresh(1, 21, 21, 2048), "keep the newly compiled scene for the next submission");
+    CHECK(!vkpg_keep_fresh(1, 21, 21, 2047) && !vkpg_keep_fresh(2, 21, 21, 4096) &&
+          !vkpg_keep_fresh(1, 20, 21, 4096), "critical pressure or older handles remain eligible");
+    CHECK(vkpg_pressure_slots(4, 0, 0, 9, 10) == 1, "speculation under pressure");
+    CHECK(vkpg_pressure_slots(4, 1, 0, 9, 10) == 4, "frame compiles keep their slots");
+    CHECK(vkpg_pressure_slots(4, 0, 1, 9, 10) == 4, "startup hold keeps its slots");
+    CHECK(vkpg_pressure_slots(4, 0, 0, 10, 10) == 4, "restore after pressure");
     CHECK(vkpg_prepare_seconds(1, 1, 1, 3462) == 5, "repeat Turnip imports release the frame path after five seconds");
     CHECK(vkpg_prepare_seconds(1, 1, 0, 3462) == 0, "missing, rejected or carried cache keeps the cold hold");
     CHECK(vkpg_prepare_seconds(1, 1, 1, 0) == 0 && vkpg_prepare_seconds(1, 1, 1, -1) == 0, "borrowed or unreadable history is cold");

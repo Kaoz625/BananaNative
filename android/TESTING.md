@@ -279,6 +279,38 @@ adb shell 'f=/sdcard/Android/data/dev.nxnative.android/files/env.txt; printf "DM
 
 Start from a fresh copy of the seed save ([Saves](#saves)). Measured on the PNM-N49 (2026-11-02, `am start` to the mark): 49.2 s with `DM_KEYS=15:A*38/2`, 44.7, 49.3 and 50.4 s with `DM_FASTBOOT=1`. The presses take about 3 s off the time from the first present to the level load (23.2 s → 20.2-20.5 s); the run-to-run spread of the rest is as large. What is left is the game's ([the game's note](../dm/games/040074A01BF12000/README.md#boot-android)): the first present 6-9 s after start, the autosave notice before the title (about 15 s, takes no input), the title and the save's menus (about 4 s) and the level load (18-21 s, 0 new pipelines; `DM_FS=1`'s `[fs]` lines put the host's open and read time at about 3 s of it)
 
+### Prewarm regression checks
+
+Use the test app with the same game build, fresh copies of the same seed save, input script, driver, graphics settings and starting cache for both runs. Keep system and Turnip results separate. For a cold test, start each run with a new `DM_VK_PCACHE` path. For a repeat test, copy the same cache, stamp, keys and timing history to each new path. Keep each run's files in the game's work folder. Leave `DM_VK_PREWARM_LEARN` on. To include large allocation samples on older Qualcomm drivers, set `DM_VK_PREWARM_WHY` high enough for both scenes.
+
+Run the optional memory monitor in another terminal before launching the game. It reads the test process and exits when the process ends or the timeout expires. It creates a new file and refuses to replace an old one.
+
+```sh
+python3 dm/tools/prewarm_bench.py --record-memory "$work/before.ram" --timeout 300
+```
+
+Save the game log beside it as `before.log`, then repeat with `after.ram` and `after.log`. Compare the two runs at an exact 300-frame checkpoint. Repeat `--pair` for more games and drivers. With `--device`, pass log basenames from the test app instead of local paths.
+
+```sh
+python3 dm/tools/prewarm_bench.py --pair "$work/before.log" "$work/after.log" --frame 1800 --max-extra-stalls 0
+```
+
+Each JSON line compares the chosen frame or the last common checkpoint. Missing checkpoints, different title IDs or driver IDs and versions, pipeline failures in the second run, and increases above the selected combined graphics and compute stall allowance give a nonzero exit. Confirm the build, cache and scene separately. Check request counts, since a different route can change the number of lookups. The frame rate and GPU time come from the last pace interval. Audio counts cover complete callback reports, including the first report which may overlap startup. The memory peaks span the entire sampled process. KGSL can include concurrent work and may be unavailable. A missing measurement is not a zero. On older Qualcomm drivers, compare `retired` with `rebuilds` (returning requests). The subsets `quick_rebuilds` (within eight frames of retirement), `critical_rebuilds` (retired below 2 GiB available) and `large_rebuilds` (previously observed large allocation) overlap. These counters do not depend on allocation log sampling.
+
+Set `DM_VK_PREWARM_WHY` high enough to cover the run when diagnosing stalls. The `logged_stalls` groups count and sum the printed lookups by pipeline type and reason. Compare their counts with `slow_graphics` and `slow_compute` to detect truncated logs. An exact record can still stall if its queue entry has yet to run. The replay thread samples the audio starvation counter between submissions. `underruns_with_slow_lookups` counts logged underruns in intervals that also had a slow lookup. These intervals can include other work and do not establish which operation caused the underrun. Audio callback totals use a separate reporting interval. On Android, `device_xruns` sums AAudio stream underruns sampled by the watchdog. A full guest queue can still miss a device deadline. The field is absent if no stream sample was available.
+
+On older Qualcomm drivers, compare `rebuild_ms` with the number of rebuilt handles and peak KGSL allocation. A driver cache hit can make an evicted handle cheap to recreate. For missing geometry, match `mesh overflow at replay frame` to the affected submission. The host reads feedback only when a completed submission’s control buffer is reused.
+
+### Checking audio continuity
+
+Set `DM_AUDIO_CONTINUITY=1` before launch. The benchmark sums `boundary_jumps` and `internal_jumps` with their respective sample counts. Compare rates, since there are many more internal samples. A jump is an absolute change of at least 16,384 between consecutive signed 16-bit samples of one channel. Music can produce genuine transients. Repeated non-silent blocks are consecutive identical callbacks of equal length. Silence, padded callbacks and oversized buffers have separate counts. Compare these with queue underruns and device xruns before attributing a sound to scheduling.
+
+### Tracking lighting resources
+
+Set `DM_VK_BIND_FROM` to a replay frame near the scene of interest and `DM_VK_BIND_FRAMES` to a short duration such as 12 frames. The trace records texture IDs, registration serials and shapes for volume and 1×1 textures on draws and compute dispatches. Use `DM_VK_BIND_LOG` with a comma-separated list of shader keys to restrict the trace to matching draws and dispatches and include all texture shapes. If the log reports truncation, choose shader keys from that frame and repeat the capture. A serial of zero means the selected descriptor lacked a registered texture. A binding can legitimately alternate between resources.
+
+Run `python3 dm/tools/vk_texture_trace.py <log>` to list each change as JSON. Each row groups all resources seen at the same stage, shader, binding and array element. Missing frames and the 128-record limit start a new baseline. A missing pass and an absent descriptor can both remove an observation. This trace only observes bindings. Use `DM_VK_TEX_STATS` for fragment input values where supported. Disable tracing for timings because looking up descriptors and writing logs adds work.
+
 ## Live control
 
 While the game runs, an agent can change the replay's switches, take screenshots and read frame statistics without restarting it: the launcher sets `DM_CTL=<app files>/ctl.txt` (`/sdcard/Android/data/dev.nxnative.android/files/ctl.txt`), the host reads each line appended to it within 100 ms (`dm/host/hle_hid.c`, the Mac's `DM_CTL`; on Android it starts at the file's end, so an old run's lines are not replayed), and `android/tools/nxctl.sh` appends a line with adb and prints the log lines that answer it (`[vk] ctl: …`):

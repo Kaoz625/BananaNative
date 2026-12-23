@@ -108,6 +108,59 @@ class Formats(unittest.TestCase):
 
 
 class MetalImport(unittest.TestCase):
+    def test_graphics_priority(self):
+        import game
+        from types import SimpleNamespace
+        vs, fs = '1234567890abcdef', 'fedcba0987654321'
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            profile = SimpleNamespace(table=lambda name: root / name)
+            log = root / 'run.log'
+            line = (f'[vk] pipeline made on the frame path (25.5 ms, linked), not in the prewarm list: '
+                    f'no record with these shaders (vs {vs} fs {fs}; first met in this run)\n')
+            log.write_text(line + line.replace('25.5', '12.3') +
+                           line.replace('25.5', '500.0').replace('on the frame path', 'in the background'))
+            self.assertEqual(vk_prewarm.graphics_costs([log]), {(vs, fs): 25.5})
+            profile.table('vk_prewarm_graphics.tsv').write_text(f'{fs}\t{vs}\t1\t0\t8\n{vs}\t{fs}\t1\t0\t1\n')
+            before = game.graphics_seed(profile)
+            profile.table('vk_graphics_costs.tsv').write_text(f'{vs}\t{fs}\t25.5\n')
+            self.assertEqual(game.graphics_seed(profile)[1:3], before[2:0:-1])
+
+    def test_graphics_import_and_packing(self):
+        import game
+        from types import SimpleNamespace
+        vs, fs = '1234567890abcdef', 'fedcba0987654321'
+
+        def render(v, f, size=512, samples=4, merged=0):
+            rec = bytearray(size)
+            struct.pack_into('<24s24sBBBB', rec, 0, (v + '_b').encode(), (f + '_b').encode(), 0, 1, merged, 0)
+            struct.pack_into('<I8xI', rec, 144, samples, 1)
+            return 'R\t' + rec.hex() + '\n'
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            profile = SimpleNamespace(table=lambda name: root / name)
+            source = root / 'pso_manifest.tsv.gz'
+            source.write_bytes(gzip.compress((render(vs, fs, samples=1) + render(vs, fs, merged=1) +
+                                              render(vs, fs, samples=3) + render(fs, vs) +
+                                              ''.join(render(vs, fs, n) for n in (432, 440, 504, 512))).encode()))
+            # Profiles with only an on-device shader map retain candidates for runtime validation.
+            self.assertEqual(len(list(vk_prewarm.graphics_candidates(source, profile))), 3)
+            profile.table('shader_map.tsv').write_text(f'a\t0\tvertex\t{vs}\na\t1\tpixel\t{fs}\n')
+            rows = list(vk_prewarm.graphics_candidates(source, profile))
+            self.assertEqual(rows, [(vs, fs, 4, 1, 4), (vs, fs, 1, 1, 1)])
+            path = profile.table('vk_prewarm_graphics.tsv')
+            path.write_text(''.join('\t'.join(map(str, row)) + '\n' for row in rows))
+            header = game.graphics_seed(profile)
+            self.assertEqual(bytes.fromhex(header[1].strip('"').replace('\\x', '')),
+                             struct.pack('<QQB', int(vs, 16), int(fs, 16), 0x14))
+            path.write_text(f'{vs}\t{fs}\t3\t0\t1\n')
+            with self.assertRaises(ValueError):
+                game.graphics_seed(profile)
+            source.write_bytes(gzip.compress(b'R\t0102\n'))
+            with self.assertRaises(vk_prewarm.Error):
+                list(vk_prewarm.graphics_candidates(source, profile))
+
     def test_compute_order_stage_filter_and_gzip(self):
         first, second, vertex = 'aabbccddeeff0001', '1234567890abcdef', '1234567890abcdee'
         rows = (f'R\t{vertex}\nC\t{first.upper()}_b\nC\t{second}\nC\t{first}\n'
@@ -147,10 +200,94 @@ class BuildRecipes(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'stage mismatch'):
                 vk_prewarm.recipe_list(profile, path)
 
+    def test_multiple_attachments(self):
+        state = vk_prewarm.recipe_state(['ncolor=8', 'cfmt7=122', 'att7.mask=15', 'fs_variant=4'])
+        self.assertEqual((state[28], state[40], state[49], state[207]), (122, 8, 4, 15))
+        for field in ('ncolor=9', 'fs_variant=5'):
+            with self.assertRaises(ValueError):
+                vk_prewarm.recipe_state([field])
+
+    def test_draw_capture_preserves_states(self):
+        import game
+        vs, fs = '1234567890abcdef', 'deadbeef12345678'
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'game.tsv').write_text('build\tv1\t1.0\tmain=' + 'a' * 32 + '\n')
+            (root / 'shader_map.tsv').write_text(f'x\t0\tvertex\t{vs}\tx\ny\t0\tpixel\t{fs}\ty\n')
+            profile = game.Game(root)
+            path = root / 'vk_prewarm.tsv'
+
+            def draw(mask, inst=0):
+                k = vk_prewarm.recipe_state(['samples=1', f'vin_u={mask}', 'att0.mask=15'])
+                return vk_prewarm.REC.pack(0, 0, inst, 0, len(k), int(vs, 16), int(fs, 16), 0, 0, 0) + k + bytes(-len(k) % 8)
+
+            a, b = draw(0), draw(16)
+            # Ignore a draw with instancing or a key byte the recipe format cannot encode.
+            unknown = bytearray(b)
+            unknown[vk_prewarm.REC.size + 50] = 4
+            data = lst([a, b, a, draw(16, 1), unknown], layout=0x3710792d, gsz=992)
+            costs = {(vs, fs): 16}
+            text, raw = vk_prewarm.captured_draws(profile, 'v1', data, costs, 16)
+            self.assertEqual(raw, a + b)
+            path.write_text(text)
+            self.assertEqual(vk_prewarm.recipe_list(profile, path)[1][vk_prewarm.HDR2.size:], raw)
+            with self.assertRaisesRegex(vk_prewarm.Error, 'no representable'):
+                vk_prewarm.captured_draws(profile, 'v1', data, costs, 17)
+            with self.assertRaisesRegex(vk_prewarm.Error, 'layout'):
+                vk_prewarm.captured_draws(profile, 'v1', lst([a]), costs, 16)
+
+    def test_draw_import_checks_build_and_protects_inputs(self):
+        import game
+        profile = game.load('0400C3F00006E000')
+        version = 'v983040'
+        main = profile.builds()[version]['main']
+        source = REPO / 'dm/games' / profile.id / 'vk_prewarm.tsv'
+        _, data = vk_prewarm.recipe_list(profile, source)
+        first = vk_prewarm.parse(data)[2][0][0]
+        vs, fs = vk_prewarm.REC.unpack_from(first)[5:7]
+        with tempfile.TemporaryDirectory() as folder:
+            keys, log, out = (Path(folder) / name for name in ('capture.keys', 'run.log', 'out.tsv'))
+            keys.write_bytes(data)
+            line = (f'profile {profile.id}\npipeline made on the frame path (16.0 ms, linked), '
+                    f'not in the prewarm list: no record with these shaders (vs {vs:016x} fs {fs:016x};\n')
+            log.write_text(line)
+
+            def run(dest, threshold='16', *extra):
+                return subprocess.run([sys.executable, vk_prewarm.__file__, 'import-draws', profile.id,
+                                       version, keys, log, '--min-ms', threshold, '-o', dest, *extra],
+                                      capture_output=True, text=True)
+
+            self.assertIn('main build', run(out).stderr)
+            self.assertFalse(out.exists())
+            log.write_text(line + main)
+            self.assertIn('separate output', run(keys).stderr)
+            self.assertEqual(keys.read_bytes(), data)
+            self.assertIn('finite', run(out, 'nan').stderr)
+            result = run(out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            _, imported = vk_prewarm.recipe_list(profile, out)
+            self.assertEqual(vk_prewarm.parse(imported)[2][0][0], first)
+
+            other = Path(folder) / 'other.log'
+            other.write_text(line)
+            self.assertIn('main build', run(out, '16', '--capture', keys, other).stderr)
+            other.write_text(line + main)
+            self.assertIn('separate output', run(other, '16', '--capture', keys, other).stderr)
+            self.assertEqual(run(out, '16', '--capture', keys, other).returncode, 0)
+            self.assertEqual(vk_prewarm.recipe_list(profile, out)[1], imported)
+            # A matching timing in a run without this draw must never qualify it.
+            empty = vk_prewarm.HDR2.pack(vk_prewarm.MAGIC2, 992, 0, 0x3710792d, 0)
+            with self.assertRaisesRegex(vk_prewarm.Error, 'no representable'):
+                vk_prewarm.capture_group(profile, version, [(data, {}), (empty, vk_prewarm.graphics_costs([log]))], 16)
+
     def test_compiled_recipes(self):
         import game
         # Digests cover the ordered, accepted capture records before factoring out repeated state.
         expected = {
+            '0100152000022000': (59, '51378bd8bf09b5f0bb6245446501527708191510d3f596afd4594c6fe7db0b92'),
+            '01004D300C5AE000': (4, '7836c7b4e9163acef86c9b5543f896cfc17db278804387c0e65ad764ab1bcae5'),
+            '01007EF00011E000': (24, '1fe98523951f591f3e80627a26dc908f7dfe095d3ff800420c0c07e18323b8b4'),
+            '0400C3F00006E000': (837, 'a2109c67b21201fbfa67ead15d925baea2288bab4982aa955a2445ac5e663fbe'),
             '040077201BE50000': (3805, '719ec323d9fee31fbe42c8b55d07d53bf8920c2a142cb8b8edb04afc3855bf57'),
             '0400486024DEC000': (2060, '07636c0c7e8370b66342569cd68cb8c25b927aac0e127eab707c6bbaa4c04aac'),
         }

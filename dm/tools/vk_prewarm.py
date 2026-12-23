@@ -10,6 +10,9 @@ Usage:
   vk_prewarm.py show <list>...                      counts by kind, the header's key layout
   vk_prewarm.py merge -o <out> <list>...            the records of every list, each once, in the order of the first list, then the keys the next ones add
   vk_prewarm.py seed <id> <list>...                 merge into the profile's dm/games/<id>/vk_prewarm.bin (replaced), then show it
+  vk_prewarm.py import-draws <id> <build> <list> <log> [--capture LIST LOG]... --min-ms <ms> -o <out>   export measured draws as build-specific vk_prewarm.tsv recipes
+  vk_prewarm.py graphics-costs <log>...              write observed pair costs for vk_graphics_costs.tsv to stdout
+  vk_prewarm.py import-graphics <id|all> <nxnative checkout> --nxnative-revision <commit>
   vk_prewarm.py import-compute <id> <manifest> -o <out> [--nxnative-revision <commit> --main <build ID> ...]   extract Vulkan compute seed candidates from a Metal pso_manifest.tsv[.gz]
 A list of another key layout than the first is refused (exit 1): every list must come from the same host build. So is a damaged one (its header's checksum; 0: not recorded). After a change to vka_gkey (vka_gkey.h) the profiles'
 seeds no longer load (the host logs a [RED] line; dm/host/tests t_android_pwlist fails): make them again from runs of the new host.
@@ -17,6 +20,7 @@ seeds no longer load (the host logs a [RED] line; dm/host/tests t_android_pwlist
 import argparse
 import gzip
 import hashlib
+import math
 import re
 import struct
 import sys
@@ -143,13 +147,110 @@ def merge(lists):
 # The TSV represents only plain compute and vertex/pixel[/geometry] pipelines.
 # Sparse fields name vka_gkey members, in little endian for the Android host.
 STATE_FIELDS = {
-    'cfmt0': (0, 'I'), 'cfmt1': (4, 'I'), 'dfmt': (32, 'I'), 'sfmt': (36, 'I'),
+    **{f'cfmt{i}': (4 * i, 'I') for i in range(8)},
+    'dfmt': (32, 'I'), 'sfmt': (36, 'I'),
     'ncolor': (40, 'B'), 'samples': (41, 'B'), 'topo': (42, 'B'), 'depth_clamp': (44, 'B'),
-    'gl_depth': (48, 'B'), 'vin_u': (52, 'I'), 'tex_u4': (96, 'Q'), 'vin_static': (208, 'I'),
+    'gl_depth': (48, 'B'), 'fs_variant': (49, 'B'), 'vin_u': (52, 'I'), 'tex_u4': (96, 'Q'), 'vin_static': (208, 'I'),
 }
-for attachment in range(2):
+for attachment in range(8):
     for index, field in enumerate(('en', 'src', 'dst', 'op', 'srca', 'dsta', 'opa', 'mask')):
         STATE_FIELDS[f'att{attachment}.{field}'] = (144 + attachment * 8 + index, 'B')
+
+
+def graphics_costs(logs):
+    """Retain the worst observed frame-path creation time for each linked pair."""
+    pattern = re.compile(r'pipeline made on the frame path \(([0-9]+\.[0-9]+) ms, linked\), '
+                         r'not in the prewarm list: no record with these shaders '
+                         r'\(vs ([0-9a-f]{16}) fs ([0-9a-f]{16});')
+    costs = {}
+    for path in logs:
+        with path.open(encoding='utf-8', errors='replace') as f:
+            for line in f:
+                match = pattern.search(line)
+                if match:
+                    ms, vs, fs = match.groups()
+                    costs[vs, fs] = max(costs.get((vs, fs), 0), float(ms))
+    return costs
+
+
+def graphics_candidates(manifest, profile):
+    """Read the fixed prefix of nxnative nvn_pso_skey.h (64-bit little endian).
+    Only unmerged, ordinary base vertex/fragment draws. The Metal formats,
+    attribute layout and pointers cannot be replayed as Vulkan state.
+    """
+    table = profile.table('shader_map.tsv')
+    stages = recipe_keys(table) if table.exists() else None  # on-device maps are checked at runtime
+    starter = profile.table('shader_first.tsv')
+    first = {l.split()[0] for l in starter.read_text().splitlines() if l and not l.startswith('#')} if starter.exists() else set()
+    counts = {}
+    opener = gzip.open if manifest.suffix == '.gz' else open
+    with opener(manifest, 'rt', encoding='utf-8') as f:
+        for i, line in enumerate(f, 1):
+            if not line.startswith('R\t'):
+                continue
+            try:
+                raw = bytes.fromhex(line[2:])
+            except ValueError as exc:
+                raise Error(f'{manifest}:{i}: invalid render key') from exc
+            if len(raw) not in (432, 440, 504, 512):
+                raise Error(f'{manifest}:{i}: unknown render key size {len(raw)}')
+            if raw[48:52] != b'\0\1\0\0':
+                continue
+            if not re.fullmatch(rb'([0-9a-f]{16}_b\0{6}){2}', raw[:48]):
+                continue
+            vs, fs = raw[:16].decode(), raw[24:40].decode()
+            if not int(vs, 16) or not int(fs, 16):
+                continue
+            if stages is not None and (stages.get(vs) != 'vertex' or stages.get(fs) != 'pixel'):
+                continue
+            # pso_key starts at 88, followed by two pointers and ten formats.
+            samples, coverage = struct.unpack_from('<I8xI', raw, 144)
+            if samples not in (1, 2, 4, 8):
+                continue
+            key = vs, fs, samples, int(bool(coverage))
+            counts[key] = counts.get(key, 0) + 1
+    # More distinct recorded states make the shader parts useful across more draws.
+    # Prefer starter pairs among ties, then preserve first occurrence.
+    for key in sorted(counts, key=lambda k: (-counts[k], -(k[0] in first and k[1] in first))):
+        yield (*key, counts[key])
+
+
+def import_graphics(args):
+    import argparse
+    sys.path.insert(0, str(REPO / 'dm/games'))
+    import game
+    parser = argparse.ArgumentParser(prog='vk_prewarm.py import-graphics')
+    parser.add_argument('id', help='title ID or all')
+    parser.add_argument('source', type=Path, help='nxnative checkout containing dm/games')
+    parser.add_argument('--nxnative-revision', required=True)
+    opt = parser.parse_args(args)
+    rev = opt.nxnative_revision
+    if not re.fullmatch('[0-9a-f]{40}', rev):
+        raise Error('expected full nxnative revision')
+    ids = sorted(p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv')) if opt.id == 'all' else [opt.id]
+    total = matched = available = 0
+    for title in ids:
+        profile = game.load(title)
+        rel = f'dm/games/{title}/pso_manifest.tsv.gz'
+        path = opt.source / rel
+        if not path.exists():
+            print(f'{title}: no manifest')
+            continue
+        available += 1
+        rows = list(graphics_candidates(path, profile))
+        if not rows:
+            print(f'{title}: no matching base pairs')
+            continue
+        lines = ['# SPDX-License-Identifier: MIT', '# Copyright (c) 2026 seedds. See LICENSE at the repository root.',
+                 f'# https://github.com/seedds/nxnative/blob/{rev}/{rel}',
+                 '# Original SHA-256 ' + hashlib.sha256(path.read_bytes()).hexdigest(),
+                 '# Vertex, pixel, samples, alpha-to-coverage, render records. Library candidates only.']
+        lines.extend('\t'.join(map(str, row)) for row in rows)
+        game.write_if_changed(profile.table('vk_prewarm_graphics.tsv'), '\n'.join(lines) + '\n')
+        matched += 1
+        total += len(rows)
+        print(f'{title}: {len(rows)} candidates')
+    print(f'{len(ids)} profiles, {available} manifests, {matched} matched, {total} candidates')
 
 
 def recipe_state(fields):
@@ -158,6 +259,8 @@ def recipe_state(fields):
         name, value = field.split('=')
         offset, fmt = STATE_FIELDS[name]
         struct.pack_into('<' + fmt, state, offset, int(value))
+    if state[40] > 8 or state[49] > 4:  # vka_pw_rec_ok, VKA_PW_FS_VARIANT_MAX
+        raise ValueError('unsupported attachment count or fragment variant')
     return bytes(state if state[208] else state[:212])
 
 
@@ -168,6 +271,68 @@ def recipe_keys(shader_map):
         if len(row) >= 4 and row[2] in ('vertex', 'pixel', 'geometry', 'compute'):
             keys[row[3]] = row[2]
     return keys
+
+
+def captured_draws(profile, version, data, costs, min_ms):
+    """Export exact dynamic-input draws observed with slow links, in first-use order.
+    A log identifies only the shader pair, so keep every matching captured state.
+    Never guess missing key bytes or turn static vertex input into dynamic input.
+    """
+    return capture_group(profile, version, [(data, costs)], min_ms)
+
+
+def capture_group(profile, version, captures, min_ms):
+    """Match timings inside each capture before deduplicating across runs."""
+    if not math.isfinite(min_ms) or min_ms < 0:
+        raise Error('expected a finite nonnegative threshold in milliseconds')
+
+    def measured():
+        for data, costs in captures:
+            size, layout, records = parse(data)
+            if (size, layout) != (992, 0x3710792d):
+                raise Error('unsupported Vulkan key layout')
+            for rec, kind in records:
+                if not kind:
+                    yield rec, costs
+
+    builds = profile.builds()
+    if version not in builds or 'main' not in builds[version]:
+        raise Error(f'{version}: expected a registered build with a main module')
+    ids = [f'{k}={v}' for k, v in builds[version].items() if k != 'display']
+    stages = recipe_keys(profile.table('shader_map.tsv'))
+    lines = ['# Android Vulkan draws with measured frame-path links.',
+             '# State, vertex and pixel keys in capture order.',
+             '\t'.join(['build', version, *ids])]
+    states, accepted = {}, {}
+    for rec, costs in measured():
+        if rec in accepted:
+            continue
+        _, _, vi, fi, length, vs, fs, gs, tc, te = REC.unpack_from(rec)
+        if length != 212 or vi or fi or gs or tc or te:
+            continue
+        pair = f'{vs:016x}', f'{fs:016x}'
+        if pair not in costs or costs[pair] < min_ms:
+            continue
+        if stages.get(pair[0]) != 'vertex' or stages.get(pair[1]) != 'pixel':
+            continue
+        body = rec[REC.size:REC.size + length]
+        if body[40] > 8 or body[49] > 4:
+            continue
+        if body not in states:
+            fields = []
+            for name, (offset, fmt) in STATE_FIELDS.items():
+                value, = struct.unpack_from('<' + fmt, body, offset)
+                if value:
+                    fields.append(f'{name}={value}')
+            if recipe_state(fields) != body:
+                continue
+            states[body] = str(len(states) + 1)
+            lines.append('\t'.join(['state', states[body], *fields]))
+        lines.append('\t'.join(['draw', states[body], *pair]))
+        accepted[rec] = None
+    if not accepted:
+        raise Error('no representable draws with matching shader stages and timings')
+    return '\n'.join(lines) + '\n', b''.join(accepted)
 
 
 def recipe_list(profile, path):
@@ -233,6 +398,40 @@ def main(argv):
             sys.path.insert(0, str(REPO / 'dm/games')); import game
             out = game.load(a[1]).dir / game.SEED; data = merge([(p, Path(p).read_bytes()) for p in a[2:]])
             tmp = out.with_name(out.name + '.tmp'); tmp.write_bytes(data); tmp.replace(out); print(show(str(out), data))
+        elif a and a[0] == 'import-draws':
+            parser = argparse.ArgumentParser(prog='vk_prewarm.py import-draws')
+            parser.add_argument('id')
+            parser.add_argument('build')
+            parser.add_argument('keys', type=Path)
+            parser.add_argument('--capture', nargs=2, type=Path, action='append', default=[], metavar=('LIST', 'LOG'))
+            parser.add_argument('log', type=Path)
+            parser.add_argument('--min-ms', type=float, required=True)
+            parser.add_argument('-o', '--output', type=Path, required=True)
+            args = parser.parse_args(a[1:])
+            sys.path.insert(0, str(REPO / 'dm/games')); import game
+            profile = game.load(args.id)
+            main_id = profile.builds().get(args.build, {}).get('main')
+            def captures():
+                for keys, log in [(args.keys, args.log), *args.capture]:
+                    if args.output.resolve() in (keys.resolve(), log.resolve()):
+                        raise Error('choose a separate output file for the recipes')
+                    contents = log.read_text(encoding='utf-8', errors='replace').lower()
+                    if not main_id or main_id[:16] not in contents or f'profile {profile.id.lower()}' not in contents:
+                        raise Error(f'{log}: log does not identify this profile and main build')
+                    yield keys.read_bytes(), graphics_costs([log])
+
+            text, raw = capture_group(profile, args.build, captures(), args.min_ms)
+            game.write_if_changed(args.output, text)
+            count = text.count('\ndraw\t')
+            print(f'{args.output}: {count} draws, record SHA-256 {hashlib.sha256(raw).hexdigest()}')
+        elif len(a) >= 2 and a[0] == 'graphics-costs':
+            costs = graphics_costs(map(Path, a[1:]))
+            print('# Vertex, pixel, maximum linked creation time in ms on the frame path')
+            for (vs, fs), ms in sorted(costs.items(), key=lambda item: -item[1]):
+                if ms > 0:
+                    print(f'{vs}\t{fs}\t{ms:.1f}')
+        elif a and a[0] == 'import-graphics':
+            import_graphics(a[1:])
         elif a and a[0] == 'import-compute':
             parser = argparse.ArgumentParser(prog='vk_prewarm.py import-compute')
             parser.add_argument('id')

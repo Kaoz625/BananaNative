@@ -887,6 +887,32 @@ COMPUTE_SEED = 'vk_prewarm_compute.tsv'
 RECIPE_MODULE = 'typedef struct { const char *name, *id; } dm_recipe_module_t;'
 
 
+def graphics_seed(g):
+    # Two little-endian shader keys followed by the sample count and coverage bit.
+    # Byte strings keep the catalog small and avoid hundreds of thousands of C initializers.
+    costs = {}
+    measured = g.table('vk_graphics_costs.tsv')
+    if measured.is_file():
+        for line in measured.read_text(encoding='utf-8').splitlines():
+            if line and not line.startswith('#'):
+                vs, fs, ms = line.split()
+                costs[vs, fs] = float(ms)
+    p = g.table('vk_prewarm_graphics.tsv')
+    rows = []
+    if p.is_file():
+        for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+            if not line or line.startswith('#'):
+                continue
+            if not re.fullmatch(r'[0-9a-f]{16}\t[0-9a-f]{16}\t[1248]\t[01]\t[1-9][0-9]*', line):
+                raise ValueError(f'{p}:{i}: invalid graphics library candidate')
+            vs, fs, samples, coverage, _ = line.split()
+            data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
+            rows.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
+    ordered = [row for _, row in sorted(rows, key=lambda pair: -pair[0])] if costs else [row for _, row in rows]
+    return ['static const unsigned char dm_vk_graphics[] =', *(ordered or ['""']), ';',
+            f'static const size_t dm_vk_graphics_count = {len(rows)};']
+
+
 def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes and compute keys for vka_pso.c
     p = g.dir / SEED
     b = p.read_bytes() if p.is_file() else b''
@@ -923,6 +949,7 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
           'static const uint64_t dm_vk_prewarm_compute[] = {',
           *(f'    UINT64_C(0x{key}),' for key in keys), *(['    0,'] if not keys else []),
           '};', f'static const size_t dm_vk_prewarm_compute_count = {len(keys)};', '']
+    L += graphics_seed(g)
     recipes = g.table('vk_prewarm.tsv')
     if recipes.is_file():
         sys.path.insert(0, str(HERE.parent / 'tools'))
@@ -932,7 +959,7 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
             L += [RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
                   '#define dm_vk_recipe_module_count (sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0])',
                   '#define dm_vk_recipes_len (sizeof dm_vk_recipes)']
-        L += ['// Build-specific recipes derived from Asterwake. See android/NOTICE.md (GPL-3.0-or-later).',
+        L += ['// Build-specific Vulkan recipes. See the profile table and android/NOTICE.md for provenance.',
               'static const dm_recipe_module_t dm_vk_recipe_modules[] = {',
               *(f'    {{"{name}", "{build}"}},' for name, build in modules.items()),
               '};', 'static const unsigned char dm_vk_recipes[] __attribute__((aligned(8))) = {']
