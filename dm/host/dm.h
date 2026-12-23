@@ -158,7 +158,8 @@ enum { OBS_UE_MALLOC = 21,                                       // Unreal's FMa
        OBS_MEWG_RAM = 45,                                               // Mewgenics (main 2b5b50dd): its Flash loader, the parser and the boot loop, the site in the parameter bits (android/mewg_ram.c)
        OBS_SEAD_CTL = 46,                                               // sead's frame-rate controller, only observed: as OBS_SEAD_RATE, with the interval's offset / 4 from bit 15 (nso_code.py sead_observe, hle_fpslock.c sead_ctl)
        OBS_SEAD_STEP = 47,                                              // The final str s0 of the framework's floating-point step (nso_code.py sead_step_find)
-       OBS_MAX = 48 };   // 28-30 are Pokopia's camera gates on its own branch (android/pkp_aspect.c)
+       OBS_XC3_WIDE = 48,                                               // Xenoblade Chronicles 3 - Nintendo Switch 2 Edition (main v786432): 3D cameras and centered 2D layout viewports (kind in bits 5 up; android/xc3_wide.c)
+       OBS_MAX = 49 };   // 28-30 are Pokopia's camera gates on its own branch (android/pkp_aspect.c)
 // A gate number's bits from 8 up are a parameter for its callback (OBS_REGION_GOT: the register that holds the address). Callbacks read the registers; a write to x0–x29 takes
 // effect when the gate returns (entry.S restores them from the frame), which OBS_STDALLOC_INIT and OBS_UE_REGION do
 void gate_obs_set(int id, void (*fn)(uint64_t *regs, int param));
