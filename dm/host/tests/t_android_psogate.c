@@ -334,6 +334,27 @@ int main(void) {
     memset(rbuf, 0, sizeof rbuf);
     CHECK(rf && fread(rbuf, 1, sizeof rbuf, rf) == strlen(v1) && strcmp(rbuf, v1) == 0, "existing file preserved on failure");
     if (rf) fclose(rf);
+    // A paced write: the same file, the rests of each piece, and none once another thread waits for it
+    {
+        CHECK(vkpg_pace_rest_ns(70000000, 25) == 210000000 && vkpg_pace_rest_ns(1000, 25) == 2000000 && vkpg_pace_rest_ns(900000000, 25) == 1000000000, "a rest is three times the piece at 25 percent, 2 ms to 1 s");
+        CHECK(!vkpg_pace_rest_ns(70000000, 0) && !vkpg_pace_rest_ns(70000000, 100), "0 and 100 percent do not rest");
+        CHECK(!vkpg_pace_gap_s(200000000) && vkpg_pace_gap_s(30000000000ull) == 120 && vkpg_pace_gap_s(900000000000ull) == 600, "the next save keeps four times the paced time, 10 min at most");
+        size_t big = 5 * (size_t)VKPG_PACE_PIECE + 123; unsigned char *bd = malloc(big), *rd = malloc(big); CHECK(bd && rd, "malloc");
+        for (size_t i = 0; i < big; i++) bd[i] = (unsigned char)(i * 131 + (i >> 11));
+        _Atomic int hurry = 0; vkpg_pace pc = {25, &hurry}; vkpg_write_ns pt = {0};
+        for (int k = 0; k < 2; k++) {
+            memset(&pt, 0, sizeof pt); atomic_store(&hurry, k);
+            CHECK(vkpg_write_paced(path, tmp, bd, big, 0, &pc, &pt), "a paced write succeeds");
+            CHECK(k ? !pt.paced : pt.paced >= 5 * 2000000ull, "five rests; none in a hurry");
+            struct stat ps; memset(rd, 0, big); FILE *pf = fopen(path, "rb");
+            CHECK(!stat(path, &ps) && (size_t)ps.st_size == big && pf && fread(rd, 1, big, pf) == big && !memcmp(rd, bd, big), "its contents are whole");
+            if (pf) fclose(pf);
+            CHECK(access(tmp, F_OK) != 0, "tmp removed after a paced write");
+        }
+        fail_sync = 1; atomic_store(&hurry, 0);
+        CHECK(!vkpg_write_paced(path, tmp, v1, strlen(v1), 1, &pc, NULL), "a paced write whose sync fails is refused"); fail_sync = 0;
+        free(bd); free(rd);
+    }
     // A failure after the temporary file was written (the rename refused: path is a directory that holds a file): 0, the temporary file removed, the directory kept
     {
         char dp[256], df[300], dt[300]; snprintf(dp, sizeof dp, "%s/adir", dir); snprintf(df, sizeof df, "%s/f", dp); snprintf(dt, sizeof dt, "%s/adir.tmp", dir);

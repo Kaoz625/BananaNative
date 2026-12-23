@@ -1932,6 +1932,17 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Open:** a real power loss was not tried. The directory entry still depends on the filesystem's recovery. A new stamp cut at exactly 17 bytes looks like the oldest form and is accepted. An older host does not check the new lines.
 - **Found on:** [Peanuts Native’s cache audit](https://github.com/igawa6/peanuts-native/commit/06df3c3d0ebdda12308558333d56a9ca56df2ff6); the slow saves on a Konkr Pocket Fit with the game on a microSD card (Linux, Turnip).
 
+### The game stands still for seconds after a pipeline cache save on a slow card
+
+- **Symptom:** while new pipelines are made, the picture freezes for 1-7 s and goes on; the freeze starts with or just after a `pipeline cache: … bytes written` line, with little CPU time and few or no new pipelines in its `[longframe]` line.
+- **Cause:** a save wrote the whole cache file (110 MB in a long Mario Kart World cache) in one go, every 20 s while pipelines were made. The write itself took 0.1-0.3 s, but the card then needed 3-9 s to take it, and game threads that read a file or touched a page of one waited behind it (`folio_wait_bit_common`, `blk_mq_get_tag`).
+- **Fix:** general (`dm/gfx/vk_android/vka_psogate.h` `vkpg_write_paced`, `vka_pso.c` `save_now`). A save on the saver thread hands the file over in 1 MiB pieces, waits for each and rests three times as long (`DM_VK_PCACHE_PACE`, default 25 percent), so at most one piece is queued in front of a read. The next save keeps four times the paced time from it. A forced save (the end of the run, suspend) ends the rests of a save in progress and writes at once. The file and its stamp are as before.
+- **Measured:** Mario Kart World 1.8 on a Snapdragon 8 Gen 3 (Linux host, Turnip, btrfs on a microSD card), one session of three races, the saves switched off and on in turns of 2 min: 0 freezes over 1 s in 7.6 min without them, 6 (1.1-6.5 s) in 6.3 min with them.
+  - With the fix, one session of 8 min on the same device: 7 saves of 127-130 MB in play (11-18 s paced each) and no freeze from them; the longest pause was 1.0 s, with new pipelines.
+  - Random 64 KiB reads beside a cold cache's saves (up to 25 MB, one 75 s run each): the longest 1,773 ms before, 320 ms after.
+- **Check:** `dm/host/tests/t_android_psogate.c` (the rests, the pieces, a hurried write, the contents).
+- **Open:** Android and internal storage were not measured.
+
 ### Pipelines made on the frame path on the Vulkan replay
 
 - **Symptom:** (Android) stutters of 50 ms to several seconds in a level, each `[longframe]` line naming new pipelines (`new pipelines 15 …, 1396.6 ms in all`), worst on a first visit to an area, after a driver change or with an empty pipeline cache; per pipeline 30-60 ms at full clocks and 150-500 ms with the CPU thermally capped at 1 GHz. With graphics pipeline libraries on (`DM_VK_GPL`, default) cold runs were no better, and the `draws with a hybrid pipeline` count was always 0.

@@ -310,7 +310,13 @@ static int pc_write_atomic(const char *path, const char *tmp, const void *data, 
 }
 // The cache and the prewarm list to their files. vkGetPipelineCacheData runs without g_mu (the cache is internally synchronized): holding it there kept the replay thread's
 // pipeline lookups waiting for a 17 MB copy once a minute
-static void save_now(void) {
+static _Atomic int g_sv_hurry;     // forced saves waiting for g_save_mu: a paced write in progress ends without more rests
+static _Atomic int g_sv_gap_s;     // seconds the next periodic save keeps from the last, after a paced write that took long (vkpg_pace_gap_s)
+static int sv_wait_s(int s) { int g = atomic_load(&g_sv_gap_s); return s > g ? s : g; }
+// paced: from the saver thread during play, the cache written in pieces with rests (DM_VK_PCACHE_PACE)
+static void save_now(int paced) {
+    vkpg_pace pace = {.pct = paced ? VKA_ENV("DM_VK_PCACHE_PACE", 25) : 0, .hurry = &g_sv_hurry};
+    g_pc_disk.pace = pace.pct > 0 && pace.pct < 100 ? &pace : NULL;
     uint64_t t = now_ns();
     uint64_t made = __atomic_load_n(&g_made, __ATOMIC_RELAXED);
     size_t n = 0; void *d = NULL; uint64_t t_get = 0, t_hash = 0; memset(&g_save_t, 0, sizeof g_save_t);
@@ -345,9 +351,11 @@ static void save_now(void) {
         }
     }
     int keys = pw_save();
-    uint64_t dt = now_ns() - t; atomic_fetch_add(&g_save_ns_total, dt);
-    if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines made this run), prewarm list %d keys, %.0f ms (on the saver thread; extract %.0f, hash %.0f, write %.0f, sync %.0f)", n, g_pc_path[0] ? g_pc_path : "(none)",
-                            (unsigned long long)made, keys, dt / 1e6, t_get / 1e6, t_hash / 1e6, g_save_t.write / 1e6, g_save_t.sync / 1e6);
+    g_pc_disk.pace = NULL;
+    atomic_store(&g_sv_gap_s, vkpg_pace_gap_s(g_save_t.paced));
+    uint64_t dt = now_ns() - t - g_save_t.paced; atomic_fetch_add(&g_save_ns_total, dt);
+    if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines made this run), prewarm list %d keys, %.0f ms (on the saver thread; extract %.0f, hash %.0f, write %.0f, sync %.0f) + %.0f paced", n, g_pc_path[0] ? g_pc_path : "(none)",
+                            (unsigned long long)made, keys, dt / 1e6, t_get / 1e6, t_hash / 1e6, g_save_t.write / 1e6, g_save_t.sync / 1e6, g_save_t.paced / 1e6);
     free(d);
 }
 static void *saver_main(void *a) {
@@ -357,7 +365,7 @@ static void *saver_main(void *a) {
         for (;;) {
             while (!g_sv_want) pthread_cond_wait(&g_sv_cv, &g_sv_mu);
             uint64_t wns = vkpg_save_wait_ns(now_ns(), __atomic_load_n(&g_save_ns, __ATOMIC_RELAXED), g_sv_slow,
-                                             VKA_ENV("DM_VK_PCACHE_SAVE_SLOW_S", 3), VKA_ENV("DM_VK_PCACHE_SAVE_S", 20));
+                                             sv_wait_s(VKA_ENV("DM_VK_PCACHE_SAVE_SLOW_S", 3)), sv_wait_s(VKA_ENV("DM_VK_PCACHE_SAVE_S", 20)));
             if (!wns) break;
             struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
             uint64_t ns = (uint64_t)ts.tv_nsec + wns;
@@ -368,7 +376,7 @@ static void *saver_main(void *a) {
         __atomic_store_n(&g_save_ns, now_ns(), __ATOMIC_RELAXED);
         pthread_mutex_unlock(&g_sv_mu);
         pthread_mutex_lock(&g_save_mu);
-        save_now();
+        save_now(1);
         __atomic_store_n(&g_save_ns, now_ns(), __ATOMIC_RELAXED);
         pthread_mutex_unlock(&g_save_mu);
     }
@@ -384,7 +392,7 @@ void vka_pso_save(int force) {
     uint64_t t = now_ns();
     if (force != 1) {
         if (__atomic_load_n(&g_made, __ATOMIC_RELAXED) == __atomic_load_n(&g_saved_at, __ATOMIC_RELAXED)) return;
-        int slow_s = VKA_ENV("DM_VK_PCACHE_SAVE_SLOW_S", 3), norm_s = VKA_ENV("DM_VK_PCACHE_SAVE_S", 20);
+        int slow_s = sv_wait_s(VKA_ENV("DM_VK_PCACHE_SAVE_SLOW_S", 3)), norm_s = sv_wait_s(VKA_ENV("DM_VK_PCACHE_SAVE_S", 20));
         uint64_t last = __atomic_load_n(&g_save_ns, __ATOMIC_RELAXED);
         if (g_sv_up) {
             if (force != 2 && vkpg_save_wait_ns(t, last, 0, slow_s, norm_s) > 0) return;
@@ -397,7 +405,8 @@ void vka_pso_save(int force) {
         if (vkpg_save_wait_ns(t, last, force == 2, slow_s, norm_s) > 0) return;
     }
     __atomic_store_n(&g_save_ns, t, __ATOMIC_RELAXED);
-    pthread_mutex_lock(&g_save_mu); save_now(); __atomic_store_n(&g_save_ns, now_ns(), __ATOMIC_RELAXED); pthread_mutex_unlock(&g_save_mu);
+    atomic_fetch_add(&g_sv_hurry, 1); pthread_mutex_lock(&g_save_mu); atomic_fetch_sub(&g_sv_hurry, 1);
+    save_now(0); __atomic_store_n(&g_save_ns, now_ns(), __ATOMIC_RELAXED); pthread_mutex_unlock(&g_save_mu);
 }
 void vka_gpl_line(char *out, size_t n);
 void vka_pso_async_line(char *out, size_t n);
