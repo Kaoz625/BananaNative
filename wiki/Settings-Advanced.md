@@ -1,6 +1,6 @@
 # Settings: Advanced
 
-**Settings > Advanced** lists the switches the game host offers, each with a plain name and a line that says when to try it. The same rows appear on a game's page, under **Advanced switches** in its Advanced section, for that game only; the page opens in place of the game page. Every row starts at **Auto**: nothing is written and the app or the game's profile decides. Pick another value only when the row's "Try this if" line matches what you see. A change applies at the next start.
+**Settings > Help and about > Advanced** lists the switches the game host offers, each with a plain name and a line that says when to try it. The same rows appear on a game's page, under **Advanced switches** in its Advanced section, for that game only; the page opens in place of the game page. Every row starts at **Auto**: nothing is written and the app or the game's profile decides. Pick another value only when the row's "Try this if" line matches what you see. A change applies at the next start.
 
 <!-- TODO screenshot: Settings > Advanced with the search box and the area sections -->
 

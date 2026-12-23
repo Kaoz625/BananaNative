@@ -134,7 +134,7 @@ public final class PrepareTextJvmTest {
         String old = "cannot compare the dump's shaders with the app's list: /data/user/0/dev.nxnative.android/files/pack/d8f39dfec5d562c3/repo/dm/games/0400A3A01EE4C000/shader_map.tsv";
         String text = PrepareText.failedText("Translating shaders", old, false);
         plain(text, "an older job's card");
-        check(text.equals("Preparing stopped while translating shaders. Tap Retry. Details says why."), "older job: " + text);
+        check(text.equals("Setup stopped while translating shaders. Tap Retry. Details says why."), "older job: " + text);
         check(PrepareText.failedDetail(old, "", false).equals(old), "older job: its error in Details");
         check(PrepareText.failedText("Translating shaders", "Some text.", true).equals("Some text.") && PrepareText.failedDetail("Some text.", "d", true).equals("d"), "a job of this version");
 
@@ -159,7 +159,7 @@ public final class PrepareTextJvmTest {
         check(PrepareText.needsPreparing(false, false, true).contains("Continue"), "a stopped Prepare continues");
         check(PrepareText.needsPreparing(true, true, false).contains("unfinished"), "unfinished code");
         check(PrepareText.needsPreparing(true, false, false).contains("cannot be read"), "unreadable pack");
-        check(PrepareText.needsPreparing(false, false, false).startsWith("No pack yet"), "no pack");
+        check(PrepareText.needsPreparing(false, false, false).startsWith("Not set up yet"), "no pack");
 
         // An optional shader build (ShaderState.need): recommended, with the time and the charger, and the player told the game plays now
         String rec = PrepareText.recommendText("about 9-40 minutes", true);

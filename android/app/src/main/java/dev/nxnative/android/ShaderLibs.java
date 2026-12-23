@@ -267,7 +267,7 @@ final class ShaderLibs {
 
     /** The warning for a game played on such a library */
     static final String LEGACY_WARNING = "This game's shaders were made before versioned shader updates, so this app version cannot update them in part. "
-            + "You can keep playing on them, but updating the shaders once more is suggested (the game page \u203a Storage \u203a Prepare again): after that, shader fixes arrive as small incremental updates.";
+            + "You can keep playing on them, but updating the shaders once more is suggested (Files and setup \u203a Update): after that, shader fixes arrive as small incremental updates.";
 
     /** {@link #LEGACY_WARNING} for a game the phone can prepare (dump), else the way a game file the phone cannot prepare gets new ones: a library built on a computer */
     static String legacyWarning(boolean dump) {
@@ -638,7 +638,7 @@ final class ShaderLibs {
      */
     static String updatingText(Locale l, long done, long total, String eta, boolean paused) {
         String count = total > 0 ? String.format(l, " %,d / %,d", Math.min(done, total), total) : "";
-        return (paused ? Words.s("home_ready_shader_update_paused", "Ready · shader update paused") : Words.s("home_ready_updating_shaders", "Ready · updating shaders")) + count + (!paused && eta != null && !eta.isEmpty() ? " · " + eta : "");
+        return (paused ? Words.s("home_ready_shader_update_paused", "Update paused") : Words.s("home_ready_updating_shaders", "Updating shaders")) + count + (!paused && eta != null && !eta.isEmpty() ? " · " + eta : "");
     }
 
     static String minutesText(int n) {
@@ -651,8 +651,14 @@ final class ShaderLibs {
      * (Donkey Kong Bananza 74 s, ONDEVICE.md "Phone test status") and the shaders step as {@link #minutes}. DKB (22,852 shaders) 24-45, Mario Kart World (11,604) 16-30
      */
     static String jobMinutesText(int n) {
+        int[] m = jobMinutes(n);
+        return String.format(Locale.ROOT, "about %d-%d minutes", m[0], m[1]);
+    }
+
+    /** The same as two numbers (the update and setup dialogs) */
+    static int[] jobMinutes(int n) {
         int[] m = minutes(n);
-        return String.format(Locale.ROOT, "about %d-%d minutes", m[0] + 2, m[1] + 5);
+        return new int[] {m[0] + 2, m[1] + 5};
     }
 
     /** The profile's selected shader set: its file in dm/games/&lt;title ID&gt;/ (rows "key&lt;TAB&gt;stage"; android/SHADERS.md "Selected shaders") */

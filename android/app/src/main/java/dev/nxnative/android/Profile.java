@@ -323,6 +323,16 @@ final class Profile {
     }
 
     /** Whether a pack's main.fixups.tsv has "# <marker> 1" */
+    /** hasFixupMarker for a line of the file's header (its first lines, all starting with #): stops at the first other line, so a miss does not read the whole table */
+    static boolean fixupHeader(File packDir, String marker) {
+        File f = packDir == null ? null : new File(packDir, "main.fixups.tsv");
+        if (f == null || !f.isFile()) return false;
+        try (BufferedReader r = Files.newBufferedReader(f.toPath(), StandardCharsets.UTF_8)) {
+            for (String line; (line = r.readLine()) != null && line.startsWith("#"); ) if (line.equals("# " + marker + "\t1")) return true;
+        } catch (IOException e) { /* no answer: not there */ }
+        return false;
+    }
+
     static boolean hasFixupMarker(File packDir, String marker) {
         if (packDir == null || !packDir.isDirectory() || marker == null || marker.trim().isEmpty()) return false;
         File f = new File(packDir, "main.fixups.tsv");
@@ -1084,7 +1094,7 @@ final class Profile {
         if (of(titleId) != null) return null;
         Profile other = otherPrograms(titleId).isEmpty() ? null : otherPrograms(titleId).get(0);
         if (other != null)   // a dump of the game alone, whose other program (a Switch 2 Edition) this APK runs: say what the dump lacks (Pack.playableIdOf)
-            return Words.s("err_dump_has_only_switch_game", "This dump has only the Switch game (%1$s). This app version runs its %2$s (%3$s), program %4$s of the game, which this dump does not hold. Dump the game again with its Nintendo Switch 2 Edition upgrade, so that the dump holds program %4$s too, then add that dump.", titleId, other.name, other.titleId, program(other.titleId));
+            return Words.s("err_dump_has_only_switch_game", "These game files have only the Switch game (%1$s). This app version runs its %2$s (%3$s), program %4$s of the game, which they do not hold. Dump the game again with its Nintendo Switch 2 Edition upgrade, so that program %4$s is there too, then add that.", titleId, other.name, other.titleId, program(other.titleId));
         return notIncluded(titleId, name);
     }
 

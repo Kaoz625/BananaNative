@@ -93,6 +93,19 @@ class SeadRate(unittest.TestCase):
             img, _ = image(body, head=head)
             self.assertEqual(nso_code.sead_find(img, TEXT), (None, None, ''), what)
 
+    def test_observed(self):   # only looked at: the dividend may stay in use, as in Super Mario Bros. Wonder - Nintendo Switch 2 Edition, whose code branches first
+        wonder = [mov60(8), ldr_w(9, 20, 0x28), str_w(10, 20, 0x40), sdiv(1, 8, 10), str_w(1, 20, 0x50), 0x6b09003f, b_lt(0, 0x30), RET]
+        img, site = image(wonder)
+        self.assertEqual(nso_code.sead_find(img, TEXT)[0], None)
+        off, r, why = nso_code.sead_observe(img, TEXT)
+        self.assertEqual((off, r), (site, (8, 10, 20, 0x40)), why)
+        self.assertEqual(nso_code.sead_ctl_param(r), 8 | 10 << 5 | 20 << 10 | 16 << 15)
+        for body, at in ((DKB, 3), (OOT, 2)):
+            img, site = image(body, at)
+            self.assertEqual(nso_code.sead_observe(img, TEXT)[0], site)
+        for head in ([HEAD[1], HEAD[2]], [HEAD[0], HEAD[2]], HEAD[:2]):   # no clamp, no 60.0f, no conversion: not the controller
+            self.assertEqual(nso_code.sead_observe(image(wonder, head=head)[0], TEXT), (None, None, ''))
+
     def test_two_controllers(self):
         img, _ = image(DKB, second=DKB)
         off, r, why = nso_code.sead_find(img, TEXT)

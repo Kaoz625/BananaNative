@@ -13,38 +13,35 @@ REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / 'android/app/src/main/java/dev/nxnative/android'
 
 
+def main_source(): return (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+
+
 def settings_body():
-    t = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
-    return t[t.index('private void buildSettings('):t.index('private LinearLayout defaultsGroup(')]
+    t = main_source()
+    return t[t.index('private void buildSettingsInto('):t.index('private LinearLayout settingsGroup(')]
 
 
 class Grouping(unittest.TestCase):
+    def test_groups(self):
+        b = settings_body()
+        self.assertEqual(re.findall(r'LinearLayout \w+ = settingsGroup\(content, R\.string\.(\w+)\)', b),
+                         ['settings_group_general', 'settings_group_defaults', 'settings_group_controllers', 'settings_group_playing', 'settings_storage', 'settings_group_updates', 'settings_group_help'])
+
     def test_defaults_group(self):
         b = settings_body()
-        self.assertIn('LinearLayout perf = defaultsGroup(content);', b)
-        # rows added to the group: only the defaults a game's page can override (the in-game panel's settings among them: frame generation, Display, Picture size, the
-        # on-screen controls' look, Motion sensitivity, Pause on return); the input rows that were per game before stay in Controls
+        # only the defaults a game's page can override
         in_group = set(re.findall(r'perf\.addView\(new Ui\.Setting\(this, "[^"]+", "([^"]+)"', b))
-        in_group |= set(re.findall(r'perf\.addView\((\w+)Row\.view', b))
-        self.assertEqual(in_group, {'Use fast cores', 'res', 'cap', 'ups', 'sharp', 'drs', 'lsfg', 'disp', 'size', 'look', 'motion', 'Pause on return'})
+        in_group |= {n.removesuffix('Row') for n in re.findall(r'perf\.addView\((\w+)\.view', b)}
+        self.assertEqual(in_group, {'vol', 'rot', 'Use fast cores', 'res', 'cap', 'ups', 'sharp', 'drs', 'lsfg', 'disp', 'size', 'Pause on return', 'gpu', 'time'})
 
     def test_top_level_rows(self):
         b = settings_body()
-        for row in ('"Check for updates"', '"Player wiki"', '"Folders"', '"Storage"', '"Keep the screen on while preparing"', '"GPU driver"', '"Advanced"',
+        for row in ('"Check for updates"', '"Player wiki"', '"Folders"', '"Storage"', '"Keep the screen on during setup"', '"GPU driver"', '"Advanced"',
                     '"Readiness check"', '"Graphics self-test"', '"Share log"', '"Tester settings"', '"ADB control (debug)"', '"Time of day"', '"Frame generation"'):
             self.assertIn(row, b)
-        for row in ('ctl.addView(new Ui.Setting(this, "📳", "Rumble"', 'ctl.addView(xbox.view)', 'ctl.addView(padMap.view)', 'ctl.addView(touch.view)', 'ctl.addView(padPanel.view)', 'play.addView(rot.view)'):
+        for row in ('ctl.addView(new Ui.Setting(this, "📳", "Rumble"', 'ctl.addView(xbox.view)', 'ctl.addView(padMap.view)', 'ctl.addView(touch.view)', 'ctl.addView(lookRow.view)',
+                    'ctl.addView(motionRow.view)', 'play.addView(padPanel.view)', 'play.addView(overlayRow.view)'):
             self.assertIn(row, b)
-
-    def test_group_is_closed_and_focusable(self):
-        t = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
-        g = t[t.index('private LinearLayout defaultsGroup('):]
-        g = g[:g.index('private LinearLayout settingsCard')]
-        self.assertIn('Defaults for all games', g)
-        self.assertIn("Each game's page can override these.", g)
-        self.assertIn('head.setFocusable(true)', g)
-        self.assertIn('card.setVisibility(defaultsOpen ? View.VISIBLE : View.GONE)', g)   # views exist while closed
-        self.assertRegex(t, r'private boolean defaultsOpen;')
 
 
 class PerGameInput(unittest.TestCase):
@@ -68,10 +65,13 @@ class PerGameInput(unittest.TestCase):
 
     def test_game_page_rows(self):
         g = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
-        for title in ('Rumble', 'On-screen controls', 'Screen rotation', 'Controller panel'):
+        for title in ('Rumble', 'On-screen controls'):
             self.assertRegex(g, r'controls\.add\(new Ui\.Setting\(a, "[^"]+", "%s"' % re.escape(title))
+        for title in ('Button layout', 'Open the game menu'):   # rarely changed: folded under More
+            self.assertRegex(g, r'rare\.accept\(CONTROLS, new Ui\.Setting\(a, "[^"]+", "%s"' % re.escape(title))
+        self.assertRegex(g, r'rare\.accept\(PICTURE, new Ui\.Setting\(a, "[^"]+", "Screen rotation"')
         self.assertIn('Default (Settings: %1$s)', g)
-        self.assertIn('As in Settings: %1$s', g)
+        self.assertIn('Default (%1$s)', g)
 
 
 def setUpModule():

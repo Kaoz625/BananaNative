@@ -22,14 +22,16 @@ module_t *g_mod = test_modules;
 int g_nmod;
 static int writes;
 void dm_guest_write_prepare(void *p, size_t n) { (void)p; assert(n == 1 || n == 4 || n == 8); writes++; }
-static void (*g_sead_gate)(uint64_t *, int), (*g_vm_iv_gate)(uint64_t *, int), (*g_vm_mode_gate)(uint64_t *, int);
+static void (*g_ctl_gate)(uint64_t *, int), (*g_sead_gate)(uint64_t *, int), (*g_vm_iv_gate)(uint64_t *, int), (*g_vm_mode_gate)(uint64_t *, int);
 void gate_obs_set(int id, void (*fn)(uint64_t *, int)) {
+    if (id == OBS_SEAD_CTL) g_ctl_gate = fn;
     if (id == OBS_SEAD_RATE) g_sead_gate = fn;
     if (id == OBS_FPS_VMODE_IV) g_vm_iv_gate = fn;
     if (id == OBS_FPS_VMODE_MODE) g_vm_mode_gate = fn;
 }
+static int g_ctl_present;   // the gate that observes sead's controller
 static int g_gate_present, g_vm_iv_present, g_vm_mode_present;   // the sead rate gate; the mode pair's two setter gates, each in the pack or not
-int gate_obs_present(int id) { return id == OBS_FPS_VMODE_IV ? g_vm_iv_present : id == OBS_FPS_VMODE_MODE ? g_vm_mode_present : g_gate_present; }
+int gate_obs_present(int id) { return id == OBS_SEAD_CTL ? g_ctl_present : id == OBS_FPS_VMODE_IV ? g_vm_iv_present : id == OBS_FPS_VMODE_MODE ? g_vm_mode_present : g_gate_present; }
 
 // adrp / add of a module offset into register r, at word i of the text (module offsets: the text at 0)
 static void cvar(const char *name, uint64_t off) { strcpy(g_mod[0].ue_cvar[g_mod[0].n_ue_cvar].name, name); g_mod[0].ue_cvar[g_mod[0].n_ue_cvar++].off = off; }
@@ -555,12 +557,45 @@ static void flipper_check(int which) {
     munmap(base, len);
 }
 
+// sead's interval controller in any main, seen by gate OBS_SEAD_CTL (no build row): the cap as its shortest interval, Hold 60 fps as its longest held at 1; layout 0x40 (Wonder) and 0x48
+static void sead_ctl_check(int which) {
+    static int32_t ctl[0x20]; ctl[0] = 1; ctl[1] = 2; ctl[3] = 2; ctl[0x10] = ctl[0x12] = 1;
+    int P = 8 | 10 << 5 | 20 << 10 | (which & 1 ? 0x48 : 0x40) / 4 << 15;
+    uint64_t r[31] = {0}; r[20] = (uint64_t)(uintptr_t)ctl; r[8] = 60; r[10] = 1;
+    uint8_t *base = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0); assert(base != MAP_FAILED);
+    g_nmod = 1; strcpy(g_mod[0].name, "main"); g_mod[0].base = base; strcpy(g_mod[0].build_id, "0123456789abcdef0123456789abcdef");
+    if (which == 4) {   // the controller seen by the measured rate's gate (fps_decouple sead) in a build without a row: the cap works, Hold 60 fps is not offered
+        g_gate_present = 1; setenv("DM_FPS_TARGET", "30", 1);
+        dm_fps_lock_tick(); assert(writes == 0 && dm_fps_lock_floor() && !dm_fps_hold60_ok());
+        { struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now); sead_rate_gate(r, P & 0x7fff, now); } dm_fps_lock_tick(); assert(ctl[0] == 2 && ctl[1] == 2 && dm_fps_lock_rates() == (4 | 32));
+        dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(ctl[0] == 1);
+        return;
+    }
+    g_ctl_present = 1; setenv("DM_FPS_TARGET", which < 2 ? "30" : "0", 1);
+    dm_fps_lock_tick(); assert(writes == 0 && dm_fps_lock_floor() && !dm_fps_lock_engine() && dm_fps_hold60_ok());   // the controller has not run yet; the game's own interval stays
+    g_ctl_gate(r, P); assert(r[8] == 60 && r[10] == 1 && r[20] == (uint64_t)(uintptr_t)ctl);   // only observed
+    dm_fps_lock_tick();
+    if (which < 2) {
+        assert(ctl[0] == 2 && ctl[1] == 2 && ctl[3] == 2 && writes == 1 && dm_fps_lock_rates() == (4 | 32));   // 30 and 60: its longest is 2
+        dm_fps_target_set(20, "test"); dm_fps_lock_tick(); assert(ctl[0] == 2);   // above its longest: not written
+        dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(ctl[0] == 1 && ctl[1] == 2);
+        return;
+    }
+    assert(writes == 0);   // no cap, no hold: the game's own
+    nxhost_fps_hold60_set(1); dm_fps_lock_tick(); assert(ctl[0] == 1 && ctl[1] == 1 && dm_fps_lock_rates() == (4 | 32));   // held at 60; 30 is still offered
+    dm_fps_target_set(60, "test"); dm_fps_lock_tick(); assert(ctl[0] == 1 && ctl[1] == 1);
+    dm_fps_target_set(30, "test"); dm_fps_lock_tick(); assert(ctl[0] == 2 && ctl[1] == 2);   // a cap below 60 wins
+    dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(ctl[0] == 1 && ctl[1] == 1);
+    nxhost_fps_hold60_set(0); dm_fps_lock_tick(); assert(ctl[0] == 1 && ctl[1] == 2);   // back to the game's own
+}
+
 int main(void) {
     // The synthetic controllers use game pacing unless a case explicitly selects display pacing.
     // Inheriting display pacing can cache the frame limit before the vmode cases set it.
     setenv("DM_PRESENT_INTERVAL", "game", 1);
     for (int i = 0; i < 3; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { half_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     for (int i = 0; i < 3; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { steps_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
+    for (int i = 0; i < 5; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { sead_ctl_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     sead_rate_check();
     for (int i = 0; i < 6; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { vmode_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     { pid_t p = fork(); assert(p >= 0); if (!p) { step_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }

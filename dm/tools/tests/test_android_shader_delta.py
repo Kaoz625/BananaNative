@@ -488,11 +488,11 @@ class Launcher(unittest.TestCase):
 
     def test_card_updating_text(self):
         # the game card's state while the background shader update runs (MainActivity.updateTick)
-        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 0), 'Ready \u00b7 updating shaders 1,234 / 22,852 \u00b7 about 12 min left')
-        self.assertEqual(self.java('updating', 1234, 22852, '-', 0), 'Ready \u00b7 updating shaders 1,234 / 22,852')
-        self.assertEqual(self.java('updating', 0, 0, '-', 0), 'Ready \u00b7 updating shaders')                      # no count from the job yet
-        self.assertEqual(self.java('updating', 500, 400, '-', 0), 'Ready \u00b7 updating shaders 400 / 400')         # never more than the total
-        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 1), 'Ready \u00b7 shader update paused 1,234 / 22,852')
+        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 0), 'Updating shaders 1,234 / 22,852 \u00b7 about 12 min left')
+        self.assertEqual(self.java('updating', 1234, 22852, '-', 0), 'Updating shaders 1,234 / 22,852')
+        self.assertEqual(self.java('updating', 0, 0, '-', 0), 'Updating shaders')                      # no count from the job yet
+        self.assertEqual(self.java('updating', 500, 400, '-', 0), 'Updating shaders 400 / 400')         # never more than the total
+        self.assertEqual(self.java('updating', 1234, 22852, 'about 12 min left', 1), 'Update paused 1,234 / 22,852')
 
     def test_header_as_python_reads_it(self):
         p = self.tmp / 'h/v-222222222222/dmsh_vk.lib'
