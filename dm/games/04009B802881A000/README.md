@@ -1,6 +1,6 @@
 # Mewgenics (`04009B802881A000`)
 
-A Switch 2 game: base game v0 (display version 1.1.21220, Nicalis), SDK 21.4.4 (`Ounce`). Glaiel's own engine: an SWF/AVM2 runtime (`glaielswf`) playing Nicalis' pre-processed SWF files (`.pswf`), on SDL3. **It renders with Vulkan, not NVN**, through SDL3's GPU layer. Status: **bring-up on Android**; played on one phone, see [Android](#android).
+A Switch 2 game: base game v0 (display version 1.1.21220, Nicalis), SDK 21.4.4 (`Ounce`). Glaiel's own engine: an SWF/AVM2 runtime (`glaielswf`) playing Nicalis' pre-processed SWF files (`.pswf`), on SDL3. **It renders with Vulkan, not NVN**, through SDL3's GPU layer. Status: **plays on Android**, on a 12 GB and an 8 GB device, see [Android](#android).
 
 Tags: **[V]** checked against the game files or the host source, **[I]** inferred, not run.
 
@@ -90,6 +90,13 @@ Frame limits above 60 (`guest_vk high_rate`, the launcher's 120 and 90 fps), mea
 - The GPU's governor raised its clock for 90 and 120 by itself.
 - At 120 fps in the house the CPU reached 95 °C and the GPU 86 °C over 10 minutes; the thermal status stayed 0 (none).
 - The title stalls once for about 0.2 s some 55 s after Play, at every limit; the cause is open.
+
+Longer play and an 8 GB device, December 2026 [V, run]:
+
+- **8 GB, Retroid Pocket Nova, Turnip R4, RAM saver on, 60 fps:** one session of 2 h 31 min in one process: 15 days, 9 battles, 123 saves, 7 returns to the menu with the save loaded again; no crash. 17 of 1,817 windows of 5 s were below 55 fps. The save started as a house of 70 cats and had 26 at the end. The app had at most 1,719 MiB resident, at the end (1,440 MiB after one hour, 1,645 after two), and at least 1,844 MiB of the device's memory stayed available. Android stopped apps in the background at most cold starts and twice in play; with RAM saver on it did not stop the game.
+- **RAM saver** is needed at 8 GB: without it Android stopped the game during the load (one start). At 12 GB the game runs without it, with about 2.3 GB available at the lowest point of the load.
+- **A house of 70 cats, AYN Thor:** 59.9 fps at the 60 cap (one 150 ms stop in 60 s), about 88 fps at the 120 cap (GPU-bound).
+- **Not tried:** later acts, sessions over 2.5 hours, Qualcomm's driver on the Nova.
 
 ## Game speed
 
