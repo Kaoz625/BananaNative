@@ -31,7 +31,7 @@ import java.util.Locale;
  * Preparing a game on the phone. "+ Add game" (MainActivity) on a dump without a usable pack calls {@link #prepare}: the dump is checked (DumpCheck), a pack
  * beside it is checked against it (PackCheck: game build, shader library, rewriter) and what does not fit is redone, else the whole job runs; PackService runs it,
  * and this card shows it on the main screen while there is one: its state (needs preparing, preparing N of 22,852 shaders, paused and why, stopped with an error
- * and what to do), a progress bar, Pause / Resume / Retry, and ⋯ Manage (forget, delete) away from them. When the job is done the game goes into the game list
+ * and what to do), a progress bar, Pause / Resume / Retry, and Manage for stopped jobs. When the job is done the game goes into the game list
  * with its pack and the card goes away: Play is on the game's card.
  * <p>
  * The folder is picked with the Storage Access Framework's tree picker and turned into its /storage path (PathUtil); everything after that is read by path with All
@@ -462,7 +462,7 @@ final class Ondevice {
 
     /** Whether a Prepare job is shown now (its game's tile carries the ring; the card itself is only in the sheet) */
     static boolean showing() { return panel != null && panel.view.getVisibility() == View.VISIBLE; }
-    /** The job's own Manage sheet (Forget, the deletes), from the game's ⋯ while its card is the progress card */
+    /** The job's own Manage sheet (Forget, the deletes), from Files and setup while the job is visible */
     static void manageJob(MainActivity a) { if (panel != null && panel.a == a) panel.manage(); }
     /** The progress of the job the card shows, 0..1, or -1 when no card shows (a tile's ring; MainActivity.workTick) */
     static float progress() {
@@ -509,7 +509,7 @@ final class Ondevice {
         View v = panel.view;
         for (View x : new View[] {v, panel.actions, panel.close})
             if (x.getParent() instanceof ViewGroup) ((ViewGroup) x.getParent()).removeView(x);
-        // One rounded sheet at the bottom over Home: the job (game, one progress bar, the step in words, ⋯ Manage, details smaller below) scrolls, and its buttons (Pause / Resume /
+        // One rounded sheet at the bottom over Home: the job (game, one progress bar, the step in words, details smaller below) scrolls, and its buttons (Pause / Resume /
         // Retry, Play, Back to Home) stay in sight under it however short the screen is. A tap outside, Back (B on a controller) or Back to Home closes it; the job keeps running behind it
         LinearLayout box = Ui.card(a);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
@@ -650,10 +650,9 @@ final class Ondevice {
         final LinearLayout view, card, actions, buttons;
         final TextView head, title, status, detail, tile;
         final ProgressBar bar;
-        final Button go, goOn, anyway, update, skip, close;
+        final Button go, goOn, anyway, update, skip, close, manageJob;
         final Ui.Details why;   // a failed job's technical part (the tool's error, the folders, the logs), closed by default
         final Ui.Action play;
-        final View more;
         final TextView big, percent;   // the time left or the state in a few words, and the share done
         final TextView[] stepMark = new TextView[Job.STEPS.length], stepName = new TextView[Job.STEPS.length], stepCount = new TextView[Job.STEPS.length];
         final LinearLayout steps;
@@ -673,18 +672,14 @@ final class Ondevice {
         Panel(MainActivity a) {
             this.a = a;
             awaited = new StartAwaited(new File(a.getFilesDir(), "prepare_start_awaited.tsv"));
-            // A card while there is a job: its heading, a line on what preparing is, then the job in a soft inner card: its name and ⋯ Manage at the top right,
-            // the state, the progress, then Pause / Resume / Retry and Play. Forget and the deletes are in Manage, never beside Play. No job, no card: "+ Add game"
-            // is where preparing starts
             view = new LinearLayout(a);   // the sheet (Ondevice.sheet) brings the card's edge and padding
             view.setOrientation(LinearLayout.VERTICAL);
-            card = view;   // what scrolls: the heading and ⋯ Manage, the state, the progress
+            card = view;   // what scrolls: the heading, state and progress
             actions = new LinearLayout(a);   // what stays under it: the buttons
             actions.setOrientation(LinearLayout.VERTICAL);
             close = Ui.button(a, Tx.s(R.string.work_back), Ui.Kind.QUIET, v -> closeSheet());
             LinearLayout top = Ui.row(a);
             top.setGravity(android.view.Gravity.TOP);
-            // laid out as a game card (MainActivity.gameCard): the game's tile, its name and state line, ⋯; MainActivity puts it into the game list
             tile = Ui.tile(a, "", 52);
             top.addView(tile);
             head = Ui.text(a, "", 17, R.color.bn_text, 700);
@@ -697,11 +692,6 @@ final class Ondevice {
             tc.addView(head);
             tc.addView(title);
             top.addView(tc, Ui.weight());
-            // ⋯: a listed game's own Manage (Game settings, saves, packs ... and Preparing, which leads here: manageJob); a game not listed yet: the job's
-            more = Ui.more(a, Tx.s(R.string.prepare_manage), v -> { Game g = job != null ? listedGame(job) : null; if (g != null) a.manageGame(g); else manage(); });
-            LinearLayout.LayoutParams mp = (LinearLayout.LayoutParams) more.getLayoutParams();
-            mp.leftMargin = dp(8);
-            top.addView(more, mp);
             card.addView(top);
             LinearLayout line = Ui.row(a);
             big = Ui.text(a, "", 20, R.color.bn_text, 800);
@@ -734,6 +724,9 @@ final class Ondevice {
             Ui.add(card, detail, 8);
             why = Ui.details(a, "");
             Ui.add(card, why, 4);
+            // A stopped job may have no game page yet. Open its controls in front of this sheet.
+            manageJob = Ui.button(a, Tx.s(R.string.prepare_manage), Ui.Kind.QUIET, v -> manage());
+            Ui.add(card, manageJob, 8, Ui.wrap());
             go = Ui.button(a, "", Ui.Kind.TONAL, v -> goOrPause());
             go.setPadding(dp(12), 0, dp(12), 0);   // "Prepare again" fits half a narrow card
             go.setMinHeight(dp(56));
@@ -754,7 +747,11 @@ final class Ondevice {
             skip.setVisibility(View.GONE);
             Ui.add(actions, skip, 8);
             // a failed job that this app build cannot finish (PrepareText.FIX_UPDATE): the release app's updater, where it has one
-            update = Ui.button(a, Tx.s(R.string.common_check_for_updates), Ui.Kind.SOFT, v -> Updater.checkNow(a));
+            update = Ui.button(a, Tx.s(R.string.common_check_for_updates), Ui.Kind.SOFT, v -> {
+                // ReleasePage lives in the activity window, below this dialog.
+                closeSheet();
+                Updater.checkNow(a);
+            });
             update.setVisibility(View.GONE);
             Ui.add(actions, update, 8);
             load();
@@ -919,7 +916,7 @@ final class Ondevice {
             head.setText(job.name());
             String n = job.name().trim();
             tile.setText(n.isEmpty() ? "?" : n.substring(0, n.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
-            // A job of a game this app version does not include (made by an APK that had it): one sentence, nothing to press but ⋯ (Forget, the deletes)
+            // A job of a game this app version does not include (made by an APK that had it): one sentence, only Manage is available
             String notIncluded = Profile.missing(job.titleId(), job.name());
             boolean failed = "failed".equals(st);
             title.setText((metaLine != null ? metaLine + " \u00b7 " : "") + (notIncluded != null ? Tx.s(R.string.common_not_in_this_app_version) : "done".equals(st) ? Tx.s(R.string.prepare_prepared) : "pending".equals(st) ? Tx.s(R.string.prepare_ready_to_prepare) : failed ? Tx.s(R.string.prepare_could_not_prepare)
@@ -946,6 +943,7 @@ final class Ondevice {
             goOn.setVisibility(alive && job.canGoOn() ? View.VISIBLE : View.GONE);
             anyway.setVisibility(!alive && failed && !noFix && PrepareText.FIX_ANYWAY.equals(job.fix()) && !job.tryAnyway() ? View.VISIBLE : View.GONE);
             skip.setVisibility(notIncluded == null && !broken && canSkip(job) ? View.VISIBLE : View.GONE);
+            manageJob.setVisibility(running ? View.GONE : View.VISIBLE);
             keepScreen(running && Prefs.keepScreenPreparing(a));
             play.setEnabled(ready && !running || !ready && playsOld(job));
             play.setVisibility(noFix ? View.GONE : View.VISIBLE);   // Play stays (disabled while it cannot start) so the card's layout does not jump; gone only when it never can
@@ -1503,7 +1501,7 @@ final class Ondevice {
         }
 
         /**
-         * The job's Manage sheet (⋯): Forget (nothing deleted), Delete working files (the job's own ondevice/ folder), and Delete the prepared pack as well (only
+         * The job's Manage sheet: Forget (nothing deleted), Delete working files (the job's own ondevice/ folder), and Delete the prepared pack as well (only
          * a pack this job made, never one it adopted). Each asks first and names every folder that goes; saves are never deleted. While the job runs, all wait.
          */
         void manage() {

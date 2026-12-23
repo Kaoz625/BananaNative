@@ -1274,9 +1274,24 @@ public final class MainActivity extends Activity {
         timeRow.value(TimeOfDay.label(this));
     }
 
+    // A startup check can finish while a dialog owns focus. ReleasePage is a view in this window.
+    private UpdateCheck.Update pendingRelease;
+
+    void offerRelease(UpdateCheck.Update update) {
+        if (!hasWindowFocus()) {
+            pendingRelease = update;
+            return;
+        }
+        pendingRelease = null;
+        Updater.popup(this, update);
+    }
+
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) refreshSettings();   // back from a dialog (GPU driver, Folders, …)
+        if (focus) {
+            refreshSettings();
+            if (pendingRelease != null) offerRelease(pendingRelease);
+        }
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -2336,9 +2351,6 @@ public final class MainActivity extends Activity {
             // A pack whose code other tools made shows nothing: it usually runs; the game page offers the update
         });
     }
-
-    /** The game's Manage sheet, also from its progress card while it is being prepared (Ondevice) */
-    void manageGame(Game g) { manage(g); }
 
     /** The optional shader update from the game's page: Home, then Prepare (Ondevice asks first and says what it will make) */
     void updateShaders(Game g) { page(false); Ondevice.prepareShaders(this, new File(g.gameDir), true); }

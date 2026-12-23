@@ -779,6 +779,13 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Check:** `dm/tools/tests/test_android_home_checks.py` (the source only). Not yet run on a phone.
 - **Found on:** the first start of 0.4.1 Preview after an update, on an AYN Thor with a controller; a launcher mechanism, for every game with an older shader library.
 
+### Game settings open behind the setup sheet (Android)
+
+- **Symptom:** Selecting the three dots while a game is setting up changes the dimmed page behind the progress sheet. The controller stays in the sheet.
+- **Cause:** The launcher replaced Home with Game Settings in the activity window while a separate dialog still had focus. The release page also uses the activity window.
+- **Fix:** Remove the shortcut from setup. Paused and stopped jobs have a Manage button that opens the job controls in a dialog, including for games without a library entry. Check for updates dismisses setup first. A startup update offer waits for the activity to regain focus.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) during shader preparation on an AYN Thor.
+
 ## Diagnostic reports
 
 ### A large log can retain key material after redaction

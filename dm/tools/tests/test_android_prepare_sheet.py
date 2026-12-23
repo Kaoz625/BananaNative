@@ -43,6 +43,24 @@ class PrepareSheet(unittest.TestCase):
         for b in ('buttons', 'goOn', 'anyway', 'skip', 'update'):
             self.assertRegex(ONDEVICE, r'Ui\.add\(actions, %s, \d+\);' % b)
 
+    def test_setup_controls_stay_in_the_foreground(self):
+        # Game settings replace the activity's content underneath a modal sheet.
+        self.assertNotIn('manageGame(', ONDEVICE)
+        self.assertNotIn('Ui.more(', ONDEVICE)
+        self.assertNotIn('R.drawable.ic_more', ONDEVICE)
+        self.assertIn('Tx.s(R.string.prepare_manage), Ui.Kind.QUIET, v -> manage()', ONDEVICE)
+        self.assertIn('manageJob.setVisibility(running ? View.GONE : View.VISIBLE)', ONDEVICE)
+        self.assertIn('Ui.add(card, manageJob,', ONDEVICE)
+        self.assertIn('v -> optionsMenu(ti.game)', MAIN)
+
+    def test_release_page_is_not_opened_behind_setup(self):
+        self.assertRegex(ONDEVICE, r'closeSheet\(\);\s*Updater.checkNow\(a\);')
+        updater = (J / 'main/java/dev/nxnative/android/Updater.java').read_text(encoding='utf-8')
+        self.assertIn('a.offerRelease(got)', updater)
+        self.assertRegex(MAIN, r'if \(!hasWindowFocus\(\)\) \{\s*pendingRelease = update;\s*return;')
+        self.assertIn('if (pendingRelease != null) offerRelease(pendingRelease);', MAIN)
+        self.assertRegex(MAIN, r'pendingRelease = null;\s*Updater.popup\(this, update\);')
+
     def test_a_started_prepare_opens_the_sheet_but_an_automatic_update_does_not(self):
         self.assertIn('userAsked = !card;', ONDEVICE)
         self.assertRegex(ONDEVICE, r'if \(userAsked\) \{ userAsked = false;')
