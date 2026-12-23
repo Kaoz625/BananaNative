@@ -1,5 +1,6 @@
 package dev.nxnative.android;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -691,6 +692,27 @@ final class ShaderLibs {
     /** The profile's keys that a dump of one of its registered builds may lack: column 1 of dm/games/&lt;title ID&gt;/shader_optional.tsv (scripts/pack_android.py optional_keys) */
     static final String OPTIONAL = "shader_optional.tsv";
 
+    /** Compare the ordered rows as shader_split.py tables_data does. Older profiles use different comment text.
+     * Keep just the current rows in memory: two 100 MiB maps as lists of strings exhausted the packer's 512 MiB heap. */
+    static boolean sameMap(File want, File have) throws IOException {
+        try (BufferedReader a = Files.newBufferedReader(want.toPath(), StandardCharsets.UTF_8);
+             BufferedReader b = Files.newBufferedReader(have.toPath(), StandardCharsets.UTF_8)) {
+            while (true) {
+                String left = nextMapRow(a), right = nextMapRow(b);
+                if (left == null) return right == null;
+                if (!left.equals(right)) return false;
+            }
+        }
+    }
+
+    private static String nextMapRow(BufferedReader reader) throws IOException {
+        String line;
+        do {
+            line = reader.readLine();
+        } while (line != null && line.startsWith("#"));
+        return line;
+    }
+
     /** The keys of a shader_map.tsv (column 4 of its package rows, as pack_android.py map_keys reads them) */
     static Set<String> mapKeys(File map) throws IOException {
         Set<String> keys = new HashSet<>();
@@ -713,17 +735,6 @@ final class ShaderLibs {
         }
         return false;
     }
-
-    /** A table's rows without its comment lines ("#"): the header prose is the tool's wording at the time, not the dump's (shader_split.py's changed to "no PC shader
-     *  pairing supplied", and the profiles split before still carry the older line), so two maps of the same shaders differ only there */
-    static List<String> tableRows(File f) throws IOException {
-        List<String> out = new ArrayList<>();
-        for (String l : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) if (!l.startsWith("#")) out.add(l);
-        return out;
-    }
-
-    /** Whether a split's shader_map.tsv lists the shaders of the profile's: the same rows in the same order, comment lines left out ({@link #tableRows}) */
-    static boolean sameMap(File profileMap, File splitMap) throws IOException { return tableRows(profileMap).equals(tableRows(splitMap)); }
 
     /**
      * The keys of the profile's shader_map.tsv that a split's map (splitMap) lacks, sorted, when the split is the profile's but for keys its {@link #OPTIONAL} names
