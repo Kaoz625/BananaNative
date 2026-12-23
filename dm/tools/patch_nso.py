@@ -378,8 +378,8 @@ elif ue_region_why.startswith('[RED] '): print(f'[RED] {NAME}: {ue_region_why[6:
 # rate: whether a game steps its world by that rate is checked per game. Every other main with the controller gets gate OBS_SEAD_CTL there, which only tells the host where the
 # controller is, for the frame rate cap and Hold 60 fps (nso_code.py sead_observe); not a main with a frame step (FRAME_STEP), whose interval the host picks. A build's own OBS
 # row for the gate (its patches.py) is taken instead of the search, after the same checks of the place
-from nso_code import OBS_SEAD_CTL, OBS_SEAD_RATE, sead_check, sead_ctl_param, sead_find, sead_observe, sead_param
-SEAD_RATE = SEAD_REGS = SEAD_CTL = SEAD_CTL_REGS = None
+from nso_code import OBS_SEAD_CTL, OBS_SEAD_RATE, OBS_SEAD_STEP, sead_step_find, sead_check, sead_ctl_param, sead_find, sead_observe, sead_param
+SEAD_STEP = SEAD_RATE = SEAD_REGS = SEAD_CTL = SEAD_CTL_REGS = None
 def profile_rows(key):
     prof = os.path.basename(os.environ.get('DM_GAME', '').rstrip('/'))
     try:
@@ -394,7 +394,11 @@ if NAME == 'main':
         assert sead_on, f'{NAME} {BUILD_ID}: an OBS row for sead\'s frame-rate controller at {o:#x}, but the profile has no fps_decouple sead'
         assert regs and sead_param(regs) == oid >> 8, f'{NAME} {BUILD_ID}: the OBS row for sead\'s frame-rate controller at {o:#x}: {why or "its registers are not the site\'s"}'
         print(f'{NAME}: sead\'s frame-rate controller: 60 / interval at {o:#x} (the build\'s OBS row)')
-    if not own:
+    if TARGET == 'android' and ['step'] in profile_rows('fps_decouple'):
+        SEAD_STEP, why = sead_step_find(IMG, TEXT_END)
+        if why: print(f'[RED] {NAME}: {why}, keeping the original simulation step')
+        else: print(f'{NAME}: floating-point simulation step at {SEAD_STEP:#x}')
+    elif not own:
         off, regs, sead_why = (sead_find if sead_on else sead_observe)(bytes(IMG), TEXT_END)
         if sead_why.startswith('[RED] '): print(f'[RED] {NAME}: {sead_why[6:]}: the game\'s speed keeps following its present interval' if sead_on else f'{NAME}: {sead_why[6:]}')
         elif off is not None and sead_on: SEAD_RATE, SEAD_REGS = off, regs; print(f'{NAME}: {sead_why}')
@@ -1835,6 +1839,10 @@ if UE_REGION is not None:
         assert UE_REGION_X1 not in kinds and not in_windows(UE_REGION_X1), f'engine region size conflicts with a rewrite site {UE_REGION_X1:#x}'
         struct.pack_into('<I', IMG, UE_REGION_X1, 0xAA0003E1 | UE_REGION_REG << 16)
 # sead's frame-rate controller (above): the gate on its sdiv, the dividend, the divisor and the controller's registers in the gate number's upper bits
+if SEAD_STEP is not None:
+    assert SEAD_STEP not in kinds and not in_windows(SEAD_STEP), f'floating-point step conflicts with a rewrite site {SEAD_STEP:#x}'
+    region_obs.append((SEAD_STEP, OBS_SEAD_STEP, f'{struct.unpack_from("<I", IMG, SEAD_STEP)[0]:08x}',
+                       'the framework stores its simulation step from s0 (hle_fpslock.c sead_step)'))
 if SEAD_RATE is not None:
     assert SEAD_RATE not in kinds and not in_windows(SEAD_RATE), f'frame-rate controller gate conflicts with a rewrite site {SEAD_RATE:#x}'
     region_obs.append((SEAD_RATE, OBS_SEAD_RATE | sead_param(SEAD_REGS) << 8, f'{struct.unpack_from("<I", IMG, SEAD_RATE)[0]:08x}',

@@ -58,8 +58,8 @@ Not every game shows every row. A row appears only when the game's profile has t
 - **Default:** follows Settings, then the game's profile (for example 60 or 30).
 
 ### Hold 60 fps
-- For a game that switches between 60 and 30 fps by itself: one with fixed steps per frame (Mario Kart World, `0400C3F00006E000`), or one with Nintendo's frame-rate controller (Super Mario Bros. Wonder's Switch 2 Edition, `040015100B514001`), which the setup finds in the game's code. A game set up before this needs **Files and setup > Update** once. **Off:** the game drops to 30 fps when it cannot keep 60, as on the console. **On:** the game always runs its 60 fps mode, so it never drops to 30; the frame rate is less even and the game runs a little slower while under 60.
-- **Default:** off (a recommendation can change that).
+- In Mario Kart World, **Hold 60 fps** is on by default. With the 60 fps cap or the game’s own rate it prevents a slow frame from switching the game to 30 fps. The game can run two updates per frame to keep its speed between 30 and 60 fps. Below 30 fps it will still slow down. Three or four players keep the game’s own 30 fps mode.
+- Other games start with this off unless their profile recommends it. A saved choice always wins.
 
 ### Full game speed
 - Only for a game whose profile makes its speed follow its measured frame rate. **On:** normal speed when the frame rate drops. **Off:** the game slows with the frame rate, as on the console. Also in the in-game panel, worded "Full game speed at low frame rates".

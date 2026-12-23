@@ -487,12 +487,13 @@ def header_one(g):
         shp.append('{' + q(r[0]) + ', ' + q(r[1]) + ', {' + ', '.join(r[2:]) + '}}')
     # fps_decouple sead: the game's speed follows its measured frame rate through sead's frame-rate controller, which the rewriter gates in main only for a profile with this key (dm/tools/nso_code.py sead_find,
     # hle_fpslock.c sead_rate; pack_android.py build_rows keys it), and the Android launcher (build.gradle decoupleOf: a frame limit with presentation on the host's tick); a build's own place is an OBS row of its patches.py.
+    # fps_decouple step: the framework stores a float in sixtieths of a second after it chooses the window interval (nso_code.py sead_step_find).
     # fps_decouple skip: a game that counts frames skips the submit and present of frames behind real time through its own draw flag, at gates its patches.py OBS rows place (the
     # rewriter takes them only with this key; Mario Tennis Fever, android/mtf_speed.c); the launcher shows Full game speed at low frame rates and keeps the game's own interval
     dec = g.values('fps_decouple') if g.get('fps_decouple', '') else []
     for r in dec:
-        if r not in (['sead'], ['skip']): sys.exit(f"{g.id}: fps_decouple takes sead (the rewriter finds the controller; a build's own place is an OBS row of the profile's patches.py) or skip (the game's own draw flag, at OBS rows of its patches.py): {r}")
-    if len(dec) > 1: sys.exit(f"{g.id}: one fps_decouple row (sead or skip): {dec}")
+        if r not in (['sead'], ['step'], ['skip']): sys.exit(f"{g.id}: fps_decouple takes step (floating-point update), sead (the rewriter finds the controller; a build's own place is an OBS row of the profile's patches.py) or skip (the game's own draw flag, at OBS rows of its patches.py): {r}")
+    if len(dec) > 1: sys.exit(f"{g.id}: one fps_decouple row (sead, step or skip): {dec}")
     # fps_steps: the game's framework runs a whole number of fixed steps each frame and presents at that many vsyncs; the frame rate cap holds 60, 30 or 20 through it (hle_fpslock.c
     # steps_tick). One row per main build: <main build ID> <global offset> <member offsets to the framework, comma-separated, or -> <mode field> <step count field>: the framework is at
     # [main + global], then [that + each member]

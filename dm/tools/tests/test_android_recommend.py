@@ -111,6 +111,16 @@ class Rows(unittest.TestCase):
     def test_every_profile(self):
         for g in game.all_games(): recommend.column(g)   # raises on a bad row
 
+    def test_timing_defaults(self):
+        self.assertIn('any|hold60=on', recommend.column(game.load('0400C3F00006E000')))
+        self.assertIn('option.DM_OOT_FPS_UNLOCK=on', recommend.column(game.load(OOT)))
+        for title in ('0400C3F00006E000', OOT):
+            self.assertNotIn('fps_cap=', recommend.column(game.load(title)))
+
+    def test_elapsed_profiles_offer_intermediate_caps(self):
+        for title in ('010015100B514000', '040015100B514001', '04008E001F098000'):
+            self.assertEqual(recommend.check_row(game.load(title), ['any', 'fps_cap=40']), 'any|fps_cap=40')
+
     def test_fire_emblem(self):
         self.assertEqual(recommend.column(game.load(FE)), 'driver.id=8,driver.version&0xffc00000=0x80000000,driver.version&0x3ff000<0x320000|driver=18;any|upscaler=fsr3')
 
@@ -159,7 +169,7 @@ class RecommendJvm(unittest.TestCase):
             r = subprocess.run(['javac', '-Xlint:all,-try', '-Werror', '-encoding', 'UTF-8', '-d', str(d / 'classes'), str(WORDS), *map(str, srcs), str(TEST), str(d / 'stub/BuildConfig.java')],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.nxnative.android.RecommendJvmTest', str(FACTS), recommend.column(game.load(FE)), recommend.column(game.load(OOT))], capture_output=True, text=True)
+            r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.nxnative.android.RecommendJvmTest', str(FACTS), recommend.column(game.load(FE)), recommend.column(game.load(OOT)), recommend.column(game.load("0400C3F00006E000"))], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertEqual(r.stdout.strip(), 'ok')
 
