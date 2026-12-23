@@ -947,6 +947,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - An invalid registration or a pool without a host range can reuse another pool's descriptors. → [A refused descriptor pool overwrites another pool](../reference/nvn-objects.md#a-refused-descriptor-pool-overwrites-another-pool)
 - A malformed viewport or swizzle command can overwrite another slot or change the replay state despite an empty range. → [Viewport commands outside the sixteen slots](../reference/nvn-objects.md#viewport-commands-outside-the-sixteen-slots)
 - Repeated initialization grows the registration list, and finalizing a copy can prevent upload of a live texture. → [CPU flush registrations outlive reinitialized textures](../reference/nvn-objects.md#cpu-flush-registrations-outlive-reinitialized-textures)
+- A submit spends CPU time revisiting draws after flattening the command lists. → [Vulkan submission walks all draws to find synchronization records](../reference/nvn-objects.md#vulkan-submission-walks-all-draws-to-find-synchronization-records)
 
 ## Rendering
 
