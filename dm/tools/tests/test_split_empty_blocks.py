@@ -21,7 +21,7 @@ class EmptyBlocks(unittest.TestCase):
 
     def test_prepare_diagnosis(self):
         source = (ROOT / 'android/app/src/ondevice/java/dev/nxnative/android/PackService.java').read_text()
-        start = source.index('the game file is damaged: a compressed block')
+        start = source.index('PrepareText.damagedContainer')
         end = source.index('R.string.prepare_decoder_failed', start)
         self.assertIn('R.string.prepare_empty_block', source[start:end])
         self.assertIn('PrepareText.FIX_NONE', source[start:end])

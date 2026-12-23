@@ -1022,11 +1022,9 @@ public final class PackService extends Service {
             return "the phone ran out of memory while finding the shaders in " + mem.replaceFirst(":.*", "") + " (its shaders were left out). Close other apps, then Retry";
         }
         for (String skippedFile : skipped) {
-            String marker = "the game file is damaged: a compressed block";
-            int at = skippedFile.indexOf(marker);
-            if (at < 0) continue;
-            String file = skippedFile.substring(0, at).split("#", 2)[0].replaceFirst("[: ]+$", "");
-            failure = new PrepareText.Failure(Tx.s(R.string.prepare_empty_block, new File(file).getName()),
+            String file = PrepareText.damagedContainer(skippedFile);
+            if (file == null) continue;
+            failure = new PrepareText.Failure(Tx.s(R.string.prepare_empty_block, file),
                     String.join("\n", skipped) + "\n" + log, PrepareText.FIX_NONE);
             return skippedFile;
         }
