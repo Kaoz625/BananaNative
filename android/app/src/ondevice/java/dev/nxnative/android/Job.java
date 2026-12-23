@@ -220,6 +220,9 @@ final class Job {
     /** The folder of shader libraries (v-<V>/) the pack step copies from: the job's own build (ondevice/lib), or the pack's shaders/ when only the code is redone */
     synchronized File shaderCache() { String s = o.optString("shader_cache", ""); return s.isEmpty() ? new File(dir(), "lib") : new File(s); }
 
+    /** Whether finding and building shaders is part of this job: not when it keeps the pack's library (adopt, the code only) or packs without one (codeOnly) */
+    synchronized boolean shaderSteps() { return !codeOnly() && o.optString("shader_cache", "").isEmpty(); }
+
     /** A folder the job may call its own (and so offer to delete): one that does not exist yet, or is empty, when the job is made */
     static boolean isNew(File dir) {
         String[] l = dir.list();
