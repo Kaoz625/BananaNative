@@ -8,7 +8,7 @@
 #   BananaNative.AppImage --steam [--close-steam] [title ID ...]   Steam shortcuts for Game Mode, launch options filled in (Steam must be closed)
 #   BananaNative.AppImage --list            title IDs this AppImage has a host for
 #   BananaNative.AppImage --selftest [ID]   the Vulkan self-test of one host (no game needed)
-# Settings: ~/.config/banananative/settings.env (every game) and <title ID>.env (one game), lines KEY=VALUE
+# Settings: ~/.config/banananative/settings.env (every game), switch.env or switch2.env (a console's games) and <title ID>.env (one game), lines KEY=VALUE
 # (docs/env_switches.tsv). Saves, caches and logs: ~/.local/share/banananative/<title ID>/.
 APPDIR=${APPDIR:-$(cd "$(dirname "$0")" && pwd)}
 BIN="$APPDIR/usr/bin"
@@ -35,6 +35,8 @@ write_settings() { mkdir -p "$CONF"
 # To change a setting, remove the '#' at the start of its line and edit the value. Save, then start the game again.
 # Or use Settings (every game) and Options (one game) in the game window: they edit this file and <title ID>.env.
 # One game only: put the same lines in <title ID>.env next to this file (it wins over this file).
+# One console's games only: the same lines in switch.env (Switch games) or switch2.env (Switch 2 games) next to this file.
+# Such a file wins over this one, and a game's own file over it.
 
 # ---- Picture and speed --------------------------------------------------------------------------------------------
 #DM_OPMODE=handheld
@@ -134,6 +136,9 @@ loadenv() { [ -f "$1" ] || return 0
     k=$(printf %s "$k" | tr -d ' \t\r'); v=$(printf %s "$v" | tr -d '\r' | sed 's/^[ \t]*//; s/[ \t]*$//')
     case "$k" in DM_*|NX_*|SDL_*|NXHOST_*) [ "$l" != "$k" ] && setdef "$k" "$v" ;; esac
   done < "$1"; }
+# The settings files of a game, the one that wins first: its own, its console's (a Switch 2 title is 0400…, as for the shader layer below; switch.env for
+# every other), every game's. A file that is not there changes nothing
+loadenvs() { loadenv "$CONF/$1.env"; case "$1" in 0400*) loadenv "$CONF/switch2.env" ;; *) loadenv "$CONF/switch.env" ;; esac; loadenv "$CONF/settings.env"; }
 tilde() { case "$1" in "$HOME"/*) echo "~${1#$HOME}";; *) echo "$1";; esac; }
 # Prepare a game: its pack made here from its .nup, with the packer the Android app runs (scripts/pack_android.py, through linux/tools/linux-pack.sh) at the
 # source this AppImage was built from (usr/share/banananative/source: commit and repository). The tools go to ~/.local/share/banananative/packer once per AppImage
@@ -187,7 +192,7 @@ prepare() {
   fi
   OUT="$HOME/Games/BananaNative/packs/$i"; LOGF="$PE/prepare-$i.log"; mkdir -p "$(dirname "$OUT")"
   # The new pack is made in a folder of its own beside the old one and takes its place at the end (pack_swap.py). Its lock is held here, and by the packer, until this function ends
-  lay=$(loadenv "$CONF/$i.env"; loadenv "$CONF/settings.env"; printf '%s' "${DM_VK_LAYER_DIR:-}"); case "$lay" in ""|/*) ;; *) lay="$OUT/$lay" ;; esac
+  lay=$(loadenvs "$i"; printf '%s' "${DM_VK_LAYER_DIR:-}"); case "$lay" in ""|/*) ;; *) lay="$OUT/$lay" ;; esac
   ST=$(python3 "$SH/pack_swap.py" make "$OUT" "$lay" 2>&1) && [ -d "$ST" ] || { Z --error --text="The new pack cannot be made: $ST"; return; }
   exec 9<"$ST/lock"; python3 "$SH/pack_swap.py" lock 9
   # Awake meanwhile, with the first of the two that runs a command here: one that is installed can still refuse (systemd-inhibit outside a seat's session, over
@@ -324,8 +329,8 @@ fi
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/banananative/$ID"
 mkdir -p "$CONF" "$DATA/save" "$DATA/temp" "$DATA/root" "$DATA/aoc" "$DATA/home" "$DATA/tmp" "$DATA/logs" || die "cannot create $DATA"
 write_settings
-# settings: defaults, then settings.env, then <ID>.env; a variable already in the environment wins over all three
-loadenv "$CONF/$ID.env"; loadenv "$CONF/settings.env"
+# settings: defaults, then settings.env, then the console's switch.env or switch2.env, then <ID>.env; a variable already in the environment wins over them all
+loadenvs "$ID"
 setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at once they froze a frame for about a second
 setdef DM_VK_PREPARE_MAX_S 0   # the compiling-shaders screen stays until every saved shader is made, or Skip: the host's own limit (5 s with a pipeline cache on Turnip) left the rest to freeze the game
 setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK_KINDS shader,texture
