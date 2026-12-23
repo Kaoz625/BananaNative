@@ -96,7 +96,20 @@ static unsigned run(uint32_t target, int burst, int *bad_samples) {   // every 2
     aa_feed_stop(&O); atomic_store(&game_run, 0); pthread_join(g, NULL); free(O.ring);
     return (unsigned)atomic_load(&A.under_n);
 }
+static int preparing;
+int guest_clock_preparing(void) { return preparing; }
 int main(void) {
+    setup(0);
+    int16_t hold[BURST * 2];
+    memset(hold, 0x55, sizeof hold);
+    preparing = 1;
+    aa_render(NULL, &O, hold, BURST);
+    for (int i = 0; i < BURST * 2; i++) assert(!hold[i]);
+    assert(A.cb_n == 1 && A.st_held == 1 && !A.st_calls && !A.under_n && !A.q_head && !A.rel_tail);
+    preparing = 0;
+    aa_render(NULL, &O, hold, 1);
+    assert(hold[0] == 17070 && hold[1] == 7070 && !A.under_n);
+
     // one callback, no ring: a 6-channel block reaches the stereo device whole and in order (the frame stride is the guest's 12 bytes, the device's 4), the rest is silence
     setup(0); int16_t out[BURST * 2]; memset(out, 0x55, sizeof out);
     aa_render(NULL, &O, out, BURST);
