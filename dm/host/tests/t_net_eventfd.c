@@ -6,7 +6,13 @@ void dm_guest_sleep_ns(int64_t ns) { struct timespec t = {ns / 1000000000, ns % 
 static int g_errno;
 static int *errno_loc(void) { return &g_errno; }   // the guest's __errno_location
 static int sdk_close(int fd) { return fd == 4 ? 42 : -1; }
+static long sdk_read(int fd, void *b, unsigned long n) { return fd == 4 && b && n == 9 ? 3 : -1; }
+static long sdk_write(int fd, const void *b, unsigned long n) { return fd == 4 && b && n == 7 ? 2 : -1; }
+static int sdk_fcntl(int fd, int cmd, intptr_t arg) { return fd == 4 && cmd == 5 && arg == 0x123456789L ? 6 : -1; }
 void *guest_sym(const char *name) {
+    if (!strcmp(name, "read")) return (void *)sdk_read;
+    if (!strcmp(name, "write")) return (void *)sdk_write;
+    if (!strcmp(name, "fcntl")) return (void *)sdk_fcntl;
     if (!strcmp(name, "close")) return (void *)sdk_close;
     return !strcmp(name, "__errno_location") ? (void *)errno_loc : NULL; }
 static int checks, fails;
@@ -78,6 +84,10 @@ int main(void) {
     CHECK(h_sk_Close(7) == -1, "close of one: fails");
     h_sk_Close(fd); h_sk_Close(sem); h_sk_Close(b);
     int host = h_sk_EventFd(0, 0);
+    CHECK(h_libc_Read(4, &v, 9) == 3 && h_libc_Write(4, &v, 7) == 2, "SDK read and write keep their arguments");
+    CHECK(h_libc_Fcntl(4, 5, 0x123456789L) == 6, "SDK fcntl keeps the entire third argument");
+    g_errno = 0;
+    CHECK(!h_sk_GetHostEnt21("offline") && g_errno == 100, "offline resolution also sets guest errno");
     CHECK(h_libc_Close(4) == 42, "a file close reaches the SDK");
     CHECK(h_libc_Fcntl(host, SK_F_SETFL, 0x800) == 0 && h_libc_Fcntl(host, SK_F_GETFL, 0) == 0x800, "POSIX fcntl finds the eventfd");
     CHECK(h_libc_Read(host, &v, 8) == -1 && g_errno == 11, "POSIX read sets EAGAIN");
