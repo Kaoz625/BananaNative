@@ -557,9 +557,15 @@ public final class MainActivity extends Activity {
         top.addView(sortButton, sl);
         TextView kindChip = buildKindChip();   // Preview or Hotfix: this build is not a weekly release
         if (kindChip != null) { LinearLayout.LayoutParams kl = Ui.wrap(); kl.setMarginStart(dp(12)); top.addView(kindChip, kl); }
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        boolean narrow = getResources().getConfiguration().screenWidthDp < 600;
+        checksLine = Ui.small(this, "");   // in the top row's free space, so that the tiles do not change their size when it comes and goes; a narrow screen has none: a line of its own
+        checksLine.setPadding(dp(narrow ? 4 : 12), 0, dp(4), 0);
+        checksLine.setMaxLines(1);
+        checksLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(narrow ? new View(this) : checksLine, new LinearLayout.LayoutParams(0, narrow ? 1 : ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        if (narrow) content.addView(checksLine, Ui.fill());
         homeTop = top;
         if (!BuildConfig.NX_MOVED_TO.isEmpty()) Ui.add(content, movedCard(), 8);   // the project's hand-over: never dismissed, in every language
         accessCard = accessCard();
@@ -691,6 +697,9 @@ public final class MainActivity extends Activity {
         View old = selectedTile;
         if (old != null) old.setSelected(false);
         selectedTile = t;
+        Object first = t == null ? null : t.getTag();
+        Background.STATE.prefer(first);
+        Background.CODE.prefer(first);
         if (t != null) t.setSelected(true);
         topFocus();
         aboutUpdate();
@@ -1444,6 +1453,7 @@ public final class MainActivity extends Activity {
     /** Home's games: one artwork tile per game in a row that scrolls sideways (also a progress tile while a game is being prepared); with none, a single welcome */
     void refresh() {
         updating.clear();
+        checksRestart();
         sampleSig = Ondevice.sampleSignature();
         updateUi.removeCallbacks(sampleRun);
         if (Ondevice.sampleAny()) updateUi.postDelayed(sampleRun, 2000);
@@ -2126,23 +2136,73 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** The card's state, checked off the main thread (NSO headers, the stamp, and for a ready pack the rewriter's key, which hashes the modules) */
+    // ---- The checks of Home's games that still run. After an app update they can take a while (a changed rewriter: every module is read again), so after a moment Home says how
+    // many are done and the tiles still waiting carry the small ring; a normal start is over before that and shows nothing ----
+    private final java.util.Set<TileInfo> checks = new java.util.LinkedHashSet<>(), checksShown = new java.util.HashSet<>();
+    private int checksAll;
+    private long checksFrom;
+    private boolean checksSlow;
+    private TextView checksLine;
+    private final Runnable checksReveal = () -> { checksSlow = true; for (TileInfo ti : new ArrayList<>(checks)) checking(ti); checksSay(); };
+
+    /** The tiles are built again: the checks of the old ones that have not started are dropped */
+    private void checksRestart() {
+        Background.STATE.clear();
+        Background.CODE.clear();
+        checks.clear();
+        checksShown.clear();
+        checksAll = 0;
+        checksFrom = android.os.SystemClock.elapsedRealtime();
+        checksSlow = false;
+        updateUi.removeCallbacks(checksReveal);
+        updateUi.postDelayed(checksReveal, 800);
+        checksSay();
+    }
+
+    private void checksSay() {
+        if (checksLine == null) return;
+        boolean on = checksSlow && !checks.isEmpty();
+        if (on) checksLine.setText(Tx.s(R.string.home_checking_games, checksAll - checks.size(), checksAll));
+        else checksLine.setText("");
+        checksLine.setVisibility(on ? View.VISIBLE : getResources().getConfiguration().screenWidthDp < 600 ? View.GONE : View.INVISIBLE);   // in the top row it keeps the dock at the end
+    }
+
+    /** A tile with nothing else to say yet says that it is being checked, not Ready */
+    private void checking(TileInfo ti) {
+        if (!checksSlow || !checks.contains(ti) || (kindOf(ti.st) & ST_HIDDEN) == 0) return;
+        checksShown.add(ti);
+        state(ti.st, Tx.s(R.string.home_checking), R.color.bn_text_2, ST_SOFT | ST_WORKING);
+        overlay(ti);
+    }
+
+    /** A game's check is over: what the tile says is its state */
+    private void checked(TileInfo ti) {
+        if (!checks.remove(ti)) return;
+        if (checksShown.remove(ti)) { state(ti.st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN); overlay(ti); }
+        checksSay();
+        if (checks.isEmpty()) android.util.Log.i("nxnative", "Home: " + checksAll + " game(s) checked in " + (android.os.SystemClock.elapsedRealtime() - checksFrom) + " ms");
+    }
+
+    /**
+     * The card's state, checked off the main thread: first what the game needs (NSO headers, the stamp), shown at once, then for a ready pack the rewriter's key, which
+     * hashes the modules (Background.CODE)
+     */
     private void check(Game card, TextView st, Ui.Action play, LinearLayout info, TileInfo ti) {
-        new Thread(() -> {
+        checks.add(ti);
+        checksAll++;
+        Background.STATE.add(ti, () -> {
             Game g = Folders.repack(this, card);   // a remembered pack folder that is gone: the usual search instead (app storage first)
             // An APK update whose shaders did not change: the pack's older library becomes this version's by its header (Pack.restamp), before anything else is decided
             String restamped = Pack.restamp(new File(g.packDir), g.titleId);
             if (restamped != null) android.util.Log.i("nxnative", g.titleId + ": shader library v-" + restamped + " taken over as v-" + BuildConfig.NX_DMSH_VK_CHAIN + " (restamp)");
             Problem problem = problem(g);
             File other = problem != null ? Folders.packWithLibrary(this, g) : null;   // another pack of this game has this app's shaders: offered, not taken
-            Boolean ok = null;
-            if (problem == null || problem.onDemand) try { ok = PackCheck.code(this, Pack.read(new File(g.packDir)), new File(g.gameDir)); } catch (IOException e) { ok = null; }
-            Boolean code = ok;
-            boolean own = Boolean.FALSE.equals(ok) && Ondevice.ownPack(new File(g.gameDir), new File(g.packDir), g.titleId);   // the app's own pack, its code from older tools
+            boolean code = problem == null || problem.onDemand;
             boolean auto = problem != null && problem.shadersOnly && problem.prepare;
             boolean dump = auto && Ondevice.isDump(new File(g.gameDir));   // here, off the main thread: a .nup is opened to say (Nup.onOpen's red line on the main thread)
             runOnUiThread(() -> {
-                if (info.getParent() == null) return;
+                if (info.getParent() == null) { checked(ti); return; }
+                checksShown.remove(ti);   // the state below is the game's own
                 // An APK update's new shaders: made in the background with no question when the pack's older library is one the delta manifest knows (Ondevice.autoUpdate)
                 if (auto) Ondevice.autoUpdate(this, new File(g.gameDir), new File(g.packDir), g.titleId, dump);
                 if (problem == null) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);
@@ -2202,25 +2262,39 @@ public final class MainActivity extends Activity {
                     st.setContentDescription(play.label.getText() + ": " + st.getText());
                 }
                 overlay(ti);   // the buttons under the row follow what the check found
-                if (!Boolean.FALSE.equals(code)) return;
-                // The app's own pack whose code older tools made (an APK update changed the rewriter or the profile's patches): updated in the background, no question;
-                // the card says so like a shader update. Play stays on: the new code is swapped in only when the rewrite is complete
-                if (own) {
-                    if (Ondevice.autoCodeUpdate(this, new File(g.gameDir), new File(g.packDir))) {
-                        state(st, Tx.s(R.string.home_ready_updating_game_code), R.color.bn_leaf, ST_SOFT | ST_WORKING);
-                        updating.put(st, g); updateTick();
-                        ti.update = null;
-                    } else {
-                        boolean stopped = Ondevice.codeUpdateTried(new File(g.gameDir)) && !Ondevice.busy(this);   // started this run and the code is still not new (stopped, failed): nothing starts it again by itself
-                        state(st, Tx.s(stopped ? R.string.home_ready_game_code_update_stopped : R.string.home_ready_game_code_update_waits), stopped ? R.color.bn_accent : R.color.bn_leaf, ST_SOFT);
-                        // a tap runs Prepare again either way (it asks first): the chip may wait for a game or a job that is stuck, and a chip that does nothing when tapped is the report this answers
-                        ti.update = () -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), true); };
-                    }
-                    return;
-                }
-                // A pack whose code other tools made shows nothing: it usually runs; the game page offers the update
+                if (!code) { checked(ti); return; }
+                checking(ti);
+                Background.CODE.add(ti, () -> codeCheck(g, st, info, ti));
             });
-        }, "nx-pack-check").start();
+        });
+    }
+
+    /** The second part of a card's check: whether the pack's code is this app version's */
+    private void codeCheck(Game g, TextView st, LinearLayout info, TileInfo ti) {
+        Boolean ok = null;
+        try { ok = PackCheck.code(this, Pack.read(new File(g.packDir)), new File(g.gameDir)); } catch (IOException e) { ok = null; }
+        boolean old = Boolean.FALSE.equals(ok);
+        boolean own = old && Ondevice.ownPack(new File(g.gameDir), new File(g.packDir), g.titleId);   // the app's own pack, its code from older tools
+        runOnUiThread(() -> {
+            checked(ti);
+            if (info.getParent() == null || !old) return;
+            // The app's own pack whose code older tools made (an APK update changed the rewriter or the profile's patches): updated in the background, no question;
+            // the card says so like a shader update. Play stays on: the new code is swapped in only when the rewrite is complete
+            if (own) {
+                if (Ondevice.autoCodeUpdate(this, new File(g.gameDir), new File(g.packDir))) {
+                    state(st, Tx.s(R.string.home_ready_updating_game_code), R.color.bn_leaf, ST_SOFT | ST_WORKING);
+                    updating.put(st, g); updateTick();
+                    ti.update = null;
+                } else {
+                    boolean stopped = Ondevice.codeUpdateTried(new File(g.gameDir)) && !Ondevice.busy(this);   // started this run and the code is still not new (stopped, failed): nothing starts it again by itself
+                    state(st, Tx.s(stopped ? R.string.home_ready_game_code_update_stopped : R.string.home_ready_game_code_update_waits), stopped ? R.color.bn_accent : R.color.bn_leaf, ST_SOFT);
+                    // a tap runs Prepare again either way (it asks first): the chip may wait for a game or a job that is stuck, and a chip that does nothing when tapped is the report this answers
+                    ti.update = () -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), true); };
+                }
+                overlay(ti);
+            }
+            // A pack whose code other tools made shows nothing: it usually runs; the game page offers the update
+        });
     }
 
     /** The game's Manage sheet, also from its progress card while it is being prepared (Ondevice) */

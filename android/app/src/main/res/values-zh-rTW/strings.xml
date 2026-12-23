@@ -972,6 +972,7 @@
     <string name="prepare_step_translating_shaders">轉換著色器</string>
     <string name="prepare_step_finishing_the_pack">收尾</string>
     <string name="home_checking">檢查中…</string>
+    <string name="home_checking_games">正在檢查遊戲：%1$d/%2$d</string>
     <string name="home_preparing">正在配置…</string>
     <string name="home_ready_shader_update_waits">更新正在等待另一個遊戲</string>
     <string name="home_ready_shader_update_starting">更新即將開始</string>

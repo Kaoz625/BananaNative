@@ -1031,6 +1031,7 @@
     <string name="prepare_step_finishing_the_pack">Finishing</string>
     <!-- tile states -->
     <string name="home_checking">Checking…</string>
+    <string name="home_checking_games">Checking games: %1$d of %2$d</string>
     <string name="home_preparing">Setting up…</string>
     <string name="home_ready_shader_update_waits">Update waits for the other game</string>
     <string name="home_ready_shader_update_starting">Update starts soon</string>

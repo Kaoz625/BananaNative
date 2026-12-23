@@ -984,6 +984,7 @@
     <string name="prepare_step_translating_shaders">Переклад шейдерів</string>
     <string name="prepare_step_finishing_the_pack">Завершення</string>
     <string name="home_checking">Перевірка…</string>
+    <string name="home_checking_games">Перевірка ігор: %1$d з %2$d</string>
     <string name="home_preparing">Налаштування…</string>
     <string name="home_ready_shader_update_waits">Оновлення чекає на іншу гру</string>
     <string name="home_ready_shader_update_starting">Оновлення скоро почнеться</string>
