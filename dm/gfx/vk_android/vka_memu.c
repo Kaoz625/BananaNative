@@ -11,6 +11,7 @@
 #include "vka.h"
 #include "vka_memu.h"
 #include "vka_memu_abi.h"
+#include "vka_memu_order.h"
 #include "vka_memu_helpers_spv.h"
 #include "vka_spvpatch.h"
 #include <stdio.h>
@@ -162,11 +163,13 @@ int vka_memu_vs_feeds(vka_shader *vs, vka_shader *fs) {
 }
 
 // ---------- The arena ----------
-// One per submission in flight: taken at the submission's first emulated batch (its counter cleared in the command buffer), given the submission's fence at its commit
+// One per submission in flight: taken at the submission's first emulated batch (its feedback cleared in the command buffer), given the submission's fence at its commit
 // (vka_memu_retire), free again once that fence is done. Its control words are host-visible: before reuse, the most the last submission asked for is read, and an arena
 // that was too small is made again larger (to DM_VK_MESH_EMU_MB, default 256 MiB; it starts at 16 MiB)
 enum { NARENA = 6 };
 typedef struct { VkBuffer buf, ctl; VkDeviceMemory mem, cmem; volatile uint32_t *cp; uint32_t words; uint64_t fence; int used; } arena;
+static int g_batch_limit = VKA_MEMU_ORDER_MAX;
+int vka_memu_batch_limit(void) { return g_batch_limit; }
 static arena g_ar[NARENA]; static int g_cur = -1;
 static void arena_free(arena *a) {
     if (a->buf) { vk.vkDestroyBuffer(V.dev, a->buf, NULL); vk.vkFreeMemory(V.dev, a->mem, NULL); }
@@ -189,7 +192,7 @@ static int arena_make(arena *a, uint32_t words) {
         VkMemoryAllocateInfo ci2 = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = t}; void *p = NULL;
         if (t == UINT32_MAX || vk.vkAllocateMemory(V.dev, &ci2, NULL, &a->cmem) || vk.vkBindBufferMemory(V.dev, a->ctl, a->cmem, 0) || vk.vkMapMemory(V.dev, a->cmem, 0, VK_WHOLE_SIZE, 0, &p)) {
             if (a->cmem) vk.vkFreeMemory(V.dev, a->cmem, NULL); vk.vkDestroyBuffer(V.dev, a->ctl, NULL); a->ctl = VK_NULL_HANDLE; a->cmem = VK_NULL_HANDLE; arena_free(a); return 0; }
-        a->cp = p; a->cp[VKA_MEMU_CTL_COUNTER] = a->cp[VKA_MEMU_CTL_ASKED] = 0;
+        a->cp = p; a->cp[VKA_MEMU_CTL_OVERFLOW] = a->cp[VKA_MEMU_CTL_ASKED] = 0;
     }
     return 1;
 }
@@ -211,11 +214,18 @@ int vka_memu_arena(VkCommandBuffer cb, VkBuffer *buf, VkBuffer *ctl, uint32_t *c
         if (maxw < want) want = maxw;
         if (a->buf && a->cp && a->cp[VKA_MEMU_CTL_ASKED] > a->words && a->words < maxw) {   // the last submission asked for more: larger, up to the limit
             uint64_t asked = a->cp[VKA_MEMU_CTL_ASKED], w = a->words; while (w < asked && w < maxw) w *= 2; if (w > maxw) w = maxw;
-            VLOG("mesh draws through compute: a submission asked for %.1f MiB of arena, it had %.1f: now %.1f MiB (DM_VK_MESH_EMU_MB=%u at most)", asked / 262144.0, a->words / 262144.0, w / 262144.0, maxw >> 18);
+            VLOG("mesh draws through compute: a batch asked for %.1f MiB of arena, it had %.1f: now %.1f MiB (DM_VK_MESH_EMU_MB=%u at most)", asked / 262144.0, a->words / 262144.0, w / 262144.0, maxw >> 18);
             arena_free(a); want = (uint32_t)w;
-        } else if (a->buf && a->cp && a->cp[VKA_MEMU_CTL_ASKED] > a->words) VRED_ONCE("mesh draws through compute: a submission asked for %.1f MiB of arena, more than DM_VK_MESH_EMU_MB=%u: some mesh workgroups were not drawn",
-                                                                                    a->cp[VKA_MEMU_CTL_ASKED] / 262144.0, maxw >> 18);
-        else if (a->buf) want = a->words;
+        } else if (a->buf && a->cp && a->cp[VKA_MEMU_CTL_ASKED] > a->words) {
+            int limit = vka_memu_next_limit(g_batch_limit, a->cp[VKA_MEMU_CTL_OVERFLOW]);
+            if (limit < g_batch_limit) {
+                VLOG("mesh draws through compute: %u draws exceeded the %u MiB arena, limiting batches to %d draws",
+                     ~a->cp[VKA_MEMU_CTL_OVERFLOW], a->words >> 18, limit);
+                g_batch_limit = limit;
+            }
+            VRED_ONCE("mesh draws through compute: a batch asked for %.1f MiB of arena, more than the %u MiB limit: some mesh workgroups were not drawn",
+                      a->cp[VKA_MEMU_CTL_ASKED] / 262144.0, a->words >> 18);
+        }
         if (!a->buf && !arena_make(a, want)) { VRED_ONCE("mesh draws through compute: no arena of %.0f MiB; the mesh draws are skipped", want / 262144.0); return 0; }
         a->used = 1; g_cur = k;
         vk.vkCmdFillBuffer(cb, a->ctl, 0, 64, 0);   // (outside a pass; the batch's barrier after it)

@@ -10,7 +10,7 @@
 // (and copies an indirect draw's {count, first} into COUNT / FIRST on the GPU), the setup pass and the distribution pass fill the "out" words; the record's
 // dispatch and draw words are the arguments of the draw's vkCmdDispatchIndirect and vkCmdDraw[Indexed]Indirect.
 // The arena (one device-local buffer per submission, vka_memu.c) holds every draw's task payloads, task mesh-workgroup counts (then their offsets), vertices and
-// primitives; its words are handed out by the counter in the arena's control buffer (word 0; word 1 the most ever asked, for the host to grow the arena).
+// primitives; each batch reuses the storage after its opening barrier. Only demand feedback survives until the submission fence.
 //
 // This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software
 // Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but
@@ -41,11 +41,13 @@
 #define VKA_MEMU_R_PBASE 26       // out: arena word of the primitive region (an indexed draw's index buffer: firstIndex)
 #define VKA_MEMU_R_WANT 27        // out: mesh workgroups asked for, before the arena's room cut them
 
+#define VKA_MEMU_R_CURSOR 28      // first record only: arena words allocated in this batch (host initializes to zero)
+
 #define VKA_MEMU_F_TASK 1         // a task program runs first (its mesh workgroups found by the distribution pass)
 #define VKA_MEMU_F_INDEXED 2      // indexed triangles: the vertex and index regions apart, the indices the arena's vertex numbers (VBASE / VW + workgroup x MAXV + v)
 #define VKA_MEMU_F_INTERLEAVED 4  // one slot of VSTRIDE words per mesh workgroup (vertices, then primitives), its base a multiple of the slot: the vertex shader finds it from VertexIndex
 
-#define VKA_MEMU_CTL_COUNTER 0    // control buffer words: the arena words handed out in this submission
+#define VKA_MEMU_CTL_OVERFLOW 0   // largest bitwise complement of an overflowing multi-draw batch size
 #define VKA_MEMU_CTL_ASKED 1      // the most the counter would have reached (the room asked for)
 
 // Set 0 bindings of the converted modules and of the generated vertex shaders: past every stage range the library uses (compute takes range 0, task 1, mesh 0)
