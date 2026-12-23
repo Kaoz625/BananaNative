@@ -127,7 +127,10 @@ static void ui_viewport(uint64_t *r, int has_lr) {
     }
 }
 
-// Kind 6: ml::LayoutRenderer::bindTarget entry (main+0x1175060, x0 = LayoutRenderer)
+// Kind 6: ml::LayoutRenderer::bindTarget entry (main+0x1175060, x0 = LayoutRenderer).
+// bindTarget (0x1175050..0x117510c) never reads LR_OFF_RT (+0x438): unless LR_MRT != 0 && LR_MRT_ONLY == 1 it always binds the main screen target [x19,#0x530]
+// (and caller 0x1174fd0 calls bl 0x1175050 at 0x1174fe8 to restore [x19,#0x530] before clearing LR_OFF_RT at 0x1175000). Offscreen targets are bound directly at
+// 0x1175110..0x117519c without calling bindTarget, so LR_OFF_RT must not suppress centering here.
 static void ui_bind_in(uint64_t *r) {
     if (!aspect()) return;
     uint64_t lr = r[0];
@@ -138,14 +141,15 @@ static void ui_bind_in(uint64_t *r) {
     t_ui_bind = (!mrt || mrt_only != 1) ? 1 : 0;
 }
 
-// Kind 9: ml::LayoutRenderer::bindMainTarget tail-call (main+0x1175b60, x0 = LayoutRenderer)
+// Kind 9: ml::LayoutRenderer::bindMainTarget tail-call (main+0x1175b60, x0 = LayoutRenderer).
+// Selects [x0,#0x530] when LR_OFF_RT == 0 or LR_OFF_RT otherwise (`csel x0, x10, x9, eq` at 0x1175b70); explicitly clears t_ui_bind when LR_OFF_RT != 0.
 static void ui_bind_tail(uint64_t *r) {
     if (!aspect()) return;
     uint64_t lr = r[0];
     if (!lr || (lr & 3)) return;
     uint64_t off_rt = 0;
     memcpy(&off_rt, (void *)(uintptr_t)(lr + LR_OFF_RT), 8);
-    if (!off_rt) t_ui_bind = 2;   // one-shot: consumed by SetViewport inside the tail-called SetRenderTargets
+    t_ui_bind = off_rt ? 0 : 2;   // one-shot on screen target; explicitly clear for offscreen target
 }
 
 // Kind 8: SetViewport (main+0xfbbabc, ldp s0, s1, [x0]): squeezes {x, y, w, h} at [x0] when called from LayoutRenderer target bind

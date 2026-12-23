@@ -198,6 +198,26 @@ static void ui_case(int which) {
     callbacks[OBS_XC3_WIDE](r, 8 << 5);
     assert(vp[0] == 0.0f && vp[1] == 0.0f && vp[2] == 2560.0f && vp[3] == 1440.0f);
 
+    // Kind 6 -> 8 with LR_OFF_RT != 0 (0x1174fd0 restores [x19,#0x530] via bindTarget before clearing LR_OFF_RT at 0x1175000): centers
+    memset(lr, 0, sizeof lr);
+    memcpy(lr + LR_OFF_RT, &off_rt, 8);
+    memset(r, 0, sizeof r); r[0] = (uintptr_t)lr;
+    callbacks[OBS_XC3_WIDE](r, 6 << 5);
+    vp[0] = 0.0f; vp[1] = 0.0f; vp[2] = 1920.0f; vp[3] = 1080.0f;
+    memset(r, 0, sizeof r); r[0] = (uintptr_t)vp;
+    callbacks[OBS_XC3_WIDE](r, 8 << 5);
+    if (!on) assert(vp[0] == 0.0f && vp[1] == 0.0f && vp[2] == 1920.0f && vp[3] == 1080.0f);
+    else if (A > K169) assert(vp[0] > 0.0f && vp[2] < 1920.0f && vp[1] == 0.0f && vp[3] == 1080.0f);
+    else assert(vp[1] > 0.0f && vp[3] < 1080.0f && vp[0] == 0.0f && vp[2] == 1920.0f);
+
+    // Kind 6 -> 9 -> 8 with LR_OFF_RT != 0: ui_bind_tail explicitly clears any prior t_ui_bind so SetViewport stays untouched
+    memset(r, 0, sizeof r); r[0] = (uintptr_t)lr;
+    callbacks[OBS_XC3_WIDE](r, 9 << 5);
+    vp[0] = 0.0f; vp[1] = 0.0f; vp[2] = 1920.0f; vp[3] = 1080.0f;
+    memset(r, 0, sizeof r); r[0] = (uintptr_t)vp;
+    callbacks[OBS_XC3_WIDE](r, 8 << 5);
+    assert(vp[0] == 0.0f && vp[1] == 0.0f && vp[2] == 1920.0f && vp[3] == 1080.0f);
+
     // Negative parameter and null pointers ignored
     memset(r, 0, sizeof r);
     callbacks[OBS_XC3_WIDE](r, -1);
