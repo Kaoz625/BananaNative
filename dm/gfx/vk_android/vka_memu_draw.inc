@@ -19,7 +19,7 @@
 #include "vka_memu_order.h"
 enum { MEMU_MAX = VKA_MEMU_ORDER_MAX };
 typedef struct { int ok, rec, indexed, points; vka_shader *vs, *ts, *ms, *tcs, *mcs; vka_layout tl, ml; VkPipeline tp, mp; } memu_ent;
-static struct { int live, ntask, bars; vka_memu_order o; memu_ent e[MEMU_MAX]; uint16_t bar[MEMU_MAX]; vka_span rec; VkBuffer arena, ctl; uint32_t cap, bound; } MB;
+static struct { int live, ntask, bars; vka_memu_order o; memu_ent e[MEMU_MAX]; uint16_t bar[MEMU_MAX]; vka_span rec; VkDescriptorSet set; VkBuffer arena, ctl; uint32_t cap, bound; } MB;
 static memu_ent *g_memu_cur;
 uint64_t vka_memu_n_cross, vka_memu_n_dropped, vka_memu_n_nbar;   // entries made past a game barrier, entries dropped at a barrier not taken in the pass, the batches' own barriers
 // A task or mesh shader whose compute may run before draws that came before a game barrier in the pass: it writes no memory (those draws may read what it overwrites)
@@ -74,13 +74,23 @@ static int memu_dispatch(const vka_dstate *d, int st, vka_shader *cs, const vka_
 }
 // A helper pass over the batch's records (setup: one invocation each; distribution: one workgroup each)
 static int memu_helper(int dist) {
-    VkPipeline ps, pd; VkPipelineLayout pl; if (!vka_memu_helpers(&ps, &pd, &pl)) return 0;
+    VkPipeline ps, pd; VkPipelineLayout pl; VkDescriptorSetLayout sl; if (!vka_memu_helpers(&ps, &pd, &pl, &sl)) return 0;
     VkDescriptorBufferInfo bi[3] = {{MB.rec.buf, MB.rec.off, (VkDeviceSize)MEMU_MAX * VKA_MEMU_REC_WORDS * 4}, {MB.ctl, 0, 64}, {MB.arena, 0, VK_WHOLE_SIZE}};
     VkWriteDescriptorSet w[3];
     for (uint32_t i = 0; i < 3; i++) w[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bi[i]};
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, dist ? pd : ps);
-    vk.vkCmdPushDescriptorSetKHR(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 3, w);
-    g_pd[1].n = 0;   // (another layout's push: the replay's last compute push is forgotten)
+    if (sl) {
+        // The two passes use the same buffers. Allocate once during setup,
+        // then bind the same immutable set again after the task dispatches.
+        if (!dist) {
+            MB.set = vka_draw_set_alloc(sl);
+            if (!MB.set) return 0;
+            for (int i = 0; i < 3; i++) w[i].dstSet = MB.set;
+            vk.vkUpdateDescriptorSets(V.dev, 3, w, 0, NULL);
+        }
+        vk.vkCmdBindDescriptorSets(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &MB.set, 0, NULL);
+    } else vk.vkCmdPushDescriptorSetKHR(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 3, w);
+    g_pd[1].n = 0;   // (another layout bound: forget the replay's last compute push)
     uint32_t pc[4] = {0, (uint32_t)MB.o.n, MB.cap, 0};
     vk.vkCmdPushConstants(g_cb, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, pc);
     vk.vkCmdDispatch(g_cb, dist ? (uint32_t)MB.o.n : ((uint32_t)MB.o.n + 63) / 64, 1, 1);
@@ -156,7 +166,7 @@ int vka_memu_batch(int phase, const vka_dstate *d, const p_draw *dw, const uint8
         }
         vka_barrier(g_cb);
         if (!memu_helper(0)) {
-            // Neither helper pipeline exists. Keep the entries for replay to
+            // Helper setup failed. Keep the entries for replay to
             // consume without ever reading their unwritten indirect arguments.
             for (int i = 0; i < MB.o.n; i++) MB.e[i].ok = 0;
             MB.live = -1;

@@ -313,14 +313,17 @@ void vka_memu_retire(uint64_t fence) {
 }
 
 // ---------- The helper passes ----------
-int vka_memu_helpers(VkPipeline *setup, VkPipeline *dist, VkPipelineLayout *layout) {
-    static int state; static VkPipeline ps, pd; static VkPipelineLayout pl;
+int vka_memu_helpers(VkPipeline *setup, VkPipeline *dist, VkPipelineLayout *layout, VkDescriptorSetLayout *set_layout) {
+    static VkDescriptorSetLayout sl; static int state, push; static VkPipeline ps, pd; static VkPipelineLayout pl;
     if (!state) {
         state = -1;
         VkDescriptorSetLayoutBinding b[3]; for (uint32_t i = 0; i < 3; i++) b[i] = (VkDescriptorSetLayoutBinding){i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL};
-        VkDescriptorSetLayoutCreateInfo li = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR, .bindingCount = 3, .pBindings = b};
-        VkDescriptorSetLayout sl; VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
-        if (!V.push_desc || vk.vkCreateDescriptorSetLayout(V.dev, &li, NULL, &sl)) { VRED("mesh draws through compute: no push descriptors for the helper passes; the mesh draws are skipped"); return 0; }
+        // Match the draw layouts. On Qualcomm 512.676 pushed helper bindings
+        // can read unrelated words for the record or task counts.
+        push = V.push_desc && V.max_push >= 3 && VKA_ENV("DM_VK_PUSH_DRAW", !V.qcom_old);
+        VkDescriptorSetLayoutCreateInfo li = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = push ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0, .bindingCount = 3, .pBindings = b};
+        VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
+        if (vk.vkCreateDescriptorSetLayout(V.dev, &li, NULL, &sl)) { VRED("mesh draws through compute: cannot create the helper descriptor layout; the mesh draws are skipped"); return 0; }
         VkPipelineLayoutCreateInfo pi = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &sl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
         if (vk.vkCreatePipelineLayout(V.dev, &pi, NULL, &pl)) return 0;
         const uint32_t *code[2] = {SPV_MEMU_SETUP, SPV_MEMU_DIST}; size_t len[2] = {sizeof SPV_MEMU_SETUP, sizeof SPV_MEMU_DIST}; VkPipeline *out[2] = {&ps, &pd};
@@ -333,7 +336,7 @@ int vka_memu_helpers(VkPipeline *setup, VkPipeline *dist, VkPipelineLayout *layo
         state = 1;
     }
     if (state < 0) return 0;
-    *setup = ps; *dist = pd; *layout = pl; return 1;
+    *setup = ps; *dist = pd; *layout = pl; *set_layout = push ? VK_NULL_HANDLE : sl; return 1;
 }
 void vka_memu_stats(char *b, size_t n) {
     static uint64_t b0, d0, s0, k0, c0, x0, r0;
