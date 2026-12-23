@@ -279,6 +279,24 @@ adb shell 'f=/sdcard/Android/data/dev.nxnative.android/files/env.txt; printf "DM
 
 Start from a fresh copy of the seed save ([Saves](#saves)). Measured on the PNM-N49 (2026-11-02, `am start` to the mark): 49.2 s with `DM_KEYS=15:A*38/2`, 44.7, 49.3 and 50.4 s with `DM_FASTBOOT=1`. The presses take about 3 s off the time from the first present to the level load (23.2 s → 20.2-20.5 s); the run-to-run spread of the rest is as large. What is left is the game's ([the game's note](../dm/games/040074A01BF12000/README.md#boot-android)): the first present 6-9 s after start, the autosave notice before the title (about 15 s, takes no input), the title and the save's menus (about 4 s) and the level load (18-21 s, 0 new pipelines; `DM_FS=1`'s `[fs]` lines put the host's open and read time at about 3 s of it)
 
+### Prewarm regression checks
+
+Use the test app with the same game build, fresh copies of the same seed save, input script, driver, graphics settings and starting cache for both runs. Keep system and Turnip results separate. For a cold test, start each run with a new `DM_VK_PCACHE` path. For a repeat test, copy the same cache, stamp, keys and timing history to each new path. Keep each run's files in the game's work folder. Leave `DM_VK_PREWARM_LEARN` on. To include large allocation samples on older Qualcomm drivers, set `DM_VK_PREWARM_WHY` high enough for both scenes.
+
+Run the optional memory monitor in another terminal before launching the game. It reads the test process and exits when the process ends or the timeout expires. It creates a new file and refuses to replace an old one.
+
+```sh
+python3 dm/tools/prewarm_bench.py --record-memory "$work/before.ram" --timeout 300
+```
+
+Save the game log beside it as `before.log`, then repeat with `after.ram` and `after.log`. Compare the two runs at an exact 300-frame checkpoint. Repeat `--pair` for more games and drivers. With `--device`, pass log basenames from the test app instead of local paths.
+
+```sh
+python3 dm/tools/prewarm_bench.py --pair "$work/before.log" "$work/after.log" --frame 1800 --max-extra-stalls 0
+```
+
+Each JSON line compares the chosen frame or the last common checkpoint. Missing checkpoints, different title IDs or driver IDs and versions, pipeline failures in the second run, and increases above the selected combined graphics and compute stall allowance give a nonzero exit. Confirm the build, cache and scene separately. Check request counts, since a different route can change the number of lookups. The frame rate and GPU time come from the last pace interval. Audio counts cover complete callback reports, including the first report which may overlap startup. The memory peaks span the entire sampled process. KGSL can include concurrent work and may be unavailable. A missing measurement is not a zero. On older Qualcomm drivers, compare `retired` with `rebuilds` (returning requests). The subsets `quick_rebuilds` (within eight frames of retirement), `critical_rebuilds` (retired below 2 GiB available) and `large_rebuilds` (previously observed large allocation) overlap. These counters do not depend on allocation log sampling.
+
 ## Live control
 
 While the game runs, an agent can change the replay's switches, take screenshots and read frame statistics without restarting it: the launcher sets `DM_CTL=<app files>/ctl.txt` (`/sdcard/Android/data/dev.nxnative.android/files/ctl.txt`), the host reads each line appended to it within 100 ms (`dm/host/hle_hid.c`, the Mac's `DM_CTL`; on Android it starts at the file's end, so an old run's lines are not replayed), and `android/tools/nxctl.sh` appends a line with adb and prints the log lines that answer it (`[vk] ctl: …`):
