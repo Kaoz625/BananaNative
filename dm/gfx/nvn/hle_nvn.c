@@ -1753,7 +1753,7 @@ NVN(nvnCommandBufferCopyCommands, void, NVNcommandBuffer *c, int n, const NVNcom
 }
 static size_t rec_expand(const uint8_t *rec_, uint8_t *out);
 // A block of canonical records the host builds from control lists (rec_linear): grows by doubling
-typedef struct { uint8_t *buf; size_t n, cap; } linear_rec_block;
+typedef struct { uint8_t *buf; size_t n, cap; nvn_cmdindex *sync; } linear_rec_block;
 __attribute__((noinline)) static void rec_grow(linear_rec_block *b, size_t m) {
     size_t cap = b->cap ? b->cap : 4096; while (cap < b->n + m) cap *= 2;
     uint8_t *nb = realloc(b->buf, cap); if (!nb) die("NVN command list: out of memory for a linear copy");
@@ -1823,6 +1823,9 @@ static void rec_linear(linear_rec_block *b, uint64_t handle) {
         const uint8_t *p = ctl_addr(v), *pe = p + ctl_chunk_bytes(v), *run = p;   // [run, p): records not copied yet
         for (;;) {
             int ok = nvn_piece_record((const void *)(uintptr_t)handle, v, p, pe, &h);
+            // Calls are already flattened. Include bytes still waiting for the bulk copy.
+            if (ok && b->sync && (h.op == OP_FENCE_SYNC || h.op == OP_WAIT_SYNC || h.op == OP_WAIT_EVENT || h.op == OP_SIGNAL_EVENT))
+                nvn_sync_add(b->sync, b->n + (size_t)(p - run));
             if (ok && !rec_compact(h.op) && h.op != OP_AS_BUILD) { p += h.size; continue; }
             if (p > run) memcpy(rec_room(b, (size_t)(p - run)), run, (size_t)(p - run));
             if (!ok) break;
@@ -2437,7 +2440,7 @@ void dm_gfx_suspend(int on) {
 // game goes on); a backend that replays within mtl_sub_commit leaves it to be freed here.
 // The block starts at the size recent submissions took (g_rec_hint: the largest, falling by a sixteenth per submission when they shrink), so a submission like the last one fills
 // it without growing it: grown from 4 KB by doubling, Xenoblade Chronicles X's 700 KB took 9 reallocs a frame
-__attribute__((weak)) int mtl_sub_keep(void *block) { (void)block; return 0; }
+__attribute__((weak)) int mtl_sub_keep(void *block, const nvn_cmdindex *index) { (void)block; (void)index; return 0; }
 static size_t g_rec_hint;   // (under g_sub_mu)
 // Recycled canonical command-list buffers: avoids per-submission 500-700 KB mmap/munmap churn in Scudo
 enum { REC_POOL_N = 8 };
@@ -2495,6 +2498,11 @@ NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h)
     gfx_enter();
     uint64_t t0 = now_ns(), c0 = plat_clock_ns(CLOCK_THREAD_CPUTIME_ID), i0, y0, s0 = thr_sys_ns(); thr_counts(&i0, &y0);
     linear_rec_block blk = {0}; uint64_t lh_[16], *lh = n <= 16 ? lh_ : malloc(sizeof *lh * (size_t)n);
+#if defined(__ANDROID__) || defined(__linux__)
+    // Queue submits hold g_sub_mu through commit. Keep the offset array off small guest stacks.
+    static nvn_cmdindex sync;
+    sync.n = 0; blk.sync = &sync;
+#endif
     if (!lh) die("NVN submit: out of memory for %d handles", n);
     if (g_rec_hint) blk.buf = rec_blk_take(g_rec_hint, &blk.cap);
     for (int i = 0; i < n; i++) {   // offsets first: the block moves while it grows
@@ -2513,7 +2521,7 @@ NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h)
     mtl_sub_index(lh, n);
     for (int i = 0; i < n; i++) { mtl_exec_rest(lh + i + 1, n - i - 1); mtl_exec((const uint8_t *)(uintptr_t)lh[i]); }
     mtl_exec_rest(NULL, 0);
-    int kept = blk.buf && mtl_sub_keep(blk.buf);
+    int kept = blk.buf && mtl_sub_keep(blk.buf, blk.sync);
     mtl_sub_commit();
     if (!kept) nvn_rec_blk_free(blk.buf);
     if (lh != lh_) free(lh);

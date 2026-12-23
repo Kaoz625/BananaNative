@@ -1012,3 +1012,10 @@ Games read this count as a position in their own command memory and size their h
 - **Cause:** The flush registry followed Finalize calls while Vulkan tracks the lifetime of the original serial.
 - **Fix:** Share one release path, check the ownership result and remove the serial after dropping the backend lock. Keep the range index and linear fallback consistent.
 - **Found on:** Dragon Ball Sparking! ZERO upstream. Tested with copied objects and repeated initialization.
+
+### Vulkan submission walks all draws to find synchronization records
+
+- **Symptom:** A submit spends CPU time revisiting draws after flattening the command lists.
+- **Cause:** Fence assignment and wait snapshots require the synchronization records in replay order. The worker searched every submitted record to find them.
+- **Fix:** Record their byte offsets during flattening, including pending bulk copies. The offsets survive reallocations and apply only to this submission. Walk the lists normally for captures without an index or submissions with more than 128 synchronization records.
+- **Found on:** Pokémon Legends Z-A in [Peanuts Native #3787](https://github.com/igawa6/peanuts-native/pull/3787).

@@ -698,8 +698,9 @@ $(B)/t_android_tiledwb: t_android_tiledwb.c $(VKA)/vka_twbtgt.h | $(B)
 run: $(B)/t_android_tiledwb
 run: nvn-replay-storage
 .PHONY: nvn-replay-storage
-nvn-replay-storage: $(B)/t_nvn_cmdarena $(B)/t_android_texcontent
+nvn-replay-storage: $(B)/t_nvn_cmdindex $(B)/t_nvn_cmdarena $(B)/t_android_texcontent
 	$(B)/t_nvn_cmdarena
+	$(B)/t_nvn_cmdindex
 	$(B)/t_android_texcontent
 $(B)/t_nvn_cmdarena: t_nvn_cmdarena.c ../../gfx/nvn/nvn_cmdarena.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -o $@ $<
@@ -1023,3 +1024,6 @@ threadname: $(B)/t_android_thread_name
 run: threadname
 $(B)/t_android_thread_name: t_android_thread_name.c ../plat/plat_thread_name.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_thread_name.c -lpthread
+
+$(B)/t_nvn_cmdindex: t_nvn_cmdindex.c ../../gfx/nvn/nvn_cmdindex.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ $<
