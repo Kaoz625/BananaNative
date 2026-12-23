@@ -1176,6 +1176,7 @@
     <string name="prepare_a_game">لعبة</string>
     <string name="prepare_simulated">" (محاكاة)"</string>
     <string name="prepare_starting">جارٍ البدء…</string>
+    <string name="prepare_empty_block">يحتوي %1$s على كتلة مضغوطة تالفة. أعد نسخ اللعبة أو استخراجها، ثم استوردها مجددًا.</string>
     <string name="prepare_decoder_failed">تعذّر على وحدة فك الترميز في اللعبة فك بعض أرشيفات المظللات. اضغط على إعادة المحاولة. يظهر خطأ فك الترميز في التفاصيل.</string>
     <string name="prepare_tool_stalled">توقفت التهيئة عن إحراز تقدم.</string>
     <string name="prepare_step_log_detail">راجع سجل الخطوة للتفاصيل.</string>

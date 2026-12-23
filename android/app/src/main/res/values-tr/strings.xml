@@ -1148,6 +1148,7 @@
     <string name="prepare_a_game">bir oyun</string>
     <string name="prepare_simulated">" (simüle)"</string>
     <string name="prepare_starting">Başlıyor…</string>
+    <string name="prepare_empty_block">%1$s hasarlı bir sıkıştırılmış blok içeriyor. Oyunu yeniden kopyalayın veya dökümünü alın, ardından tekrar içe aktarın.</string>
     <string name="prepare_decoder_failed">Oyunun kod çözücüsü bazı gölgelendirici arşivlerini açamadı. Yeniden dene’ye dokun. Kod çözücü hatası Ayrıntılar’da yer alır.</string>
     <string name="prepare_tool_stalled">Kurulum ilerlemeyi durdurdu.</string>
     <string name="prepare_step_log_detail">Ayrıntılar için adım günlüğüne bak.</string>

@@ -14,6 +14,17 @@ import java.util.regex.Pattern;
 final class PrepareText {
     private PrepareText() {}
 
+    /** A split log names the container and sometimes an internal member after a hash. */
+    static String damagedContainer(String skipped) {
+        int end = skipped.indexOf(": the game file is damaged: a compressed block");
+        if (end <= 0) return null;
+        int member = skipped.indexOf('#');
+        if (member >= 0 && member < end) end = member;
+        String file = skipped.substring(0, end);
+        int slash = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'));
+        return slash + 1 == end ? null : file.substring(slash + 1);
+    }
+
     /**
      * What a failed job's card offers: run the step again, go on with the check relaxed (Job "try_anyway"), nothing (this app cannot do it), or another app build
      * (this build is broken: no Retry; the release app offers Check for updates)

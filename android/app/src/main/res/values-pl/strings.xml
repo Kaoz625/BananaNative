@@ -1162,6 +1162,7 @@
     <string name="prepare_a_game">gra</string>
     <string name="prepare_simulated">" (symulacja)"</string>
     <string name="prepare_starting">Uruchamianie…</string>
+    <string name="prepare_empty_block">Plik %1$s zawiera uszkodzony blok skompresowanych danych. Ponownie skopiuj grę lub wykonaj jej zrzut, a następnie zaimportuj ją ponownie.</string>
     <string name="prepare_decoder_failed">Dekoder gry nie rozpakował części archiwów shaderów. Dotknij Spróbuj ponownie. Błąd dekodera znajdziesz w szczegółach.</string>
     <string name="prepare_tool_stalled">Konfiguracja przestała robić postępy.</string>
     <string name="prepare_step_log_detail">Szczegóły znajdują się w dzienniku tego etapu.</string>

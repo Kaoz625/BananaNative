@@ -1141,6 +1141,7 @@
     <string name="prepare_a_game">一个游戏</string>
     <string name="prepare_simulated">（模拟）</string>
     <string name="prepare_starting">正在开始…</string>
+    <string name="prepare_empty_block">%1$s 中有损坏的压缩块。请重新复制或转储游戏，然后再次导入。</string>
     <string name="prepare_decoder_failed">游戏的解码器无法解包部分着色器归档。请点按重试。解码器错误见详情。</string>
     <string name="prepare_tool_stalled">配置已停止推进。</string>
     <string name="prepare_step_log_detail">详情请参阅该步骤的日志。</string>

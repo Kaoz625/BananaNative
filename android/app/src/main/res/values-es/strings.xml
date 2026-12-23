@@ -1155,6 +1155,7 @@
     <string name="prepare_a_game">un juego</string>
     <string name="prepare_simulated">" (simulado)"</string>
     <string name="prepare_starting">Iniciando…</string>
+    <string name="prepare_empty_block">%1$s contiene un bloque comprimido dañado. Vuelve a copiar o volcar el juego y luego impórtalo de nuevo.</string>
     <string name="prepare_decoder_failed">El decodificador del juego no pudo extraer algunos archivos de sombreadores. Toca Reintentar. El error del decodificador aparece en Detalles.</string>
     <string name="prepare_tool_stalled">La configuración dejó de avanzar.</string>
     <string name="prepare_step_log_detail">Consulta el registro del paso para ver los detalles.</string>

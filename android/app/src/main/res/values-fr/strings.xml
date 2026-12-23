@@ -1155,6 +1155,7 @@
     <string name="prepare_a_game">un jeu</string>
     <string name="prepare_simulated">" (simulé)"</string>
     <string name="prepare_starting">Démarrage…</string>
+    <string name="prepare_empty_block">%1$s contient un bloc compressé endommagé. Copiez ou extrayez à nouveau le jeu, puis réimportez-le.</string>
     <string name="prepare_decoder_failed">Le décodeur du jeu n’a pas pu décompresser certaines archives de shaders. Appuyez sur Réessayer. L’erreur figure dans les détails.</string>
     <string name="prepare_tool_stalled">La configuration ne progresse plus.</string>
     <string name="prepare_step_log_detail">Consultez le journal de l’étape pour plus de détails.</string>

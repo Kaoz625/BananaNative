@@ -3636,6 +3636,9 @@ def oodle_said():   # what the host wrote so far
     return err.read().decode(errors='replace')
 
 def oodle_red(comp, n) -> NoReturn:
+    # Only classify a refused stream. A zero prefix of this length cannot start an Oodle block.
+    if len(comp) and not any(comp[:16]):
+        red(f'the game file is damaged: a compressed block of {len(comp)} bytes starts with {min(16, len(comp))} zero bytes')
     if _OODLE is None: red(f'pyooz failed to decode a {len(comp)} → {n} byte stream')
     red(f'the game\'s decoder failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + oodle_said()[-3000:])
 

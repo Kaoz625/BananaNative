@@ -23,6 +23,11 @@ public final class PrepareTextJvmTest {
 
     public static void main(String[] a) {
         Locale.setDefault(Locale.US);
+        String emptyReason = ": the game file is damaged: a compressed block of 40 bytes starts with 16 zero bytes";
+        check("a.utoc".equals(PrepareText.damagedContainer("/Paks/a.utoc#p1.uasset" + emptyReason)), "show the container only");
+        check("a.pak".equals(PrepareText.damagedContainer("a.pak" + emptyReason)), "a loose archive");
+        check(PrepareText.damagedContainer("/Paks/a.pak: decoder failed") == null, "other decoder failures can be retried");
+        check(PrepareText.damagedContainer(emptyReason) == null, "a reason alone has no filename");
         String log = "/storage/emulated/0/Switch2/0400A3A01EE4C000-work/ondevice/logs/shaders.log";
 
         PrepareText.Failure f = PrepareText.toolStopped("Translating shaders", 1, "[RED] 12 of 8157 shaders did not build: no library written (DMSH_VK_REQUIRE_ALL)", log);
