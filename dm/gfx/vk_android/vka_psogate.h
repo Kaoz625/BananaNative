@@ -11,11 +11,16 @@
 //  - lets a shader known to compile long (the .heavy list) run alone, as pw_heavy_hold did, without letting two of them pass at once.
 #ifndef VKA_PSOGATE_H
 #define VKA_PSOGATE_H
+#include <errno.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 
 enum { VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once at most (vkpg_cap_default: 1 on Turnip)
        VKPG_CAP_MAX = 8,            // ... and the most it may ask for
@@ -221,7 +226,9 @@ static inline void vkpg_lib_known(vkpg_lib_stamp *s, const void *txt, size_t len
     s->valid = txt != NULL; s->hash = txt ? vkpg_hash64(txt, len) : 0;
 }
 
-typedef struct { uint64_t write, sync; } vkpg_write_ns;   // time spent by the writer below, added up: writing (close and rename included), and waiting for the storage
+typedef struct { uint64_t write, sync, paced; } vkpg_write_ns;   // time spent by the writer below, added up: writing (close and rename included), waiting for the storage, and a paced write's waits and pauses
+// A paced write: pct of the time is meant for writing (1-99), the rest is left to the game's own reads. A target, not a bound: a rest is 1 s at most. *hurry (set by a thread that waits for this write): no more pauses
+typedef struct { int pct; _Atomic int *hurry; } vkpg_pace;
 // Forward declaration: the atomic writer below
 static inline int vkpg_write_atomic(const char *path, const char *tmp, const void *data, size_t len, int sync, vkpg_write_ns *t);
 
@@ -240,18 +247,62 @@ static inline int vkpg_lib_sync(vkpg_lib_stamp *s, const char *path, const char 
 // file's data reaches the storage before it replaces the old one (fsync: seconds on a slow card). Without it a power loss can leave a cut or empty file under path, so
 // the reader must check what it reads (vka_pcfile.h, vka_pwlist.h vka_pw_sum). The directory entry itself is not synced. t (may be NULL): the time it took is added
 static inline uint64_t vkpg_now_ns_(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec; }
-static inline int vkpg_write_atomic(const char *path, const char *tmp, const void *data, size_t len, int sync, vkpg_write_ns *t) {
-    uint64_t t0 = vkpg_now_ns_(), waited = 0; int done = 0;
+// How long a paced write rests after a piece that took took_ns: the piece's time is pct of both together, at least 2 ms and at most 1 s
+static inline uint64_t vkpg_pace_rest_ns(uint64_t took_ns, int pct) {
+    if (pct < 1 || pct > 99) return 0;
+    uint64_t r = took_ns / (uint64_t)pct * (uint64_t)(100 - pct);
+    return r < 2000000ull ? 2000000ull : r > 1000000000ull ? 1000000000ull : r;
+}
+// A paced write that took dur_ns: seconds until the next may start, four times as long, so a slow card is not written all the time (a fast one: 0, the usual interval stands)
+static inline int vkpg_pace_gap_s(uint64_t dur_ns) { uint64_t s = dur_ns / 250000000ull; return s > 600 ? 600 : (int)s; }
+// One piece's bytes to the storage, waited for: 1, or 0 when the storage refused them (EIO, ENOSPC, ...). A system without the call, or a file system or sandbox that refuses
+// it, writes when it likes, as without pacing: 1
+static inline int vkpg_sync_piece(int fd, size_t at, size_t n) {
+#ifdef __linux__
+    // The system call itself: the C libraries declare sync_file_range only with _GNU_SOURCE
+    while (syscall(SYS_sync_file_range, fd, (long long)at, (long long)n, 7u)) {   // WAIT_BEFORE | WRITE | WAIT_AFTER
+        if (errno == EINTR) continue;
+        return errno == ENOSYS || errno == EINVAL || errno == ESPIPE || errno == EOPNOTSUPP || errno == EPERM;
+    }
+#else
+    (void)fd; (void)at; (void)n;
+#endif
+    return 1;
+}
+// One piece of a paced write: handed to the storage and waited for, so that never more than the piece is queued there in front of a read, then the rest. 0: not stored
+enum { VKPG_PACE_PIECE = 1 << 20 };
+static inline int vkpg_pace_piece(int fd, size_t at, size_t n, uint64_t began, const vkpg_pace *p) {
+    if (!vkpg_sync_piece(fd, at, n)) return 0;
+    uint64_t rest = vkpg_pace_rest_ns(vkpg_now_ns_() - began, p->pct), end = vkpg_now_ns_() + rest, now;
+    while (!(p->hurry && atomic_load(p->hurry)) && (now = vkpg_now_ns_()) < end) {
+        uint64_t left = end - now; if (left > 10000000ull) left = 10000000ull;   // short sleeps: hurry is seen within 10 ms
+        struct timespec ts = {0, (long)left}; nanosleep(&ts, NULL);
+    }
+    return 1;
+}
+static inline int vkpg_write_paced(const char *path, const char *tmp, const void *data, size_t len, int sync, const vkpg_pace *pace, vkpg_write_ns *t);
+static inline int vkpg_write_atomic(const char *path, const char *tmp, const void *data, size_t len, int sync, vkpg_write_ns *t) { return vkpg_write_paced(path, tmp, data, len, sync, NULL, t); }
+// pace (NULL: at once): data goes to the storage piece by piece with rests between. Without it a save's 110 MB reached a microSD card in one go, which was then busy for
+// 3-9 s, and a game thread that read a file or touched a page of one stood still as long (docs/reference/rendering.md)
+static inline int vkpg_write_paced(const char *path, const char *tmp, const void *data, size_t len, int sync, const vkpg_pace *pace, vkpg_write_ns *t) {
+    uint64_t t0 = vkpg_now_ns_(), waited = 0, paced = 0; int done = 0;
     FILE *f = (path && tmp && data) ? fopen(tmp, "wb") : NULL;
     if (f) {
-        int ok = len == 0 || fwrite(data, 1, len, f) == len;
+        size_t at = 0; int ok = 1;
+        while (ok && pace && pace->pct > 0 && pace->pct < 100 && len - at > VKPG_PACE_PIECE && !(pace->hurry && atomic_load(pace->hurry))) {
+            uint64_t p0 = vkpg_now_ns_();
+            ok = fwrite((const char *)data + at, 1, VKPG_PACE_PIECE, f) == VKPG_PACE_PIECE && !fflush(f);
+            if (ok) { ok = vkpg_pace_piece(fileno(f), at, VKPG_PACE_PIECE, p0, pace); at += VKPG_PACE_PIECE; }
+            paced += vkpg_now_ns_() - p0;
+        }
+        if (ok && len > at && fwrite((const char *)data + at, 1, len - at, f) != len - at) ok = 0;
         if (ok && fflush(f)) ok = 0;
         if (ok && sync) { uint64_t s0 = vkpg_now_ns_(); if (fsync(fileno(f))) ok = 0; waited = vkpg_now_ns_() - s0; }
         if (fclose(f)) ok = 0;
         done = ok && !rename(tmp, path);
     }
     if (tmp && !done) unlink(tmp);
-    if (t) { t->sync += waited; t->write += vkpg_now_ns_() - t0 - waited; }
+    if (t) { t->sync += waited; t->paced += paced; t->write += vkpg_now_ns_() - t0 - waited - paced; }
     return done;
 }
 // A burst counts new keys only. Rebuilding an evicted handle must not
