@@ -507,23 +507,27 @@ final class Ondevice {
         if (panel == null || panel.a != a || panel.view.getVisibility() != View.VISIBLE) return;
         closeSheet();
         View v = panel.view;
-        if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
-        // A rounded sheet at the bottom over Home: the card (game, one progress bar, the step in words, Pause / Resume / Retry / Play, ⋯ Manage, details smaller below) and a Close button.
-        // A tap outside, Back (B on a controller) or Close closes it; the job keeps running behind it
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        for (View x : new View[] {v, panel.actions, panel.close})
+            if (x.getParent() instanceof ViewGroup) ((ViewGroup) x.getParent()).removeView(x);
+        // One rounded sheet at the bottom over Home: the job (game, one progress bar, the step in words, ⋯ Manage, details smaller below) scrolls, and its buttons (Pause / Resume /
+        // Retry, Play, Back to Home) stay in sight under it however short the screen is. A tap outside, Back (B on a controller) or Back to Home closes it; the job keeps running behind it
+        LinearLayout box = Ui.card(a);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(v);
         box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        AlertDialog[] dlg = new AlertDialog[1];
-        Button close = Ui.button(a, Tx.s(R.string.work_back), Ui.Kind.QUIET, x -> dlg[0].dismiss());
-        Ui.add(box, close, 8);
-        dlg[0] = sheetDialog = new PadFocus.Builder(a).setView(box).create();
+        Ui.add(box, panel.actions, 12);
+        android.content.res.Configuration cf = a.getResources().getConfiguration();
+        if (cf.screenWidthDp > cf.screenHeightDp) {   // a wide screen is short: one row of buttons
+            LinearLayout.LayoutParams lp = Ui.weight();
+            lp.setMarginEnd(Ui.dp(a, 10));
+            panel.buttons.addView(panel.close, 0, lp);
+        } else Ui.add(box, panel.close, 8);
+        sheetDialog = new PadFocus.Builder(a).setView(box).create();
         sheetDialog.setCanceledOnTouchOutside(true);
         sheetDialog.setOnDismissListener(d -> { sv.removeAllViews(); box.removeAllViews(); });
         android.view.Window w = sheetDialog.getWindow();
         if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));   // the card brings its own rounded corners
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));   // box brings its own rounded corners
             w.setGravity(android.view.Gravity.BOTTOM);
         }
         sheetDialog.show();
@@ -643,10 +647,10 @@ final class Ondevice {
 
     private static final class Panel implements ServiceConnection {
         final MainActivity a;
-        final LinearLayout view, card;
+        final LinearLayout view, card, actions, buttons;
         final TextView head, title, status, detail, tile;
         final ProgressBar bar;
-        final Button go, goOn, anyway, update, skip;
+        final Button go, goOn, anyway, update, skip, close;
         final Ui.Details why;   // a failed job's technical part (the tool's error, the folders, the logs), closed by default
         final Ui.Action play;
         final View more;
@@ -672,8 +676,12 @@ final class Ondevice {
             // A card while there is a job: its heading, a line on what preparing is, then the job in a soft inner card: its name and ⋯ Manage at the top right,
             // the state, the progress, then Pause / Resume / Retry and Play. Forget and the deletes are in Manage, never beside Play. No job, no card: "+ Add game"
             // is where preparing starts
-            view = Ui.card(a);
-            card = view;   // one card: the heading and ⋯ Manage, the state, the progress, the buttons
+            view = new LinearLayout(a);   // the sheet (Ondevice.sheet) brings the card's edge and padding
+            view.setOrientation(LinearLayout.VERTICAL);
+            card = view;   // what scrolls: the heading and ⋯ Manage, the state, the progress
+            actions = new LinearLayout(a);   // what stays under it: the buttons
+            actions.setOrientation(LinearLayout.VERTICAL);
+            close = Ui.button(a, Tx.s(R.string.work_back), Ui.Kind.QUIET, v -> closeSheet());
             LinearLayout top = Ui.row(a);
             top.setGravity(android.view.Gravity.TOP);
             // laid out as a game card (MainActivity.gameCard): the game's tile, its name and state line, ⋯; MainActivity puts it into the game list
@@ -731,23 +739,24 @@ final class Ondevice {
             go.setMinHeight(dp(56));
             go.setMinimumHeight(dp(56));
             play = Ui.action(a, R.drawable.ic_play, Tx.s(R.string.common_play), Ui.Kind.PRIMARY, v -> play());
-            Ui.add(card, Ui.pair(a, go, play), 16);
+            buttons = Ui.pair(a, go, play);
+            Ui.add(actions, buttons, 0);
             // a heat pause (PackPolicy): the phone may report heat it does not have (a thermal HAL that says SEVERE on a cool handheld, GitHub #38)
             goOn = Ui.button(a, Tx.s(R.string.prepare_go_on_anyway), Ui.Kind.SOFT, v -> goOnAnyway("launcher"));
             goOn.setVisibility(View.GONE);
-            Ui.add(card, goOn, 8);
+            Ui.add(actions, goOn, 8);
             // a failed job whose check can be relaxed (PrepareText.FIX_ANYWAY): asked first, with what may go wrong
             anyway = Ui.button(a, Tx.s(R.string.prepare_try_anyway), Ui.Kind.SOFT, v -> tryAnyway());
             anyway.setVisibility(View.GONE);
-            Ui.add(card, anyway, 8);
+            Ui.add(actions, anyway, 8);
             // a whole Prepare of a game the layer covers that stopped in its shader translation: finish with the code only and play (canSkip)
             skip = Ui.button(a, PrepareText.SKIP_SHADERS(), Ui.Kind.SOFT, v -> { if (canSkip(job)) skipShaders(job); });
             skip.setVisibility(View.GONE);
-            Ui.add(card, skip, 8);
+            Ui.add(actions, skip, 8);
             // a failed job that this app build cannot finish (PrepareText.FIX_UPDATE): the release app's updater, where it has one
             update = Ui.button(a, Tx.s(R.string.common_check_for_updates), Ui.Kind.SOFT, v -> Updater.checkNow(a));
             update.setVisibility(View.GONE);
-            Ui.add(card, update, 8);
+            Ui.add(actions, update, 8);
             load();
             show();
         }
@@ -969,7 +978,10 @@ final class Ondevice {
 
         private void showSteps(boolean alive) {
             int now = job.current();
+            boolean shaderSteps = job.shaderSteps();
             for (int k = 0; k < Job.STEPS.length; k++) {
+                // a job that only redoes the code has its shader steps done from the start: ticked under the step that runs, they read as out of order
+                ((View) stepMark[k].getParent()).setVisibility(shaderSteps || !Job.STEPS[k].equals("split") && !Job.STEPS[k].equals("shaders") ? View.VISIBLE : View.GONE);
                 boolean done = "done".equals(job.stepState(Job.STEPS[k])), here = !done && k == now;
                 stepMark[k].setText(done ? "\u2713" : here ? "\u25CF" : "\u25CB");
                 stepMark[k].setTextColor(Ui.col(a, done ? R.color.bn_leaf : here ? R.color.bn_accent : R.color.bn_text_2));

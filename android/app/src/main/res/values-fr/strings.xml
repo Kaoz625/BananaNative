@@ -980,6 +980,7 @@
     <string name="prepare_step_translating_shaders">Traduction des shaders</string>
     <string name="prepare_step_finishing_the_pack">Finalisation</string>
     <string name="home_checking">Vérification…</string>
+    <string name="home_checking_games">Vérification des jeux : %1$d sur %2$d</string>
     <string name="home_preparing">Configuration…</string>
     <string name="home_ready_shader_update_waits">La mise à jour attend l\'autre jeu</string>
     <string name="home_ready_shader_update_starting">La mise à jour démarre bientôt</string>

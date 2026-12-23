@@ -38,6 +38,11 @@ class PrepareSheet(unittest.TestCase):
         self.assertIn('setCanceledOnTouchOutside(true)', ONDEVICE)
         self.assertIn('Gravity.BOTTOM', ONDEVICE)
 
+    def test_buttons_stay_in_sight_under_the_scrolling_card(self):
+        self.assertIn('Ui.add(box, panel.actions, 12);', ONDEVICE)
+        for b in ('buttons', 'goOn', 'anyway', 'skip', 'update'):
+            self.assertRegex(ONDEVICE, r'Ui\.add\(actions, %s, \d+\);' % b)
+
     def test_a_started_prepare_opens_the_sheet_but_an_automatic_update_does_not(self):
         self.assertIn('userAsked = !card;', ONDEVICE)
         self.assertRegex(ONDEVICE, r'if \(userAsked\) \{ userAsked = false;')
