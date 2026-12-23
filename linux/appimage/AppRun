@@ -2,6 +2,7 @@
 # BananaNative for aarch64 Linux: starts the host built for a prepared pack's game.
 #   BananaNative.AppImage <pack folder> [game file (.nup)]
 #   BananaNative.AppImage                   (no argument, from a desktop) a game picker
+#   BananaNative.AppImage --prepare <game file (.nup)>   the game's pack made here, with no window: messages and the packer's progress on the terminal
 #   BananaNative.AppImage --games           the prepared packs found (title ID, name, pack folder, host here or not)
 #   BananaNative.AppImage --install         menu entries: the picker and one per game found (also listed by Steam's "Add a Non-Steam Game")
 #   BananaNative.AppImage --steam [--close-steam] [title ID ...]   Steam shortcuts for Game Mode, launch options filled in (Steam must be closed)
@@ -20,7 +21,7 @@ note "start: $* | DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY XAUTHORITY=$
 # a dialog when there is no terminal to read the message (a double-click, a menu entry), and zenity is there
 GUI=0; { [ ! -t 2 ] || [ "${NX_GUI:-0}" = 1 ]; } && { [ -n "$DISPLAY" ] || [ -n "$WAYLAND_DISPLAY" ]; } && command -v zenity >/dev/null && GUI=1
 die() { echo "BananaNative: $*" >&2; note "stopped: $*"; [ $GUI = 1 ] && zenity --error --title=BananaNative --width=480 --text="$*" 2>/dev/null; exit 2; }
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # the system's SDL3 when it has one; else the copy in here (X11 only)
 if ! { ldconfig -p 2>/dev/null | grep -q 'libSDL3\.so\.0'; }; then export LD_LIBRARY_PATH="$APPDIR/usr/lib/sdl3${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; fi
@@ -137,12 +138,24 @@ tilde() { case "$1" in "$HOME"/*) echo "~${1#$HOME}";; *) echo "$1";; esac; }
 # Prepare a game: its pack made here from its .nup, with the packer the Android app runs (scripts/pack_android.py, through linux/tools/linux-pack.sh) at the
 # source this AppImage was built from (usr/share/banananative/source: commit and repository). The tools go to ~/.local/share/banananative/packer once per AppImage
 # version (the source, ~130 MB) and once for all (Python packages, the .NET 10 runtime); the pack to ~/Games/BananaNative/packs/<ID>, replacing an older one
-# when the new one is done. The device is kept awake meanwhile (kde-inhibit or systemd-inhibit); no game may run (both would not fit in memory)
+# when the new one is done, and only when it is this game's: the folder is named by the title ID in the game file's name, the pack by the one the packer read in
+# the file. The device is kept awake meanwhile where that can be asked for (kde-inhibit or systemd-inhibit); no game may run (both would not fit in memory)
+# --prepare <game file> (PLAIN, for a frontend or over ssh, where a window started outside Steam's Game Mode is not shown): no window at all. A message goes to
+# standard error, the question about the tools is answered yes, the packer's "progress <n> <of>" and "stage: <step>" lines go to standard output as they are
+# (pack_run.py), and the status is 0 with the pack in place and 1 otherwise (75 when the packer was stopped by a signal). A signal to this shell alone stops the packer
+# and all it started; one to the process group ends it all at any step; the stage that leaves is cleared by the next Prepare (pack_swap.py)
+PLAIN=
 prepare() {
-  Z() { zenity --title="Prepare a game" --width=520 "$@" 2>/dev/null; }
+  Z() { [ -n "$PLAIN" ] || { zenity --title="Prepare a game" --width=520 "$@" 2>/dev/null; return; }
+        zt=; zp=; ze=0; for za in "$@"; do case "$za" in --text=*) zt=${za#--text=} ;; --progress) zp=1 ;; --error) ze=1 ;; esac; done
+        if [ -n "$zp" ]; then while IFS= read -r zl; do case "$zl" in "# "*) echo "stage: ${zl#\# }" ;; esac; done; return 0; fi
+        [ -z "$zt" ] || printf '%b\n' "$zt" >&2; return $ze; }
   if pgrep -f "[u]sr/bin/nxhost_" >/dev/null; then Z --error --text="A game is running. Close it first: preparing needs the memory."; return; fi
   if pgrep -f "[s]cripts/pack_android.py" >/dev/null; then Z --error --text="A game is already being prepared."; return; fi
-  f=$(zenity --file-selection --title="The game file (.nup) to prepare" --filename="$HOME/Games/" --file-filter="Game file (.nup) | *.nup" 2>/dev/null) || return
+  f=$1
+  [ -n "$PLAIN" ] || f=$(zenity --file-selection --title="The game file (.nup) to prepare" --filename="$HOME/Games/" --file-filter="Game file (.nup) | *.nup" 2>/dev/null) || return
+  [ -f "$f" ] || { Z --error --text="Game file not found: $f"; return; }
+  f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"   # (from the root, whatever folder the packer works in)
   i=$(basename "$f" | sed -n 's/.*\[\([0-9A-Fa-f]\{16\}\)\].*/\1/p' | tr a-f A-F)
   [ -n "$i" ] || { Z --error --text="$(basename "$f"): its name has no [title ID] (16 hexadecimal digits in square brackets)."; return; }
   [ -x "$BIN/nxhost_$i" ] || { Z --error --text="This AppImage cannot run $i ($(basename "$f")).\nIt runs: $(ids | tr '\n' ' ')\nA newer AppImage with that game is needed first."; return; }
@@ -177,13 +190,25 @@ prepare() {
   lay=$(loadenv "$CONF/$i.env"; loadenv "$CONF/settings.env"; printf '%s' "${DM_VK_LAYER_DIR:-}"); case "$lay" in ""|/*) ;; *) lay="$OUT/$lay" ;; esac
   ST=$(python3 "$SH/pack_swap.py" make "$OUT" "$lay" 2>&1) && [ -d "$ST" ] || { Z --error --text="The new pack cannot be made: $ST"; return; }
   exec 9<"$ST/lock"; python3 "$SH/pack_swap.py" lock 9
-  inh=; if command -v kde-inhibit >/dev/null; then inh="kde-inhibit --power --screenSaver"; elif command -v systemd-inhibit >/dev/null; then inh="systemd-inhibit --what=idle:sleep --why=BananaNative"; fi
+  # Awake meanwhile, with the first of the two that runs a command here: one that is installed can still refuse (systemd-inhibit outside a seat's session, over
+  # ssh: "Access denied"), and as the packer's wrapper it would then keep the packer from starting
+  inh=; for w in "kde-inhibit --power --screenSaver" "systemd-inhibit --what=idle:sleep --why=BananaNative --no-ask-password"; do
+    if command -v "${w%% *}" >/dev/null && [ "$($w echo ok </dev/null 2>/dev/null)" = ok ]; then inh=$w; break; fi
+  done
   # (the packer behind a progress window: Cancel ends everything it started, and only then does this go on)
-  NX_PACK_ENV="$PE" DM_PACKER_COMMIT="$(echo "$c" | cut -c1-12)" python3 "$SH/pack_run.py" "$LOGF" "Preparing $(basename "$f")..." $inh "$SRC/linux/tools/linux-pack.sh" "$f" -j 4 -J 6 --made-by "AppImage $c" --out "$ST/pack" --work-dir "$OUT-work"; rc=$?
+  T="Preparing $(basename "$f")..."; [ -z "$PLAIN" ] || T=-
+  NX_PACK_ENV="$PE" DM_PACKER_COMMIT="$(echo "$c" | cut -c1-12)" python3 "$SH/pack_run.py" "$LOGF" "$T" $inh "$SRC/linux/tools/linux-pack.sh" "$f" -j 4 -J 6 --made-by "AppImage $c" --out "$ST/pack" --work-dir "$OUT-work" &
+  # (not in the foreground: a signal to this shell alone would end it and leave the packer running, holding the stage. It is passed on, and pack_run.py's end waited for)
+  pr=$!; trap 'kill -TERM $pr 2>/dev/null' TERM INT HUP
+  while :; do wait $pr; rc=$?; kill -0 $pr 2>/dev/null || break; done; trap - TERM INT HUP
   if [ $rc = 75 ]; then
-    python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-; Z --info --text="Preparing stopped. The game keeps its current pack."; return
+    python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-; Z --info --text="Preparing stopped. The game keeps its current pack."; return 75
   fi
-  if [ $rc = 0 ] && [ -f "$ST/pack/pack.tsv" ] && python3 "$SH/pack_swap.py" swap "$OUT" "$ST" "$lay" 2>>"$LOGF"; then
+  got=; [ ! -f "$ST/pack/pack.tsv" ] || got=$(awk -F'\t' '$1=="title_id"{print toupper($2); exit}' "$ST/pack/pack.tsv")
+  if [ $rc = 0 ] && [ -f "$ST/pack/pack.tsv" ] && [ "$got" != "$i" ]; then
+    python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-
+    Z --error --text="$(basename "$f") is not the game its name says: its title ID is ${got:-not in the pack made from it}, not $i.\nNothing was changed. Give the file its own title ID in its name, then prepare it again."
+  elif [ $rc = 0 ] && [ -f "$ST/pack/pack.tsv" ] && python3 "$SH/pack_swap.py" swap "$OUT" "$ST" "$lay" 2>>"$LOGF"; then
     python3 "$SH/pack_swap.py" drop "$ST"; exec 9<&-
     install_entries >/dev/null 2>&1
     Z --info --text="$(awk -F'\t' '$1=="name"{print $2}' "$OUT/pack.tsv") is ready.\nIts pack: $(tilde "$OUT")"
@@ -272,6 +297,7 @@ case "$1" in
   --steam) shift; steam_entries "$@"; exit $? ;;
   --write-settings) write_settings; exit 0 ;;
   --list) ids; exit 0 ;;
+  --prepare) [ -n "$2" ] || { echo "BananaNative: --prepare <game file (.nup)>" >&2; exit 2; }; PLAIN=1; prepare "$2"; exit $? ;;
   --selftest) id=${2:-$(ids | head -1)}; [ -x "$BIN/nxhost_$id" ] || die "no host for $id here"; exec "$BIN/nxhost_$id" --vk-selftest 60 ;;
 esac
 
