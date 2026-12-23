@@ -2499,7 +2499,9 @@ NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h)
     uint64_t t0 = now_ns(), c0 = plat_clock_ns(CLOCK_THREAD_CPUTIME_ID), i0, y0, s0 = thr_sys_ns(); thr_counts(&i0, &y0);
     linear_rec_block blk = {0}; uint64_t lh_[16], *lh = n <= 16 ? lh_ : malloc(sizeof *lh * (size_t)n);
 #if defined(__ANDROID__) || defined(__linux__)
-    nvn_cmdindex sync; sync.n = 0; blk.sync = &sync;
+    // Queue submits hold g_sub_mu through commit. Keep the offset array off small guest stacks.
+    static nvn_cmdindex sync;
+    sync.n = 0; blk.sync = &sync;
 #endif
     if (!lh) die("NVN submit: out of memory for %d handles", n);
     if (g_rec_hint) blk.buf = rec_blk_take(g_rec_hint, &blk.cap);
