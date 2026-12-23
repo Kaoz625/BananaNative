@@ -56,6 +56,8 @@ class Memu(unittest.TestCase):
         # atomics. SPIR-V validation cannot tell whether two draw ranges overlap.
         src = (VKA / 'memu/memu_common.glsl').read_text()
         body = src[src.index('uint allocGroups('):].replace('inout uint ', 'uint &')
+        setup = (VKA / 'memu/memu_setup.comp').read_text().split('void main()', 1)[1]
+        dist = (VKA / 'memu/memu_dist.comp').read_text().split('void main()', 1)[1]
         harness = r"""
 #include "vka_memu_abi.h"
 #include <algorithm>
@@ -64,15 +66,27 @@ using std::min;
 using std::max;
 using uint = unsigned;
 struct { uint first, n, cap; } pc = {0, 2, 36};
-uint r[4 * VKA_MEMU_REC_WORDS], ctl[2];
+uint r[4 * VKA_MEMU_REC_WORDS], ctl[16];
 uint atomicAdd(uint &u, uint v) { uint old = u; u += v; return old; }
 void atomicMax(uint &u, uint v) { u = max(u, v); }
 uint atomicCompSwap(uint &u, uint cmp, uint v) { uint old = u; if (old == cmp) u = v; return old; }
-""" + body + r"""
+struct { uint x; } gl_GlobalInvocationID, gl_WorkGroupID, gl_LocalInvocationID;
+uint s[64], a[36];
+void barrier() {}
+""" + body + "void setup()" + setup + "void dist()" + dist + r"""
 int main() {
+    // A task that could not be recorded must neither reserve payload space
+    // nor distribute counts left over from the previous batch.
+    r[VKA_MEMU_R_FLAGS] = VKA_MEMU_F_TASK | VKA_MEMU_F_SKIP;
+    r[VKA_MEMU_R_COUNT] = 4;
+    r[VKA_MEMU_R_WANT] = 77;
+    setup();
+    assert(!r[VKA_MEMU_R_CURSOR] && !r[VKA_MEMU_R_NTASK]);
+    dist();
+    assert(r[VKA_MEMU_R_WANT] == 77);
     // A task payload, then an indexed draw whose vertices and indices fit exactly.
     uint tasks = 1;
-    assert(allocGroups(tasks, 5, 1) == 0);
+    assert(allocGroups(tasks, 5, 1, 1) == 0);
     r[VKA_MEMU_R_FLAGS] = VKA_MEMU_F_INDEXED;
     r[VKA_MEMU_R_VW] = 4;
     r[VKA_MEMU_R_VSTRIDE] = 8;
@@ -92,13 +106,16 @@ int main() {
     place(base, 4);
     assert(r[base + VKA_MEMU_R_TOTAL] == 3 && r[base + VKA_MEMU_R_PBASE] == 8);
     assert(ctl[VKA_MEMU_CTL_ASKED] == 48 && ctl[VKA_MEMU_CTL_OVERFLOW] == ~2u);
+    assert(ctl[VKA_MEMU_CTL_CAP] == 36 && ctl[VKA_MEMU_CTL_BASE] == 0);
+    assert(ctl[VKA_MEMU_CTL_GROUPS] == 4 && ctl[VKA_MEMU_CTL_STRIDE] == 12);
     // A large count must never wrap and let later work overwrite earlier output.
     uint n = ~0u;
-    allocGroups(n, 12, 12);
+    allocGroups(n, 12, 12, 2);
     assert(!n && ctl[VKA_MEMU_CTL_ASKED] == ~0u);
     n = 1;
-    allocGroups(n, 4, 4);
+    allocGroups(n, 4, 4, 0);
     assert(!n);
+    assert(ctl[VKA_MEMU_CTL_GROUPS] == 4 && ctl[VKA_MEMU_CTL_KIND] == 0);
 }
 """
         with tempfile.TemporaryDirectory() as td:

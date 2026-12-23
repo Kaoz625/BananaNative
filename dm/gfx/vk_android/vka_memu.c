@@ -246,7 +246,7 @@ static int control_make(arena *a) {
         a->ctl = VK_NULL_HANDLE;
         return 0;
     }
-    a->cp = p; a->cp[VKA_MEMU_CTL_OVERFLOW] = a->cp[VKA_MEMU_CTL_ASKED] = 0;
+    a->cp = p; a->cp[VKA_MEMU_CTL_CAP] = a->cp[VKA_MEMU_CTL_OVERFLOW] = a->cp[VKA_MEMU_CTL_ASKED] = 0;
     return 1;
 }
 int vka_memu_arena(VkCommandBuffer cb, uint32_t bound, VkBuffer *buf, VkBuffer *ctl, uint32_t *cap) {
@@ -277,25 +277,28 @@ int vka_memu_arena(VkCommandBuffer cb, uint32_t bound, VkBuffer *buf, VkBuffer *
         uint32_t asked = a->cp[VKA_MEMU_CTL_ASKED];
         if (asked > peak) {
             if (!peak || (asked >> 18) != (peak >> 18))
-                VLOG("mesh peak at replay frame %llu: %.2f MiB requested, %.2f MiB reserved",
-                     (unsigned long long)a->frame, asked / 262144.0, a->words / 262144.0);
+                VLOG("mesh peak at replay frame %llu: %s%.2f MiB requested, %.2f MiB reserved",
+                     (unsigned long long)a->frame, asked == UINT32_MAX ? "at least " : "", asked / 262144.0, a->words / 262144.0);
             peak = asked;
         }
-        // Use the capacity and frame of the submission that actually lost work.
-        if (a->cp[VKA_MEMU_CTL_ASKED] > a->words) {
+        // A later batch can grow the output and hide a loss at an earlier capacity.
+        uint32_t lost_at = a->cp[VKA_MEMU_CTL_CAP];
+        if (lost_at) {
             static unsigned reports;
-            if (reports++ < 32)
-                VLOG("mesh overflow at replay frame %llu, fence %llu: peak %.1f MiB, capacity %.1f MiB",
-                     (unsigned long long)a->frame, (unsigned long long)a->fence,
-                     a->cp[VKA_MEMU_CTL_ASKED] / 262144.0, a->words / 262144.0);
+            if (reports++ < 32) {
+                uint32_t kind = a->cp[VKA_MEMU_CTL_KIND];
+                VLOG("mesh overflow at replay frame %llu, fence %llu: %u draws, %s at word %u, %u groups x %u words, capacity %u words",
+                     (unsigned long long)a->frame, (unsigned long long)a->fence, a->cp[VKA_MEMU_CTL_BATCH],
+                     kind == 1 ? "task payload" : kind == 2 ? "task-generated mesh" : "mesh",
+                     a->cp[VKA_MEMU_CTL_BASE], a->cp[VKA_MEMU_CTL_GROUPS], a->cp[VKA_MEMU_CTL_STRIDE], lost_at);
+            }
             int limit = vka_memu_next_limit(g_batch_limit, a->cp[VKA_MEMU_CTL_OVERFLOW]);
-            if (a->words >= capacity && limit < g_batch_limit) {
+            if (lost_at >= capacity && limit < g_batch_limit) {
                 VLOG("mesh draws through compute: %u draws exceeded the %u MiB arena, limiting batches to %d draws",
-                     ~a->cp[VKA_MEMU_CTL_OVERFLOW], a->words >> 18, limit);
+                     ~a->cp[VKA_MEMU_CTL_OVERFLOW], lost_at >> 18, limit);
                 g_batch_limit = limit;
             }
-            VRED_ONCE("mesh draws through compute: a batch asked for %.1f MiB of arena, more than the %u MiB limit: some mesh workgroups were not drawn",
-                      a->cp[VKA_MEMU_CTL_ASKED] / 262144.0, a->words >> 18);
+            VRED_ONCE("mesh draws through compute: a batch exceeded the %.1f MiB arena: some mesh workgroups were not drawn", lost_at / 262144.0);
         }
         a->frame = vka_exec_frame();
         a->used = 1; g_cur = k;

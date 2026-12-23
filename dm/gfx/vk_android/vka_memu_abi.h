@@ -47,8 +47,18 @@
 #define VKA_MEMU_F_INDEXED 2      // indexed triangles: the vertex and index regions apart, the indices the arena's vertex numbers (VBASE / VW + workgroup x MAXV + v)
 #define VKA_MEMU_F_INTERLEAVED 4  // one slot of VSTRIDE words per mesh workgroup (vertices, then primitives), its base a multiple of the slot: the vertex shader finds it from VertexIndex
 
+#define VKA_MEMU_F_SKIP 8         // host could not record the task dispatch
+
 #define VKA_MEMU_CTL_OVERFLOW 0   // largest bitwise complement of an overflowing multi-draw batch size
 #define VKA_MEMU_CTL_ASKED 1      // the most the counter would have reached (the room asked for)
+
+// First allocation to run out of space in this submission. The capacity can grow between batches.
+#define VKA_MEMU_CTL_CAP 2
+#define VKA_MEMU_CTL_BASE 3
+#define VKA_MEMU_CTL_GROUPS 4
+#define VKA_MEMU_CTL_STRIDE 5
+#define VKA_MEMU_CTL_BATCH 6
+#define VKA_MEMU_CTL_KIND 7       // 0 direct or indirect mesh, 1 task payload, 2 task-generated mesh
 
 // Set 0 bindings of the converted modules and of the generated vertex shaders: past every stage range the library uses (compute takes range 0, task 1, mesh 0)
 #define VKA_MEMU_ARENA_BINDING 382

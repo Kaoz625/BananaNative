@@ -12,7 +12,7 @@ layout(push_constant) uniform P { uint first, n, cap, pad; } pc;   // the batch'
 // new batch starts after the previous draws have consumed their arena (MEMU_SETUP).
 // Reserve only the alignment gap actually needed. Saturate the requested end so a
 // large indirect count can never wrap the cursor and alias another draw's output.
-uint allocGroups(inout uint groups, uint stride, uint alignment) {
+uint allocGroups(inout uint groups, uint stride, uint alignment, uint kind) {
     if (groups == 0u) return 0u;
     uint cursor = pc.first * VKA_MEMU_REC_WORDS + VKA_MEMU_R_CURSOR;
     uint old = atomicAdd(r[cursor], 0u), base, end;
@@ -26,6 +26,13 @@ uint allocGroups(inout uint groups, uint stride, uint alignment) {
     }
     atomicMax(ctl[VKA_MEMU_CTL_ASKED], end);
     if (end > pc.cap) {
+        if (atomicCompSwap(ctl[VKA_MEMU_CTL_CAP], 0u, pc.cap) == 0u) {
+            ctl[VKA_MEMU_CTL_BASE] = base;
+            ctl[VKA_MEMU_CTL_GROUPS] = groups;
+            ctl[VKA_MEMU_CTL_STRIDE] = stride;
+            ctl[VKA_MEMU_CTL_BATCH] = pc.n;
+            ctl[VKA_MEMU_CTL_KIND] = kind;
+        }
         if (pc.n > 1u) atomicMax(ctl[VKA_MEMU_CTL_OVERFLOW], ~pc.n);
         groups = base < pc.cap ? (pc.cap - base) / stride : 0u;
     }
@@ -39,7 +46,7 @@ void place(uint R, uint want) {
     r[R + VKA_MEMU_R_WANT] = want;
     bool interleaved = (flags & VKA_MEMU_F_INTERLEAVED) != 0u;
     uint total = want;
-    uint vb = allocGroups(total, interleaved ? vs : vs + ps, interleaved ? vs : vw);
+    uint vb = allocGroups(total, interleaved ? vs : vs + ps, interleaved ? vs : vw, (flags & VKA_MEMU_F_TASK) != 0u ? 2u : 0u);
     uint pb = total == 0u ? 0u : vb + (interleaved ? r[R + VKA_MEMU_R_MAXV] * vw : total * vs);
     uint mx = max(min(r[R + VKA_MEMU_R_MAXG], 65535u), 1u);
     uint x = min(total, mx);
