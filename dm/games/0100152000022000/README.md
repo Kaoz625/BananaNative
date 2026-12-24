@@ -65,7 +65,22 @@ The game builds Mii heads from the console's MiiModel system data, starting at b
 - From a fresh save, L+R at the title opens "Select a Mii" (Right, A takes the first default Mii).
 - 2P: from a save past the Mii pick, L+R at the title, Down, A (2P), A (Grand Prix), A (50cc) opens the controller applet; 1.5–4 s between presses, or the menu fades drop them. Headless runs report one player; two players need a second controller.
 
+## RomFS mods
+
+Resolved on Android 4.0.1. The raw [Dark Mode MK8DX](https://gamebanana.com/mods/568143) 3.0.3 archives opened but the game faulted at `main+0x8babd4` (address `0x90`). They lack layouts used by the newer menu. Transferring only the fade, loading screen and background into the current archives restored menu entry on the AYN Thor with the system driver and Turnip R4. [DS Standard Kart](https://gamebanana.com/mods/401651) reached the starting grid with its replacement kart on both drivers.
+
+Current experiment on both drivers. A CTGP Deluxe test ZIP made from the dump's Water Park files put that course in Mario Kart Stadium's slot during a race. The JVM test covers all 64 source IDs, including the four destinations for the seasonal course. The full CTGP release, its picture and name edits and Omega gameplay remain unverified. See the [data import instructions](../../../wiki/Mods.md#version-specific-mods).
+
+## ExeFS mod test
+
+Current on Android 4.0.1, main `158c0c7399aabd7bf83795c2ef3484c7`. The [on-device IPS32 test](../../../docs/maintainers/executable-mod-audit.md#in-game-test-on-the-device) exchanged the two adjacent course names for Mario Kart Stadium and Water Park in the main executable's read-only data. Rewriting the original and modified modules with the same tools produced two 20,496,060-byte images differing only in 24 bytes of that table. The ARM64 instructions and all six generated TSV files matched. An older prepared pack used a different rewrite and was excluded from that comparison.
+
+With the same first Grand Prix selection and no RomFS overlay, the patched pack read `Course/Gu_WaterPark/course_model.szs` directly from the image and reached Water Park on the AYN Thor with the system driver and Turnip R4. On both drivers the unmodified rebuild loaded `Course/Gu_FirstCircuit/course_model.szs` and returned to Mario Kart Stadium. The game image supplied both models. This exercises the executable's course lookup independently of the RomFS replacement test above.
+
 ## Found on this game
+
+- [A mod targets another game build](../../../docs/reference/packing.md#a-mod-targets-another-game-build).
+- [Imported mod files sit above the RomFS root](../../../docs/reference/packing.md#imported-mod-files-sit-above-the-romfs-root).
 
 - [Controller focus overlaps a choice label](../../../docs/reference/packing.md#controller-focus-overlaps-a-choice-label) in the Frame generation dialog.
 - Current on the Adreno 740 system driver. At frame 2400 two runs each requested 546 distinct graphics keys. Starting with the small existing cache gave 71 graphics lookups of 16 ms or more and 3004 ms in lookups of at least 1 ms. Reusing the saved driver cache, key list and [timing history](../../../docs/reference/rendering.md#learning-which-graphics-pipelines-a-scene-needs) gave 12 and 278 ms. Neither run retired graphics pipelines. The comparison measures combined cache reuse. It does not isolate ordering.

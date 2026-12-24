@@ -378,7 +378,16 @@ In the order they block. Line numbers are those of `dm/gfx/vk_android/vka_tex.c`
 
 On the Thor, the full v983040 NX split took 3,005 s for 206,332 files. The targeted scan read [106 files](shader_files.tsv) in 32 s and reproduced all four tables for 11,607 shaders. The [optional keys](shader_optional.tsv) identify the corresponding registered builds so that the scan can distinguish the three absent v0 keys.
 
+## RomFS mods
+
+Resolved archive selection on Android 1.9.0. [14 Added Hidden Tracks](https://gamebanana.com/mods/736373) originally replaced English messages while the game read its own `general_format.Product_190.sarc.zs`. The mod supplies `Product_180`. The converter carries 26 selected entries into the 1.9.0 archive. [Track List](https://gamebanana.com/mods/746928) carries three battle selection entries. The original data remains usable on 1.8.0 without conversion.
+
+Current test on the AYN Thor. The two imports produced seven and 47 files respectively. The system driver and Turnip R4 opened the converted archive and size table from the overlay. The system driver showed patchy textures in the menu. Extra course selection and a full race on those tracks remain open. The Windows plugin is outside the data conversion.
+
 ## Found on this game
+
+- [A mod targets another game build](../../../docs/reference/packing.md#a-mod-targets-another-game-build).
+- [Imported mod files sit above the RomFS root](../../../docs/reference/packing.md#imported-mod-files-sit-above-the-romfs-root).
 
 - [The Android start screen covers a running game](../../../docs/reference/rendering.md#the-android-start-screen-covers-a-running-game).
 - [Second-screen launcher restarts under memory pressure](../../../docs/reference/memory.md#a-launcher-on-a-two-screen-phones-other-display-takes-the-games-place-android) (AYN Thor, Auto trigger revised, race retest pending).
