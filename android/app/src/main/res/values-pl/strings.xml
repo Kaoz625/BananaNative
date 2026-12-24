@@ -1664,6 +1664,7 @@
     <string name="work_refused_text">Android nie pozwolił na start w tle. Dotknij Wznów, aby kontynuować.</string>
     <string name="work_apk_text">Aplikacja została zaktualizowana i buduje shadery w nowy sposób. Dotknij Wznów, aby zbudować je ponownie.</string>
     <string name="work_back">Wróć na ekran główny</string>
+    <string name="home_rescan_games">Skanuj gry ponownie</string>
     <string name="home_games">Gry</string>
     <string name="home_sort">Sortuj gry</string>
     <string name="home_sort_recent">Ostatnio grane</string>

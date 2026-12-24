@@ -1642,6 +1642,7 @@
     <string name="work_refused_text">Android arka planda başlamasına izin vermedi. Devam etmek için Sürdür\'e dokunun.</string>
     <string name="work_apk_text">Uygulama güncellendi ve gölgelendiricileri yeni bir yolla oluşturuyor. Yeniden oluşturmak için Sürdür\'e dokunun.</string>
     <string name="work_back">Ana ekrana dön</string>
+    <string name="home_rescan_games">Oyunları yeniden tara</string>
     <string name="home_games">Oyunlar</string>
     <string name="home_sort">Oyunları sırala</string>
     <string name="home_sort_recent">Son oynananlar</string>

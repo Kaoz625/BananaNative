@@ -1653,6 +1653,7 @@
     <string name="work_refused_text">Android no permitió que empezara en segundo plano. Toca Reanudar para continuar.</string>
     <string name="work_apk_text">La app se actualizó y crea los shaders de otra forma. Toca Reanudar para crearlos de nuevo.</string>
     <string name="work_back">Volver a Inicio</string>
+    <string name="home_rescan_games">Volver a buscar juegos</string>
     <string name="home_games">Juegos</string>
     <string name="home_sort">Ordenar juegos</string>
     <string name="home_sort_recent">Jugados recientemente</string>

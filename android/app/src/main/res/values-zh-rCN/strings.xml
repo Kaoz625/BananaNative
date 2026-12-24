@@ -1631,6 +1631,7 @@
     <string name="work_refused_text">Android 不允许它在后台启动。点按“继续”以接着进行。</string>
     <string name="work_apk_text">应用已更新，并以新的方式生成着色器。点按“继续”以重新生成。</string>
     <string name="work_back">返回主页</string>
+    <string name="home_rescan_games">重新扫描游戏</string>
     <string name="home_games">游戏</string>
     <string name="home_sort">游戏排序</string>
     <string name="home_sort_recent">最近游玩</string>

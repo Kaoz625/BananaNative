@@ -1686,6 +1686,7 @@
     <string name="work_refused_text">لم يسمح Android بالبدء في الخلفية. المس «استئناف» للمتابعة.</string>
     <string name="work_apk_text">تم تحديث التطبيق وصار يبني المُظلِّلات بطريقة جديدة. المس «استئناف» لبنائها من جديد.</string>
     <string name="work_back">العودة إلى الرئيسية</string>
+    <string name="home_rescan_games">إعادة فحص الألعاب</string>
     <string name="home_games">الألعاب</string>
     <string name="home_sort">ترتيب الألعاب</string>
     <string name="home_sort_recent">لُعبت مؤخرًا</string>

@@ -1653,6 +1653,7 @@
     <string name="work_refused_text">Android ne l\'a pas laissé démarrer en arrière-plan. Touchez Reprendre pour continuer.</string>
     <string name="work_apk_text">L\'app a été mise à jour et crée les shaders d\'une nouvelle façon. Touchez Reprendre pour les recréer.</string>
     <string name="work_back">Retour à l\'Accueil</string>
+    <string name="home_rescan_games">Rechercher à nouveau les jeux</string>
     <string name="home_games">Jeux</string>
     <string name="home_sort">Trier les jeux</string>
     <string name="home_sort_recent">Joués récemment</string>

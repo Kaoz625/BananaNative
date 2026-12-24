@@ -1653,6 +1653,7 @@
     <string name="work_refused_text">Android non ha permesso l\'avvio in background. Tocca «Riprendi» per continuare.</string>
     <string name="work_apk_text">L\'app è stata aggiornata e crea gli shader in un modo nuovo. Tocca «Riprendi» per ricrearli.</string>
     <string name="work_back">Torna alla Home</string>
+    <string name="home_rescan_games">Scansiona di nuovo i giochi</string>
     <string name="home_games">Giochi</string>
     <string name="home_sort">Ordina i giochi</string>
     <string name="home_sort_recent">Giocati di recente</string>

@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
- * Home's checks of its games, on a few threads instead of one per tile, the one the player looks at first. Each check waits here under its key (the tile); a free thread
- * takes the preferred key's when it waits, else the oldest. {@link #clear} drops what has not started (Home was built again: its tiles ask again). Plain Java: the JVM test
+ * Home's checks of its games, on a few threads instead of one per tile, the one the player looks at first. Each check waits here under its key (the game check); a free thread
+ * takes the preferred key's when it waits, else the oldest. {@link #clear} drops queued work on a manual rescan. Plain Java: the JVM test
  * runs it on the Mac.
  */
 final class CheckLine {

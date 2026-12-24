@@ -146,6 +146,7 @@ final class PackUi {
                     : Tx.s(R.string.prepare_library_of_version, v);
             Ui.explain(a, Tx.s(R.string.prepare_shader_library_imported), Tx.s(R.string.prepare_library_imported_note, what), "Into: " + new File(shaders, "v-" + v + "/dmsh_vk.lib"))
                     .setPositiveButton(android.R.string.ok, null).show();
+            a.invalidateGame(g.titleId);
             if (again != null) again.run();
             a.refresh();
         });

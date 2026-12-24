@@ -1653,6 +1653,7 @@
     <string name="work_refused_text">O Android não permitiu iniciar em segundo plano. Toque em Retomar para continuar.</string>
     <string name="work_apk_text">O app foi atualizado e compila shaders de um jeito novo. Toque em Retomar para compilá-los de novo.</string>
     <string name="work_back">Voltar à Tela Inicial</string>
+    <string name="home_rescan_games">Procurar jogos novamente</string>
     <string name="home_games">Jogos</string>
     <string name="home_sort">Ordenar jogos</string>
     <string name="home_sort_recent">Jogados recentemente</string>
