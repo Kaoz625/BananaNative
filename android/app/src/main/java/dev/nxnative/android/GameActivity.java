@@ -361,8 +361,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int[] st = PrepareScreen.parse(Native.prepareStatus());
         if (st != null) {
             if (startView == null) startShow();
-            if (!prepareSeen) { prepareSeen = true; Native.note("compiling shaders: the screen shown (" + Native.prepareStatus() + ")"); }
-            startView.shaders(st);
+            if (!prepareSeen && startView != null) Native.note("compiling shaders: the screen shown (" + Native.prepareStatus() + ")");
+            prepareSeen = true;
+            if (startView != null) startView.shaders(st);   // Show startup log can keep the screen hidden
         } else if (prepareSeen) { prepareGone(); return; }
         else if (android.os.SystemClock.elapsedRealtime() - prepareT0 > 180000) { prepareDone = true; return; }   // no hold came: nothing to make, or a host without it
         ui.postDelayed(prepareRun, 300);
@@ -395,13 +396,17 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void startTick() {
         if (startView == null) return;
         if (startT0 == 0) startT0 = android.os.SystemClock.elapsedRealtime();
+        // The log tail can turn over between polls. Check the renderer even with the FPS overlay off.
+        if (!drawing && Native.hasPicture(false)) drawing = true;
         boolean held = prepareSeen && !prepareDone;
         if (failed || !held && (drawing || android.os.SystemClock.elapsedRealtime() - startT0 > 90000)) { startGone(); return; }
         ui.postDelayed(this::startTick, 250);
     }
     private void startGone() {
         StartScreen v = startView; startView = null;
-        if (v != null) v.animate().alpha(0).setDuration(300).withEndAction(() -> rootView.removeView(v)).start();
+        if (v == null) return;
+        Native.note("start screen dismissed: " + (failed ? "failure" : drawing ? "picture" : "timeout"));
+        v.animate().alpha(0).setDuration(300).withEndAction(() -> rootView.removeView(v)).start();
     }
     /**
      * The shader layer (LayerWatch): shaders the game asked for and its prepared library lacks are built while it runs; "Building shaders (N)" is shown small and see-through at the very top middle
@@ -1759,7 +1764,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             r.seek(from);
             r.readFully(b);
             String text = new String(b, StandardCharsets.UTF_8);
-            if (text.contains("[nvn] frame ") || text.contains("[longframe]") || text.contains("window frame rate")) drawing = true;   // the host logs these once frames are presented
+            if (!drawing) drawing = Native.hasPicture(text.contains("[nvn] frame ") || text.contains("[longframe]") || text.contains("window frame rate"));
             if (text.contains("CRASH sig=") || text.contains("FATAL")) failed = true;
             overlay.setVisibility(logOverlayVisible() ? View.VISIBLE : View.GONE);
             String[] lines = text.split("\n");

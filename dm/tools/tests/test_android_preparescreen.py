@@ -26,6 +26,15 @@ class Wiring(unittest.TestCase):
         self.assertIn('native String prepareStatus', j); self.assertIn('native void prepareSkip', j)
         self.assertIn('prepareStart();', (REPO / 'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8'))
 
+    def test_start_timer_checks_the_renderer_even_without_log_output(self):
+        activity = SRC.with_name('GameActivity.java').read_text(encoding='utf-8')
+        tick = activity.split('private void startTick() {', 1)[1].split('\n    }', 1)[0]
+        self.assertIn('Native.hasPicture(false)', tick)
+        self.assertIn('!held && (drawing ||', tick)
+        bridge = (REPO / 'android/app/src/main/cpp/nxlaunch.c').read_text(encoding='utf-8')
+        self.assertIn('Native_hasPicture', bridge)
+        self.assertIn('nxhost_has_picture() : logHint', bridge)
+
     def test_the_status_format_matches(self):
         # the host writes three numbers; PrepareScreen.parse takes exactly three
         self.assertIn('"%u %u %d"', (REPO / 'dm/gfx/vk_android/vka_pso.c').read_text(encoding='utf-8'))
