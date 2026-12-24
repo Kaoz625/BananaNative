@@ -2078,7 +2078,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (screenWatch != null && (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL))
-            screenWatch.cover("Android trim level " + level);
+            screenWatch.cover("onTrimMemory=" + level);
     }
 
     @Override protected void onPause() {
