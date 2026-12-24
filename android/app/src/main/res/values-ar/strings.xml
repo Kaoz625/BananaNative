@@ -1056,6 +1056,10 @@
     <string name="game_automatic">تلقائي</string>
     <string name="game_advanced_u00b7_window">متقدم · النافذة</string>
     <string name="game_the_game_s_own_2">الخاص باللعبة</string>
+    <string name="second_screen">الشاشة الثانية</string>
+    <string name="second_screen_always">دائمًا</string>
+    <string name="second_screen_any">أي شاشة</string>
+    <string name="second_screen_note">يُعتّم الوضع التلقائي الشاشة المدمجة الأخرى عند ضغط الذاكرة. يُعتّمها خيار «دائمًا» منذ بدء اللعبة. يسري التغيير عند التشغيل التالي.</string>
     <string name="game_auto">تلقائي</string>
     <string name="game_memory_the_game_s_and">الذاكرة: للعبة وللهاتف</string>
     <string name="game_build_tag">وسم الإصدار</string>

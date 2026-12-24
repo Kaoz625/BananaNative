@@ -1038,6 +1038,10 @@
     <string name="game_automatic">Automático</string>
     <string name="game_advanced_u00b7_window">Avanzado · Ventana</string>
     <string name="game_the_game_s_own_2">la propia del juego</string>
+    <string name="second_screen">Segunda pantalla</string>
+    <string name="second_screen_always">Siempre</string>
+    <string name="second_screen_any">Cualquier pantalla</string>
+    <string name="second_screen_note">El modo automático pone en negro la otra pantalla integrada cuando falta memoria. Siempre lo hace desde el inicio del juego. Se aplica al volver a iniciar el juego.</string>
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Memoria: la del juego y la del móvil</string>
     <string name="game_build_tag">Etiqueta de versión</string>

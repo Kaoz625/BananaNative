@@ -1093,6 +1093,10 @@
     <string name="game_automatic">Automatic</string>
     <string name="game_advanced_u00b7_window">Advanced \u00b7 Window</string>
     <string name="game_the_game_s_own_2">the game\'s own</string>
+    <string name="second_screen">Second screen</string>
+    <string name="second_screen_always">Always</string>
+    <string name="second_screen_any">Any display</string>
+    <string name="second_screen_note">Auto blacks out the other built-in screen under memory pressure. Always blacks it out from game launch. Applies next launch.</string>
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Memory: the game\'s and the phone\'s</string>
     <string name="game_build_tag">Build tag</string>

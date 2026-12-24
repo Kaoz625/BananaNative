@@ -130,6 +130,7 @@ final class AdvancedPage {
     }
 
     private static View row(MainActivity a, AdvancedTable.Row r, String titleId) {
+        if (SecondScreenSetting.KEY.equals(r.name)) return SecondScreenSetting.row(a, titleId).view;
         List<String[]> chips = chipsOf(r);
         if (chips == null) return tapRow(a, r, titleId);
         String glob = titleId == null ? null : AdvancedSettings.own(a, r.name, null);

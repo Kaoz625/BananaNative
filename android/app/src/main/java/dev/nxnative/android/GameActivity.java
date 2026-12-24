@@ -65,7 +65,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private Overlay.Block tagBlock, fpsBlock;   // the build tag and the items as pixels for the host's present (fpsTick)
     private String fpsShown;   // the text the top-right view has (Overlay.key): set again only when it changes
     private static Boolean overlayEnv;   // DM_OVERLAY in env.txt: overrides the setting for this run (static: a screen created again keeps it)
-    private static int secondScreenMode;   // DM_SECOND_SCREEN (Settings > Advanced, Game holds the other screen)
+    private static int secondScreenMode;   // DM_SECOND_SCREEN (Settings > While playing > Second screen)
     private SecondScreenActivity.Watch screenWatch;
 
     private void updateSecondScreen() {
@@ -2075,6 +2075,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (screenWatch != null && (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL))
+            screenWatch.cover("Android trim level " + level);
+    }
+
     @Override protected void onPause() {
         resumedNow = false;
         if (screenWatch != null) { screenWatch.stop(); screenWatch = null; }

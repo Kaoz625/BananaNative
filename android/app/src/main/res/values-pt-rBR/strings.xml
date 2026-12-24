@@ -1038,6 +1038,10 @@
     <string name="game_automatic">Automático</string>
     <string name="game_advanced_u00b7_window">Avançado · Janela</string>
     <string name="game_the_game_s_own_2">o próprio do jogo</string>
+    <string name="second_screen">Segunda tela</string>
+    <string name="second_screen_always">Sempre</string>
+    <string name="second_screen_any">Qualquer tela</string>
+    <string name="second_screen_note">O modo automático escurece a outra tela integrada quando falta memória. Sempre faz isso desde o início do jogo. A mudança vale na próxima execução.</string>
     <string name="game_auto">Automático</string>
     <string name="game_memory_the_game_s_and">Memória: do jogo e do celular</string>
     <string name="game_build_tag">Tag da build</string>

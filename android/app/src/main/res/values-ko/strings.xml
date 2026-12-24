@@ -1026,6 +1026,10 @@
     <string name="game_automatic">자동</string>
     <string name="game_advanced_u00b7_window">고급 · 창</string>
     <string name="game_the_game_s_own_2">게임 기본값</string>
+    <string name="second_screen">보조 화면</string>
+    <string name="second_screen_always">항상</string>
+    <string name="second_screen_any">모든 디스플레이</string>
+    <string name="second_screen_note">자동은 메모리가 부족할 때, 항상은 게임을 시작할 때부터 다른 내장 화면을 검게 표시합니다. 다음 실행부터 적용됩니다.</string>
     <string name="game_auto">자동</string>
     <string name="game_memory_the_game_s_and">메모리: 게임 및 휴대폰</string>
     <string name="game_build_tag">빌드 태그</string>

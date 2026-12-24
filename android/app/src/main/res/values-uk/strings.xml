@@ -1044,6 +1044,10 @@
     <string name="game_automatic">Автоматично</string>
     <string name="game_advanced_u00b7_window">Розширені · Вікно</string>
     <string name="game_the_game_s_own_2">власне для гри</string>
+    <string name="second_screen">Другий екран</string>
+    <string name="second_screen_always">Завжди</string>
+    <string name="second_screen_any">Будь-який екран</string>
+    <string name="second_screen_note">Автоматичний режим затемнює другий вбудований екран, коли бракує пам’яті. Режим «Завжди» робить це від початку гри. Зміни діятимуть із наступного запуску.</string>
     <string name="game_auto">Авто</string>
     <string name="game_memory_the_game_s_and">Пам\'ять: гри та телефона</string>
     <string name="game_build_tag">Тег збірки</string>
