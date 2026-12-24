@@ -2357,6 +2357,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Fix:** Size each snapshot from the source array, with two header words and four words per write. Keep separate graphics and compute snapshots. Compare active render target bindings without the padding around pointers, and preserve the exact bits of floating-point state.
 - **Found on:** NDK r30 analysis of the Android Vulkan replay. [The sanitizer test](../../dm/tools/tests/test_vulkan_cache_keys.py) exercises a full push, a change to its last descriptor and an independent compute push.
 
+### Cached placeholder views after image eviction (Android)
+
+- **Symptom:** A dispatch crashes in `vkUpdateDescriptorSets` just after the image cache reports evictions. The driver reads through a non-null image view with an invalid first word.
+- **Cause:** `placeholder()` cached the views and borrowed image pointers for the life of the replay process. Cache hits bypassed texture lookup, so the backing images could age out. Pruning destroys the image's views, leaving stale handles for `set_no_nulls` and stale image pointers for new view types.
+- **Fix:** Take one `vka_tex_ref` per backing image when filling the static cache. All sampled and storage views of that image share the hold. `test_vk_placeholder.py` checks the hold count across repeated requests for every supported shape and numeric class.
+- **Found on:** [Fast Fusion](../../dm/games/040041E0212AE000/README.md#found-on-this-game).
+
 ### Null descriptors written into descriptor sets crash Qualcomm's driver (Android)
 
 - **Symptom:** (Android, Qualcomm's driver) `SIGSEGV` at `0x48` in `qglinternal::vkUpdateDescriptorSets+376`, called from the host, in Ocarina of Time when Link falls into water or at an area transition; the GPU is left faulted and the system's compositor aborts (`no suitable EGLConfig found, giving up`): the device needs a forced restart.
