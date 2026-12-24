@@ -4,8 +4,6 @@ A Switch 2 game: update v458752 over the base game, SDK 20.5.19 built for the Sw
 
 **Android prewarm (v458752, 2026-12-24, open).** Turnip captures supplied 41 additional [draw recipes](vk_prewarm.tsv). The frame-path log recorded a link of at least 16 ms for each pair. Each pair matched only one state in its capture. Startup and gameplay impact remain unmeasured.
 
-**[Offline extraction](../README.md#offline-pipeline-candidates) (v458752, open, 2026-12-24).** Neither family across 13,401 model materials selected a unique pair. Reading the shader archives grouped 5,288 pairs by dynamic options in 0.56–0.95 s over three local runs on a 16 GiB Apple M4, peaking at 499 MiB RSS. With the last ten draws withheld, 618 proposals covered four pairs and matched three states exactly, two within the first 256. The sample is small and the proposals remain experimental.
-
 ## What it needs
 
 | Setting | Where | Why |
@@ -153,8 +151,6 @@ Current (2026-11-13, branch `dkb-wide`): the 3D camera and the 2D layer follow t
 9. Shader updates (2026-11-04, android-int `06dfc6c7`, library `6607c8d19abc`): from the release library `66d1dd2cd5ff` the phone's automatic delta update kept all 22,852 shaders and translated none (split 4 min 51 s, shaders step 2 min 33 s; Play stayed on); with the profile's `stamp` row the launcher instead takes the release library over in 1.4 s, byte for byte the Mac's (`60022b17…`), no job ([android/SHADERS.md, Restamp](../../../android/SHADERS.md#restamp)). The level at 32.7 s, about 30 fps, the 14 known `[RED]` lines. A start from the official `.nup` ([android/NUP.md](../../../android/NUP.md)) reached the level at 30 s, 27-29 fps.
 
 ## Found on this game
-
-- [Offline pipeline evaluation](../../../docs/reference/rendering.md#graphics-library-preparation-from-metal-captures) (v458752, open).
 
 - [Short sleeps and multi-site yield rings](../../../docs/reference/threads.md#exact-20-µs-barrier-sleeps-and-multi-site-yield-rings)
 

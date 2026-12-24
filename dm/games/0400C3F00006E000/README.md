@@ -51,8 +51,6 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 [Offline extraction](../README.md#offline-pipeline-candidates) found 9,593 shader pairs and 729 compute keys. All 63 newly expensive pairs were already listed for graphics library preparation. Only the measured draws were appended, bringing the profile to 1,490.
 
-The 44,276 model materials named a single family with 3,088 candidate pairs. Reading the shader archives directly grouped 3,078 pairs by dynamic options. Three local evaluations on a 16 GiB Apple M4 took 0.56 s each and peaked at 424 MiB RSS using cached archive ranges. With the last 63 draws withheld, 35 of 1,074 proposals matched exactly, eight in the first 256. With the last 653 withheld, 343 of 1,344 proposals covered a withheld pair and 339 matched exactly, 94 in the first 256. The earlier nearest-index approach matched 235 overall and 79 in the first 256. These samples informed ranking and give no measure of phone performance.
-
 | Reason | Lookups | Total time |
 | --- | ---: | ---: |
 | Previously unseen shaders | 79 | 13,032 ms |

@@ -627,18 +627,3 @@ Without a graphics seed the catalog tries up to 32 unique shader pairs from `pso
 After the shader split, run `python3 scripts/pipeline_offline.py <title ID>` to count the declared shader pairs and base compute keys without launching the game. A path to a profile directory also works. The tool checks stage types, ignores comments and deduplicates the two pair tables. It needs no phone, driver cache or run log.
 
 Use `--out <new profile root>` under the game's work folder to write a separate Android catalog input. Its `<title ID>/offline_inventory.tsv` contains the complete static list. The local profile keeps the original seeds and adds at most 256 single-sample graphics library pairs and 32 base compute candidates. Adjust with `--pair-limit` and `--compute-limit`. To test the profile, set `DM_GAMES_FIRST=1` and `DM_GAMES_DIR` to that absolute profile root for the Android build. Use a fresh output directory for each comparison. The driver still compiles on the phone and runtime budgets can leave candidates unused.
-
-### Test complete draw predictions
-
-With a matching split and measured build-specific recipes, run the following against your own RomFS directory or archive selector. Compressed inputs need Python 3.14 or the Zstandard backport.
-
-```sh
-python3 scripts/pipeline_offline.py <title-ID> --romfs <romfs> --holdout 63 --predict 256
-python3 scripts/pipeline_offline.py <title-ID> --romfs <romfs> --predict 64 --out <new-profile-root>
-```
-
-The first command evaluates the last 63 two-stage draws, removing all earlier observations of those pairs from training. It writes nothing. It reports exact state matches across all proposals and within the first 256. Other candidates may never be used. The second command adds up to 64 speculative draws to a separate local profile. Keep the original measured table as input.
-
-The reader handles loose little-endian FSHA 9.1.1 archives listed in `shader_files.tsv` (`.bfsha`, `.bfsha.zs`, `.bfsha.zst`, up to 128 MiB compressed and expanded). It follows each program's BNSH variation pointer and groups unambiguous vertex and pixel pairs by archive, model and dynamic option words. At least three distinct measured pairs and 90% agreement are required. Conflicting pairs count against agreement. Only triangle lists with dynamic vertex input and no shader-specific retyping qualify. Candidates sharing a measured stage come first, followed by groups with a higher fraction of measured matches.
-
-For a PR, report the build, holdout size, candidate budget and matches in the game note. Keep speculative draws, dumps and local paths out of submissions. Verify complete states and their cost with captures before promoting them. See [Mario Kart World](0400C3F00006E000/README.md) and [Donkey Kong Bananza](040074A01BF12000/README.md).

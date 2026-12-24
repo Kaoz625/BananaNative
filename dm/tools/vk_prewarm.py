@@ -403,8 +403,8 @@ def recipe_list(profile, path, *, pair_costs=None):
             raise ValueError(f'{path}:{i}: invalid pipeline recipe: {e}') from e
     if not modules or not records:
         raise ValueError(f'{path}: expected a build and pipeline recipes')
-    # Only the runtime seed requests scheduling. Preserve capture order for imports
-    # and holdouts, and leave compute positions and equal-cost draws stable.
+    # Only the runtime seed requests scheduling. Keep capture order for imports.
+    # Compute positions and the order of equal-cost draws stay stable.
     ordered = records
     if pair_costs is not None:
         draws = iter(sorted((r for r in records if r[0] == 0), key=records.get, reverse=True))
