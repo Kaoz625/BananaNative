@@ -42,6 +42,12 @@ python3 scripts/mod_data.py --game 0100152000022000 --recipe omega Omega.rar ome
 
 Import every resulting ZIP and keep the parts enabled together. Use only one course pack at a time. Full CTGP and Omega releases and the extra World course selections still need gameplay testing.
 
+## Executable mods on Android
+
+The native packer accepts a ZIP with `exefs/<module build ID>.ips`, `.ips32` or an IPSwitch `.pchtxt` file with an `@nsobid-` line. The selected game build must match. The launcher asks before running code. Only approve mods you trust because they can access game data and saves.
+
+The first start rewrites affected modules in the app cache. Disable the mod to use the original modules again. Overlapping edits, edits that conflict with Android rewriting and a native aspect ratio variant cannot be combined. If preparation fails, check the game version and try one mod at a time.
+
 ## Order and removal
 
 Tap a mod to turn it off or remove it. Turning it off keeps the files on the device. Removing it deletes the imported copy. Changes apply at the next start.
@@ -51,5 +57,5 @@ The first enabled mod in alphabetical order wins when several replace the same f
 ## Limits
 
 - A ZIP can contain up to 200,000 files and 6 GiB of expanded data. Allow room for the whole archive during extraction.
-- ExeFS patches, plugins and custom loaders are outside the RomFS importer. A mod that depends on one needs more than a data overlay.
+- Replacement ExeFS modules, plugin loaders and external plugins are unsupported.
 - Link Play does not compare mods between devices. Keep them the same on both sides.

@@ -1450,6 +1450,11 @@
     <string name="game_mod_shaders_preparing_note">Шейдери ввімкнених модів збираються перед запуском гри.</string>
     <string name="game_mod_shaders_play_without">Грати без шейдерів модів</string>
     <string name="game_mod_shaders_unavailable">Не вдалося зібрати шейдери модів. Гра запуститься з наявними шейдерами.</string>
+    <string name="game_mod_code_title">Виконувані моди</string>
+    <string name="game_mod_code_run">Запустити моди</string>
+    <string name="game_mod_code_warning">Запускайте лише довірені моди. Вони мають доступ до даних гри та збережень.</string>
+    <string name="game_mod_code_failed">Не вдалося підготувати моди. Перевірте версію гри або вимкніть ці моди.</string>
+    <string name="game_mod_code_preparing">Підготовка модів…</string>
     <string name="game_mods_note">Файли заміни, що накладаються поверх даних гри під час наступного запуску (текстові моди, текстури або переклади). Ваші файли гри не змінюються. Моди можуть додавати шейдери, які збираються під час запуску гри.</string>
     <string name="game_mods_title">Моди · %1$s</string>
     <string name="game_mods_import">Імпортувати мод (.zip)…</string>

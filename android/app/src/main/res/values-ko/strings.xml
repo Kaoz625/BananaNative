@@ -1429,6 +1429,11 @@
     <string name="game_mod_shaders_preparing_note">게임을 시작하기 전에 활성화된 모드의 셰이더를 빌드합니다.</string>
     <string name="game_mod_shaders_play_without">모드 셰이더 없이 플레이</string>
     <string name="game_mod_shaders_unavailable">모드 셰이더를 빌드하지 못했어요. 지금 있는 셰이더로 게임을 시작해요.</string>
+    <string name="game_mod_code_title">실행 코드 모드</string>
+    <string name="game_mod_code_run">모드 실행</string>
+    <string name="game_mod_code_warning">신뢰할 수 있는 모드만 실행하세요. 게임 데이터와 저장 파일에 접근할 수 있습니다.</string>
+    <string name="game_mod_code_failed">모드를 준비하지 못했습니다. 게임 버전을 확인하거나 모드를 비활성화하세요.</string>
+    <string name="game_mod_code_preparing">모드 준비 중…</string>
     <string name="game_mods_note">텍스트나 텍스처 모드, 번역처럼 다음 실행 때 게임 데이터 위에 덮어씌우는 교체 파일이에요. 게임 파일은 바뀌지 않아요. 모드는 셰이더를 추가할 수 있고, 추가된 셰이더는 게임을 시작할 때 빌드돼요.</string>
     <string name="game_mods_title">모드 · %1$s</string>
     <string name="game_mods_import">모드 가져오기(.zip)…</string>

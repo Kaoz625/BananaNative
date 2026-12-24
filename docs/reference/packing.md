@@ -739,6 +739,13 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** `Mods.importZip` identifies the selected title's single RomFS tree while streaming the ZIP into staging. It promotes that tree by rename, refuses ambiguous variants and retains flat data ZIPs. An add-on title ID selects its own `DM_AOC_OVERLAY_<index>` list. A package can provide both base and add-on files under one toggle. Only mounted add-ons consume those lists.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
 
+### Executable mods start with an empty shader library
+
+- **Symptom:** The host reports a missing shader library under the executable mod cache and skips draws.
+- **Cause:** The Vulkan host looks up the shader library relative to the directory passed to `nxhost`. A directory with only rewritten modules and the pack manifest loses that lookup.
+- **Fix:** [mod_code.py](../../dm/tools/mod_code.py) links the stock shader directory and unchanged module files into the private launch directory. It applies build-matched edits before the Android rewrite and checks modified instruction ranges against the rewriter’s change table. The launcher uses this directory only for the approved launch.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#exefs-mod-test).
+
 ### A mod targets another game build
 
 - **Symptom:** The game reads only part of a mod, or opens its UI archive and then crashes.

@@ -92,7 +92,7 @@ final class ModsUi {
             try (InputStream in = cr.openInputStream(doc)) {
                 if (in == null) throw new IOException("the file cannot be opened");
                 Mods.Imported r = Mods.importZip(in, root(a, g.titleId), name(cr, doc),
-                        (tree, tmp) -> convert(a, g, tree, tmp));
+                        (tree, tmp) -> convert(a, g, tree, tmp), "native".equals(BuildConfig.NX_PACK_ENGINE));
                 return () -> {
                     Toast.makeText(a, Tx.s(R.string.game_mods_imported, r.dir.getName(), r.files), Toast.LENGTH_LONG).show();
                     a.gameSettingsTop();

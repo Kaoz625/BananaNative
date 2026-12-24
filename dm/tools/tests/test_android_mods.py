@@ -35,7 +35,7 @@ class Mods(unittest.TestCase):
         self.assertIn('Mods.Layers modLayers = ModsUi.layers(this, id, pack.builds);', launch)
         self.assertIn('Mods.addTo(env, mods);', launch)
         self.assertIn('modLayers.addDlc(env);', launch)
-        self.assertLess(launch.index('prepareModShaders(id, packDir, ModsUi.layers(this, id, pack.builds).overlay())'), launch.index('Native.start(args,'))
+        self.assertLess(launch.index('prepareModShaders(id, packDir, game, ModsUi.layers(this, id, pack.builds))'), launch.index('Native.start(args,'))
         self.assertIn('mods.equals(modShaderOverlay)', launch)
         self.assertIn('DM_VK_MOD_SHLIB=', launch)
         self.assertIn('\nmods\t1\n', (REPO / 'dm/games/0100152000022000/game.tsv').read_text(encoding='utf-8'))

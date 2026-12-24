@@ -77,8 +77,11 @@ Current on Android 4.0.1, main `158c0c7399aabd7bf83795c2ef3484c7`. The [on-devic
 
 With the same first Grand Prix selection and no RomFS overlay, the patched pack read `Course/Gu_WaterPark/course_model.szs` directly from the image and reached Water Park on the AYN Thor with the system driver and Turnip R4. On both drivers the unmodified rebuild loaded `Course/Gu_FirstCircuit/course_model.szs` and returned to Mario Kart Stadium. The game image supplied both models. This exercises the executable's course lookup independently of the RomFS replacement test above.
 
+The launcher follow-up used PCHTXT to exchange the same course names and reorder two independent ARM64 register-pair stores at the start of this build’s main initializer. The rewritten image contained the reversed instructions. After confirmation, the launcher prepared the module and reached a Water Park race on the system driver and Turnip R4 with the stock shader library. Removing the test mods while leaving the cache intact returned the system-driver run to Mario Kart Stadium.
+
 ## Found on this game
 
+- [Executable mods start with an empty shader library](../../../docs/reference/packing.md#executable-mods-start-with-an-empty-shader-library).
 - [A mod targets another game build](../../../docs/reference/packing.md#a-mod-targets-another-game-build).
 - [Imported mod files sit above the RomFS root](../../../docs/reference/packing.md#imported-mod-files-sit-above-the-romfs-root).
 
