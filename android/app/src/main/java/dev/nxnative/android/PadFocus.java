@@ -4,8 +4,10 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.EditText;
@@ -43,6 +45,36 @@ final class PadFocus {
     /** The step of a tab switch for a shoulder button: -1 (L1), +1 (R1), else 0 */
     static int tabStep(int keyCode) { return keyCode == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : keyCode == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : 0; }
 
+    // A view can retain focus while a dialog covers its window. A reused button can
+    // also move between windows without the old window reporting a focus change.
+    private static final int[] ACTIVE = {android.R.attr.state_enabled, android.R.attr.state_focused,
+            android.R.attr.state_window_focused};
+
+    static class FocusFrame extends StateListDrawable {
+        FocusFrame(View view, Drawable ring) {
+            addState(ACTIVE, still(view, ring));
+            addState(new int[0], new android.graphics.drawable.ColorDrawable(0));
+        }
+    }
+
+    /** Buttons own their focus state, including in windows without a launcher focus observer. */
+    private static final class ActionFrame extends FocusFrame {
+        private final View button;
+        ActionFrame(View button) {
+            super(button, frame(button.getContext()));
+            this.button = button;
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            if (!button.isInTouchMode() || button.getRootView().getTag() == HELD) super.draw(canvas);
+        }
+    }
+
+    static void action(View button) {
+        button.setDefaultFocusHighlightEnabled(false);
+        button.setForeground(new ActionFrame(button));
+    }
+
     /** Puts the frame on whatever has the focus in this window, now and from now on, and takes it off the one that lost it */
     static void watch(Window w) {
         final View decor = w.getDecorView();
@@ -50,14 +82,24 @@ final class PadFocus {
         final Drawable[] old = new Drawable[1];
         android.view.ViewTreeObserver.OnGlobalFocusChangeListener l = (was, now) -> {
             if (lit[0] != null) { lit[0].setForeground(old[0]); lit[0] = null; old[0] = null; }
-            if (now == null || now.isInTouchMode() && decor.getTag() != HELD || now instanceof EditText || now instanceof ListView) return;
+            if (now == null || now.getForeground() instanceof ActionFrame || now.isInTouchMode() && decor.getTag() != HELD || now instanceof EditText || now instanceof ListView) return;
             lit[0] = now;
             old[0] = now.getForeground();
-            now.setForeground(still(now, frame(now.getContext())));
+            now.setForeground(new FocusFrame(now, frame(now.getContext())));
         };
         decor.getViewTreeObserver().addOnGlobalFocusChangeListener(l);
         View now = decor.findFocus();
         if (now != null) l.onGlobalFocusChanged(null, now);
+    }
+
+    /** Android creates scroll containers for dialog messages and sometimes the button bar.
+     * Leave their children in the focus search, including lists, controls and editable fields. */
+    private static void skipScrollContainers(View v) {
+        if (v instanceof android.widget.ScrollView || v instanceof android.widget.HorizontalScrollView) v.setFocusable(false);
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) skipScrollContainers(group.getChildAt(i));
+        }
     }
 
     /** A dialog's focus frame, on its buttons and content and on its choice list, from when its window appears (however it is shown: a builder's show() or create() and a later show()) */
@@ -67,7 +109,6 @@ final class PadFocus {
         w.getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {
                 v.removeOnAttachStateChangeListener(this);
-                watch(w);
                 v.getViewTreeObserver().addOnWindowFocusChangeListener(new android.view.ViewTreeObserver.OnWindowFocusChangeListener() {
                     @Override public void onWindowFocusChanged(boolean on) {   // a view can only end touch mode in the window that has the focus
                         if (!on) return;
@@ -75,10 +116,19 @@ final class PadFocus {
                         v.post(() -> start(d, v));
                     }
                 });
-                ListView l = d instanceof AlertDialog ? ((AlertDialog) d).getListView() : null;
+                skipScrollContainers(v);
+                if (!(d instanceof AlertDialog)) { watch(w); return; }
+                AlertDialog alert = (AlertDialog) d;
+                for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+                    View button = alert.getButton(which);
+                    if (button == null) continue;
+                    action(button);
+                }
+                watch(w);
+                ListView l = alert.getListView();
                 if (l == null) return;   // only while the list has the focus: its last row kept the frame when the focus went on to a button
                 android.graphics.drawable.StateListDrawable sel = new android.graphics.drawable.StateListDrawable();
-                sel.addState(new int[] {android.R.attr.state_focused}, frame(d.getContext()));
+                sel.addState(ACTIVE, frame(d.getContext()));
                 sel.addState(new int[] {android.R.attr.state_pressed}, Ui.round(0x22FFFFFF, Ui.dp(d.getContext(), 14), 0, 0));
                 sel.addState(new int[] {}, new android.graphics.drawable.ColorDrawable(0));
                 l.setSelector(sel);
@@ -109,8 +159,8 @@ final class PadFocus {
         View[] buttons = a == null ? new View[0] : new View[] {a.getButton(AlertDialog.BUTTON_NEGATIVE), a.getButton(AlertDialog.BUTTON_POSITIVE), a.getButton(AlertDialog.BUTTON_NEUTRAL)};
         java.util.List<View> bar = java.util.Arrays.asList(buttons);
         View to = null;
-        for (View v : focusables(decor)) if (to == null && v.isClickable() && !(v instanceof EditText) && !bar.contains(v)) to = v;
-        for (View b : buttons) if (to == null && b != null && b.isShown()) to = b;
+        for (View v : focusables(decor)) if (to == null && v.isEnabled() && v.isClickable() && !(v instanceof EditText) && !bar.contains(v)) to = v;
+        for (View b : buttons) if (to == null && b != null && b.isEnabled() && b.isShown()) to = b;
         if (to == null) return;
         to.requestFocusFromTouch();
         if (!to.isFocused()) hold(d, to);   // where the window manager keeps touch mode
@@ -171,6 +221,21 @@ final class PadFocus {
         return l.isEmpty() ? null : l.get(0);
     }
 
+    /** Read long dialog text without moving the selector off the buttons below it. */
+    private static boolean pageText(View v, int direction) {
+        if (!v.isShown()) return false;
+        if (v instanceof android.widget.ScrollView && !v.hasFocus() && v.canScrollVertically(direction)) {
+            ((android.widget.ScrollView) v).smoothScrollBy(0, direction * v.getHeight() * 4 / 5);
+            return true;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++)
+                if (pageText(group.getChildAt(i), direction)) return true;
+        }
+        return false;
+    }
+
     /** An AlertDialog builder whose dialogs work with a controller: B cancels, the focus frame shows, a choice list shows its selection */
     static class Builder extends AlertDialog.Builder {
         private boolean cancelable = true;
@@ -185,6 +250,9 @@ final class PadFocus {
             boolean can = cancelable;
             d.setOnKeyListener((di, k, e) -> {
                 used(e);
+                int page = k == KeyEvent.KEYCODE_PAGE_UP ? -1 : k == KeyEvent.KEYCODE_PAGE_DOWN ? 1 : tabStep(k);
+                if (page != 0 && e.getAction() == KeyEvent.ACTION_DOWN && !(d.getCurrentFocus() instanceof EditText)
+                        && pageText(d.getWindow().getDecorView(), page)) return true;
                 if (!isBack(k)) return false;
                 if (can && e.getAction() == KeyEvent.ACTION_UP) di.cancel();   // cancel() closes a dialog that is not cancelable too
                 return true;

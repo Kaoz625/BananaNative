@@ -510,6 +510,7 @@ final class GameSettings {
                         s.value(opt.description);   // always what it does; what it needs, or what turned it on, on a line of its own
                         // needs=<marker>: the rewriter's patch of the game's code that Prepare makes (main.fixups.tsv), not the shaders
                         s.status(!supported ? Tx.s(R.string.game_needs_prepare_again_patches_the) : source != null ? Tx.s(R.string.game_turned_on_by, source.label) : null);
+                        s.view.setEnabled(source == null);
                         if (source != null) {
                             s.toggle.setChecked(true);
                             s.toggle.setEnabled(false);

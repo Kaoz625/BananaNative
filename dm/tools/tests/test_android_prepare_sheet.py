@@ -39,6 +39,9 @@ class PrepareSheet(unittest.TestCase):
         self.assertIn('Gravity.BOTTOM', ONDEVICE)
 
     def test_buttons_stay_in_sight_under_the_scrolling_card(self):
+        sheet = ONDEVICE.split('static void sheet(MainActivity a)', 1)[1].split('sheetDialog.show();', 1)[0]
+        self.assertLess(sheet.index('sv.setFocusable(false)'), sheet.index('sv.addView(v)'))
+        self.assertNotIn('.setTextIsSelectable(true)', ONDEVICE)
         self.assertIn('Ui.add(box, panel.actions, 12);', ONDEVICE)
         for b in ('buttons', 'goOn', 'anyway', 'skip', 'update'):
             self.assertRegex(ONDEVICE, r'Ui\.add\(actions, %s, \d+\);' % b)
