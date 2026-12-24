@@ -57,6 +57,7 @@ Game settings › **Aspect ratio** (`game.tsv` `aspect` rows: `21:9`, `4:3`, `10
 
 - **3D cameras:** `ml::ScnRenderCam::update` (`main+0xfccfb4`, after computing `aspect = w/h` into `s4` and `fovy_rad` into `s6` before the dirty check and projection/frustum/shader-uniform build), secondary render camera snapshot (`main+0xfdaf18`), and `ml::ScnObjCam` (`main+0x127a780` / `0x127a7a8`). Wider pictures use **Hor+** (vertical FOV kept); narrower pictures use **Vert+** (horizontal reach kept via `ws_vertplus_half`).
 - **2D UI layer:** `ml::LayoutRenderer`'s five `SetViewport` call sites (`main+0x1174f40`, `0x1174fb0`, `0x117502c`, `0x117523c`, `0x1175468`) plus its target-bind wrappers (`main+0x1175060..0x1175100`, `main+0x1175b60` → `SetViewport` `main+0xfbbabc`) center the 1920×1080 2D UI viewport and scissor in the middle 16:9 of the screen target (keeping 1:1 proportions and preserving 3D-to-HUD marker alignment with the unchanged 16:9 `fw::Camera`).
+- **Resolved in callback tests:** Layout and target binds now round the origin from the same unrounded margin. Centering an already rounded extent shifted binds by one pixel at 21:9 (2304×1296), 1:1 (2880×1620) and 19.5:9 (1920×1080). Visual impact on device remains unverified.
 - Phone-checked on `NX809J` (`2688×1216`, Turnip v27.0.0-R4-patched) at `22:10` (Hor+, title screen, main menu, and Everblight Plain in-game at ~60 fps) and `4:3` (Vert+, `40.00° → 51.77°`).
 
 ## Frame rate
