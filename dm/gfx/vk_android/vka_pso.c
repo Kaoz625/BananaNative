@@ -327,9 +327,14 @@ typedef struct {
     // Published with g_run_n. Only the saver touches the last exported timing.
     uint64_t vs, fs;
     uint8_t state[offsetof(vka_gkey, va)];
-    uint32_t saved_wait, saved_build;
+    _Atomic(vkpr_sample *) samples;
 } rank_use;
+// The first sample lives with the pipeline. Bound additional observations
+// from eviction churn independently of the number of distinct keys.
+static vkpr_sample g_rebuild_samples[VKPR_MAX];
+static unsigned g_rebuild_count;   // under g_mu
 static rank_use *g_run;
+static int g_export_draws;   // immutable after pc_open
 static vkpr_file *g_prior;
 static _Atomic unsigned g_parts_built, g_parts_used;
 static _Atomic int g_pair_probe;
@@ -347,6 +352,7 @@ static void rank_load(void) {
     if (!g_pw_path[0] || !VKA_ENV("DM_VK_PREWARM_LEARN", 1)) return;
     g_run = calloc(VKPR_MAX, sizeof *g_run);
     if (!g_run) return;
+    g_export_draws = vkpr_can_export(dm_module_dir());
     snprintf(g_rank_path, sizeof g_rank_path, "%s.rank", g_pw_path);
     FILE *f = fopen(g_rank_path, "rb");
     if (!f) return;
@@ -367,15 +373,16 @@ static uint32_t rank_us(uint64_t ns) { return ns / 1000 > UINT32_MAX ? UINT32_MA
 // The launcher merges matching records only on an explicit export.
 static void capture_draws(uint32_t n) {
     const char *dir = getenv("DM_TEMP");
-    if (!dir || !*dir || !*dm_main_build()) return;
+    if (!g_export_draws || !dir || !*dir || !*dm_main_build()) return;
     char path[1152], prev[1160];
     if (snprintf(path, sizeof path, "%s/pipeline-draws.tsv", dir) >= (int)sizeof path) return;
     FILE *f = NULL;
     for (uint32_t i = 0; i < n; ++i) {
         rank_use *u = &g_run[i];
         if (!u->vs) continue;
-        uint32_t build = atomic_load(u->build_us), wait = atomic_load(&u->blocked_us);
-        if (!build || (build <= u->saved_build && wait <= u->saved_wait)) continue;
+        uint32_t build, wait;
+        vkpr_sample *sample = vkpr_pending(atomic_load(&u->samples), &build, &wait);
+        if (!sample) continue;
         if (!f) {
             struct stat st;
             if (!stat(path, &st) && st.st_size >= (8 << 20)) {
@@ -399,10 +406,16 @@ static void capture_draws(uint32_t n) {
             hex[2*j+1] = digits[u->state[j] & 15];
         }
         hex[2*end] = 0;
-        if (fprintf(f, "draw\t%016llx\t%016llx\t%s\t%u\t%u\t%u\n",
-                    (unsigned long long)u->vs, (unsigned long long)u->fs, hex, u->first, build, wait) < 0) break;
-        u->saved_build = build;
-        u->saved_wait = wait;
+        do {
+            if (fprintf(f, "draw\t%016llx\t%016llx\t%s\t%u\t%u\t%u\n",
+                        (unsigned long long)u->vs, (unsigned long long)u->fs, hex, u->first, build, wait) < 0) {
+                fclose(f);
+                return;
+            }
+            sample->saved_build = build;
+            sample->saved_wait = wait;
+            sample = vkpr_pending(sample->previous, &build, &wait);
+        } while (sample);
     }
     if (f) fclose(f);
 }
@@ -585,6 +598,7 @@ typedef struct gval {
     uint64_t last_frame, request_start;
     int late, rebuilt;
     _Atomic uint32_t build_us;
+    vkpr_sample first_sample, *sample;
 } gval;
 static _Atomic uint64_t g_pso_epoch, g_gfx_keys;
 typedef struct { vka_shader *sh[VKA_NSTAGE]; VkPipelineLayout layout; vka_gkey k; } gkey_full;   // (sh[5], compute, stays NULL)
@@ -2528,6 +2542,14 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
         }
         if (V.qcom_old) atomic_fetch_add_explicit(&g_gfx_keys, 1, memory_order_relaxed);
     }
+    if (g_export_draws) {
+        if (!g->evicted) g->sample = &g->first_sample;
+        else if (g_rebuild_count < VKPR_MAX) {
+            vkpr_sample *next = &g_rebuild_samples[g_rebuild_count++];
+            next->previous = g->sample;
+            g->sample = next;
+        } else g->sample = NULL;
+    }
     // A worker can be recording an earlier frame than the producer.
     // Only the replay thread has a submission frame.
     g->created = prewarm && V.qcom_old ? vka_frame() : gfx_clock();
@@ -2632,7 +2654,9 @@ static void gfx_build(gval *g, size_t len, vka_shader *const sh[VKA_NSTAGE], con
     if (p) {
         // One builder per entry. A cheap cache rebuild must not erase the
         // earlier cold compile before the rank snapshot reaches disk.
-        atomic_store(&g->build_us, vkpr_max(atomic_load(&g->build_us), rank_us(now_ns() - started)));
+        uint32_t duration = rank_us(now_ns() - started);
+        atomic_store(&g->build_us, vkpr_max(atomic_load(&g->build_us), duration));
+        if (g->sample) atomic_store(&g->sample->build, duration);
         if (prewarm) atomic_fetch_add(&g_ready, 1);
         else if (async && g_run) atomic_store(&g_rank_dirty, 1);
     }
@@ -2675,7 +2699,7 @@ static void rank_request(gval *g, vka_shader *const sh[VKA_NSTAGE], const vka_gk
         if (!pw_identity(kind, s5, (uint32_t)(len - offsetof(gkey_full, k)), &r)) return;
         rank_use *u = &g_run[i];
         u->hash = vka_pw_hash(&r, k);
-        if (kind == VKA_PW_GFX && r.klen == sizeof u->state && !k->vin_static &&
+        if (g_export_draws && kind == VKA_PW_GFX && r.klen == sizeof u->state && !k->vin_static &&
             !r.inst[0] && !r.inst[1] && r.key[1] && !r.key[2] && !r.key[3] && !r.key[4]) {
             u->vs = r.key[0];
             u->fs = r.key[1];
@@ -2693,6 +2717,12 @@ static void rank_request(gval *g, vka_shader *const sh[VKA_NSTAGE], const vka_gk
         if (g->late) atomic_fetch_add(&g_late, 1);
         else if (!made && g->pw && __atomic_load_n(&g->p, __ATOMIC_ACQUIRE)) atomic_fetch_add(&g_early, 1);
         atomic_store(&g_run_n, i + 1);
+        atomic_store(&g_rank_dirty, 1);
+    }
+    if (g->sample && g->activity->vs) {
+        uint32_t wait = elapsed >= 1000000 ? rank_us(elapsed) : 0;
+        if (wait > atomic_load(&g->sample->wait)) atomic_store(&g->sample->wait, wait);
+        atomic_store(&g->activity->samples, g->sample);
         atomic_store(&g_rank_dirty, 1);
     }
     if (elapsed >= 1000000) {

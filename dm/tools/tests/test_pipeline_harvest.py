@@ -10,8 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'scripts'))
-import pipeline_harvest as harvest
+sys.path.insert(0, str(ROOT))
+from scripts import pipeline_harvest as harvest
 import vk_prewarm as vk
 import game
 
@@ -40,10 +40,12 @@ class Contributions(unittest.TestCase):
         self.f.write_text(HEADER + row() + row(56000, 44) + row(4000, 3))
         rows = {k: v for _, k, v in harvest.observations(self.f)}
         result = harvest.merge(self.p, 'v1', rows, 16000, 1)
+        if result is None: self.fail('expected a new pipeline recipe')
         self.assertIn('cfmt0=44', result[0])
         path = self.d / 'vk_prewarm.tsv'
         harvest.write(self.p, result, path)
         result = harvest.merge(self.p, 'v1', rows, 16000, 10)
+        if result is None: self.fail('expected a new pipeline recipe')
         self.assertEqual(result[2], 1)
         harvest.write(self.p, result, path)
         self.assertIsNone(harvest.merge(self.p, 'v1', rows, 16000, 10))
@@ -147,6 +149,7 @@ class Contributions(unittest.TestCase):
             last = count - 1
             body = vk.recipe_state(['samples=1', f'ncolor={count}', f'cfmt{last}=37', f'att{last}.mask=15'])
             result = harvest.merge(self.p, 'v1', {(VS, FS, body): (22000, 36000, -1)}, 16000, 10)
+            if result is None: self.fail('expected a new pipeline recipe')
             self.assertIn(f'att{last}.mask=15', result[0])
             self.assertEqual(result[1][vk.REC.size:-4], body)
             invalid = bytearray(body)
