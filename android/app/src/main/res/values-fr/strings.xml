@@ -1038,6 +1038,10 @@
     <string name="game_automatic">Automatique</string>
     <string name="game_advanced_u00b7_window">Avancé · Fenêtre</string>
     <string name="game_the_game_s_own_2">celui du jeu</string>
+    <string name="second_screen">Deuxième écran</string>
+    <string name="second_screen_always">Toujours</string>
+    <string name="second_screen_any">Tout écran</string>
+    <string name="second_screen_note">Le mode automatique noircit le second écran intégré si la mémoire vient à manquer. Le mode Toujours le fait dès le démarrage du jeu. Prend effet au prochain lancement.</string>
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Mémoire : celle du jeu et celle du téléphone</string>
     <string name="game_build_tag">Étiquette de version</string>

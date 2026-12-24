@@ -1026,6 +1026,10 @@
     <string name="game_automatic">自动</string>
     <string name="game_advanced_u00b7_window">高级 · 窗口</string>
     <string name="game_the_game_s_own_2">游戏自己的</string>
+    <string name="second_screen">第二屏幕</string>
+    <string name="second_screen_always">始终</string>
+    <string name="second_screen_any">任意显示屏</string>
+    <string name="second_screen_note">自动模式会在内存紧张时让另一块内置屏幕显示黑屏。始终模式会从游戏启动时就显示黑屏。下次启动游戏时生效。</string>
     <string name="game_auto">自动</string>
     <string name="game_memory_the_game_s_and">内存：游戏的和手机的</string>
     <string name="game_build_tag">版本标签</string>

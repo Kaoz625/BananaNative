@@ -1026,6 +1026,10 @@
     <string name="game_automatic">自動</string>
     <string name="game_advanced_u00b7_window">高級 · 窗口</string>
     <string name="game_the_game_s_own_2">遊戲自己的</string>
+    <string name="second_screen">第二螢幕</string>
+    <string name="second_screen_always">一律</string>
+    <string name="second_screen_any">任何顯示器</string>
+    <string name="second_screen_note">自動模式會在記憶體不足時讓另一個內建螢幕顯示黑畫面。選擇「一律」會從遊戲啟動時就顯示黑畫面。下次啟動遊戲時生效。</string>
     <string name="game_auto">自動</string>
     <string name="game_memory_the_game_s_and">記憶體：遊戲的和手機的</string>
     <string name="game_build_tag">版本標籤</string>

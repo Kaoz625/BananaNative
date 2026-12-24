@@ -17,6 +17,10 @@ public final class AdvancedTableJvmTest {
         check(rows.size() == meanings.size(), "one row for each env_switches row: " + rows.size() + " / " + meanings.size());
         for (AdvancedTable.Row r : rows) check(meanings.containsKey(r.name), r.name + " has a meaning");
 
+        AdvancedTable.Row second = AdvancedTable.find(rows, "DM_SECOND_SCREEN");
+        check(second != null && second.editable() && second.forGame(null) && second.forGame("0400C3F00006E000"), "second screen scope");
+        for (String value : List.of("0", "1", "2", "3")) check(second.accepts(value), "second screen value " + value);
+        check(!second.accepts("4"), "unknown second screen mode");
         AdvancedTable.Row q = AdvancedTable.find(rows, "DM_GFX_QUALITY");
         check(q != null && q.tier.equals("friendly") && q.editable(), "DM_GFX_QUALITY is a friendly, editable row");
         check(q.accepts("quality") && q.accepts("performance") && !q.accepts("high") && !q.accepts(""), "choice values");

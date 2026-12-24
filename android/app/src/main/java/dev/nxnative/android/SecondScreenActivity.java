@@ -26,7 +26,7 @@ import java.lang.ref.WeakReference;
  * that screen the same sweep left the game running for the whole cup). A touch on that screen moved the focus there the same way. With this activity both screens'
  * top activities are the game's process, so it stays at adj 0 whichever has the focus, and nothing on the other screen is left to be killed and restarted.
  * It hands the focus back to the game whenever it gets it (its start, a touch), and passes a controller's keys and sticks to the game meanwhile.
- * Opt-in: DM_SECOND_SCREEN=1 (env.txt or the game's lines; Settings > Advanced, Game holds the other screen) opens it, only on a built-in screen next to the game's
+ * Opt-in: DM_SECOND_SCREEN=1 (env.txt or the game's lines; Settings > While playing > Second screen) opens it, only on a built-in screen next to the game's
  * built-in screen (Display.getType() TYPE_INTERNAL for both: the Thor's two panels), never on a monitor on HDMI or USB-C; DM_SECOND_SCREEN=2 takes any other display.
  * DM_SECOND_SCREEN=3 waits for memory pressure before taking a built-in panel.
  * Unset or 0 leaves the other screen to the system: the handoff between this screen and the other display's home at Home is checked on the AYN Thor only.
@@ -47,7 +47,12 @@ public final class SecondScreenActivity extends Activity {
 
     // Only sample while resumed on a two-panel device. Recheck the target at launch in case displays changed.
     static Watch watch(GameActivity g, Handler ui) {
-        if (target(g, SecondScreenPolicy.AUTO) == null) return null;
+        Display panel = target(g, SecondScreenPolicy.AUTO);
+        if (panel == null) {
+            Native.note("second screen: auto, no eligible second built-in display");
+            return null;
+        }
+        Native.note("second screen: auto, watching memory pressure for display " + panel.getDisplayId());
         Watch watch = new Watch(g, ui);
         watch.run();
         return watch;
@@ -58,6 +63,8 @@ public final class SecondScreenActivity extends Activity {
         private final Handler ui;
         private final ActivityManager am;
         private final ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        private final SecondScreenPolicy.Stalls stalls = new SecondScreenPolicy.Stalls();
+        private boolean readPressure = true;   // worker only
         private boolean stopped;
 
         Watch(GameActivity owner, Handler ui) {
@@ -71,16 +78,35 @@ public final class SecondScreenActivity extends Activity {
         @Override public void run() {
             Overlay.onMemoryThread(() -> {
                 am.getMemoryInfo(info);
-                ui.post(this::sampled);
+                long stalled = -1;
+                if (readPressure) {
+                    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader("/proc/pressure/memory"))) {
+                        stalled = SecondScreenPolicy.stalledMicros(in.readLine());
+                    } catch (java.io.IOException | SecurityException ignored) {
+                        // Some devices deny the pressure file. Android memory warnings and the threshold still work.
+                    }
+                    if (stalled < 0) {
+                        readPressure = false;
+                        Native.note("second screen: memory stall counters unavailable, using Android memory signals");
+                    }
+                }
+                boolean pressure = stalls.update(android.os.SystemClock.elapsedRealtime(), stalled);
+                ui.post(() -> sampled(pressure));
             });
         }
 
-        private void sampled() {
-            if (stopped || owner.isFinishing() || owner.isDestroyed() || !owner.onScreen()) return;
-            if (SecondScreenPolicy.pressure(info.lowMemory, info.availMem, info.threshold)) {
-                Native.note("second screen: auto, available " + info.availMem + " bytes, threshold " + info.threshold + ", low " + info.lowMemory);
-                open(owner, SecondScreenPolicy.AUTO);
-            } else ui.postDelayed(this, 500);
+        private void sampled(boolean pressure) {
+            if (stopped) return;
+            if (pressure || SecondScreenPolicy.pressure(info.lowMemory, info.availMem, info.threshold))
+                cover((pressure ? "memory stalls" : "low memory") + ", available " + info.availMem + " bytes, threshold " + info.threshold);
+            if (!stopped) ui.postDelayed(this, 200);
+        }
+
+        void cover(String reason) {
+            if (stopped || wanted || owner.isFinishing() || owner.isDestroyed() || !owner.onScreen()) return;
+            Native.note("second screen: auto, " + reason);
+            open(owner, SecondScreenPolicy.AUTO);
+            if (wanted) stop();
         }
     }
 

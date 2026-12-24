@@ -1032,6 +1032,10 @@
     <string name="game_automatic">Otomatik</string>
     <string name="game_advanced_u00b7_window">Gelişmiş · Pencere</string>
     <string name="game_the_game_s_own_2">oyunun kendi</string>
+    <string name="second_screen">İkinci ekran</string>
+    <string name="second_screen_always">Her zaman</string>
+    <string name="second_screen_any">Herhangi bir ekran</string>
+    <string name="second_screen_note">Otomatik mod, bellek azaldığında diğer dahili ekranı karartır. Her zaman seçeneği ekranı oyun başlar başlamaz karartır. Sonraki açılışta uygulanır.</string>
     <string name="game_auto">Otomatik</string>
     <string name="game_memory_the_game_s_and">Bellek: oyunun ve telefonun</string>
     <string name="game_build_tag">Sürüm etiketi</string>

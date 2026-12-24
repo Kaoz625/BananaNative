@@ -1044,6 +1044,10 @@
     <string name="game_automatic">Automatycznie</string>
     <string name="game_advanced_u00b7_window">Zaawansowane · Okno</string>
     <string name="game_the_game_s_own_2">własna gry</string>
+    <string name="second_screen">Drugi ekran</string>
+    <string name="second_screen_always">Zawsze</string>
+    <string name="second_screen_any">Dowolny ekran</string>
+    <string name="second_screen_note">Tryb automatyczny wygasza drugi wbudowany ekran przy małej ilości pamięci. Opcja Zawsze wygasza go od początku gry. Zmiana działa od następnego uruchomienia.</string>
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Pamięć: gry i telefonu</string>
     <string name="game_build_tag">Znacznik wersji</string>
