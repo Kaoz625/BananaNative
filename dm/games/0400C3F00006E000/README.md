@@ -45,6 +45,10 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 **Android prewarm (v983040, 2026-12-24, open).** Turnip captures supplied 312 additional [draw recipes](vk_prewarm.tsv), bringing the total to 1,427. Each measured build and wait took at least 16 ms. The R4 run supplied 121 of these draws. After frame 27,697 through frame 78,318, pipeline creation accounted for more than half of 47 of the 54 logged stalls lasting at least 100 ms. At frame 75,203 it took 1,451.4 of 1,543.6 ms. The extractor matched all 163 draws previously identified by hand in this run. Startup and gameplay impact remain unmeasured.
 
+**Offline coverage (1.9.0, open, 2026-12-24).** From frames 78,319 to 101,934 the R4 run logged 30 frames lasting at least 100 ms. Pipeline creation accounted for more than half of 28. Frame 97,131 spent 443.8 of 473.3 ms creating three pipelines.
+
+Before importing these draws, [offline extraction](../README.md#offline-pipeline-candidates) found 9,593 shader pairs and 729 compute keys from the split alone. All 63 newly expensive pairs were present. The existing graphics library table already listed them too. With the earlier 1,427 recipes as examples, the optional predictor proposed 1,298 full states, covering 30 of those 63 pairs. Of these 30 proposals, 28 matched byte for byte. The first 64 proposals matched none, the first 256 matched eight. These are coverage measurements, not timing improvements. Only the 63 measured records were appended, bringing the profile to 1,490.
+
 | Reason | Lookups | Total time |
 | --- | ---: | ---: |
 | Previously unseen shaders | 79 | 13,032 ms |
