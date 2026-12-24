@@ -47,6 +47,8 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 **Offline coverage (1.9.0, open, 2026-12-24).** From frames 78,319 to 101,934 the R4 run logged 30 frames lasting at least 100 ms. Pipeline creation accounted for more than half of 28. Frame 97,131 spent 443.8 of 473.3 ms creating three pipelines.
 
+**[Material scan](../README.md#measure-material-coverage) (1.9.0, open, 2026-12-24).** On an Apple M4 with 16 GiB, three local runs over the same archive ranges took 8.74–8.78 s wall time, at most 515 MiB RSS. Reading the 1.38 GiB of model ranges from the phone first took 101 s over ADB. Across 5,827 models, 44,276 material records gave 11 combinations of the selected fields. All but one supplied the complete blend, depth and alpha field groups. All named the same family, with 3,088 candidate pairs. Resolving shader options and the active render pass remains open. The material scan alone supplied no verified draw.
+
 Before importing these draws, [offline extraction](../README.md#offline-pipeline-candidates) found 9,593 shader pairs and 729 compute keys from the split alone. All 63 newly expensive pairs were present. The existing graphics library table already listed them too. With the earlier 1,427 recipes as examples, the optional predictor proposed 1,298 full states, covering 30 of those 63 pairs. Of these 30 proposals, 28 matched byte for byte. The first 64 proposals matched none, the first 256 matched eight. These are coverage measurements, not timing improvements. Only the 63 measured records were appended, bringing the profile to 1,490.
 
 | Reason | Lookups | Total time |

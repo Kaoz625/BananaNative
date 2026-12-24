@@ -4,6 +4,8 @@ A Switch 2 game: update v458752 over the base game, SDK 20.5.19 built for the Sw
 
 **Android prewarm (v458752, 2026-12-24, open).** Turnip captures supplied 41 additional [draw recipes](vk_prewarm.tsv). The frame-path log recorded a link of at least 16 ms for each pair. Each pair matched only one state in its capture. Startup and gameplay impact remain unmeasured.
 
+**[Material scan](../README.md#measure-material-coverage) (v458752, open, 2026-12-24).** On an Apple M4 with 16 GiB, three local runs took 4.03–13.56 s, median 4.05 s, up to 491 MiB RSS. All 13,401 material records across 5,248 models supplied the selected blend, depth and alpha fields. The two family names matched 12 and 5,986 candidate pairs respectively. Neither selected a unique pair.
+
 ## What it needs
 
 | Setting | Where | Why |
