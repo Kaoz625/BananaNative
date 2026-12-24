@@ -1584,8 +1584,8 @@
     <string name="home_remove_from_list_text">Nimmt das Spiel von Home. Nichts wird gelöscht.</string>
     <string name="start_loading">Spiel wird geladen</string>
     <string name="start_loading_note">Wische vom rechten Rand nach innen, um das Spielmenü zu öffnen.</string>
-    <string name="start_shaders">Shader werden startklar gemacht</string>
-    <string name="start_shaders_note">Nur nach einer Änderung am Spiel oder GPU-Treiber nötig. „Überspringen“ startet das Spiel sofort, es kann aber anfangs ruckeln.</string>
+    <string name="start_shaders">Shader und Pipelines werden vorbereitet</string>
+    <string name="start_shaders_note">Mit „Überspringen“ kannst du sofort spielen. Die Vorbereitung läuft im Hintergrund weiter und das Spiel kann ruckeln.</string>
     <string name="start_skip">Überspringen</string>
     <string name="game_overlay_simple">Kurz: nur Bildrate und Temperatur</string>
     <string name="game_overlay_simple_value">Ein, kurz</string>
@@ -1659,4 +1659,12 @@
     <string name="home_show_progress">Fortschritt anzeigen</string>
     <string name="home_empty_text">Füge die Spieldateien hinzu, die du von deiner eigenen Konsole erstellt hast.</string>
     <string name="hint_more_hold">Mehr (halten)</string>
+    <string name="home_pipeline_export">Pipelines exportieren</string>
+    <string name="home_pipeline_detail">Liste für das Projekt speichern oder teilen</string>
+    <string name="home_pipeline_content">%1$d Zeichenaufrufe. Enthält Spiel-, Build- und Shader-IDs, Grafikeinstellungen und Zeitmessungen. Keine Spieldateien, Protokolle oder persönlichen Daten. Hänge die Textdatei an ein Issue im Repository an.</string>
+    <string name="home_pipeline_save">Datei speichern</string>
+    <string name="home_pipeline_share">Datei teilen</string>
+    <string name="home_pipeline_empty">Noch keine Aufzeichnung. Spiele mit aktiviertem Pipeline-Lernen und versuche es erneut.</string>
+    <string name="home_pipeline_error">Pipelines konnten nicht exportiert werden.</string>
+    <string name="home_pipeline_saved">Pipeline-Liste gespeichert.</string>
 </resources>

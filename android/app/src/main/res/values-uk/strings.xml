@@ -1604,8 +1604,8 @@
     <string name="home_remove_from_list_text">Прибирає гру з головного екрана. Нічого не видаляється.</string>
     <string name="start_loading">Завантаження гри</string>
     <string name="start_loading_note">Проведіть від правого краю, щоб відкрити меню гри.</string>
-    <string name="start_shaders">Завантаження шейдерів</string>
-    <string name="start_shaders_note">Потрібно лише після зміни гри або драйвера GPU. «Пропустити» запускає гру зараз, але спершу можливі мікрофризи.</string>
+    <string name="start_shaders">Підготовка шейдерів і конвеєрів</string>
+    <string name="start_shaders_note">Пропустіть, щоб грати зараз. Підготовка триватиме у фоновому режимі, тому гра може пригальмовувати.</string>
     <string name="start_skip">Пропустити</string>
     <string name="game_overlay_simple">Коротко: лише частота кадрів і температура</string>
     <string name="game_overlay_simple_value">Увімкнено, коротко</string>
@@ -1681,4 +1681,12 @@
     <string name="home_show_progress">Показати прогрес</string>
     <string name="home_empty_text">Додайте файли гри, створені з вашої власної консолі.</string>
     <string name="hint_more_hold">Більше (утримуйте)</string>
+    <string name="home_pipeline_export">Експортувати конвеєри</string>
+    <string name="home_pipeline_detail">Зберегти список або поділитися ним із проєктом</string>
+    <string name="home_pipeline_content">Кількість викликів малювання — %1$d. Включено ідентифікатори гри, збірки та шейдерів, налаштування графіки й час. Без файлів гри, журналів і особистих даних. Додайте текстовий файл до звернення в репозиторії.</string>
+    <string name="home_pipeline_save">Зберегти файл</string>
+    <string name="home_pipeline_share">Поділитися файлом</string>
+    <string name="home_pipeline_empty">Даних ще немає. Пограйте з увімкненим навчанням конвеєрів і повторіть спробу.</string>
+    <string name="home_pipeline_error">Не вдалося експортувати конвеєри.</string>
+    <string name="home_pipeline_saved">Список збережено.</string>
 </resources>

@@ -1676,8 +1676,8 @@
     <!-- The start screen: from Play to the game's first picture -->
     <string name="start_loading">Loading the game</string>
     <string name="start_loading_note">Swipe in from the right edge for the game menu.</string>
-    <string name="start_shaders">Getting shaders ready</string>
-    <string name="start_shaders_note">Only needed after a game or GPU driver change. Skip starts the game now, but it may stutter at first.</string>
+    <string name="start_shaders">Preparing shaders and pipelines</string>
+    <string name="start_shaders_note">Skip to play now. Preparation will continue in the background and the game may stutter.</string>
     <string name="start_skip">Skip</string>
 
     <!-- The performance overlay's short form -->
@@ -1763,4 +1763,12 @@
     <string name="home_show_progress">Show progress</string>
     <string name="home_empty_text">Add the game files you made from your own console.</string>
     <string name="hint_more_hold">More (hold)</string>
+    <string name="home_pipeline_export">Export pipelines</string>
+    <string name="home_pipeline_detail">Save or share a list for the project</string>
+    <string name="home_pipeline_content">%1$d draws. Includes game and build IDs, shader IDs, render settings and timings. No game files, logs or personal details. Attach the text file to a repository issue.</string>
+    <string name="home_pipeline_save">Save file</string>
+    <string name="home_pipeline_share">Share file</string>
+    <string name="home_pipeline_empty">No recorded draws yet. Play this game with pipeline learning enabled, then try again.</string>
+    <string name="home_pipeline_error">Could not export pipelines.</string>
+    <string name="home_pipeline_saved">Pipeline list saved.</string>
 </resources>

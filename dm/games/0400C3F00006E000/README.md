@@ -41,6 +41,29 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 **Race stalls and playback (1.9.0, open, 2026-12-23).** On an Adreno 740 with Turnip R4, 2× LSFG and a five-second startup hold, a three-lap Mario Bros. Circuit run reached the results screen with 688 draw recipes. At frame 9,000, 794 of 1,159 distinct graphics pipelines were ready on first use. All 96 graphics lookups of at least 16 ms were accounted for.
 
+**Pipeline contributions (1.9.0, open, 2026-12-24).** On a 12 GB Thor with Turnip R4 and Strong RAM saver, pipeline creation accounted for over half the time in 60 of 64 logged stalls of at least 100 ms after frame 13,703. Reconstructing the [player export](../../../android/README.md#contribute-a-pipeline-list) from the final device keys and timing history yielded 1,378 distinct observations with current use. Of these, 278 additional draws met both 16 ms thresholds and matched the saved records byte for byte. The original 837 recipes retain their order. Startup time, peak memory and race pacing with all 1,115 remain unmeasured.
+
+**Android prewarm (v983040, 2026-12-24, open).** Turnip captures supplied 312 additional [draw recipes](vk_prewarm.tsv), bringing the total to 1,427. Each measured build and wait took at least 16 ms. The R4 run supplied 121 of these draws. After frame 27,697 through frame 78,318, pipeline creation accounted for more than half of 47 of the 54 logged stalls lasting at least 100 ms. At frame 75,203 it took 1,451.4 of 1,543.6 ms. The extractor matched all 163 draws previously identified by hand in this run. Startup and gameplay impact remain unmeasured.
+
+**Recipe scheduling (1.9.0, open, 2026-12-24).** All 1,490 recipes matched vertex and pixel stages in the three device libraries `20511c5d0b50`, `219ff353e754` and `db0c05d8eb34` with ABI `33cfc5a2bc13`. The table retains exact wait times for 653 draws. In a profile-only replay of 1,790 Turnip R4 observations, the first 256 slots matched 180 exact draws after ordering, previously 88. They accounted for 21.58 s of recorded waits, previously zero. All slots matched 826 either way. Draws without a time (763 of the original 837) then ranked last. They now rank at the median of the known times, which leaves the first 256 slots as they were and puts 339 of the original draws in the first 653 slots, previously 69. The replay was not repeated for the later slots. These timings also informed the order. The next 483 distinct observations in the same race included 200 new stalls of at least 16 ms. None of those costly draws had an exact earlier recipe. Replay measures coverage only. The cold start below ran with the new gate.
+
+**Cold start with 1,490 recipes (1.9.0, 2026-12-24).** On a 12 GB Thor (Adreno 740) with Turnip R4 and RAM saver, a new save and an empty pipeline cache. All 1,726 imported keys (1,490 draws, 236 compute) held the game for 171.6 s, one compile at a time. With the hold ended at 60 s, the former default for a cold imported queue, 545 and 524 keys were ready in two runs and the rest went on beside the game. Up to frame 484 the full hold logged 18 stalls of at least 16 ms (2.4 s together). The 60 s hold logged 64 in each run (6.7 and 6.5 s), where the log's limit for such lines was reached, so the totals may be higher. The lowest MemAvailable was 3,331 MiB with the full hold and 2,610 MiB with the short one, so the memory pause did not occur. A race with either hold is open. The system driver on this phone prepares nothing on a cold start.
+
+**Parallel startup (1.9.0, 2026-12-24, race retest open).** On the same Thor with Turnip R4, regular RAM saver, a new save and a separate empty cache for each run, the same test APK took 172.2 s with one compiler slot and 68.5 s with four. The updated default took 75.5 s. Each run processed all 1,726 keys, made 1,719 pipelines and deferred seven possible upscaler pipelines until dispatch. Raising worker priority and waking threads at shader completion did not improve elapsed time in the follow-up runs (72.8 and 73.5 s). The comparison measures preparation only. Draws with unseen shaders still stalled after startup.
+
+**Repeat startup draws (1.9.0, 2026-12-24, current).** The contribution journal identified 178 distinct draws whose build and wait each took at least 16 ms before frame 300 in at least two of three Turnip R4 cold starts. The importer added 176 new records to the registered build, preserving the original 1,490 records byte for byte. A repeat import added none. The new list has 1,666 graphics and 236 compute keys.
+
+| Cold start on the Thor | Preparation | Pipelines created on the frame path through frame 300 | Frame time p95 | Longest frame |
+| --- | ---: | ---: | ---: | ---: |
+| 1,490 graphics recipes | 75.5 s | 347 | 95.8 ms | 18.06 s |
+| 1,666 graphics recipes | 84.9 s | 192 | 72.6 ms | 3.11 s |
+
+Both runs used fresh caches and saves, regular RAM saver and a 40 fps cap. The longer frame in the first run spent 17.44 s creating 183 pipelines. The second run processed all 1,902 records and reached frame 900 with zero failed pipelines. With the saved cache, the next start processed 2,127 keys (249 local and 1,878 imported) in 1.9 s. The system driver on this phone still excludes cold preparation. The opening sequence varied between runs and supplied the observations used for selection. This comparison does not establish race performance.
+
+**Offline coverage (1.9.0, open, 2026-12-24).** From frames 78,319 to 101,934 the R4 run logged 30 frames lasting at least 100 ms. Pipeline creation accounted for more than half of 28. Frame 97,131 spent 443.8 of 473.3 ms creating three pipelines.
+
+[Offline extraction](../README.md#offline-pipeline-candidates) found 9,593 shader pairs and 729 compute keys. All 63 newly expensive pairs were already listed for graphics library preparation. Only the measured draws were appended, bringing the profile to 1,490.
+
 | Reason | Lookups | Total time |
 | --- | ---: | ---: |
 | Previously unseen shaders | 79 | 13,032 ms |
@@ -386,6 +409,8 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 
 ## Found on this game
 
+- [Parallel pipeline preparation before play](../../../docs/reference/rendering.md#prewarm-keys-made-beside-the-game-reached-its-first-3d-frame-unfinished-android) (1.9.0).
+- [Prewarm memory reserve](../../../docs/reference/memory.md#prewarm-workers-can-compile-below-the-memory-reserve-android) (1.9.0, on-device race retest open).
 - [A mod targets another game build](../../../docs/reference/packing.md#a-mod-targets-another-game-build).
 - [Imported mod files sit above the RomFS root](../../../docs/reference/packing.md#imported-mod-files-sit-above-the-romfs-root).
 

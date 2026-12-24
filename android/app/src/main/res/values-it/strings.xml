@@ -1594,8 +1594,8 @@
     <string name="home_remove_from_list_text">Toglie il gioco dalla Home. Non viene eliminato nulla.</string>
     <string name="start_loading">Caricamento del gioco</string>
     <string name="start_loading_note">Scorri dal bordo destro verso l\'interno per il menu di gioco.</string>
-    <string name="start_shaders">Messa a punto degli shader</string>
-    <string name="start_shaders_note">Serve solo dopo una modifica al gioco o al driver GPU. «Salta» avvia subito il gioco, ma all\'inizio potrebbe scattare.</string>
+    <string name="start_shaders">Preparazione di shader e pipeline</string>
+    <string name="start_shaders_note">Salta per giocare subito. La preparazione continuerà in background e il gioco potrebbe procedere a scatti.</string>
     <string name="start_skip">Salta</string>
     <string name="game_overlay_simple">Breve: solo frame rate e temperatura</string>
     <string name="game_overlay_simple_value">Sì, breve</string>
@@ -1670,4 +1670,12 @@
     <string name="home_show_progress">Mostra avanzamento</string>
     <string name="home_empty_text">Aggiungi i file di gioco che hai creato dalla tua console.</string>
     <string name="hint_more_hold">Altro (tieni premuto)</string>
+    <string name="home_pipeline_export">Esporta pipeline</string>
+    <string name="home_pipeline_detail">Salva o condividi un elenco per il progetto</string>
+    <string name="home_pipeline_content">%1$d chiamate di disegno. Include ID del gioco, della build e degli shader, impostazioni grafiche e tempi. Nessun file di gioco, registro o dato personale. Allega il file di testo a una segnalazione nel repository.</string>
+    <string name="home_pipeline_save">Salva file</string>
+    <string name="home_pipeline_share">Condividi file</string>
+    <string name="home_pipeline_empty">Nessun dato. Gioca con l’apprendimento delle pipeline attivo e riprova.</string>
+    <string name="home_pipeline_error">Impossibile esportare le pipeline.</string>
+    <string name="home_pipeline_saved">Elenco salvato.</string>
 </resources>

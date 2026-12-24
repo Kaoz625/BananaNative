@@ -890,9 +890,25 @@ COMPUTE_SEED = 'vk_prewarm_compute.tsv'
 RECIPE_MODULE = 'typedef struct { const char *name, *id; } dm_recipe_module_t;'
 
 
-def graphics_seed(g):
-    # Two little-endian shader keys followed by the sample count and coverage bit.
-    # Byte strings keep the catalog small and avoid hundreds of thousands of C initializers.
+def static_graphics(g):
+    """Bounded first-launch library candidates for a game without a graphics capture."""
+    # The pair tables cannot specify a complete draw. Try single-sample shader
+    # parts only. The host checks both stages against the active shader library.
+    seen = set()
+    for name in ('pso_pairs.tsv', 'shader_pairs.tsv'):
+        table = g.table(name)
+        if not table.is_file(): continue
+        with table.open(encoding='utf-8') as f:
+            for line in f:
+                if line.startswith('#'): continue
+                pair = tuple(line.split()[:2])
+                if len(pair) != 2 or pair in seen or not all(re.fullmatch('[0-9a-f]{16}', k) and int(k, 16) for k in pair): continue
+                seen.add(pair)
+                yield (*pair, '1', '0')
+                if len(seen) == 32: return
+
+
+def graphics_costs(g):
     costs = {}
     measured = g.table('vk_graphics_costs.tsv')
     if measured.is_file():
@@ -900,6 +916,11 @@ def graphics_seed(g):
             if line and not line.startswith('#'):
                 vs, fs, ms = line.split()
                 costs[vs, fs] = float(ms)
+    return costs
+
+
+def graphics_seed(g):
+    costs = graphics_costs(g)
     p = g.table('vk_prewarm_graphics.tsv')
     rows = []
     if p.is_file():
@@ -909,9 +930,14 @@ def graphics_seed(g):
             if not re.fullmatch(r'[0-9a-f]{16}\t[0-9a-f]{16}\t[1248]\t[01]\t[1-9][0-9]*', line):
                 raise ValueError(f'{p}:{i}: invalid graphics library candidate')
             vs, fs, samples, coverage, _ = line.split()
-            data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
-            rows.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
-    ordered = [row for _, row in sorted(rows, key=lambda pair: -pair[0])] if costs else [row for _, row in rows]
+            rows.append((vs, fs, samples, coverage))
+    if not rows:
+        rows.extend(static_graphics(g))
+    encoded = []
+    for vs, fs, samples, coverage in rows:
+        data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
+        encoded.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
+    ordered = [row for _, row in sorted(encoded, key=lambda pair: -pair[0])] if costs else [row for _, row in encoded]
     return ['static const unsigned char dm_vk_graphics[] =', *(ordered or ['""']), ';',
             f'static const size_t dm_vk_graphics_count = {len(rows)};']
 
@@ -957,9 +983,9 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
     if recipes.is_file():
         sys.path.insert(0, str(HERE.parent / 'tools'))
         import vk_prewarm
-        modules, data = vk_prewarm.recipe_list(g, recipes)
+        modules, data = vk_prewarm.recipe_list(g, recipes, pair_costs=graphics_costs(g))
         if not catalog:
-            L += [RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
+            L += [vk_prewarm.recipe_checks(), RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
                   '#define dm_vk_recipe_module_count (sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0])',
                   '#define dm_vk_recipes_len (sizeof dm_vk_recipes)']
         L += ['// Build-specific Vulkan recipes. See the profile table and android/NOTICE.md for provenance.',

@@ -1624,8 +1624,8 @@
     <string name="home_remove_from_list_text">يزيل اللعبة من الرئيسية. لا يُحذف شيء.</string>
     <string name="start_loading">جارٍ تحميل اللعبة</string>
     <string name="start_loading_note">اسحب من الحافة اليمنى لفتح قائمة اللعبة.</string>
-    <string name="start_shaders">جارٍ تحميل المُظلِّلات</string>
-    <string name="start_shaders_note">يلزم فقط بعد تغيير اللعبة أو تعريف GPU. «تخطٍّ» يبدأ اللعبة الآن، لكنها قد تتقطع في البداية.</string>
+    <string name="start_shaders">جارٍ تجهيز المظللات ومسارات المعالجة</string>
+    <string name="start_shaders_note">تخطَّ للعب الآن. سيستمر التحضير في الخلفية وقد تتقطع اللعبة.</string>
     <string name="start_skip">تخطٍّ</string>
     <string name="game_overlay_simple">مختصر: معدل الإطارات والحرارة فقط</string>
     <string name="game_overlay_simple_value">مفعّل، مختصر</string>
@@ -1703,4 +1703,12 @@
     <string name="home_show_progress">عرض التقدم</string>
     <string name="home_empty_text">أضف ملفات اللعبة التي أنشأتها من جهازك الخاص.</string>
     <string name="hint_more_hold">المزيد (ضغط مطوّل)</string>
+    <string name="home_pipeline_export">تصدير مسارات الرسم</string>
+    <string name="home_pipeline_detail">حفظ القائمة أو مشاركتها مع المشروع</string>
+    <string name="home_pipeline_content">عدد عمليات الرسم %1$d. تتضمن القائمة معرّفات اللعبة والإصدار والمظللات وإعدادات الرسم والتوقيتات. لا تتضمن ملفات اللعبة أو السجلات أو البيانات الشخصية. أرفق الملف النصي ببلاغ في مستودع المشروع.</string>
+    <string name="home_pipeline_save">حفظ الملف</string>
+    <string name="home_pipeline_share">مشاركة الملف</string>
+    <string name="home_pipeline_empty">لا توجد بيانات بعد. العب مع تفعيل تعلّم مسارات الرسم ثم حاول مرة أخرى.</string>
+    <string name="home_pipeline_error">تعذّر تصدير المسارات.</string>
+    <string name="home_pipeline_saved">تم حفظ القائمة.</string>
 </resources>

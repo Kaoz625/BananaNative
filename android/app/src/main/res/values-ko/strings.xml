@@ -1574,8 +1574,8 @@
     <string name="home_remove_from_list_text">게임을 홈에서 제거해요. 삭제되는 것은 없어요.</string>
     <string name="start_loading">게임 불러오는 중</string>
     <string name="start_loading_note">오른쪽 가장자리에서 안쪽으로 스와이프하면 게임 메뉴가 열려요.</string>
-    <string name="start_shaders">셰이더 준비 중</string>
-    <string name="start_shaders_note">게임이나 GPU 드라이버가 바뀐 뒤에만 필요해요. 건너뛰기를 누르면 바로 시작하지만 처음에는 끊길 수 있어요.</string>
+    <string name="start_shaders">셰이더 및 파이프라인 준비 중</string>
+    <string name="start_shaders_note">건너뛰면 바로 플레이할 수 있습니다. 백그라운드에서 준비가 계속되어 게임이 끊길 수 있습니다.</string>
     <string name="start_skip">건너뛰기</string>
     <string name="game_overlay_simple">간단히: 프레임 레이트와 온도만</string>
     <string name="game_overlay_simple_value">켬, 간단히</string>
@@ -1648,4 +1648,12 @@
     <string name="home_show_progress">진행 상황 보기</string>
     <string name="home_empty_text">직접 소유한 본체에서 만든 게임 파일을 추가하세요.</string>
     <string name="hint_more_hold">더보기(길게 누르기)</string>
+    <string name="home_pipeline_export">파이프라인 내보내기</string>
+    <string name="home_pipeline_detail">프로젝트에 기여할 목록 저장 또는 공유</string>
+    <string name="home_pipeline_content">그리기 호출 %1$d개. 게임, 빌드, 셰이더 ID와 그래픽 설정 및 시간이 포함됩니다. 게임 파일, 로그, 개인 정보는 포함되지 않습니다. 저장소 이슈에 텍스트 파일을 첨부하세요.</string>
+    <string name="home_pipeline_save">파일 저장</string>
+    <string name="home_pipeline_share">파일 공유</string>
+    <string name="home_pipeline_empty">아직 기록이 없습니다. 파이프라인 학습을 켜고 게임을 플레이한 후 다시 시도하세요.</string>
+    <string name="home_pipeline_error">파이프라인 내보내기 실패</string>
+    <string name="home_pipeline_saved">목록을 저장했습니다.</string>
 </resources>
