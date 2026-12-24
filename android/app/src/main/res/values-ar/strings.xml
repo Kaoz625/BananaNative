@@ -64,7 +64,6 @@
     <string name="game_mouse_window_ms">مهلة السحب والإفلات %1$d ms</string>
     <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">فتح الإعدادات</string>
-    <string name="common_open_the_in_game_panel">افتح لوحة اللعبة باستخدام ذراع التحكم</string>
     <string name="common_play">تشغيل</string>
     <string name="game_build_while_playing">البناء أثناء اللعب</string>
     <string name="common_prepare">تهيئة</string>
@@ -106,7 +105,6 @@
     <string name="home_forget_the_job_or_delete">تجاهل المهمة أو حذف ملفاتها</string>
     <string name="home_from_a_backup_the_current">من نسخة احتياطية؛ يُنسخ الحفظ الحالي احتياطيًا أولًا</string>
     <string name="home_game_files">ملفات اللعبة</string>
-    <string name="home_game_resolution">دقة اللعبة</string>
     <string name="home_import_save">استيراد حفظ</string>
     <string name="home_keep_both">الاحتفاظ بالاثنين</string>
     <string name="home_lossless_dll_installed">تم تثبيت Lossless.dll</string>
@@ -160,8 +158,21 @@
     <string name="settings_built_without_lsfg">" تم البناء بدون LSFG."</string>
     <string name="settings_can_this_phone_run_your">هل يستطيع هذا الهاتف تشغيل ألعابك؟</string>
     <string name="settings_checking_for_updates">جارٍ التحقق من التحديثات…</string>
-    <string name="settings_controller_in_game_panel">ذراع التحكم: لوحة اللعبة</string>
     <string name="settings_each_game_s_page_can">يمكن لصفحة كل لعبة تجاوز هذه الإعدادات.</string>
+    <string name="settings_every_game">لكل الألعاب</string>
+    <string name="settings_app">التطبيق</string>
+    <string name="settings_touchscreen">شاشة اللمس</string>
+    <string name="settings_in_game_panel">لوحة اللعبة</string>
+    <string name="settings_free_up_space">تحرير مساحة</string>
+    <string name="settings_sound_built_in">مدمج</string>
+    <string name="settings_games_in_app">الألعاب في هذا التطبيق</string>
+    <string name="settings_each_game_s_page_can_most">يمكن لصفحة كل لعبة تجاوز معظم هذه الإعدادات.</string>
+    <string name="settings_help_resolution">الحجم الذي ترسم به الألعاب صورتها، ابتداءً من التشغيل التالي. «تلقائي» يتبع الشاشة.</string>
+    <string name="settings_help_upscaler">كيف تُكبَّر صورة اللعبة لتلائم شاشتك. يوضح كل خيار مدى حدته وسرعته.</string>
+    <string name="settings_help_screen_fit">لشاشة يختلف شكلها عن صورة اللعبة: احتفظ بالشكل مع أشرطة سوداء، أو مدّد الصورة لملء الشاشة.</string>
+    <string name="settings_help_picture_size">يعرض الصورة أصغر مع سواد حولها. تبقى دقة عرض اللعبة كما هي.</string>
+    <string name="settings_help_frame_rate_cap">أقصى عدد إطارات في الثانية تعمل به اللعبة. الحد الأقل يُبقي الهاتف أبرد.</string>
+    <string name="settings_help_open_panel">كيف يفتح ذراع التحكم لوحة اللعبة. باللمس: اسحب من الحافة اليمنى إلى الداخل، أو زر الرجوع.</string>
     <string name="settings_frame_generation">توليد الإطارات</string>
     <string name="settings_games_start_with_this_user">تبدأ الألعاب بهذا المستخدم</string>
     <string name="settings_graphics_self_test">اختبار الرسوميات الذاتي</string>
@@ -229,7 +240,7 @@
     <string name="settings_to_install_the_update_allow">لتثبيت التحديث، اسمح لـ Banana Native بتثبيت التطبيقات («تثبيت التطبيقات غير المعروفة») ثم عد.</string>
     <string name="settings_ui_sounds">أصوات الواجهة</string>
     <string name="settings_update">تحديث</string>
-    <string name="settings_volume_note">كل الألعاب وأصوات الواجهة؛ يمكن لكل لعبة تجاوز هذا الإعداد.</string>
+    <string name="settings_volume_note">الألعاب وأصوات التطبيق</string>
     <string name="settings_what_s_new">الجديد</string>
     <string name="settings_while_home_shows_a_game">عندما تعرض الرئيسية لعبة قيد التهيئة أو التحديث</string>
     <string name="settings_update_shaders_automatically">تحديث المظللات تلقائيًا</string>
@@ -254,7 +265,7 @@
     <string name="game_gpu_report_on">قد يؤدي التسجيل الإضافي إلى إبطاء اللعبة</string>
     <string name="game_classic_render_passes">تمريرات العرض الكلاسيكية</string>
     <string name="game_clear">مسح</string>
-    <string name="game_controller_panel">فتح قائمة اللعبة</string>
+    <string name="game_controller_panel">فتح لوحة اللعبة</string>
     <string name="game_could_not_save_link_play">تعذّر حفظ إعدادات Link Play.</string>
     <string name="game_details">التفاصيل</string>
     <string name="game_don_t_show_this_again">عدم إظهار هذا مرة أخرى</string>
@@ -264,7 +275,7 @@
     <string name="game_edit_the_controls_layout">تعديل تخطيط عناصر التحكم…</string>
     <string name="game_enter_text">إدخال نص</string>
     <string name="game_extra_environment">متغيرات بيئة إضافية</string>
-    <string name="game_for_this_game_only_default">هذه الإعدادات لهذه اللعبة فقط. «افتراضي» يتبع إعدادات التطبيق.</string>
+    <string name="game_for_this_game_only_default">هذه الإعدادات لهذه اللعبة فقط. ما لا يحمل علامة «تم التغيير» على وضعه الافتراضي.</string>
     <string name="game_frame_generation_lossless_scaling_yo">توليد الإطارات (Lossless Scaling، بملف Lossless.dll الخاص بك)</string>
     <string name="game_frame_generation_lsfg">توليد الإطارات (LSFG)</string>
     <string name="game_fg_native">Native FG</string>
@@ -321,7 +332,7 @@
     <string name="settings_building_shaders_label">عدّاد المُظلِّلات</string>
     <string name="settings_building_shaders_label_note">تعرض اللعبة التي تبني المظلّلات الناقصة أثناء اللعب عدّاداً صغيراً شبه شفاف أعلى الشاشة. يُعلَن دائماً عن البناء الذي ينتظر برودة الهاتف أو مزيداً من البطارية. إخفاء التسمية لا يوقف البناء.</string>
     <string name="settings_startup_log">إظهار سجل بدء التشغيل</string>
-    <string name="settings_startup_log_note">إظهار سجل الإقلاع فوق الشاشة السوداء حتى ترسم اللعبة إطارها الأول. لا تزال الأعطال تظهر، ويتم حفظ السجل دائمًا على القرص.</string>
+    <string name="settings_startup_log_note">سجل الإقلاع فوق الشاشة السوداء حتى أول إطار للعبة. تظهر الأعطال دائماً.</string>
     <string-array name="arr_layer_label">
         <item>إيقاف</item>
         <item>الرقم فقط</item>
@@ -356,15 +367,15 @@
     <string name="game_position_this_screen">الموضع (هذه الشاشة)</string>
     <string name="game_press_l_r">اضغط L + R</string>
     <string name="game_ram_saver">توفير الذاكرة</string>
-    <string name="game_ram_saver_strong">توفير الذاكرة: قوي</string>
-    <string name="game_ram_saver_strong_off">مثل توفير الذاكرة</string>
-    <string name="game_ram_saver_strong_on">ذاكرة أقل: تُحذف أدق مستويين للخامات (تحتفظ الخامة بجزء من ستة عشر)، وذاكرة خامات بسدس الذاكرة، وخط معالجة واحد في الخلفية في كل مرة. يشمل توفير الذاكرة؛ ولا يُفعَّل توليد الإطارات تلقائياً</string>
+    <string name="game_ram_saver_strong">قوي</string>
+    <string name="game_ram_saver_help">تشغيل: تُحفظ بيانات الخامات في ملف (يحتاج إلى عدة غيغابايت فارغة) وتصبح الخامات القريبة أقل حدة قليلاً.\nقوي: تفقد الخامات أيضاً أدق مستويين، للعبة لا تزال الذاكرة تنفد منها.</string>
     <string name="game_recommended_for_this_phone">موصى به لهذا الهاتف</string>
     <string name="game_remove_picked">إزالة المحدد…</string>
     <string name="game_remove_ticked">إزالة المعلَّم</string>
     <string name="game_removing">جارٍ الإزالة…</string>
     <string name="game_repeated_meshes_drawn_as_one">الشبكات المتكررة تُرسم دفعة واحدة</string>
     <string name="game_reset">إعادة تعيين</string>
+    <string name="game_reset_message">تعود هذه إلى الوضع الافتراضي: %1$s.\n\nيبقى «تعيين الأزرار» و«مفاتيح متقدمة» و«متغيرات بيئة إضافية» كما هي.</string>
     <string name="game_reset_the_controls">إعادة تعيين عناصر التحكم</string>
     <string name="game_reset_to_defaults">إعادة الإعدادات الافتراضية</string>
     <string name="game_rumble_the_game_s_vibration">الاهتزاز (اهتزاز اللعبة)</string>
@@ -385,17 +396,13 @@
     <string name="game_stop_the_game_2">إيقاف اللعبة؟</string>
     <string name="game_switch_2_edition">Switch 2 Edition</string>
     <string name="game_target_frame_rate">معدل الإطارات المستهدف</string>
-    <string name="game_texture_data_in_a_file">بيانات الخامات في ملف (تحتاج إلى عدة غيغابايت فارغة)، ذاكرة خامات أصغر، وخامات قريبة أقل حدة قليلاً</string>
-    <string name="game_texture_data_in_compressed_ram">بيانات الخامات في ذاكرة مضغوطة</string>
     <string name="game_the_game_ends_unsaved_progress">سيضيع التقدم الذي لم تحفظه داخل اللعبة.</string>
     <string name="game_the_game_s_own">ملف اللعبة نفسها</string>
-    <string name="game_the_game_will_follow_global">ستتبع اللعبة الإعدادات العامة. تبقى أسطر متغيرات البيئة الإضافية.</string>
     <string name="game_the_settings_you_changed_for">الإعدادات التي غيّرتها لهذه اللعبة ولها قيمة موصى بها لهذا الهاتف ستعود إلى القيمة الموصى بها. تبقى إعداداتك الأخرى.</string>
     <string name="game_this_game_picks_its_own">تختار هذه اللعبة معدل إطاراتها بنفسها</string>
     <string name="game_use_recommended">استخدام الموصى به</string>
     <string name="game_use_the_same_internet_setting">استخدم إعداد الإنترنت نفسه كما في مضيف الكمبيوتر. رمز الغرفة مطلوب عند تفعيله.</string>
     <string name="game_vibrate_on_press">اهتزاز عند الضغط</string>
-    <string name="game_what_the_game_s_gpu">ما تقيسه الطوابع الزمنية لـ GPU في اللعبة: «لكل مقطع» يتيح لدقتها الديناميكية رؤية زمن GPU الحقيقي</string>
     <string name="game_window">النافذة</string>
     <string name="game_with_the_device_save">، مع حفظ الجهاز</string>
     <string name="game_xbox_button_labels">تخطيط الأزرار</string>
@@ -491,7 +498,6 @@
     <string name="home_unsupported_game_version">إصدار اللعبة غير مدعوم</string>
     <string name="home_the_pack_cannot_start_this">لا تستطيع تهيئة هذه اللعبة تشغيلها</string>
     <string name="home_n_nprepare_again_rewrites_the">"\n\nيعيد «تحديث» إنشاء رمز اللعبة من ملفات لعبتك (بضع دقائق؛ وتبقى المُظلِّلات)."</string>
-    <string name="home_overlay">الطبقة العلوية</string>
     <string name="home_frame_generation">توليد الإطارات</string>
     <string name="home_no_log_yet">لا يوجد سجل بعد.</string>
     <string name="home_no_log_of_this_game">لا يوجد سجل لهذه اللعبة بعد.</string>
@@ -533,7 +539,7 @@
     <string name="prepare_delete_the_prepared_pack">حذف تهيئة اللعبة؟</string>
     <string name="prepare_delete_working_files_2">حذف ملفات العمل؟</string>
     <string name="prepare_delete">حذف</string>
-    <string name="settings_about_games">الألعاب في هذا التطبيق:%1$s\n\nمبني على nxnative من seedds. LSFG من Eden (GPL-3.0).</string>
+    <string name="settings_credits">مبني على nxnative من seedds. LSFG من Eden (GPL-3.0).</string>
     <string name="home_the_save_at">الحفظ: %1$s</string>
     <string name="home_copied_into_the_app">تم النسخ إلى التطبيق: %1$s</string>
     <string name="home_game_now_uses">%1$s يستخدم الآن %2$s.</string>
@@ -830,7 +836,7 @@
     <string name="game_all_grass_and_foliage">كل العشب والأوراق</string>
     <string name="game_less_grass_and_foliage_less">عشب وأوراق أقل، وعمل أقل للـ GPU</string>
     <string name="game_needs_prepare_again_patches_the">يحتاج إلى تحديث اللعبة (الملفات والتهيئة › تحديث)</string>
-    <string name="common_search_every_switch_each_starts">ابحث في كل المفاتيح؛ يبدأ كل منها على تلقائي</string>
+    <string name="common_every_switch_by_area">كل المفاتيح حسب المجال</string>
     <string name="game_needs_prepare_again_makes_this">يحتاج إلى تحديث: يُنشأ حجم المشهد ثلاثي الأبعاد هذا من ملفات لعبتك (الملفات والتهيئة › تحديث)</string>
     <string name="settings_your_sound">صوتك</string>
     <string name="home_release_app_only">" · تطبيق الإصدار فقط"</string>
@@ -1126,7 +1132,6 @@
     <string name="game_needs_prepare_again_tail">" · تحتاج إلى تحديث"</string>
     <string name="game_drs_between">بين %1$s و100%% من النافذة</string>
     <string name="game_low_performance_here">" (أداء منخفض هنا)"</string>
-    <string name="game_as_in_settings">افتراضي (%1$s)</string>
     <string name="game_default_settings_value">افتراضي (الإعدادات: %1$s)</string>
     <string name="game_game_default_dot">افتراضي اللعبة · %1$s</string>
     <string name="game_recommended_value">موصى به (%1$s)</string>
@@ -1206,7 +1211,6 @@
     <string name="err_game_has_no_romfs">%1$s ليس فيه %2$s يحتوي على RomFS (التهيئة للإصدار %3$s).</string>
     <string name="err_no_romfs_in">لا يوجد RomFS في %1$s (بُحث عن %2$s وromfs/ وupdates/&lt;version&gt;/romfs).</string>
     <string name="game_put_dll_in_documents">. ضعه في Documents/Emulation/bios أو Switch2، أو اخترْه.</string>
-    <string name="game_by_touch_swipe_or_back">. باللمس: اسحب من الحافة اليمنى إلى الداخل، أو زر الرجوع</string>
     <string name="prepare_copying_progress">جارٍ نسخ %1$s: %2$s من %3$s GiB (%4$d %%)\n%5$s\n\nأبقِ التطبيق مفتوحًا. يُنسخ إلى مساحة التطبيق الخاصة، لذا لا يحتاج إلى إذن الوصول إلى كل الملفات.</string>
     <string name="game_turnip_slow_note">تعريفات Turnip تشغّل هذه اللعبة ببطء (أداء منخفض). تعريف Qualcomm، مثل 891.14، أو «النظام» أسرع.</string>
     <string name="game_aspect_variant_waits">سيصل %1$s الأصلي مع تحديث الرمز.</string>
@@ -1626,8 +1630,6 @@
     <string name="game_overlay_simple">مختصر: معدل الإطارات والحرارة فقط</string>
     <string name="game_overlay_simple_value">مفعّل، مختصر</string>
     <string name="settings_group_general">عام</string>
-    <string name="settings_group_defaults">افتراضيات الألعاب</string>
-    <string name="settings_group_controllers">أذرع التحكم</string>
     <string name="settings_group_playing">أثناء اللعب</string>
     <string name="settings_group_updates">تحديثات التطبيق</string>
     <string name="settings_group_help">المساعدة وحول التطبيق</string>

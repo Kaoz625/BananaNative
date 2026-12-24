@@ -339,12 +339,14 @@ final class Prefs {
     }
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }
-    /** Game settings › Reset to defaults: every choice of the game's own back to the main screen's default (Extra environment's lines stay) */
+    /** Game settings › Reset to defaults: every choice of the game's own back to the main screen's default (resetGame; Button mapping, the Advanced switches and Extra
+     *  environment's lines stay). A new row's key belongs here: test_android_settings_slim.py holds this list to the keys the app stores per game */
     static final String[] GAME_SETTINGS = {"window", "console_mode", "render_pct", "gfx_quality", "fps_cap", "gpu_driver", "gpu_ts", "gpu_report", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale",
-            "stretch", "picture_size", "motion_pct", "layer_label", "overlay", "lsfg", "lsfg_mult", "lsfg_target", "lsfg_flow", "lsfg_quality", "lsfg_engine", "custom_card"};
+            "stretch", "picture_size", "motion_pct", "layer_label", "overlay", "lsfg", "lsfg_mult", "lsfg_target", "lsfg_flow", "lsfg_quality", "lsfg_engine", "custom_card",
+            "app_volume", "lang", "rumble", "xbox_buttons", "panel_pad", "rotation_auto", "pin_threads", "vk_fp16", "vk_classic_rp", "vk_instance", "vk_pso_async", "vk_skip_layers"};
     /** Stored facts and settings Home does not show, beside GAME_SETTINGS: what a run noted, and what is set in Settings for the running game */
     private static final java.util.Set<String> NOT_ON_HOME = new java.util.HashSet<>(java.util.Arrays.asList(GAME_SETTINGS));
-    static { java.util.Collections.addAll(NOT_ON_HOME, "own_rate", "vk_facts", "volume", "game_lang", "rumble", "xbox_buttons", "motion_sens", "panel_pad", "rotation_auto", "bananas_popped"); }
+    static { java.util.Collections.addAll(NOT_ON_HOME, "own_rate", "vk_facts", "bananas_popped"); }
 
     /** The stored state Home is made from, to tell whether it changed while a page covered it (MainActivity.homeSignature): every setting but those above, and the game list */
     static String homeState(Context c) {
@@ -357,8 +359,9 @@ final class Prefs {
         SharedPreferences.Editor e = of(c).edit();
         for (String k : GAME_SETTINGS) e.remove(gameKey(k, titleId));
         e.remove(gameKey("lp_mode", titleId));   // Turn Link Play off, retaining the saved host and room for next time.
+        e.remove(gameKey("layer_build", titleId));   // not in the list: Play's state on Home follows it
         for (String k : OVERLAY_KEYS) e.remove(gameKey("overlay_" + k, titleId));
-        TouchControls.lookDefault(c, titleId);   // the on-screen controls' look (their own file)
+        TouchControls.gameDefault(c, titleId);   // the on-screen controls (their own file)
         Profile p = Profile.of(titleId);
         if (p != null) {
             for (Profile.Option opt : p.options) e.remove(gameKey("opt_" + opt.env, titleId));
@@ -732,6 +735,7 @@ final class Prefs {
     static boolean ramSaverStrong(Context c, String titleId) { return of(c).getBoolean(gameKey("ram_saver_strong", titleId), false); }
     static void ramSaverStrong(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("ram_saver_strong", titleId), on).commit(); }
     static int ramSaverLevel(Context c, String titleId) { return ramSaverStrong(c, titleId) ? 2 : ramSaver(c, titleId) ? 1 : 0; }
+    static void ramSaverLevel(Context c, String titleId, int level) { ramSaver(c, titleId, level > 0); ramSaverStrong(c, titleId, level == 2); }
     /** Game settings › Classic render passes (DM_VK_CLASSIC_RP): VkRenderPasses with imageless framebuffers instead of dynamic rendering. Off by default (a GPU loss on Adreno 830 with Turnip, open) */
     static boolean gpuReport(Context c, String id) { return of(c).getBoolean(gameKey("gpu_report", id), false); }
     static void gpuReport(Context c, String id, boolean on) { of(c).edit().putBoolean(gameKey("gpu_report", id), on).commit(); }

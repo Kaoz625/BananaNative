@@ -1,6 +1,6 @@
 # Settings: Performance
 
-The settings that change how fast a game runs and how sharp it looks: frame rate cap, resolution, upscaler, dynamic resolution, keeping the GPU clock up after menus, GPU driver, frame generation and the Advanced rows. Most are on the **Picture** and **Speed** tabs of a game's page; the same choices exist globally under **Settings > Game defaults**. For what to try in what order, see [Getting higher FPS](Getting-Higher-FPS).
+The settings that change how fast a game runs and how sharp it looks: frame rate cap, resolution, upscaler, dynamic resolution, keeping the GPU clock up after menus, GPU driver, frame generation and the Advanced rows. Most are on the **Picture** and **Speed** tabs of a game's page; the same choices exist globally under **Settings > Picture** and **Settings > Speed**. For what to try in what order, see [Getting higher FPS](Getting-Higher-FPS).
 
 <!-- TODO screenshot: a game page, Performance tab, Picture and Speed sections -->
 
@@ -18,7 +18,7 @@ Not every game shows every row. A row appears only when the game's profile has t
 - **What to expect:** a lower size is faster and softer. In a running game, some games change the window at once and the 3D picture at the next start; the row says which. Fire Emblem: Fortune's Weave shows "This change will apply on game restart." when a pick needs a larger render-target pool than the running game loaded.
 - **Auto** uses the screen showing the game. With a standard list of sizes it picks the largest that fits. Games with their own presets, fixed defaults or rendering requirements keep those choices.
 - **Console mode** follows the active display where supported. Built-in screens use Handheld and external screens use Docked. Moving the game can change its mode during play. Connecting a second screen while the game stays on the first leaves the mode alone. Some games pair a resolution with a required mode or read their window size only at launch.
-- A manual resolution takes priority over Auto. To follow the display again, select **Auto** under **Settings > Game defaults > Resolution** and clear any game-specific selection. A game can still have a [recommended preset](Settings-Overview#recommended-for-this-phone).
+- A manual resolution takes priority over Auto. To follow the display again, select **Auto** under **Settings > Picture > Resolution** and clear any game-specific selection. A game can still have a [recommended preset](Settings-Overview#recommended-for-this-phone).
 
 ### Upscaler
 - **What it does:** chooses what scales a smaller picture up to the screen. Where a game has its own neural upscaler (Donkey Kong Bananza, `040074A01BF12000`, uses one), this replaces it, because that network is slow on phones. The choices:
@@ -92,8 +92,7 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 | **Classic render passes** | Less CPU for each pass on Qualcomm's driver. | Off (same open report) |
 | **Fast FP16 shader math** | 16-bit half-precision arithmetic in shaders on the Turnip driver (community change #83 by MOHAMM3DX): faster shader math and less heat. Not run by us; the author checked it on a device. | Off |
 | **Background pipelines** | A pipeline the cache does not have is made on background threads: "A short pop-in, not a stutter". Off: "Made when first drawn: may stutter". | On |
-| **RAM saver** | Keeps texture data in a file instead of compressed RAM. Needs gigabytes of free storage and writes to storage at each area load. For phones short of RAM. | Off |
-| **RAM saver: Strong** | Everything RAM saver does, and more: the two finest texture levels of large textures are left out (close-up textures get visibly softer), the texture cache is held to a sixth of the phone's RAM, and background pipelines compile one at a time (more stutter while new effects appear for the first time). Frame generation is not touched, so turn it off yourself to save more. For a game that is still ended by Android on a phone with 12 GB. | Off |
+| **RAM saver** | **On** keeps texture data in a file instead of compressed RAM. Needs gigabytes of free storage and writes to storage at each area load. For phones short of RAM. **Strong** does all that, and more: the two finest texture levels of large textures are left out (close-up textures get visibly softer), the texture cache is held to a sixth of the phone's RAM, and background pipelines compile one at a time (more stutter while new effects appear for the first time). Frame generation is not touched, so turn it off yourself to save more. For a game that is still ended by Android on a phone with 12 GB. | Off |
 | **Use fast cores** | Keeps busy threads off the small cores. Also in **Settings**. | Off: "not measured yet", and it may work against the app's own performance hints |
 | **Pause on return** | Returning from the background shows the game paused until a tap. | On |
 | **Extra environment** | One `KEY=VALUE` line per setting, for testers. | None |
@@ -110,7 +109,7 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 - **What it does:** a text block over the game: top left the build tag, top right the frame rate and frame time, a **throttle dot** (green, yellow or red), GPU time per frame, CPU clock caps, battery temperature and level, and memory. A master switch and one switch per item (Frame rate and frame time, Throttle dot, GPU time a frame, CPU clock caps, Battery temperature and level, Build tag, Memory).
 - **When to toggle:** leave it on while you tune; turn it off for recordings or if it distracts. The text is drawn by the game's own present step rather than by Android views, to keep its cost low (what it costs is not measured here).
 - **Default:** on, every item on.
-- **Shader counter:** moved out of the overlay's items. **Settings > While playing > Shader counter** (and the same row in the in-game menu) has three choices: **Off**, **Number only** (the default: just the count, small and see-through at the very top of the screen) and **Full text** (**Building shaders (N)**; see [Live shader building](Live-Shader-Building)). A build that waits for a cooler phone or more battery is said in every choice, so a blank picture always has a reason. Hiding the label never stops the build.
+- **Shader counter:** moved out of the overlay's items. **Settings > Picture > Shader counter** (and the same row in the in-game menu) has three choices: **Off**, **Number only** (the default: just the count, small and see-through at the very top of the screen) and **Full text** (**Building shaders (N)**; see [Live shader building](Live-Shader-Building)). A build that waits for a cooler phone or more battery is said in every choice, so a blank picture always has a reason. Hiding the label never stops the build.
 
 The dot is red when the system reports thermal status moderate or worse, or severe headroom, or the main CPU cluster is capped below 65 % of its top clock; yellow for light status or a cap below 85 %; green otherwise; grey when nothing could be read. More in [Heat and battery](Heat-and-Battery).
 

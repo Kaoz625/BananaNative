@@ -1020,7 +1020,7 @@ final class SidePanel extends FrameLayout {
             note(ResPresets.note() + " " + Tx.s(R.string.game_kept_for_game_resolution));
             if (!ResPresets.ADVANCED.equals(rc) || simple) return;
         }
-        String winTitle = ps.isEmpty() ? Tx.s(R.string.home_game_resolution) : Tx.s(R.string.game_advanced_u00b7_window);
+        String winTitle = ps.isEmpty() ? Tx.s(R.string.common_resolution) : Tx.s(R.string.game_advanced_u00b7_window);
         String cur = Prefs.gameWindow(act, game());
         String[] modes = p.modes();
         if (modes != null) {   // a game with one docked and one handheld row (Profile.modes): those two radio buttons only, drawn as the Frame rate cap's

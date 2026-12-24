@@ -1,5 +1,6 @@
 package dev.nxnative.android;
 
+import android.app.Activity;
 import android.content.Context;
 
 import java.util.ArrayList;
@@ -21,18 +22,18 @@ final class SecondScreenSetting {
     private static String current(Context a, String id) {
         String own = AdvancedSettings.own(a, KEY, id);
         return id != null && own == null
-                ? Tx.s(R.string.game_as_in_settings, label(AdvancedSettings.own(a, KEY, null))) : label(own);
+                ? Tx.s(R.string.game_default_settings_value, label(AdvancedSettings.own(a, KEY, null))) : label(own);
     }
 
-    static Ui.Setting row(Context a, String id) {
+    static Ui.Setting row(Activity a, String id) {
         String title = Tx.s(R.string.second_screen);
         Ui.Setting row = new Ui.Setting(a, "📱", title, null).chevron(a)
-                .value(current(a, id)).note(Tx.s(R.string.second_screen_note));
+                .value(current(a, id));
         row.view.setOnClickListener(v -> {
             List<String> names = new ArrayList<>();
             List<String> values = new ArrayList<>();
             if (id != null) {
-                names.add(Tx.s(R.string.game_as_in_settings, label(AdvancedSettings.own(a, KEY, null))));
+                names.add(Tx.s(R.string.game_default_settings_value, label(AdvancedSettings.own(a, KEY, null))));
                 values.add(null);
             }
             // Off for a game overrides global Auto or Always. Global Off restores the app default.
@@ -43,7 +44,7 @@ final class SecondScreenSetting {
             String own = AdvancedSettings.own(a, KEY, id);
             int selected = values.indexOf(own);
             if (id == null && "0".equals(own)) selected = 0;
-            new PadFocus.Builder(a).setTitle(title)
+            Ui.choice(a, title, Tx.s(R.string.second_screen_note))
                     .setSingleChoiceItems(names.toArray(new String[0]), selected, (dialog, index) -> {
                         AdvancedSettings.set(a, KEY, id, values.get(index));
                         row.value(current(a, id));

@@ -1,6 +1,6 @@
 # Settings: Controls
 
-How you play: the on-screen controls, a controller, rumble, button mapping and motion aim. Global defaults are on **Settings > Controllers** (a few on **While playing** and **Game defaults**); per-game values are on the game page's **Controls** tab or in the in-game panel's **Controls** tab ([The in-game panel](Side-Panel-In-Game)).
+How you play: the on-screen controls, a controller, rumble, button mapping and motion aim. The defaults for every game are on **Settings > Controls** (Screen rotation is on **Settings > Picture**); per-game values are on the game page's **Controls** tab or in the in-game panel's **Controls** tab ([The in-game panel](Side-Panel-In-Game)).
 
 <!-- TODO screenshot: Settings page, Controls card (On-screen controls, Rumble, Button mapping) -->
 
@@ -19,17 +19,17 @@ How you play: the on-screen controls, a controller, rumble, button mapping and m
   - **Mouse position:** **Snap to touch** (default) moves the pointer to the finger; **Keep last position** leaves it where it is and moves it by the finger's movement, like a trackpad, and taps click where the pointer is.
   - **Drag and drop action:** **Double tap then drag** (default, as above) or **Tap and hold**: keep the finger still for the window to press the button, then move to drag; lifting sooner is a click at once.
   - **Drag and drop window:** 100 to 500 ms (default 150 ms): the time for the second tap, or the hold, and the delay of a single click with Double tap then drag.
-- **Switching back:** Mouse and Off draw no panel handle; open the in-game panel with Back or the controller's buttons (Open the game menu, below).
+- **Switching back:** Mouse and Off draw no panel handle; open the in-game panel with Back or the controller's buttons (Open the in-game panel, below).
 
 ## Screen rotation
 - **What it does:** **Landscape** (default) or **Automatic**, for the game screen.
 
-## Open the game menu
-- **What it does:** (**Controller: in-game panel** in Settings) how a controller opens the in-game panel: **Home, or hold - and + (half a second)** (default), **Home button only**, **Hold - and + only (half a second)**, or **Off**. In the panel the D-pad or left stick moves the focus, A presses, B closes, L and R switch tabs.
+## Open the in-game panel
+- **What it does:** how a controller opens the in-game panel: **Home, or hold - and + (half a second)** (default), **Home button only**, **Hold - and + only (half a second)**, or **Off**. In the panel the D-pad or left stick moves the focus, A presses, B closes, L and R switch tabs.
 - **What to expect:** while the panel is open no controller input reaches the game, and every button the game holds is released when it opens.
 
 ## Per game
-**Rumble**, **On-screen controls**, **Screen rotation** and **Open the game menu** are also on each game's page (Controls tab; the ones you never changed are behind **More**). A game's row says "Default (<value>)" until you pick a value for that game; **Default (Settings: <value>)** at the top of its list clears the game's own value again.
+**Rumble**, **On-screen controls**, **Screen rotation** and **Open the in-game panel** are also on each game's page (Controls tab; the ones you never changed are behind **More**). A row gets a **Changed** tag when you pick a value for that game; **Default (Settings: <value>)** at the top of its list clears the game's own value again.
 
 ## Players and controllers
 Each connected gamepad is a player of its own. The in-game panel's **Controllers > Player 1** (shown while a gamepad is connected) picks which one is player 1, or **Automatic**; the choice is kept for every game.
