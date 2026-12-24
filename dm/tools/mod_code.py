@@ -7,14 +7,19 @@ from pathlib import Path
 import re
 import struct
 import sys
+from typing import TYPE_CHECKING
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'dm/tools'), str(ROOT / 'scripts'), str(ROOT / 'dm/games')]
 import game
 import ips
 import nso
-import pack_android
-import pack_dump
+if TYPE_CHECKING:
+    from scripts import pack_android, pack_dump
+else:
+    # Use the same module names as the on-device packer and its sibling imports.
+    import pack_android
+    import pack_dump
 
 
 def read_patch(path):
@@ -125,6 +130,10 @@ def prepare(dump, pack, cache, mods):
         key = hashlib.sha256((pack / (name + '.android.key')).read_bytes())
         key.update(builds[name].encode())
         for path in paths:
+            # IPS stores the target in its filename. The pack identifies only the
+            # first 16 bytes, while patched() validates the entire requested ID.
+            if path.suffix.lower() != '.pchtxt':
+                key.update(path.stem.lower().encode())
             key.update(path.suffix.lower().encode())
             key.update(hashlib.sha256(path.read_bytes()).digest())
         dst = cache / name
@@ -147,6 +156,8 @@ def prepare(dump, pack, cache, mods):
         check_rewrites(out, name, paths)
     # Link stock resources only after all writes by the rewriter have finished.
     for f in pack.iterdir():
+        if f.name == '.bn-code-mods':
+            continue  # private launch marker, never a link into the stock pack
         if f.name == 'shaders' and f.is_dir():
             # The Vulkan host also resolves the shader library relative to argv[1].
             (out / 'shaders').symlink_to(f, target_is_directory=True)
@@ -155,6 +166,9 @@ def prepare(dump, pack, cache, mods):
             if link.exists():
                 link.unlink()
             link.symlink_to(f)
+    # Patches retain the stock build IDs. Keep this launch out of the
+    # exportable Vulkan journal while allowing device-local learning.
+    (out / '.bn-code-mods').touch()
     print(f'Code mods prepared for {g.id}: {len(patches)} patched modules')
 
 

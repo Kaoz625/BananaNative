@@ -38,6 +38,7 @@ public final class LayerService extends Service {
     static final String REFUSED = "refused.txt";
     static final String EXTRA_MOD_BASE = "mod_base", EXTRA_MOD_OVERLAYS = "mod_overlays", EXTRA_MOD_REPLY = "mod_reply";
     static final String EXTRA_CODE_MODS = "code_mods", EXTRA_CODE_PACK = "code_pack", EXTRA_CODE_GAME = "code_game";
+    static final String MOD_SHADER_FAILED = "mod_shader_failed";
     static final String MOD_CODE_DIR = "mod_code_dir";
     static final String MOD_LIBRARY = "mod_library";
 
@@ -289,8 +290,17 @@ public final class LayerService extends Service {
                 args.toArray(new String[0]), new File(cache, "build.log"));
         Log.i(TAG, "mod_code.py: exit " + status);
         if (status != 0) return null;
-        Bundle result = modShaders(game, intent, procs);
-        if (result == null) result = new Bundle();
+        String[] overlays = intent.getStringArrayExtra(EXTRA_MOD_OVERLAYS);
+        boolean shaders = overlays != null && overlays.length > 0 && intent.getStringExtra(EXTRA_MOD_BASE) != null;
+        Bundle result = null;
+        if (shaders) {
+            try { result = modShaders(game, intent, procs); }
+            catch (java.io.IOException e) { Log.w(TAG, "Mod shader preparation failed", e); }
+        }
+        if (result == null) {
+            result = new Bundle();
+            result.putBoolean(MOD_SHADER_FAILED, shaders);
+        }
         result.putString(MOD_CODE_DIR, new File(cache, "modules").getPath());
         return result;
     }

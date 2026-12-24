@@ -53,6 +53,13 @@ class CodeMods(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mod_code.select({'main': self.bid, 'sdk': self.bid}, target)
 
+    def test_one_target_per_patch(self):
+        text = f'@nsobid-{self.bid}\n@enabled\n100 aa\n@nsobid-{"f"*32}\n@enabled\n104 bb'
+        path = self.patch('mixed.pchtxt', text.encode())
+        with self.assertRaisesRegex(ips.Error, 'multiple module'):
+            mod_code.patched(self.raw, [path])
+        self.assertEqual(ips.pchtxt_build_id(text.replace('100 aa', '100 aa\n@stop')), self.bid)
+
     def test_prepare_and_disable(self):
         import contextlib
         import io
@@ -89,6 +96,7 @@ class CodeMods(unittest.TestCase):
             prepare()
             prepare()
             scan.assert_called_once()
+            self.assertTrue((out / '.bn-code-mods').is_file())
             self.assertEqual((pack / 'rewrite_main.log').read_text(), 'stock log')
             self.assertFalse((out / 'rewrite_main.log').is_symlink())
             self.assertEqual((out / 'main.patched.bin').read_bytes()[256:264], bytes.fromhex('40008052c0035fd6'))
@@ -104,3 +112,12 @@ class CodeMods(unittest.TestCase):
                 prepare()
             self.assertEqual((pack / 'main.patched.bin').read_bytes(), b'stock')
             self.assertEqual((exe / 'main').read_bytes(), raw)
+            for ext, magic, end, width in [('ips', b'PATCH', b'EOF', 3), ('ips32', b'IPS32', b'EEOF', 4)]:
+                bid = raw[0x40:0x60].hex()
+                path = code / 'patches' / (bid + '.' + ext)
+                path.write_bytes(magic + (0x200).to_bytes(width, 'big') + bytes.fromhex('000440008052') + end)
+                prepare()
+                wrong = path.rename(path.with_name(bid[:32] + 'ff' * 16 + '.' + ext))
+                with self.assertRaisesRegex(ValueError, 'this build'):
+                    prepare()
+                wrong.unlink()

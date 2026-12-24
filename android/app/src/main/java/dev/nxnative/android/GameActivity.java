@@ -1071,7 +1071,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                         return;
                     }
                 }
-                if (status != 0) android.widget.Toast.makeText(GameActivity.this, R.string.game_mod_shaders_unavailable, android.widget.Toast.LENGTH_LONG).show();
+                if (status != 0 || (data != null && data.getBoolean(LayerService.MOD_SHADER_FAILED)))
+                    android.widget.Toast.makeText(GameActivity.this, R.string.game_mod_shaders_unavailable, android.widget.Toast.LENGTH_LONG).show();
                 modShaderOverlay = overlay;
                 continueWithModShaders(status == 0 && data != null ? data.getString(LayerService.MOD_LIBRARY) : null);
             }

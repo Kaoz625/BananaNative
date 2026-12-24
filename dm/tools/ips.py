@@ -80,10 +80,14 @@ def _pchtxt_lines(text):
 
 def pchtxt_build_id(text):
     """The build ID a .pchtxt names ('@nsobid-<hex>', as written: patch_ips.stem_matches compares it as it does a file name), '' when it has none"""
-    for _, line in _pchtxt_lines(text):
-        if line.startswith('@nsobid-'): return line[8:].strip()
+    target = None
+    for n, line in _pchtxt_lines(text):
         if line.startswith('@stop'): break
-    return ''
+        if line.startswith('@nsobid-'):
+            if target is not None:
+                raise Error(f'line {n}: multiple module build IDs in one patch')
+            target = line[8:].strip()
+    return target or ''
 
 
 def parse_pchtxt(text):

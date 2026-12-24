@@ -739,6 +739,13 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** `Mods.importZip` identifies the selected title's single RomFS tree while streaming the ZIP into staging. It promotes that tree by rename, refuses ambiguous variants and retains flat data ZIPs. An add-on title ID selects its own `DM_AOC_OVERLAY_<index>` list. A package can provide both base and add-on files under one toggle. Only mounted add-ons consume those lists.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
 
+### Executable mod accepted only with a warm cache
+
+- **Symptom:** A renamed IPS or IPS32 patch runs after a previous launch but fails after clearing the cache.
+- **Cause:** The pack identifies the first 16 bytes of the module ID. The cache omitted the filename containing the full target, so changing only the suffix of that ID skipped the full comparison.
+- **Fix:** [mod_code.py](../../dm/tools/mod_code.py) includes the filename target in the input key. A cache miss checks all supplied bytes against the original NSO. PCHTXT carries its target in the patch contents and must declare it only once before `@stop`.
+- **Found on:** Synthetic module fixtures in [test_mod_code.py](../../dm/tools/tests/test_mod_code.py).
+
 ### Executable mods start with an empty shader library
 
 - **Symptom:** The host reports a missing shader library under the executable mod cache and skips draws.
