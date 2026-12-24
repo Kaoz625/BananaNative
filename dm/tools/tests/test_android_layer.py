@@ -80,7 +80,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('BuildConfig.NX_DMSH_VK_CHAIN', prompt)
         self.assertIn('Prefs.layerExplained(this, g.titleId, revision)', prompt)
         self.assertIn('dump && !ShaderLibs.noShaderStep(g.titleId)', prompt)
-        self.assertIn('Ondevice.prepareConfirmedShaders(this, g)', prompt)
+        self.assertIn('Ondevice.prepareForPlay(this, g, runSave, true)', prompt)
         od = (J / 'ondevice/java/dev/nxnative/android/Ondevice.java').read_text(encoding='utf-8')
         self.assertIn('confirmedShaders != null && shaders && !code', od)
         self.assertIn('r.titleId.equals(confirmedShaders.titleId) && pd.equals(new File(confirmedShaders.packDir))', od)

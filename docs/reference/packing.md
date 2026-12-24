@@ -779,6 +779,21 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Check:** `dm/tools/tests/test_android_home_checks.py` (the source only). Not yet run on a phone.
 - **Found on:** the first start of 0.4.1 Preview after an update, on an AYN Thor with a controller; a launcher mechanism, for every game with an older shader library.
 
+### Prepare returns to Home between shaders and the code update (Android)
+
+- **Symptom:** After Play → Prepare shaders, progress disappears. A separate code update starts on Home, and the player has to press Play again.
+- **Cause:** The dump check detected stale code, but only Prepare again acted on that result. Shader setup kept the old code and wrote the pack. Home then scheduled the rewrite and a second pack step. The completion handler had no record of the Play request.
+- **Fix:** When the player requests shaders and the code is known to be stale, offer the combined update. Full update runs the rewrite and shader steps in one job with one final pack step. Quick update keeps the existing shader policy. Play follows the active job by file and creation time, rechecks launch conditions once it is ready and cancels on dismissal, failure or leaving the app. Background work and standalone setup never request a launch.
+- **Check:** `test_android_prepare_start.py` and `test_android_prepare_sheet.py`.
+- **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game).
+
+### Game settings open behind the setup sheet (Android)
+
+- **Symptom:** Selecting the three dots while a game is setting up changes the dimmed page behind the progress sheet. The controller stays in the sheet.
+- **Cause:** The launcher replaced Home with Game Settings in the activity window while a separate dialog still had focus. The release page also uses the activity window.
+- **Fix:** Remove the shortcut from setup. Paused and stopped jobs have a Manage button that opens the job controls in a dialog, including for games without a library entry. Check for updates dismisses setup first. A startup update offer waits for the activity to regain focus.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) during shader preparation on an AYN Thor.
+
 ## Diagnostic reports
 
 ### A large log can retain key material after redaction

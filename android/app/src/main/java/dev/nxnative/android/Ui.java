@@ -563,9 +563,6 @@ final class Ui {
         return v;
     }
 
-    /** A card's ⋯ (Manage): borderless */
-    static ImageView more(Context c, String description, View.OnClickListener l) { return iconButton(c, R.drawable.ic_more, description, Kind.QUIET, l); }
-
     /** Two buttons side by side, each half the width */
     static LinearLayout pair(Context c, View a, View b) {
         LinearLayout r = row(c);
