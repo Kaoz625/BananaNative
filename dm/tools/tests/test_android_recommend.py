@@ -50,7 +50,7 @@ class Wiring(unittest.TestCase):
         """#516: Custom on the Recommended / Custom card is a stored per-game choice (it is not lost on leaving the page, an update or Prepare again), cleared by Recommended and by Reset"""
         prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
         gs = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
-        self.assertIn('"custom_card"};', prefs, 'Reset to defaults clears it')
+        self.assertIn('"custom_card"', prefs.split('GAME_SETTINGS = {')[1].split('};')[0], 'Reset to defaults clears it')
         self.assertIn('e.remove(gameKey("custom_card", titleId));', prefs, 'Recommended clears it')
         self.assertIn('custom = Prefs.customPicked(a, id)', gs)
         self.assertIn('Prefs.customPicked(a, id, true)', gs)

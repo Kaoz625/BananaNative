@@ -64,7 +64,6 @@
     <string name="game_mouse_window_ms">拖放時間窗口 %1$d 毫秒</string>
     <string name="game_n_ms">%1$d 毫秒</string>
     <string name="common_open_settings">開啟設定</string>
-    <string name="common_open_the_in_game_panel">使用控制器開啟遊戲內面板</string>
     <string name="common_play">開始遊戲</string>
     <string name="game_build_while_playing">邊玩邊編譯</string>
     <string name="common_prepare">配置</string>
@@ -106,7 +105,6 @@
     <string name="home_forget_the_job_or_delete">忽略此任務或刪除其檔案</string>
     <string name="home_from_a_backup_the_current">從備份恢復；當前存檔會先備份</string>
     <string name="home_game_files">遊戲檔案</string>
-    <string name="home_game_resolution">遊戲解析度</string>
     <string name="home_import_save">匯入存檔</string>
     <string name="home_keep_both">全部保留</string>
     <string name="home_lossless_dll_installed">已安裝 Lossless.dll</string>
@@ -160,8 +158,21 @@
     <string name="settings_built_without_lsfg">" 此版本未包含 LSFG。"</string>
     <string name="settings_can_this_phone_run_your">這部手機能執行你的遊戲嗎？</string>
     <string name="settings_checking_for_updates">正在檢查更新…</string>
-    <string name="settings_controller_in_game_panel">控制器：遊戲內面板</string>
     <string name="settings_each_game_s_page_can">每個遊戲的頁面可以覆蓋這些設定。</string>
+    <string name="settings_every_game">所有遊戲</string>
+    <string name="settings_app">應用程式</string>
+    <string name="settings_touchscreen">觸控螢幕</string>
+    <string name="settings_in_game_panel">遊戲內面板</string>
+    <string name="settings_free_up_space">釋放空間</string>
+    <string name="settings_sound_built_in">內建</string>
+    <string name="settings_games_in_app">此應用程式中的遊戲</string>
+    <string name="settings_each_game_s_page_can_most">每個遊戲的頁面可以覆蓋其中大部分設定。</string>
+    <string name="settings_help_resolution">遊戲繪製畫面的尺寸，下次啟動時生效。「自動」跟隨顯示器。</string>
+    <string name="settings_help_upscaler">遊戲畫面放大到螢幕的方式。每個選項都註明清晰度和速度。</string>
+    <string name="settings_help_screen_fit">當螢幕與遊戲畫面的形狀不同時：保持比例並留黑邊，或拉伸填滿螢幕。</string>
+    <string name="settings_help_picture_size">將畫面縮小顯示，四周為黑色。遊戲的渲染解析度不變。</string>
+    <string name="settings_help_frame_rate_cap">遊戲每秒執行的最高幀數。上限越低，手機越涼。</string>
+    <string name="settings_help_open_panel">控制器開啟遊戲內面板的方式。觸屏操作：從右邊緣向內滑動，或按返回鍵。</string>
     <string name="settings_frame_generation">插影格</string>
     <string name="settings_games_start_with_this_user">遊戲預設使用此使用者啟動</string>
     <string name="settings_graphics_self_test">圖形自檢</string>
@@ -224,7 +235,7 @@
     <string name="settings_to_install_the_update_allow">要安裝更新，請允許 Banana Native 安裝應用程式（“安裝未知應用程式”），然後返回。</string>
     <string name="settings_ui_sounds">界面聲音</string>
     <string name="settings_update">更新</string>
-    <string name="settings_volume_note">所有遊戲與介面音效；每個遊戲可單獨覆蓋。</string>
+    <string name="settings_volume_note">遊戲和應用程式自身的聲音</string>
     <string name="settings_what_s_new">新內容</string>
     <string name="settings_while_home_shows_a_game">當首頁顯示正在配置或更新的遊戲時</string>
     <string name="settings_update_shaders_automatically">自動更新著色器</string>
@@ -249,7 +260,7 @@
     <string name="game_gpu_report_on">額外的記錄可能會降低遊戲速度</string>
     <string name="game_classic_render_passes">經典算繪通道</string>
     <string name="game_clear">清除</string>
-    <string name="game_controller_panel">開啟遊戲選單</string>
+    <string name="game_controller_panel">開啟遊戲內面板</string>
     <string name="game_could_not_save_link_play">無法儲存 Link Play 設定。</string>
     <string name="game_details">詳情</string>
     <string name="game_don_t_show_this_again">不再顯示</string>
@@ -259,7 +270,7 @@
     <string name="game_edit_the_controls_layout">編輯控制佈局…</string>
     <string name="game_enter_text">輸入文字</string>
     <string name="game_extra_environment">額外環境變量</string>
-    <string name="game_for_this_game_only_default">這些設定僅用於此遊戲。“預設”跟隨應用程式的設定。</string>
+    <string name="game_for_this_game_only_default">這些設定僅用於此遊戲。沒有「已更改」標記的項目為預設值。</string>
     <string name="game_frame_generation_lossless_scaling_yo">插影格（Lossless Scaling，使用你自己的 Lossless.dll）</string>
     <string name="game_frame_generation_lsfg">插影格（LSFG）</string>
     <string name="game_fg_native">Native FG</string>
@@ -316,7 +327,7 @@
     <string name="settings_building_shaders_label">著色器計數</string>
     <string name="settings_building_shaders_label_note">邊玩邊構建所缺著色器的遊戲,會在螢幕頂部顯示一個小的半透明數字。等待手機降溫或電量充足的構建總會提示。隱藏標籤不會停止構建。</string>
     <string name="settings_startup_log">Show startup log</string>
-    <string name="settings_startup_log_note">Show the boot log over the black screen until the game draws its first frame. Crashes still show, and the log is always saved to disk.</string>
+    <string name="settings_startup_log_note">在遊戲出現第一幀之前，在黑屏上顯示啟動日誌。崩潰資訊始終顯示。</string>
     <string-array name="arr_layer_label">
         <item>關閉</item>
         <item>僅數字</item>
@@ -351,15 +362,15 @@
     <string name="game_position_this_screen">位置（此螢幕）</string>
     <string name="game_press_l_r">按 L + R</string>
     <string name="game_ram_saver">記憶體節省</string>
-    <string name="game_ram_saver_strong">記憶體節省：強力</string>
-    <string name="game_ram_saver_strong_off">與記憶體節省相同</string>
-    <string name="game_ram_saver_strong_on">進一步減少記憶體：省略最精細的兩級紋理（紋理只保留十六分之一）、紋理快取為記憶體的六分之一、一次只在背景編譯一個管線。包含記憶體節省；不會自動開啟影格生成</string>
+    <string name="game_ram_saver_strong">強力</string>
+    <string name="game_ram_saver_help">開：紋理資料存放在檔案中（需要數 GB 可用空間），近處紋理略模糊。\n強力：紋理還會去掉最精細的兩級，適合仍然記憶體不足的遊戲。</string>
     <string name="game_recommended_for_this_phone">此手機推薦</string>
     <string name="game_remove_picked">移除所選…</string>
     <string name="game_remove_ticked">移除已勾選項</string>
     <string name="game_removing">正在移除…</string>
     <string name="game_repeated_meshes_drawn_as_one">重復的網格合併繪制</string>
     <string name="game_reset">重設</string>
+    <string name="game_reset_message">以下設定將恢復預設：%1$s。\n\n按鍵映射、高級開關和額外環境變量保持不變。</string>
     <string name="game_reset_the_controls">重設控制</string>
     <string name="game_reset_to_defaults">恢復預設設定</string>
     <string name="game_rumble_the_game_s_vibration">震動（遊戲的振動效果）</string>
@@ -380,17 +391,13 @@
     <string name="game_stop_the_game_2">停止遊戲？</string>
     <string name="game_switch_2_edition">Switch 2 Edition</string>
     <string name="game_target_frame_rate">目標影格率</string>
-    <string name="game_texture_data_in_a_file">紋理資料存放在檔案中（需要數 GB 可用空間）、紋理快取更小、近處紋理略模糊</string>
-    <string name="game_texture_data_in_compressed_ram">紋理資料存放在壓縮記憶體中</string>
     <string name="game_the_game_ends_unsaved_progress">尚未在遊戲中儲存的進度將會遺失。</string>
     <string name="game_the_game_s_own">遊戲自帶</string>
-    <string name="game_the_game_will_follow_global">遊戲將跟隨全局設定。額外環境變量行會保留。</string>
     <string name="game_the_settings_you_changed_for">你為此遊戲更改過且對此手機有推薦值的設定會重新採用推薦值。其他設定保持不變。</string>
     <string name="game_this_game_picks_its_own">此遊戲自行選擇影格率</string>
     <string name="game_use_recommended">使用推薦值</string>
     <string name="game_use_the_same_internet_setting">使用與 PC 主機相同的互連線設定。開啟後需要房間碼。</string>
     <string name="game_vibrate_on_press">按下時振動</string>
-    <string name="game_what_the_game_s_gpu">遊戲的 GPU 時間戳測量的內容：按分段可讓其動態解析度看到真實的 GPU 時間</string>
     <string name="game_window">窗口</string>
     <string name="game_with_the_device_save">，包括裝置存檔</string>
     <string name="game_xbox_button_labels">按鍵佈局</string>
@@ -486,7 +493,6 @@
     <string name="home_unsupported_game_version">不支援的遊戲版本</string>
     <string name="home_the_pack_cannot_start_this">此遊戲的配置無法啟動它</string>
     <string name="home_n_nprepare_again_rewrites_the">"\n\n“更新”會根據你的遊戲檔案重新生成遊戲程式碼（需要幾分鐘；著色器會保留）。"</string>
-    <string name="home_overlay">浮層</string>
     <string name="home_frame_generation">插影格</string>
     <string name="home_no_log_yet">暫無記錄檔。</string>
     <string name="home_no_log_of_this_game">此遊戲暫無記錄檔。</string>
@@ -528,7 +534,7 @@
     <string name="prepare_delete_the_prepared_pack">刪除遊戲配置？</string>
     <string name="prepare_delete_working_files_2">刪除工作檔案？</string>
     <string name="prepare_delete">刪除</string>
-    <string name="settings_about_games">此應用程式中的遊戲：%1$s\n\n基於 seedds 的 nxnative。LSFG 來自 Eden（GPL-3.0）。</string>
+    <string name="settings_credits">基於 seedds 的 nxnative。LSFG 來自 Eden（GPL-3.0）。</string>
     <string name="home_the_save_at">存檔：%1$s</string>
     <string name="home_copied_into_the_app">已複製到應用程式中：%1$s</string>
     <string name="home_game_now_uses">%1$s 現在使用 %2$s。</string>
@@ -1096,7 +1102,6 @@
     <string name="game_needs_prepare_again_tail">" · 需要更新"</string>
     <string name="game_drs_between">窗口的 %1$s 至 100%%</string>
     <string name="game_low_performance_here">（此處性能較低）</string>
-    <string name="game_as_in_settings">預設（%1$s）</string>
     <string name="game_default_settings_value">預設（設定：%1$s）</string>
     <string name="game_game_default_dot">遊戲預設 · %1$s</string>
     <string name="game_recommended_value">推薦（%1$s）</string>
@@ -1171,7 +1176,6 @@
     <string name="err_game_has_no_romfs">%1$s 沒有包含 RomFS 的 %2$s（該配置適用於版本 %3$s）。</string>
     <string name="err_no_romfs_in">%1$s 中沒有 RomFS（已查找 %2$s、romfs/ 和 updates/&lt;version&gt;/romfs）。</string>
     <string name="game_put_dll_in_documents">。請將它放入 Documents/Emulation/bios 或 Switch2，或手動選取。</string>
-    <string name="game_by_touch_swipe_or_back">。觸屏操作：從右邊緣向內滑動，或按返回鍵</string>
     <string name="prepare_copying_progress">正在複製 %1$s：%2$s / %3$s GiB（%4$d %%）\n%5$s\n\n請保持應用程式開啟。複製到應用程式自己的儲存空間，因此不需要“所有檔案”存取權限。</string>
     <string name="game_turnip_slow_note">Turnip 驅動執行此遊戲較慢（性能低）。Qualcomm 驅動（如 891.14）或“系統”更快。</string>
     <string name="game_aspect_variant_waits">原生 %1$s 會隨程式碼更新一併提供。</string>
@@ -1576,8 +1580,6 @@
     <string name="game_overlay_simple">精簡：僅顯示影格率和溫度</string>
     <string name="game_overlay_simple_value">開，精簡</string>
     <string name="settings_group_general">一般</string>
-    <string name="settings_group_defaults">遊戲預設值</string>
-    <string name="settings_group_controllers">控制器</string>
     <string name="settings_group_playing">遊玩時</string>
     <string name="settings_group_updates">應用程式更新</string>
     <string name="settings_group_help">說明與關於</string>

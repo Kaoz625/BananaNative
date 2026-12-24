@@ -75,7 +75,6 @@
     <string name="game_mouse_window_ms">Drag and drop window %1$d ms</string>
     <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Open settings</string>
-    <string name="common_open_the_in_game_panel">Open the in-game panel with a controller</string>
     <string name="common_play">Play</string>
     <string name="game_build_while_playing">Build while playing</string>
     <string name="common_prepare">Set up</string>
@@ -119,7 +118,6 @@
     <string name="home_forget_the_job_or_delete">Forget the job or delete its files</string>
     <string name="home_from_a_backup_the_current">From a backup; the current save is backed up first</string>
     <string name="home_game_files">Game files</string>
-    <string name="home_game_resolution">Game resolution</string>
     <string name="home_import_save">Import save</string>
     <string name="home_keep_both">Keep both</string>
     <string name="home_lossless_dll_installed">Lossless.dll installed</string>
@@ -175,8 +173,21 @@
     <string name="settings_built_without_lsfg">" Built without LSFG."</string>
     <string name="settings_can_this_phone_run_your">Can this phone run your games?</string>
     <string name="settings_checking_for_updates">Checking for updates…</string>
-    <string name="settings_controller_in_game_panel">Controller: in-game panel</string>
     <string name="settings_each_game_s_page_can">Each game\'s page can override these.</string>
+    <string name="settings_every_game">For every game</string>
+    <string name="settings_app">The app</string>
+    <string name="settings_touchscreen">Touchscreen</string>
+    <string name="settings_in_game_panel">In-game panel</string>
+    <string name="settings_free_up_space">Free up space</string>
+    <string name="settings_sound_built_in">Built-in</string>
+    <string name="settings_games_in_app">Games in this app</string>
+    <string name="settings_each_game_s_page_can_most">Each game\'s page can override most of these.</string>
+    <string name="settings_help_resolution">The size games draw their picture at, from their next start. Auto follows the display.</string>
+    <string name="settings_help_upscaler">How a game\'s picture is scaled up to your screen. Each choice says how sharp and how fast it is.</string>
+    <string name="settings_help_screen_fit">For a screen of another shape than the game\'s picture: keep the shape with black bars, or stretch it to fill the screen.</string>
+    <string name="settings_help_picture_size">Shows the picture smaller, with black around it. The game renders at the same resolution.</string>
+    <string name="settings_help_frame_rate_cap">The most frames per second a game runs at. A lower cap keeps the phone cooler.</string>
+    <string name="settings_help_open_panel">How a controller opens the in-game panel. By touch: swipe in from the right edge, or Back.</string>
     <string name="settings_frame_generation">Frame generation</string>
     <string name="settings_games_start_with_this_user">Games start with this user</string>
     <string name="settings_graphics_self_test">Graphics self-test</string>
@@ -240,7 +251,7 @@
     <string name="settings_to_install_the_update_allow">To install the update, allow Banana Native to install apps (\"Install unknown apps\"), then come back.</string>
     <string name="settings_ui_sounds">UI sounds</string>
     <string name="settings_update">Update</string>
-    <string name="settings_volume_note">All games and UI sounds; each game can override this.</string>
+    <string name="settings_volume_note">Games and the app\'s own sounds</string>
     <string name="settings_what_s_new">What\'s new</string>
     <string name="settings_while_home_shows_a_game">While Home shows a game being set up or updated</string>
     <string name="settings_update_shaders_automatically">Update shaders automatically</string>
@@ -267,7 +278,7 @@
     <string name="game_gpu_report_on">Extra logging may slow the game</string>
     <string name="game_classic_render_passes">Classic render passes</string>
     <string name="game_clear">Clear</string>
-    <string name="game_controller_panel">Open the game menu</string>
+    <string name="game_controller_panel">Open the in-game panel</string>
     <string name="game_could_not_save_link_play">Could not save Link Play settings.</string>
     <string name="game_details">Details</string>
     <string name="game_don_t_show_this_again">Don\'t show this again</string>
@@ -277,7 +288,7 @@
     <string name="game_edit_the_controls_layout">Edit the controls layout…</string>
     <string name="game_enter_text">Enter text</string>
     <string name="game_extra_environment">Extra environment</string>
-    <string name="game_for_this_game_only_default">These settings are for this game only. Default follows the app\'s Settings.</string>
+    <string name="game_for_this_game_only_default">These settings are for this game only. A row not marked Changed is at its default.</string>
     <string name="game_frame_generation_lossless_scaling_yo">Frame generation (Lossless Scaling, your own Lossless.dll)</string>
     <string name="game_frame_generation_lsfg">Frame generation (LSFG)</string>
     <string name="game_fg_native">Native FG</string>
@@ -334,7 +345,7 @@
     <string name="settings_building_shaders_label">Shader counter</string>
     <string name="settings_building_shaders_label_note">A game that builds the shaders it lacks while you play shows a small see-through count at the top of the screen. A build that waits for a cool phone or more battery is always said. Hiding the label does not stop the build.</string>
     <string name="settings_startup_log">Show startup log</string>
-    <string name="settings_startup_log_note">Show the boot log over the black screen until the game draws its first frame. Crashes still show, and the log is always saved to disk.</string>
+    <string name="settings_startup_log_note">The boot log over the black screen until the game\'s first frame. Crashes always show.</string>
     <string-array name="arr_layer_label">
         <item>Off</item>
         <item>Number only</item>
@@ -369,15 +380,15 @@
     <string name="game_position_this_screen">Position (this screen)</string>
     <string name="game_press_l_r">Press L + R</string>
     <string name="game_ram_saver">RAM saver</string>
-    <string name="game_ram_saver_strong">RAM saver: Strong</string>
-    <string name="game_ram_saver_strong_off">Same as RAM saver</string>
-    <string name="game_ram_saver_strong_on">Even less RAM: the two finest texture levels left out (a texture keeps a sixteenth), a texture cache of a sixth of RAM, one background pipeline at a time. Includes RAM saver; frame generation is not turned on for you</string>
+    <string name="game_ram_saver_strong">Strong</string>
+    <string name="game_ram_saver_help">On: texture data goes to a file (needs GBs of free storage) and close-up textures get a little softer.\nStrong: textures also lose their two finest levels, for a game that still runs out of memory.</string>
     <string name="game_recommended_for_this_phone">Recommended for this phone</string>
     <string name="game_remove_picked">Remove picked…</string>
     <string name="game_remove_ticked">Remove ticked</string>
     <string name="game_removing">Removing…</string>
     <string name="game_repeated_meshes_drawn_as_one">Repeated meshes drawn as one</string>
     <string name="game_reset">Reset</string>
+    <string name="game_reset_message">These go back to their defaults: %1$s.\n\nButton mapping, Advanced switches and Extra environment stay as they are.</string>
     <string name="game_reset_the_controls">Reset the controls</string>
     <string name="game_reset_to_defaults">Reset to defaults</string>
     <string name="game_rumble_the_game_s_vibration">Rumble (the game\'s vibration)</string>
@@ -398,17 +409,13 @@
     <string name="game_stop_the_game_2">Stop game?</string>
     <string name="game_switch_2_edition">Switch 2 Edition</string>
     <string name="game_target_frame_rate">Target frame rate</string>
-    <string name="game_texture_data_in_a_file">Texture data in a file (needs GBs free), a smaller texture cache, close-up textures a little softer</string>
-    <string name="game_texture_data_in_compressed_ram">Texture data in compressed RAM</string>
     <string name="game_the_game_ends_unsaved_progress">Progress you have not saved in the game is lost.</string>
     <string name="game_the_game_s_own">The game\'s own</string>
-    <string name="game_the_game_will_follow_global">The game will follow global settings. Extra environment lines are kept.</string>
     <string name="game_the_settings_you_changed_for">The settings you changed for this game that have a recommendation for this phone take it again. Your other settings stay.</string>
     <string name="game_this_game_picks_its_own">This game picks its own frame rate</string>
     <string name="game_use_recommended">Use recommended</string>
     <string name="game_use_the_same_internet_setting">Use the same Internet setting as the PC host. A room code is required when this is on.</string>
     <string name="game_vibrate_on_press">Vibrate on press</string>
-    <string name="game_what_the_game_s_gpu">What the game\'s GPU timestamps measure: per segment lets its dynamic resolution see the real GPU time</string>
     <string name="game_window">Window</string>
     <string name="game_with_the_device_save">, with the device save</string>
     <string name="game_xbox_button_labels">Button layout</string>
@@ -514,7 +521,6 @@
     <string name="home_unsupported_game_version">Unsupported game version</string>
     <string name="home_the_pack_cannot_start_this">This game\'s setup cannot start it</string>
     <string name="home_n_nprepare_again_rewrites_the">"\n\nUpdate remakes the game's code from your game files (a few minutes; shaders are kept)."</string>
-    <string name="home_overlay">Overlay</string>
     <string name="home_frame_generation">Frame generation</string>
     <string name="home_no_log_yet">No log yet.</string>
     <string name="home_no_log_of_this_game">No log of this game yet.</string>
@@ -558,7 +564,7 @@
     <string name="prepare_delete">Delete</string>
 
     <!-- placeholders: sentences that had variables glued in (MainActivity) -->
-    <string name="settings_about_games">Games in this app:%1$s\n\nBased on nxnative by seedds. LSFG from Eden (GPL-3.0).</string>
+    <string name="settings_credits">Based on nxnative by seedds. LSFG from Eden (GPL-3.0).</string>
     <string name="home_the_save_at">The save: %1$s</string>
     <string name="home_copied_into_the_app">Copied into the app: %1$s</string>
     <string name="home_game_now_uses">%1$s now uses %2$s.</string>
@@ -1165,7 +1171,6 @@
     <string name="game_needs_prepare_again_tail">" · needs an update"</string>
     <string name="game_drs_between">Between %1$s and 100%% of the window</string>
     <string name="game_low_performance_here">" (low performance here)"</string>
-    <string name="game_as_in_settings">Default (%1$s)</string>
     <string name="game_default_settings_value">Default (Settings: %1$s)</string>
     <string name="game_game_default_dot">Game default · %1$s</string>
     <string name="game_recommended_value">Recommended (%1$s)</string>
@@ -1249,7 +1254,6 @@
     <string name="err_game_has_no_romfs">%1$s has no %2$s with a RomFS (the setup is for version %3$s).</string>
     <string name="err_no_romfs_in">No RomFS in %1$s (looked for %2$s, romfs/ and updates/&lt;version&gt;/romfs).</string>
     <string name="game_put_dll_in_documents">. Put it in Documents/Emulation/bios or Switch2, or pick it.</string>
-    <string name="game_by_touch_swipe_or_back">. By touch: swipe in from the right edge, or Back</string>
     <string name="prepare_copying_progress">Copying %1$s: %2$s of %3$s GiB (%4$d %%)\n%5$s\n\nKeep the app open. The copy goes to the app\'s own storage, so it needs no All files access.</string>
     <string name="game_turnip_slow_note">Turnip drivers run this game slowly (low performance). A Qualcomm driver, such as 891.14, or System is faster.</string>
     <string name="game_aspect_variant_waits">Native %1$s comes with the code update.</string>
@@ -1682,8 +1686,6 @@
 
     <!-- Settings: its groups -->
     <string name="settings_group_general">General</string>
-    <string name="settings_group_defaults">Game defaults</string>
-    <string name="settings_group_controllers">Controllers</string>
     <string name="settings_group_playing">While playing</string>
     <string name="settings_group_updates">App updates</string>
     <string name="settings_group_help">Help and about</string>

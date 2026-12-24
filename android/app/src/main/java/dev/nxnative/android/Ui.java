@@ -660,6 +660,7 @@ final class Ui {
             lp.topMargin = dp(c, 3);
             col.addView(tags, lp);
             note = small(c, "");
+            note.setTextSize(12);
             note.setMaxLines(8);
             note.setEllipsize(TextUtils.TruncateAt.END);
             note.setVisibility(View.GONE);   // shown by note(…)
@@ -898,6 +899,20 @@ final class Ui {
 
     /** A dialog whose content scrolls (a short screen, the folded phone, landscape): every custom dialog view goes through here */
     static AlertDialog.Builder sheet(Activity a, CharSequence title, View content) { return new PadFocus.Builder(a).setTitle(title).setView(scrolled(a, content)); }
+
+    /** A choice dialog that says under its title what the setting does (about; null: the title alone), so the setting's row can stay at its name and its value */
+    static AlertDialog.Builder choice(Activity a, CharSequence title, CharSequence about) {
+        AlertDialog.Builder b = new PadFocus.Builder(a);
+        if (about == null || about.length() == 0) return b.setTitle(title);
+        LinearLayout top = new LinearLayout(a);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(a, DIALOG_EDGE), dp(a, 20), dp(a, DIALOG_EDGE), dp(a, 4));
+        TextView t = text(a, title, 20, R.color.bn_text, 700);
+        t.setAccessibilityHeading(true);
+        top.addView(t);
+        add(top, small(a, about), 6);
+        return b.setCustomTitle(top);
+    }
 
     /** The same under a game: its cover beside the title and one line on what this is about */
     static AlertDialog.Builder sheet(Activity a, View cover, CharSequence title, CharSequence sub, View content) {

@@ -64,7 +64,6 @@
     <string name="game_mouse_window_ms">Czas przeciągania %1$d ms</string>
     <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Otwórz ustawienia</string>
-    <string name="common_open_the_in_game_panel">Otwórz panel w grze kontrolerem</string>
     <string name="common_play">Graj</string>
     <string name="game_build_while_playing">Kompiluj podczas gry</string>
     <string name="common_prepare">Skonfiguruj</string>
@@ -106,7 +105,6 @@
     <string name="home_forget_the_job_or_delete">Zapomnij zadanie lub usuń jego pliki</string>
     <string name="home_from_a_backup_the_current">Z kopii zapasowej; bieżący zapis najpierw trafia do kopii</string>
     <string name="home_game_files">Pliki gry</string>
-    <string name="home_game_resolution">Rozdzielczość gry</string>
     <string name="home_import_save">Importuj zapis</string>
     <string name="home_keep_both">Zachowaj oba</string>
     <string name="home_lossless_dll_installed">Lossless.dll zainstalowany</string>
@@ -160,8 +158,21 @@
     <string name="settings_built_without_lsfg">" Zbudowano bez LSFG."</string>
     <string name="settings_can_this_phone_run_your">Czy ten telefon uruchomi twoje gry?</string>
     <string name="settings_checking_for_updates">Sprawdzanie aktualizacji…</string>
-    <string name="settings_controller_in_game_panel">Kontroler: panel w grze</string>
     <string name="settings_each_game_s_page_can">Strona każdej gry może je zastąpić.</string>
+    <string name="settings_every_game">Dla wszystkich gier</string>
+    <string name="settings_app">Aplikacja</string>
+    <string name="settings_touchscreen">Ekran dotykowy</string>
+    <string name="settings_in_game_panel">Panel w grze</string>
+    <string name="settings_free_up_space">Zwolnij miejsce</string>
+    <string name="settings_sound_built_in">Wbudowany</string>
+    <string name="settings_games_in_app">Gry w tej aplikacji</string>
+    <string name="settings_each_game_s_page_can_most">Strona każdej gry może zastąpić większość z nich.</string>
+    <string name="settings_help_resolution">Rozmiar, w jakim gry rysują obraz, od następnego uruchomienia. Auto dopasowuje się do ekranu.</string>
+    <string name="settings_help_upscaler">Jak obraz gry jest powiększany do rozmiaru ekranu. Każda opcja mówi, jak jest ostra i szybka.</string>
+    <string name="settings_help_screen_fit">Gdy ekran ma inny kształt niż obraz gry: zachowaj kształt z czarnymi pasami albo rozciągnij go na cały ekran.</string>
+    <string name="settings_help_picture_size">Pokazuje mniejszy obraz z czernią dookoła. Gra renderuje w tej samej rozdzielczości.</string>
+    <string name="settings_help_frame_rate_cap">Największa liczba klatek na sekundę, z jaką działa gra. Niższy limit mniej grzeje telefon.</string>
+    <string name="settings_help_open_panel">Jak kontroler otwiera panel w grze. Dotykiem: przesuń od prawej krawędzi do środka albo Wstecz.</string>
     <string name="settings_frame_generation">Generowanie klatek</string>
     <string name="settings_games_start_with_this_user">Gry startują z tym użytkownikiem</string>
     <string name="settings_graphics_self_test">Autotest grafiki</string>
@@ -227,7 +238,7 @@
     <string name="settings_to_install_the_update_allow">Aby zainstalować aktualizację, zezwól Banana Native na instalowanie aplikacji („Instaluj nieznane aplikacje”), a potem wróć.</string>
     <string name="settings_ui_sounds">Dźwięki interfejsu</string>
     <string name="settings_update">Aktualizuj</string>
-    <string name="settings_volume_note">Wszystkie gry i dźwięki interfejsu; każda gra może to zmienić.</string>
+    <string name="settings_volume_note">Gry i dźwięki aplikacji</string>
     <string name="settings_what_s_new">Co nowego</string>
     <string name="settings_while_home_shows_a_game">Gdy ekran główny pokazuje konfigurowaną lub aktualizowaną grę</string>
     <string name="settings_update_shaders_automatically">Aktualizuj shadery automatycznie</string>
@@ -252,7 +263,7 @@
     <string name="game_gpu_report_on">Dodatkowe logi mogą spowolnić grę</string>
     <string name="game_classic_render_passes">Klasyczne przebiegi renderowania</string>
     <string name="game_clear">Wyczyść</string>
-    <string name="game_controller_panel">Otwórz menu gry</string>
+    <string name="game_controller_panel">Otwórz panel w grze</string>
     <string name="game_could_not_save_link_play">Nie udało się zapisać ustawień Link Play.</string>
     <string name="game_details">Szczegóły</string>
     <string name="game_don_t_show_this_again">Nie pokazuj ponownie</string>
@@ -262,7 +273,7 @@
     <string name="game_edit_the_controls_layout">Edytuj układ sterowania…</string>
     <string name="game_enter_text">Wpisz tekst</string>
     <string name="game_extra_environment">Dodatkowe środowisko</string>
-    <string name="game_for_this_game_only_default">Te ustawienia dotyczą tylko tej gry. Domyślne odpowiada Ustawieniom aplikacji.</string>
+    <string name="game_for_this_game_only_default">Te ustawienia dotyczą tylko tej gry. To, co nie ma oznaczenia Zmieniono, ma wartość domyślną.</string>
     <string name="game_frame_generation_lossless_scaling_yo">Generowanie klatek (Lossless Scaling, twój własny Lossless.dll)</string>
     <string name="game_frame_generation_lsfg">Generowanie klatek (LSFG)</string>
     <string name="game_fg_native">Native FG</string>
@@ -319,7 +330,7 @@
     <string name="settings_building_shaders_label">Licznik shaderów</string>
     <string name="settings_building_shaders_label_note">Gra, która w trakcie grania buduje brakujące shadery, pokazuje u góry ekranu mały, półprzezroczysty licznik. Budowanie czekające na chłodniejszy telefon lub więcej baterii jest zawsze zgłaszane. Ukrycie etykiety nie zatrzymuje budowania.</string>
     <string name="settings_startup_log">Pokaż log uruchamiania</string>
-    <string name="settings_startup_log_note">Pokazuje log uruchamiania na czarnym ekranie, dopóki gra nie narysuje pierwszej klatki. Awarie nadal są wyświetlane, a log jest zawsze zapisywany na dysku.</string>
+    <string name="settings_startup_log_note">Log uruchamiania na czarnym ekranie do pierwszej klatki gry. Awarie są zawsze pokazywane.</string>
     <string-array name="arr_layer_label">
         <item>Wyłączona</item>
         <item>Tylko liczba</item>
@@ -354,15 +365,15 @@
     <string name="game_position_this_screen">Położenie (ten ekran)</string>
     <string name="game_press_l_r">Naciśnij L + R</string>
     <string name="game_ram_saver">Oszczędzanie RAM</string>
-    <string name="game_ram_saver_strong">Oszczędzanie RAM: mocne</string>
-    <string name="game_ram_saver_strong_off">Tak jak oszczędzanie RAM</string>
-    <string name="game_ram_saver_strong_on">Jeszcze mniej RAM: pomijane dwa najdokładniejsze poziomy tekstur (tekstura zachowuje jedną szesnastą), pamięć podręczna tekstur o wielkości jednej szóstej RAM, jeden potok w tle naraz. Obejmuje oszczędzanie RAM; generowanie klatek nie jest włączane samo</string>
+    <string name="game_ram_saver_strong">Mocne</string>
+    <string name="game_ram_saver_help">Wł.: dane tekstur trafiają do pliku (potrzeba wielu GB wolnego miejsca), a tekstury z bliska są nieco mniej ostre.\nMocne: tekstury tracą też dwa najdokładniejsze poziomy, dla gry, której nadal brakuje pamięci.</string>
     <string name="game_recommended_for_this_phone">Zalecane dla tego telefonu</string>
     <string name="game_remove_picked">Usuń wybrane…</string>
     <string name="game_remove_ticked">Usuń zaznaczone</string>
     <string name="game_removing">Usuwanie…</string>
     <string name="game_repeated_meshes_drawn_as_one">Powtarzane siatki rysowane jako jedna</string>
     <string name="game_reset">Resetuj</string>
+    <string name="game_reset_message">Te wrócą do wartości domyślnych: %1$s.\n\nMapowanie przycisków, Przełączniki zaawansowane i Dodatkowe środowisko zostają bez zmian.</string>
     <string name="game_reset_the_controls">Resetuj sterowanie</string>
     <string name="game_reset_to_defaults">Przywróć domyślne</string>
     <string name="game_rumble_the_game_s_vibration">Wibracje (wibracje gry)</string>
@@ -383,17 +394,13 @@
     <string name="game_stop_the_game_2">Zatrzymać grę?</string>
     <string name="game_switch_2_edition">Switch 2 Edition</string>
     <string name="game_target_frame_rate">Docelowa liczba klatek</string>
-    <string name="game_texture_data_in_a_file">Dane tekstur w pliku (potrzeba wielu GB wolnego miejsca), mniejsza pamięć podręczna tekstur, tekstury z bliska nieco mniej ostre</string>
-    <string name="game_texture_data_in_compressed_ram">Dane tekstur w skompresowanej pamięci RAM</string>
     <string name="game_the_game_ends_unsaved_progress">Postęp niezapisany w grze przepadnie.</string>
     <string name="game_the_game_s_own">Własny plik gry</string>
-    <string name="game_the_game_will_follow_global">Gra będzie używać ustawień globalnych. Linie dodatkowego środowiska zostają.</string>
     <string name="game_the_settings_you_changed_for">Ustawienia zmienione dla tej gry, które mają zalecenie dla tego telefonu, przyjmą je ponownie. Pozostałe ustawienia zostają.</string>
     <string name="game_this_game_picks_its_own">Ta gra sama wybiera liczbę klatek</string>
     <string name="game_use_recommended">Użyj zalecanych</string>
     <string name="game_use_the_same_internet_setting">Użyj tego samego ustawienia Internetu co host na komputerze. Gdy włączone, wymagany jest kod pokoju.</string>
     <string name="game_vibrate_on_press">Wibruj przy naciśnięciu</string>
-    <string name="game_what_the_game_s_gpu">Co mierzą znaczniki czasu GPU gry: na segment pozwala jej rozdzielczości dynamicznej widzieć rzeczywisty czas GPU</string>
     <string name="game_window">Okno</string>
     <string name="game_with_the_device_save">, z zapisem urządzenia</string>
     <string name="game_xbox_button_labels">Układ przycisków</string>
@@ -489,7 +496,6 @@
     <string name="home_unsupported_game_version">Nieobsługiwana wersja gry</string>
     <string name="home_the_pack_cannot_start_this">Konfiguracja tej gry nie może jej uruchomić</string>
     <string name="home_n_nprepare_again_rewrites_the">"\n\nZaktualizuj tworzy kod gry od nowa z twoich plików gry (kilka minut; shadery zostają)."</string>
-    <string name="home_overlay">Nakładka</string>
     <string name="home_frame_generation">Generowanie klatek</string>
     <string name="home_no_log_yet">Brak logu.</string>
     <string name="home_no_log_of_this_game">Brak logu tej gry.</string>
@@ -531,7 +537,7 @@
     <string name="prepare_delete_the_prepared_pack">Usunąć konfigurację gry?</string>
     <string name="prepare_delete_working_files_2">Usunąć pliki robocze?</string>
     <string name="prepare_delete">Usuń</string>
-    <string name="settings_about_games">Gry w tej aplikacji:%1$s\n\nOparte na nxnative autorstwa seedds. LSFG z Eden (GPL-3.0).</string>
+    <string name="settings_credits">Oparte na nxnative autorstwa seedds. LSFG z Eden (GPL-3.0).</string>
     <string name="home_the_save_at">Zapis: %1$s</string>
     <string name="home_copied_into_the_app">Skopiowano do aplikacji: %1$s</string>
     <string name="home_game_now_uses">%1$s teraz używa: %2$s.</string>
@@ -1114,7 +1120,6 @@
     <string name="game_needs_prepare_again_tail">" · wymaga aktualizacji"</string>
     <string name="game_drs_between">Między %1$s a 100%% okna</string>
     <string name="game_low_performance_here">" (niska wydajność tutaj)"</string>
-    <string name="game_as_in_settings">Domyślne (%1$s)</string>
     <string name="game_default_settings_value">Domyślne (Ustawienia: %1$s)</string>
     <string name="game_game_default_dot">Domyślne gry · %1$s</string>
     <string name="game_recommended_value">Zalecane (%1$s)</string>
@@ -1192,7 +1197,6 @@
     <string name="err_game_has_no_romfs">%1$s nie ma %2$s z RomFS (konfiguracja jest dla wersji %3$s).</string>
     <string name="err_no_romfs_in">Brak RomFS w %1$s (szukano: %2$s, romfs/ i updates/&lt;version&gt;/romfs).</string>
     <string name="game_put_dll_in_documents">. Umieść go w Documents/Emulation/bios lub Switch2, albo wybierz.</string>
-    <string name="game_by_touch_swipe_or_back">. Dotykiem: przesuń od prawej krawędzi do środka albo Wstecz</string>
     <string name="prepare_copying_progress">Kopiowanie %1$s: %2$s z %3$s GiB (%4$d %%)\n%5$s\n\nPozostaw aplikację otwartą. Kopia trafia do własnej pamięci aplikacji, więc nie potrzeba dostępu do wszystkich plików.</string>
     <string name="game_turnip_slow_note">Sterowniki Turnip uruchamiają tę grę wolno (niska wydajność). Sterownik Qualcomm, np. 891.14, lub System działa szybciej.</string>
     <string name="game_aspect_variant_waits">Natywny %1$s pojawi się wraz z aktualizacją kodu.</string>
@@ -1606,8 +1610,6 @@
     <string name="game_overlay_simple">Krótko: tylko liczba klatek i temperatura</string>
     <string name="game_overlay_simple_value">Włączone, krótko</string>
     <string name="settings_group_general">Ogólne</string>
-    <string name="settings_group_defaults">Domyślne dla gier</string>
-    <string name="settings_group_controllers">Kontrolery</string>
     <string name="settings_group_playing">Podczas gry</string>
     <string name="settings_group_updates">Aktualizacje aplikacji</string>
     <string name="settings_group_help">Pomoc i informacje</string>

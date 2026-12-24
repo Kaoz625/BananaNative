@@ -237,6 +237,11 @@ final class TouchControls extends View {
     static boolean ownLook(Context c, String titleId) { return OwnSetting.own(store(c), LOOK_KEYS, titleId); }
     /** The game follows the main screen's look again */
     static void lookDefault(Context c, String titleId) { Prefs.remove(file(c), OwnSetting.ownKeys(LOOK_KEYS, titleId)); }
+    /** Reset to defaults (Prefs.resetGame): the game's own On-screen controls, Touch input and Mouse settings go with its look; the layouts are not a game's */
+    static void gameDefault(Context c, String titleId) {
+        lookDefault(c, titleId);
+        Prefs.remove(file(c), OwnSetting.ownKeys(new String[] {"mode", "input", MOUSE_POS, MOUSE_DRAG, MOUSE_WINDOW}, titleId));
+    }
 
     /** The in-game panel's switch: kept (the running game's own value), and applied at once */
     void setToggleButton(boolean on) {

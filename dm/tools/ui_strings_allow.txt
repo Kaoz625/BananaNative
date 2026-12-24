@@ -274,7 +274,7 @@ main/java/dev/nxnative/android/GameActivity.java	 (the in-game panel):
 main/java/dev/nxnative/android/GameActivity.java	 exists but cannot be read (
 main/java/dev/nxnative/android/GameActivity.java	): no switches from it this run; after writing it with adb, chmod 666 it
 main/java/dev/nxnative/android/GameSettings.java	DM_WATCH_STALL=25
-main/java/dev/nxnative/android/MainActivity.java	 ignored: ADB control is off (Settings › Help › ADB control)
+main/java/dev/nxnative/android/MainActivity.java	 ignored: ADB control is off (Settings › Advanced › ADB control)
 main/java/dev/nxnative/android/MainActivity.java	Donkey Kong Bananza
 main/java/dev/nxnative/android/MainActivity.java	Mario Kart World
 main/java/dev/nxnative/android/MainActivity.java	Zelda: Ocarina of Time

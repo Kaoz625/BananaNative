@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private View accessCard;
     private BananaBackgroundView bananas;   // the drifting bananas behind the screen
     private TextView poppedText;   // Settings › About: "Bananas Popped: n" (null when Settings is not shown)
-    private Ui.Setting overlayRow, resRow, capRow, upsRow, sharpRow, drsRow, lsfgRow, gpuRow, updateRow, timeRow, channelRow, dispRow, sizeRow, lookRow, motionRow, panelRow, oneRow;
+    private Ui.Setting overlayRow, resRow, capRow, sharpRow, drsRow, lsfgRow, gpuRow, updateRow, updatesLine, timeRow, channelRow, lookRow, panelRow, oneRow;
     /** The update dot on the dock's Settings button (Updater.dot) */
     private View updateDot; private View settingsButton;
     private boolean resumed, settingsPage;
@@ -68,6 +68,7 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved != null) settingsPage = saved.getBoolean("settings");
+        if (saved != null && saved.getString("settings_open") != null) settingsOpen = Section.valueOf(saved.getString("settings_open"));
         if (saved != null && saved.getString("game_settings") != null)   // a fold or unfold makes the activity again: the game's settings page stays open
             for (Game g : Game.load(this)) if (g.gameDir.equals(saved.getString("game_settings"))) { settingsGame = g; break; }
         FrameLayout frame = new FrameLayout(this);
@@ -99,6 +100,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putBoolean("settings", settingsPage);
+        if (settingsPage && settingsOpen != null) out.putString("settings_open", settingsOpen.name());   // a new theme or language makes the activity again: the same section
         if (settingsGame != null) out.putString("game_settings", settingsGame.gameDir);
     }
 
@@ -153,7 +155,7 @@ public final class MainActivity extends Activity {
 
     void page(boolean settings) {
         advancedOpen = false;
-        settingsOpen = -1;
+        settingsOpen = null;
         places.clear();
         boolean wasUsers = usersPage;
         usersPage = false;
@@ -327,9 +329,8 @@ public final class MainActivity extends Activity {
         return pane;
     }
 
-    private int settingsOpen = -1;   // a narrow window: the section of Settings that is open, -1 for the list of sections
-    private static int settingsGroup;   // the section of Settings the wide page shows
-    private static final int UPDATES_GROUP = 5;   // App updates among the sections (buildSettingsInto)
+    private Section settingsOpen;   // a narrow window: the section of Settings that is open, null for the list of sections
+    private static Section settingsShown = Section.PICTURE;   // the section the wide page shows
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
@@ -337,7 +338,7 @@ public final class MainActivity extends Activity {
         if (moveId != null) { endMove(false); return; }   // a lifted game goes back to its place
         if (advancedOpen) closeAdvanced();
         else if (usersPage) { if (usersEdit != null) usersBack(); else page(false); }
-        else if (settingsPage && settingsGame == null && settingsOpen >= 0 && getResources().getConfiguration().screenWidthDp < 600) { settingsOpen = -1; build(); placePop(); }   // a section back to the list
+        else if (settingsPage && settingsGame == null && settingsOpen != null && getResources().getConfiguration().screenWidthDp < 600) { settingsOpen = null; build(); placePop(); }   // a section back to the list
         else if (settingsPage || settingsGame != null) page(false);
         else super.onBackPressed();
     }
@@ -628,7 +629,7 @@ public final class MainActivity extends Activity {
         dockRow.addView(addFab);
         dockRow.addView(dockButton(R.drawable.ic_rescan, Tx.s(R.string.home_rescan_games), false, v -> lookForGames(GamesFolder.Trigger.LOOK, null, true)));
         dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.settings_player_wiki), false, v -> openLink(WIKI_URL)));
-        settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> { settingsGroup = Updater.dot(this) ? UPDATES_GROUP : 0; page(true); });   // with the update dot: at the updates
+        settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> { settingsShown = Updater.dot(this) ? Section.UPDATES : Section.PICTURE; page(true); });   // with the update dot: at the updates
         FrameLayout sb = new FrameLayout(this);   // the button with the update dot in its corner
         sb.setLayoutParams(settingsButton.getLayoutParams());
         settingsButton.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -926,91 +927,117 @@ public final class MainActivity extends Activity {
 
     // ---- Settings page ----
 
-    private void buildSettings(LinearLayout target) {
-        boolean narrow = getResources().getConfiguration().screenWidthDp < 600;
-        // Wide: the page is built as one column as always, then cut at its section labels: the labels become the left list, one section's rows show at the right
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        buildSettingsInto(col);
-        java.util.List<String> names = new ArrayList<>();
-        java.util.List<java.util.List<View>> groups = new ArrayList<>();
-        java.util.List<View> before = new ArrayList<>();
-        for (int k = 1; k < col.getChildCount(); k++) {   // child 0 is the header: replaced by the left column's back button and title
-            View v = col.getChildAt(k);
-            TextView label = sectionLabel(v);
-            if (label != null) { names.add(label.getText().toString()); groups.add(new ArrayList<>()); }
-            if (groups.isEmpty()) before.add(v); else groups.get(groups.size() - 1).add(v);
+    /**
+     * The sections of Settings in the list's order, each a page of its own. Picture, Speed and Controls are tabs of a game's page too (GameSettings), with the same names and
+     * their rows in the same order, so a setting is found in the same place for every game and for one
+     */
+    private enum Section {
+        PICTURE("🖼️", R.string.game_picture), SPEED("⚡", R.string.game_speed), CONTROLS("🕹️", R.string.common_controls),
+        PLAYING("▶️", R.string.settings_group_playing),
+        GENERAL("⚙️", R.string.settings_group_general), STORAGE("💾", R.string.settings_storage), UPDATES("🔄", R.string.settings_group_updates),
+        HELP("🛟", R.string.settings_group_help), ADVANCED("🧪", R.string.settings_advanced);
+
+        final String emoji;
+        final int label;
+
+        Section(String emoji, int label) { this.emoji = emoji; this.label = label; }
+
+        /** The defaults every game takes and its own page can change; the other sections are about the app */
+        boolean everyGame() { return compareTo(PLAYING) <= 0; }
+    }
+
+    /** A section's page as built: its cards one under the other, and the names of its rows, which the list of sections shows under the section's */
+    private static final class SectionPage {
+        final LinearLayout view;
+        final List<String> rows = new ArrayList<>();
+        private LinearLayout card;
+
+        SectionPage(android.content.Context c) { view = new LinearLayout(c); view.setOrientation(LinearLayout.VERTICAL); }
+
+        /** The rows after this go into a card of their own, under this label */
+        void group(int label) {
+            Ui.add(view, Ui.section(view.getContext(), Tx.s(label)), view.getChildCount() == 0 ? 4 : Ui.SECTION_GAP);
+            card = Ui.add(view, Ui.listCard(view.getContext()), 8);
         }
-        if (groups.isEmpty()) { buildSettingsInto(target); return; }
-        if (narrow) { narrowSettings(target, col, names, groups, before); return; }
-        settingsGroup = Math.max(0, Math.min(settingsGroup, groups.size() - 1));
-        LinearLayout body = new LinearLayout(this);
+
+        Ui.Setting add(Ui.Setting s) { rows.add(s.title.getText().toString()); return belongs(s); }
+
+        /** A row that is part of the one above it, or only there at times: the list of sections does not name it */
+        Ui.Setting belongs(Ui.Setting s) {
+            if (card == null) card = Ui.add(view, Ui.listCard(view.getContext()), 8);
+            card.addView(s.view);
+            return s;
+        }
+
+        /** A small line under the cards */
+        void note(String s) {
+            TextView t = Ui.add(view, Ui.small(view.getContext(), s), 6);
+            t.setTextSize(12);
+            t.setPadding(Ui.dp(view.getContext(), 4), 0, Ui.dp(view.getContext(), 4), 0);
+        }
+    }
+
+    private void buildSettings(LinearLayout target) {
+        java.util.Map<Section, SectionPage> pages = settingsPages();
+        if (getResources().getConfiguration().screenWidthDp < 600) { narrowSettings(target, pages); return; }
+        LinearLayout body = new LinearLayout(this);   // wide: the sections at the left, the picked one's page at the right
         body.setOrientation(LinearLayout.HORIZONTAL);
         target.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         android.widget.ScrollView ls = new android.widget.ScrollView(this);
         ls.setVerticalScrollBarEnabled(false);
+        ls.setVerticalFadingEdgeEnabled(true);   // a phone on its side is lower than the list: its last line fades out, so the player sees that it goes on
+        ls.setFadingEdgeLength(dp(48));
         ls.addView(left);
         body.addView(ls, new LinearLayout.LayoutParams(dp(200), ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout top = Ui.row(this);
         top.addView(Ui.back(this, v -> page(false)));
         TextView title = Ui.text(this, Tx.s(R.string.home_settings), 20, R.color.bn_text, 800);
         title.setAccessibilityHeading(true);
-        title.setPadding(dp(10), 0, 0, 0);
+        title.setPaddingRelative(dp(10), 0, 0, 0);
         top.addView(title);
         left.addView(top);
-        for (int k = 0; k < names.size(); k++) {
-            int i = k;
-            String e = sectionEmoji(names.get(k));
-            TextView n = Ui.navItem(this, e, names.get(k).substring(0, 1).toUpperCase() + names.get(k).substring(1), k == settingsGroup, v -> { if (paneEnter(v, i == settingsGroup)) return; settingsGroup = i; build(); });
+        for (Section s : pages.keySet()) {
+            if (s == Section.PICTURE || s == Section.GENERAL) Ui.add(left, Ui.section(this, Tx.s(s.everyGame() ? R.string.settings_every_game : R.string.settings_app)), 10).setPaddingRelative(dp(12), 0, 0, 0);
+            TextView n = Ui.navItem(this, s.emoji, Tx.s(s.label), s == settingsShown, v -> { if (paneEnter(v, s == settingsShown)) return; settingsShown = s; build(); });
             n.setMinHeight(dp(38));
-            Ui.add(left, n, k == 0 ? 8 : 0);
+            left.addView(n);
         }
-        LinearLayout pane = newPane(body);
-        for (View v : before) { col.removeView(v); pane.addView(v); }
-        for (View v : new ArrayList<>(groups.get(settingsGroup))) { col.removeView(v); if (!"section".equals(v.getTag())) pane.addView(v); }   // (the list at the left says the section)
+        newPane(body).addView(pages.get(settingsShown).view);   // (the list at the left says the section)
     }
 
-    /** The emoji of a Settings section, by its (translated) label */
-    private static String sectionEmoji(String label) {
-        String[][] map = {{Tx.s(R.string.settings_group_general), "\u2699\uFE0F"}, {Tx.s(R.string.settings_group_defaults), "\uD83C\uDF9B\uFE0F"}, {Tx.s(R.string.settings_group_controllers), "\uD83C\uDFAE"},
-                {Tx.s(R.string.settings_group_playing), "\u25B6\uFE0F"}, {Tx.s(R.string.settings_storage), "\uD83D\uDCBE"}, {Tx.s(R.string.settings_group_updates), "\uD83D\uDD04"},
-                {Tx.s(R.string.settings_group_help), "\uD83D\uDEDF"}};
-        for (String[] m : map) if (m[0].equals(label)) return m[1];
-        return "\u2022";
-    }
-
-    /** A narrow window: first the list of sections (one tap opens one), then the section's rows under a header whose Back returns to the list */
-    private void narrowSettings(LinearLayout target, LinearLayout col, java.util.List<String> names, java.util.List<java.util.List<View>> groups, java.util.List<View> before) {
-        if (settingsOpen >= groups.size()) settingsOpen = -1;
-        if (settingsOpen < 0) {
-            target.addView(Ui.header(this, Ui.back(this, v -> page(false)), Tx.s(R.string.settings_settings), null));
-            for (View v : before) { col.removeView(v); target.addView(v); }
-            LinearLayout list = Ui.add(target, Ui.listCard(this), 10);
-            for (int k = 0; k < names.size(); k++) {
-                int i = k;
-                String e = sectionEmoji(names.get(k));
-                TextView n = Ui.navItem(this, e, names.get(k).substring(0, 1).toUpperCase() + names.get(k).substring(1), false, v -> { placePush(); settingsOpen = i; build(); });
-                n.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, Ui.icon(this, R.drawable.ic_chevron, R.color.bn_text_2), null);
-                list.addView(n);
-            }
+    /** A narrow window: first the list of sections, each with what is in it (one tap opens one), then the section's page under a header whose Back returns to the list */
+    private void narrowSettings(LinearLayout target, java.util.Map<Section, SectionPage> pages) {
+        if (settingsOpen != null) {
+            target.addView(Ui.header(this, Ui.back(this, v -> { settingsOpen = null; build(); placePop(); }), Tx.s(settingsOpen.label), null));
+            target.addView(pages.get(settingsOpen).view);
             return;
         }
-        String name = names.get(settingsOpen);
-        target.addView(Ui.header(this, Ui.back(this, v -> { settingsOpen = -1; build(); placePop(); }), name.substring(0, 1).toUpperCase() + name.substring(1), null));
-        for (View v : before) { col.removeView(v); target.addView(v); }
-        for (View v : new ArrayList<>(groups.get(settingsOpen))) {
-            col.removeView(v);
-            if (!"section".equals(v.getTag())) target.addView(v);   // the section's own label repeats the header
+        target.addView(Ui.header(this, Ui.back(this, v -> page(false)), Tx.s(R.string.settings_settings), null));
+        LinearLayout list = null;
+        for (Section s : pages.keySet()) {
+            if (s == Section.PICTURE || s == Section.GENERAL) {
+                Ui.add(target, Ui.section(this, Tx.s(s.everyGame() ? R.string.settings_every_game : R.string.settings_app)), s.everyGame() ? 4 : Ui.SECTION_GAP);
+                list = Ui.add(target, Ui.listCard(this), 8);
+            }
+            Ui.Setting row = new Ui.Setting(this, s.emoji, Tx.s(s.label), v -> { placePush(); settingsOpen = settingsShown = s; build(); }).chevron(this);   // (a fold opened shows the same section)
+            row.value(s == Section.UPDATES ? Updater.versionText(this) : String.join(", ", pages.get(s).rows));
+            row.value.setMaxLines(s == Section.UPDATES ? 2 : 1);   // a waiting update is a second line
+            if (s == Section.UPDATES) updatesLine = row;
+            list.addView(row.view);
         }
     }
 
-    /** The section label a view is or starts with (Ui.section's tag), else null */
-    private static TextView sectionLabel(View v) {
-        if ("section".equals(v.getTag()) && v instanceof TextView) return (TextView) v;
-        if (v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 0) return sectionLabel(((ViewGroup) v).getChildAt(0));
-        return null;
+    /** A row that opens a list of choices and shows the picked one's name, without its explanation in brackets; about: what the setting does, said in the list (null: nothing) */
+    private Ui.Setting choiceRow(String emoji, int title, String about, String[] names, java.util.function.IntSupplier cur, java.util.function.IntConsumer set) {
+        Ui.Setting row = new Ui.Setting(this, emoji, Tx.s(title), null).chevron(this);
+        Runnable show = () -> row.value(GameSettings.shortName(names[cur.getAsInt()]));
+        row.view.setOnClickListener(v -> Ui.choice(this, Tx.s(title), about)
+                .setSingleChoiceItems(names, cur.getAsInt(), (d, w) -> { d.dismiss(); set.accept(w); show.run(); refreshSettings(); })
+                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
+        show.run();
+        return row;
     }
 
     /** Settings › Appearance › Language: System default first, then each language by its own name (Languages); the system recreates the screens after a pick */
@@ -1031,30 +1058,97 @@ public final class MainActivity extends Activity {
         return row;
     }
 
-    private void buildSettingsInto(LinearLayout content) {
+    /** Every section's page, in the order of the list. All are built at once: the list names their rows, and refreshSettings sets the values of all */
+    private java.util.Map<Section, SectionPage> settingsPages() {
         accessCard = null;
         gameBox = null;
-        content.addView(Ui.header(this, Ui.back(this, v -> page(false)), Tx.s(R.string.settings_settings), null));
+        java.util.Map<Section, SectionPage> pages = new java.util.EnumMap<>(Section.class);
+        for (Section s : Section.values()) pages.put(s, new SectionPage(this));
+        picturePage(pages.get(Section.PICTURE));
+        speedPage(pages.get(Section.SPEED));
+        controlsPage(pages.get(Section.CONTROLS));
+        playingPage(pages.get(Section.PLAYING));
+        for (Section s : Section.values())   // (Player 1, the panel's look and the time of day are one for every game)
+            if (s.everyGame()) pages.get(s).note(Tx.s(s == Section.PICTURE || s == Section.SPEED ? R.string.settings_each_game_s_page_can : R.string.settings_each_game_s_page_can_most));
+        generalPage(pages.get(Section.GENERAL));
+        storagePage(pages.get(Section.STORAGE));
+        updatesPage(pages.get(Section.UPDATES));
+        helpPage(pages.get(Section.HELP));
+        advancedPage(pages.get(Section.ADVANCED));
+        refreshSettings();
+        return pages;
+    }
 
-        // The groups, in the order a player looks for them; each is a page of its own (buildSettings). The rows are made below and put into these cards
-        LinearLayout look = settingsGroup(content, R.string.settings_group_general);
-        LinearLayout perf = settingsGroup(content, R.string.settings_group_defaults);   // every default a game inherits and its own page can override
-        TextView perfNote = Ui.small(this, Tx.s(R.string.settings_each_game_s_page_can));
-        perfNote.setPadding(dp(4), 0, dp(4), 0);
-        Ui.add(content, perfNote, 6);
-        LinearLayout ctl = settingsGroup(content, R.string.settings_group_controllers);
-        LinearLayout play = settingsGroup(content, R.string.settings_group_playing);
-        LinearLayout sys = settingsGroup(content, R.string.settings_storage);
-        LinearLayout upd = settingsGroup(content, R.string.settings_group_updates);
-        LinearLayout help = settingsGroup(content, R.string.settings_group_help);
+    // The pages of every game's defaults. A row here is on a game's page too (GameSettings), in the tab of the same name, and in the in-game panel, which writes the game's own
 
-        look.addView(languageRow().view);
-        Ui.Setting theme = new Ui.Setting(this, "🌗", Tx.s(R.string.settings_theme), null).chevron(this);
-        theme.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_theme))
-                .setSingleChoiceItems(Tx.arr(R.array.arr_theme), Prefs.theme(this), (d, w) -> { Prefs.theme(this, w); d.dismiss(); NxApp.applyTheme(this); })
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        theme.value(Tx.arr(R.array.arr_theme)[Prefs.theme(this)]);
-        look.addView(theme.view);
+    private void picturePage(SectionPage p) {
+        resRow = new Ui.Setting(this, "🖼️", Tx.s(R.string.common_resolution), v -> gameRes()).chevron(this);
+        if (Profile.anyResolution()) p.add(resRow);   // else no game of this APK has a window_fn or graphics_scale lever: the default would do nothing
+        p.add(choiceRow("🔍", R.string.common_upscaler, Tx.s(R.string.settings_help_upscaler), Tx.arr(R.array.arr_upscaler_modes), () -> GameUpscaler.mode(this), w -> GameUpscaler.modeDefault(this, w)));
+        sharpRow = p.belongs(choiceRow("✨", R.string.common_fsr_sharpness, null, Tx.arr(R.array.arr_fsr_sharp), () -> GameUpscaler.sharpIndex(GameUpscaler.sharp(this)),
+                w -> GameUpscaler.sharpDefault(this, GameUpscaler.SHARPS[w])).sub());
+        p.add(choiceRow("📺", R.string.game_screen_fit, Tx.s(R.string.settings_help_screen_fit), Tx.arr(R.array.arr_display), () -> Prefs.stretch(this) ? 1 : 0, w -> Prefs.stretchDefault(this, w == 1)));
+        overlayRow = p.add(new Ui.Setting(this, "👀", Tx.s(R.string.settings_overlay), v -> overlayItems())
+                .toggle(this, Prefs.overlay(this), (b, on) -> { Prefs.overlay(this, on); refreshSettings(); }));
+        p.add(choiceRow("🔲", R.string.common_picture_size, Tx.s(R.string.settings_help_picture_size), GameSettings.sizeNames(), () -> GameSettings.sizeIndex(Prefs.pictureSize(this)),
+                w -> Prefs.pictureSizeDefault(this, GameSettings.sizeOfIndex(w))));
+        p.add(choiceRow("🔨", R.string.settings_building_shaders_label, Tx.s(R.string.settings_building_shaders_label_note), Overlay.labelChoices(), () -> Prefs.layerLabel(this),
+                w -> Prefs.layerLabel(this, w)));   // the small count over a game that builds shaders while it plays
+        p.add(choiceRow("🔄", R.string.common_screen_rotation, rotationHelp(), Tx.arr(R.array.arr_rotation), () -> Prefs.rotationAuto(this) ? 1 : 0, w -> Prefs.rotationAuto(this, w == 1)));
+    }
+
+    private void speedPage(SectionPage p) {
+        capRow = p.add(new Ui.Setting(this, "⏱️", Tx.s(R.string.common_frame_rate_cap), v -> fpsCap()).chevron(this));
+        lsfgRow = p.add(new Ui.Setting(this, "✨", Tx.s(R.string.settings_frame_generation), v -> frameGen()).chevron(this));
+        drsRow = p.add(new Ui.Setting(this, "📏", Tx.s(R.string.common_dynamic_resolution), v -> DrsSlider.dialog(this, "", Prefs.drs(this), null, true, w -> Prefs.drsDefault(this, w),
+                this::refreshSettings)).chevron(this));
+        gpuRow = p.add(new Ui.Setting(this, "🎮", Tx.s(R.string.common_gpu_driver), v -> GpuDriver.dialog(this, PICK_DRIVER)).chevron(this));   // custom GPU drivers (GpuDriver.java)
+        p.add(new Ui.Setting(this, "🚀", Tx.s(R.string.common_use_fast_cores), null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
+                .value(Tx.s(R.string.settings_keeps_the_busiest_threads_off)));
+    }
+
+    private void controlsPage(SectionPage p) {
+        p.group(R.string.settings_touchscreen);
+        p.add(choiceRow("🎮", R.string.common_on_screen_controls, Tx.s(R.string.home_auto_hidden_while_a_controller), Tx.arr(R.array.arr_touch_mode), () -> TouchControls.mode(this), w -> TouchControls.mode(this, w)));
+        lookRow = p.add(new Ui.Setting(this, "🎨", Tx.s(R.string.settings_touch_look), v -> touchLook()).chevron(this));
+        p.add(new Ui.Setting(this, "🔘", Tx.s(R.string.settings_show_hide_button), null).toggle(this, TouchControls.toggleButton(this), (b, on) -> TouchControls.toggleButton(this, on))
+                .value(Tx.s(R.string.settings_the_small_button_at_the)));
+        p.group(R.string.game_controllers);
+        Ui.Setting padMap = new Ui.Setting(this, "🕹️", Tx.s(R.string.common_button_mapping), null).chevron(this);
+        padMap.view.setOnClickListener(v -> PadMapUi.forDefault(this, () -> padMap.value(PadMapUi.label(this, null))));
+        p.add(padMap.value(PadMapUi.label(this, null)));
+        p.add(choiceRow("🅰️", R.string.settings_xbox_button_label_swap, null, Tx.arr(R.array.arr_xbox), () -> Prefs.xboxButtons(this), w -> Prefs.xboxButtonsDefault(this, w)));
+        p.add(new Ui.Setting(this, "📳", Tx.s(R.string.common_rumble), null).toggle(this, Prefs.rumble(this), (b, on) -> Prefs.rumbleDefault(this, on))
+                .value(Tx.s(R.string.settings_on_the_controller_or_the)));
+        p.add(choiceRow("🎯", R.string.game_motion_sensitivity, Tx.s(R.string.game_how_far_the_phone_s), Prefs.MOTION_NAMES, () -> Prefs.motionSens(this), w -> Prefs.motionSensDefault(this, w)));
+        oneRow = p.add(new Ui.Setting(this, "1️⃣", Tx.s(R.string.game_player_1), v -> playerOne()).chevron(this));   // one setting for every game (playerOne)
+        p.group(R.string.settings_in_game_panel);
+        // How a controller opens the in-game panel (PadPanel); by touch it opens with a swipe in from the right edge or Back
+        p.add(choiceRow("🎛️", R.string.game_controller_panel, Tx.s(R.string.settings_help_open_panel), Tx.arr(R.array.arr_pad_open), () -> Prefs.panelPad(this), w -> Prefs.panelPad(this, w)));
+        panelRow = p.add(new Ui.Setting(this, "🔠", Tx.s(R.string.settings_panel_look), v -> panelLook()).chevron(this));   // the panel's own look: one setting for every game (panelLook)
+    }
+
+    private void playingPage(SectionPage p) {
+        Ui.Setting vol = new Ui.Setting(this, "🔊", Tx.s(R.string.common_volume), null).chevron(this);
+        vol.view.setOnClickListener(v -> StepSlider.dialog(this, Tx.s(R.string.common_volume), "", AppVolume.names(),
+                AppVolume.stepOf(Prefs.volume(this)), AppVolume.label(AppVolume.MIN), AppVolume.label(AppVolume.MAX), null, true,
+                i -> {
+                    int pct = AppVolume.pctOfStep(i);
+                    Prefs.volumeDefault(this, pct);
+                    vol.value(AppVolume.label(pct));
+                }, () -> {}));
+        p.add(vol.value(AppVolume.label(Prefs.volume(this))).note(Tx.s(R.string.settings_volume_note)));
+        p.add(new Ui.Setting(this, "⏸️", Tx.s(R.string.game_pause_on_return), null).toggle(this, Prefs.pauseOnReturn(this), (b, on) -> Prefs.pauseOnReturnDefault(this, on))
+                .says(Tx.s(R.string.game_back_from_the_background_paused), Tx.s(R.string.game_back_from_the_background_runs)));
+        p.add(SecondScreenSetting.row(this, null));
+        timeRow = p.add(new Ui.Setting(this, "🕒", Tx.s(R.string.common_time_of_day), v -> TimeOfDay.dialog(this, this::refreshSettings)).chevron(this));   // the clock the next start gives the game (Prefs.timeOverride → DM_TIME)
+    }
+
+    // The app's own pages
+
+    private void generalPage(SectionPage p) {
+        p.add(languageRow());
+        p.add(choiceRow("🌗", R.string.settings_theme, null, Tx.arr(R.array.arr_theme), () -> Prefs.theme(this), w -> { Prefs.theme(this, w); NxApp.applyTheme(this); }));
         Ui.Setting bg = new Ui.Setting(this, "🖼️", Tx.s(R.string.settings_background), null).chevron(this);
         bg.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_background))
                 .setSingleChoiceItems(Tx.arr(R.array.arr_background), Prefs.background(this), (d, w) -> {
@@ -1068,165 +1162,92 @@ public final class MainActivity extends Activity {
                     bananas.setLook(w);
                     bg.value(Tx.arr(R.array.arr_background)[w]);
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        bg.value(Tx.arr(R.array.arr_background)[Prefs.background(this)]);
-        look.addView(bg.view);
-        Ui.Setting lay = new Ui.Setting(this, "\uD83D\uDDC2\uFE0F", Tx.s(R.string.settings_home_layout), null).chevron(this);
-        lay.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_home_layout))
-                .setSingleChoiceItems(Tx.arr(R.array.arr_home_layout), HomeLayout.mode(this), (d, w) -> {
-                    d.dismiss();
-                    Prefs.homeLayout(this, w);
-                    lay.value(Tx.arr(R.array.arr_home_layout)[w]);   // Home is built again when Settings closes
-                }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        lay.value(Tx.arr(R.array.arr_home_layout)[HomeLayout.mode(this)]);
-        look.addView(lay.view);
-        if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available()) look.addView(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
-                .toggle(this, Prefs.of(this).getBoolean("show_experimental", true),
-                        (b, on) -> Prefs.of(this).edit().putBoolean("show_experimental", on).apply()).view);
-        look.addView(new Ui.Setting(this, "🔊", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); })
-                .value(Tx.s(R.string.settings_a_tick_when_the_focus)).view);
-        Ui.Setting vol = new Ui.Setting(this, "🔉", Tx.s(R.string.common_volume), null).chevron(this);
-        vol.note(Tx.s(R.string.settings_volume_note)).value(AppVolume.label(Prefs.volume(this)));
-        vol.view.setOnClickListener(v -> StepSlider.dialog(this, Tx.s(R.string.common_volume), "", AppVolume.names(),
-                AppVolume.stepOf(Prefs.volume(this)), AppVolume.label(AppVolume.MIN), AppVolume.label(AppVolume.MAX), null, true,
-                i -> {
-                    int pct = AppVolume.pctOfStep(i);
-                    Prefs.volumeDefault(this, pct);
-                    vol.value(AppVolume.label(pct));
-                }, () -> {}));
-        perf.addView(vol.view);
+        p.add(bg.value(Tx.arr(R.array.arr_background)[Prefs.background(this)]));
+        p.add(choiceRow("🗂️", R.string.settings_home_layout, null, Tx.arr(R.array.arr_home_layout), () -> HomeLayout.mode(this), w -> Prefs.homeLayout(this, w)));   // Home is built again when Settings closes
+        p.add(new Ui.Setting(this, "🔔", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); })
+                .value(Tx.s(R.string.settings_a_tick_when_the_focus)));
         Ui.Setting snd = new Ui.Setting(this, "🎵", Tx.s(R.string.settings_my_sound), null).chevron(this);
         snd.view.setOnClickListener(v -> {
             if (UiSound.custom(this).isFile()) new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_my_sound)).setItems(new String[]{Tx.s(R.string.settings_pick_another_sound), Tx.s(R.string.settings_use_the_built_in_sounds)}, (d, w) -> {
-                if (w == 0) pickSound(); else { UiSound.clearCustom(this); snd.value("Built-in"); }
+                if (w == 0) pickSound(); else { UiSound.clearCustom(this); snd.value(Tx.s(R.string.settings_sound_built_in)); }
             }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
             else pickSound();
         });
-        snd.value(UiSound.custom(this).isFile() ? Tx.s(R.string.settings_your_sound) : "Built-in");
-        look.addView(snd.view);
-        if (BuildConfig.DEBUG) look.addView(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_sample_games), null).toggle(this, Prefs.demoGames(this), (b, on) -> { Prefs.demoGames(this, on); refresh(); })
-                .value(Tx.s(R.string.settings_test_builds_shows_sample_tiles)).view);
+        p.add(snd.value(Tx.s(UiSound.custom(this).isFile() ? R.string.settings_your_sound : R.string.settings_sound_built_in)));
+        if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available()) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
+                .toggle(this, Prefs.of(this).getBoolean("show_experimental", true),
+                        (b, on) -> Prefs.of(this).edit().putBoolean("show_experimental", on).apply()));
+        if (BuildConfig.DEBUG) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_sample_games), null).toggle(this, Prefs.demoGames(this), (b, on) -> { Prefs.demoGames(this, on); refresh(); })
+                .value(Tx.s(R.string.settings_test_builds_shows_sample_tiles)));
+    }
 
-        overlayRow = new Ui.Setting(this, "👀", Tx.s(R.string.settings_overlay), v -> overlayItems())
-                .toggle(this, Prefs.overlay(this), (b, on) -> { Prefs.overlay(this, on); refreshSettings(); });
-        play.addView(overlayRow.view);
-        play.addView(SecondScreenSetting.row(this, null).view);
-        Ui.Setting labelRow = new Ui.Setting(this, "🔨", Tx.s(R.string.settings_building_shaders_label), null).chevron(this);   // the small count over a game that builds shaders while it plays
-        labelRow.value(Overlay.labelChoices()[Prefs.layerLabel(this)]).note(Tx.s(R.string.settings_building_shaders_label_note));
-        labelRow.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_building_shaders_label))
-                .setSingleChoiceItems(Overlay.labelChoices(), Prefs.layerLabel(this), (d, w) -> { Prefs.layerLabel(this, w); labelRow.value(Overlay.labelChoices()[w]); d.dismiss(); })
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        play.addView(labelRow.view);
-        play.addView(new Ui.Setting(this, "📜", Tx.s(R.string.settings_startup_log), null)
-                .toggle(this, Prefs.startupLog(this), (b, on) -> Prefs.startupLog(this, on))
-                .value(Tx.s(R.string.settings_startup_log_note)).view);
-        Ui.Setting touch = new Ui.Setting(this, "🎮", Tx.s(R.string.common_on_screen_controls), null).chevron(this);
-        touch.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.common_on_screen_controls))
-                .setSingleChoiceItems(Tx.arr(R.array.arr_touch_mode), TouchControls.mode(this), (d, w) -> { TouchControls.mode(this, w); touch.value(touchLabel(w)); d.dismiss(); })
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        touch.value(touchLabel(TouchControls.mode(this)));
-        ctl.addView(touch.view);
-        Ui.Setting rot = new Ui.Setting(this, "🔄", Tx.s(R.string.common_screen_rotation), null).chevron(this);
-        rot.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.common_screen_rotation))
-                .setSingleChoiceItems(Tx.arr(R.array.arr_rotation), Prefs.rotationAuto(this) ? 1 : 0, (d, w) -> { Prefs.rotationAuto(this, w == 1); rot.value(rotationLabel(w == 1)); d.dismiss(); })
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        rot.value(rotationLabel(Prefs.rotationAuto(this)));
-        perf.addView(rot.view);
-        ctl.addView(new Ui.Setting(this, "🔘", Tx.s(R.string.settings_show_hide_button), null).toggle(this, TouchControls.toggleButton(this), (b, on) -> TouchControls.toggleButton(this, on))
-                .value(Tx.s(R.string.settings_the_small_button_at_the)).view);
-        // How a controller opens the in-game panel (PadPanel); the panel opens by touch with a swipe in from the right edge or Back
-        Ui.Setting padPanel = new Ui.Setting(this, "🎛️", Tx.s(R.string.settings_controller_in_game_panel), null).chevron(this);
-        padPanel.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.common_open_the_in_game_panel))
-                .setSingleChoiceItems(Tx.arr(R.array.arr_pad_open), Prefs.panelPad(this), (d, w) -> { Prefs.panelPad(this, w); padPanel.value(padPanelLabel(w)); d.dismiss(); })
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        padPanel.value(padPanelLabel(Prefs.panelPad(this)));
-        play.addView(padPanel.view);
-        resRow = new Ui.Setting(this, "🖼️", Tx.s(R.string.common_resolution), v -> gameRes()).chevron(this);
-        perf.addView(resRow.view);
-        if (!Profile.anyResolution()) resRow.view.setVisibility(View.GONE);   // no game of this APK has a window_fn or graphics_scale lever: the default would do nothing
-        capRow = new Ui.Setting(this, "⏱️", Tx.s(R.string.common_frame_rate_cap), v -> fpsCap()).chevron(this);
-        perf.addView(capRow.view);
-        ctl.addView(new Ui.Setting(this, "📳", Tx.s(R.string.common_rumble), null).toggle(this, Prefs.rumble(this), (b, on) -> Prefs.rumbleDefault(this, on))
-                .value(Tx.s(R.string.settings_on_the_controller_or_the)).view);
-        perf.addView(new Ui.Setting(this, "🚀", Tx.s(R.string.common_use_fast_cores), null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
-                .value(Tx.s(R.string.settings_keeps_the_busiest_threads_off)).view);
-        Ui.Setting xbox = new Ui.Setting(this, "🅰️", Tx.s(R.string.settings_xbox_button_label_swap), null).chevron(this);
-        xbox.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_xbox_button_label_swap))
-                .setSingleChoiceItems(Tx.arr(R.array.arr_xbox), Prefs.xboxButtons(this), (d, w) -> { Prefs.xboxButtonsDefault(this, w); xbox.value(Prefs.xboxLabel(w)); d.dismiss(); })
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-        xbox.value(Prefs.xboxLabel(Prefs.xboxButtons(this)));
-        ctl.addView(xbox.view);
-        Ui.Setting padMap = new Ui.Setting(this, "🕹️", Tx.s(R.string.common_button_mapping), null).chevron(this);
-        padMap.view.setOnClickListener(v -> PadMapUi.forDefault(this, () -> padMap.value(PadMapUi.label(this, null))));
-        padMap.value(PadMapUi.label(this, null));
-        ctl.addView(padMap.view);
-        upsRow = new Ui.Setting(this, "🔍", Tx.s(R.string.common_upscaler), v -> pick(Tx.s(R.string.common_upscaler), Tx.arr(R.array.arr_upscaler_modes), GameUpscaler.mode(this), w -> GameUpscaler.modeDefault(this, w))).chevron(this);
-        perf.addView(upsRow.view);
-        sharpRow = new Ui.Setting(this, "✨", Tx.s(R.string.common_fsr_sharpness), v -> pick(Tx.s(R.string.common_fsr_sharpness), Tx.arr(R.array.arr_fsr_sharp), GameUpscaler.sharpIndex(GameUpscaler.sharp(this)),
-                w -> GameUpscaler.sharpDefault(this, GameUpscaler.SHARPS[w]))).chevron(this);
-        perf.addView(sharpRow.view);
-        drsRow = new Ui.Setting(this, "📐", Tx.s(R.string.common_dynamic_resolution), v -> DrsSlider.dialog(this, "", Prefs.drs(this), null, true, w -> Prefs.drsDefault(this, w),
-                this::refreshSettings)).chevron(this);
-        perf.addView(drsRow.view);
-        lsfgRow = new Ui.Setting(this, "✨", Tx.s(R.string.settings_frame_generation), v -> frameGen()).chevron(this);
-        perf.addView(lsfgRow.view);   // the default of every game; a game's own: its Game settings › Frame generation, or the in-game panel
-        // The rest of the in-game panel's settings, as defaults a game's own Game settings (and the in-game panel, which writes the game's own) can override
-        dispRow = new Ui.Setting(this, "📺", Tx.s(R.string.game_screen_fit), v -> pick(Tx.s(R.string.game_screen_fit), Tx.arr(R.array.arr_display), Prefs.stretch(this) ? 1 : 0, w -> Prefs.stretchDefault(this, w == 1))).chevron(this);
-        perf.addView(dispRow.view);
-        sizeRow = new Ui.Setting(this, "🔲", Tx.s(R.string.common_picture_size), v -> pick(Tx.s(R.string.common_picture_size), GameSettings.sizeNames(), GameSettings.sizeIndex(Prefs.pictureSize(this)),
-                w -> Prefs.pictureSizeDefault(this, GameSettings.sizeOfIndex(w)))).chevron(this);
-        perf.addView(sizeRow.view);
-        lookRow = new Ui.Setting(this, "🎨", Tx.s(R.string.settings_touch_look), v -> touchLook()).chevron(this);
-        ctl.addView(lookRow.view);
-        motionRow = new Ui.Setting(this, "🎯", Tx.s(R.string.game_motion_sensitivity), v -> pick(Tx.s(R.string.game_motion_sensitivity), Prefs.MOTION_NAMES, Prefs.motionSens(this), w -> Prefs.motionSensDefault(this, w))).chevron(this);
-        ctl.addView(motionRow.view);
-        perf.addView(new Ui.Setting(this, "⏸️", Tx.s(R.string.game_pause_on_return), null).toggle(this, Prefs.pauseOnReturn(this), (b, on) -> Prefs.pauseOnReturnDefault(this, on))
-                .says(Tx.s(R.string.game_back_from_the_background_paused), Tx.s(R.string.game_back_from_the_background_runs)).view);
-        // The in-game panel's own look and Player 1: one setting for every game (see panelLook, playerOne)
-        panelRow = new Ui.Setting(this, "🎛️", Tx.s(R.string.settings_panel_look), v -> panelLook()).chevron(this);
-        play.addView(panelRow.view);
-        oneRow = new Ui.Setting(this, "1️⃣", Tx.s(R.string.game_player_1), v -> playerOne()).chevron(this);
-        ctl.addView(oneRow.view);
-        gpuRow = new Ui.Setting(this, "🎮", Tx.s(R.string.common_gpu_driver), v -> GpuDriver.dialog(this, PICK_DRIVER)).chevron(this);   // custom GPU drivers (GpuDriver.java)
-        perf.addView(gpuRow.view);
-        timeRow = new Ui.Setting(this, "🕒", Tx.s(R.string.common_time_of_day), v -> TimeOfDay.dialog(this, this::refreshSettings)).chevron(this);   // the clock the next start gives the game (Prefs.timeOverride → DM_TIME)
-        perf.addView(timeRow.view);
-        Ui.Setting advRow = new Ui.Setting(this, "🛠️", Tx.s(R.string.settings_advanced), null).chevron(this);   // every switch the host offers, by area, with search (AdvancedPage.java)
-        advRow.view.setOnClickListener(v -> AdvancedPage.show(this, null, null, () -> advRow.value(AdvancedSettings.count(this, null) == 0 ? Tx.s(R.string.common_search_every_switch_each_starts) : Tx.n(R.plurals.common_n_set, AdvancedSettings.count(this, null), AdvancedSettings.count(this, null)))));
-        advRow.value(AdvancedSettings.count(this, null) == 0 ? Tx.s(R.string.common_search_every_switch_each_starts) : Tx.n(R.plurals.common_n_set, AdvancedSettings.count(this, null), AdvancedSettings.count(this, null)));
-        // One Folders row: the games folders (GamesFolders.java), and from its sheet each game's game, pack and save folders (Folders.dialog)
-        gamesFoldersRow = new Ui.Setting(this, "📁", Tx.s(R.string.common_folders), v -> GamesFolders.sheet(this)).value(GamesFolders.summary(this)).chevron(this);
-        sys.addView(gamesFoldersRow.view);
-        sys.addView(new Ui.Setting(this, "🧹", Tx.s(R.string.settings_storage), v -> StorageUi.dialog(this)).value(Tx.s(R.string.settings_remove_leftovers_and_old_files)).chevron(this).view);   // (StorageUi.java)
+    private void storagePage(SectionPage p) {
+        // One Folders row: the games folders (GamesFolders.java), and from its sheet each game's game, pack and save folders (Folders.dialog), kept across updates
+        gamesFoldersRow = p.add(new Ui.Setting(this, "📁", Tx.s(R.string.common_folders), v -> GamesFolders.sheet(this)).value(GamesFolders.summary(this)).chevron(this));
+        p.add(new Ui.Setting(this, "🧹", Tx.s(R.string.settings_free_up_space), v -> StorageUi.dialog(this)).value(Tx.s(R.string.settings_remove_leftovers_and_old_files)).chevron(this));   // (StorageUi.java)
         // some phones stop or slow a background job once the screen is off (GitHub discussion 58): Home keeps the screen on while preparing (Ondevice), the service its wake lock
-        sys.addView(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on))
-                .value(Tx.s(R.string.settings_while_home_shows_a_game)).view);   // the game, pack and save folders, kept across updates (Folders.java)
-        // a game whose shaders are not this version's is updated in the background at start and at Play (Ondevice.autoUpdate); off: the game's page does it when asked
-        upd.addView(new Ui.Setting(this, "🔄", Tx.s(R.string.settings_update_shaders_automatically), null).toggle(this, Prefs.autoShaderUpdate(this), (b, on) -> Prefs.autoShaderUpdate(this, on))
-                .says(Tx.s(R.string.settings_auto_shader_update_on), Tx.s(R.string.settings_auto_shader_update_off)).view);
+        p.add(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on))
+                .value(Tx.s(R.string.settings_while_home_shows_a_game)));
+    }
 
-        // Updates (Updater: the release app also checks at every fresh start)
-        updateRow = new Ui.Setting(this, "🔄", Tx.s(R.string.common_check_for_updates), v -> Updater.checkNow(this)).chevron(this);
-        upd.addView(updateRow.view);
-        channelRow = Updater.channelSetting(this);   // Update channel: Stable, Hotfix or Preview; names a newer release on another channel
-        upd.addView(channelRow.view);
-        String runLine = Updater.runningBuild(Prefs.updateChannel(this));   // what kind of build this is: a preview or a hotfix says so; a weekly release says nothing
-        if (!runLine.isEmpty()) Ui.add(upd, Ui.small(this, runLine), 8);
+    /** Updater: the release app also checks at every fresh start */
+    private void updatesPage(SectionPage p) {
+        updateRow = p.add(new Ui.Setting(this, "🔄", Tx.s(R.string.common_check_for_updates), v -> Updater.checkNow(this)).chevron(this));
+        channelRow = p.add(Updater.channelSetting(this));   // Update channel: Stable, Hotfix or Preview; names a newer release on another channel
         Updater.seen(this);   // Settings shows the waiting update: the dot goes (a critical one keeps it)
-        upd.addView(new Ui.Setting(this, "💾", Tx.s(R.string.settings_backup_before_update), null)   // UpdateBackupUi: the saves outside app storage before an update installs
+        p.add(new Ui.Setting(this, "💾", Tx.s(R.string.settings_backup_before_update), null)   // UpdateBackupUi: the saves outside app storage before an update installs
                 .toggle(this, Prefs.backupBeforeUpdate(this), (b, on) -> Prefs.backupBeforeUpdate(this, on))
-                .value(Tx.s(R.string.settings_backup_before_update_note)).view);
-        help.addView(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this)
-                .value(Tx.s(R.string.settings_guides_what_every_setting_does)).view);
+                .value(Tx.s(R.string.settings_backup_before_update_note)));
+        // a game whose shaders are not this version's is updated in the background at start and at Play (Ondevice.autoUpdate); off: the game's page does it when asked
+        p.add(new Ui.Setting(this, "🔨", Tx.s(R.string.settings_update_shaders_automatically), null).toggle(this, Prefs.autoShaderUpdate(this), (b, on) -> Prefs.autoShaderUpdate(this, on))
+                .says(Tx.s(R.string.settings_auto_shader_update_on), Tx.s(R.string.settings_auto_shader_update_off)));
+        String runLine = Updater.runningBuild(Prefs.updateChannel(this));   // what kind of build this is: a preview or a hotfix says so; a weekly release says nothing
+        if (!runLine.isEmpty()) p.note(runLine);
+    }
 
-        help.addView(new Ui.Setting(this, "📋", Tx.s(R.string.common_readiness_check), v -> startActivityForResult(new Intent(this, ReadinessActivity.class), ReadinessActivity.REQUEST))
-                .value(Tx.s(R.string.settings_can_this_phone_run_your)).chevron(this).view);   // (ReadinessActivity.java)
-        help.addView(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_graphics_self_test), v -> startActivity(new Intent(this, SelftestActivity.class))).value(Tx.s(R.string.settings_needs_no_game)).chevron(this).view);
-        help.addView(new Ui.Setting(this, "📨", Tx.s(R.string.common_share_log), v -> shareLog()).value(Tx.s(R.string.settings_the_newest_log)).chevron(this).view);
-        help.addView(advRow.view);
-        help.addView(new Ui.Setting(this, "🧰", Tx.s(R.string.settings_tester_settings), null).toggle(this, Prefs.testerRows(this), (b, on) -> Prefs.testerRows(this, on))
-                .says(Tx.s(R.string.settings_showing_the_rows_made_for), Tx.s(R.string.settings_hidden_a_game_with_resolution)).view);   // (Prefs.simpleRes)
+    private void helpPage(SectionPage p) {
+        p.add(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this)
+                .value(Tx.s(R.string.settings_guides_what_every_setting_does)));
+        p.add(new Ui.Setting(this, "📋", Tx.s(R.string.common_readiness_check), v -> startActivityForResult(new Intent(this, ReadinessActivity.class), ReadinessActivity.REQUEST))
+                .value(Tx.s(R.string.settings_can_this_phone_run_your)).chevron(this));   // (ReadinessActivity.java)
+        p.add(new Ui.Setting(this, "📨", Tx.s(R.string.common_share_log), v -> shareLog()).value(Tx.s(R.string.settings_the_newest_log)).chevron(this));
+        p.add(new Ui.Setting(this, "🎲", Tx.s(R.string.settings_games_in_app), v -> gamesInApp()).value(String.valueOf(Profile.all().size())).chevron(this));
+        LinearLayout about = Ui.add(p.view, Ui.card(this), 12);
+        TextView tag = Ui.chip(this, Prefs.buildTag(this));   // which build this is (also the first line of every log)
+        Ui.copyOnHold(tag);
+        about.addView(tag, Ui.wrap());
+        poppedText = Ui.small(this, poppedLine(Prefs.bananasPopped(this)));   // the background's bananas pop when tapped (BananaBackgroundView)
+        Ui.add(about, poppedText, 10);
+        Ui.add(about, Ui.small(this, Tx.s(R.string.settings_credits) + (BuildConfig.NX_LSFG ? "" : Tx.s(R.string.settings_built_without_lsfg))), 6);
+    }
+
+    /** Settings › Help and about › Games in this app: the games this build includes with their title IDs, so a player can tell whether it has theirs (Profile.missing points here) */
+    private void gamesInApp() {
+        StringBuilder ids = new StringBuilder();
+        for (Profile p : Profile.all()) ids.append(ids.length() == 0 ? "" : "\n").append(p.name).append(" (").append(p.titleId).append(")");   // names and title IDs, not text
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView t = Ui.small(this, ids);
+        Ui.copyOnHold(t);
+        box.addView(t);
+        Ui.sheet(this, Tx.s(R.string.settings_games_in_app), box).setPositiveButton(Tx.s(R.string.common_close), null).show();
+    }
+
+    /** What a player does not need day to day: the host's switches, the testers' rows, the log over the start, the checks for a bug report */
+    private void advancedPage(SectionPage p) {
+        Ui.Setting adv = new Ui.Setting(this, "🛠️", Tx.s(R.string.game_advanced_switches), null).chevron(this);   // every switch the host offers, by area, with search (AdvancedPage.java)
+        Runnable set = () -> { int n = AdvancedSettings.count(this, null); adv.value(n == 0 ? Tx.s(R.string.common_search_every_switch_each_starts) : Tx.n(R.plurals.common_n_set, n, n)); };
+        adv.view.setOnClickListener(v -> AdvancedPage.show(this, null, null, set));
+        set.run();
+        p.add(adv);
+        p.add(new Ui.Setting(this, "🧰", Tx.s(R.string.settings_tester_settings), null).toggle(this, Prefs.testerRows(this), (b, on) -> Prefs.testerRows(this, on))
+                .says(Tx.s(R.string.settings_showing_the_rows_made_for), Tx.s(R.string.settings_hidden_a_game_with_resolution)));   // (Prefs.simpleRes)
+        p.add(new Ui.Setting(this, "📜", Tx.s(R.string.settings_startup_log), null)
+                .toggle(this, Prefs.startupLog(this), (b, on) -> Prefs.startupLog(this, on))
+                .value(Tx.s(R.string.settings_startup_log_note)));
+        p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_graphics_self_test), v -> startActivity(new Intent(this, SelftestActivity.class))).value(Tx.s(R.string.settings_needs_no_game)).chevron(this));
         if (BuildConfig.NX_PLAY) {   // a test build always takes adb's commands (Prefs.adbControl)
-            Ui.Setting adb = new Ui.Setting(this, "🛠", Tx.s(R.string.settings_adb_control_debug), null)
+            Ui.Setting adb = new Ui.Setting(this, "🔌", Tx.s(R.string.settings_adb_control_debug), null)
                     .value(Tx.s(R.string.settings_lets_adb_commands_add_games));
             adb.toggle(this, Prefs.adbControl(this), (b, on) -> {
                 if (on == Prefs.adbControl(this)) return;   // the switch set back to what is stored (below): nothing to do
@@ -1235,27 +1256,9 @@ public final class MainActivity extends Activity {
                 Ui.confirmDanger(this, Tx.s(R.string.settings_turn_adb_control_on), Tx.s(R.string.settings_adb_control_warning),
                         Tx.s(R.string.settings_turn_on), () -> { Prefs.adbControl(this, true); b.setChecked(true); });
             });
-            help.addView(adb.view);
+            p.add(adb);
         }
-
-        LinearLayout about = Ui.add(content, Ui.card(this), 8);
-        TextView tag = Ui.chip(this, Prefs.buildTag(this));   // which build this is (also the first line of every log)
-        Ui.copyOnHold(tag);
-        about.addView(tag, Ui.wrap());
-        poppedText = Ui.small(this, poppedLine(Prefs.bananasPopped(this)));   // the background's bananas pop when tapped (BananaBackgroundView)
-        Ui.add(about, poppedText, 10);
-        StringBuilder ids = new StringBuilder();   // the games this build includes, so a player can tell whether it has theirs (Profile.missing points here)
-        for (Profile p : Profile.all()) ids.append("\n· ").append(p.name).append(" (").append(p.titleId).append(")");   // names and title IDs, not text   // names and title IDs, not text
-        TextView t = Ui.small(this, Tx.s(R.string.settings_about_games, ids) + (BuildConfig.NX_LSFG ? "" : Tx.s(R.string.settings_built_without_lsfg)));
-        Ui.copyOnHold(t);
-        Ui.add(about, t, 10);
-        refreshSettings();
-    }
-
-    /** A settings group: its label and the card its rows go into */
-    private LinearLayout settingsGroup(LinearLayout content, int label) {
-        Ui.add(content, Ui.section(this, Tx.s(label)), Ui.SECTION_GAP);
-        return Ui.add(content, Ui.listCard(this), 8);
+        p.note(Tx.s(R.string.game_for_testing_and_troubleshooting));
     }
 
     private Ui.Setting gamesFoldersRow;
@@ -1265,6 +1268,7 @@ public final class MainActivity extends Activity {
         if (gamesFoldersRow != null) gamesFoldersRow.value(GamesFolders.summary(this));
         if (overlayRow == null) return;
         updateRow.value(Updater.versionText(this));
+        if (updatesLine != null) updatesLine.value(Updater.versionText(this));   // the same in the list of sections
         boolean ov = Prefs.overlay(this);
         if (overlayRow.toggle.isChecked() != ov) overlayRow.toggle.setChecked(ov);
         int n = 0;
@@ -1272,15 +1276,11 @@ public final class MainActivity extends Activity {
         overlayRow.value(ov ? Overlay.simple(this, null) ? Tx.s(R.string.game_overlay_simple_value) : Tx.s(R.string.home_on_n_of_m_items, n, Overlay.ITEMS.length) : Tx.s(R.string.game_off));
         resRow.value(resLabel());
         capRow.value(capLabel(Prefs.fpsCap(this)));
-        upsRow.value(Tx.arr(R.array.arr_upscaler_modes)[GameUpscaler.mode(this)]);
         sharpRow.value(GameUpscaler.sharpName(GameUpscaler.sharp(this)));
         sharpRow.view.setVisibility(GameUpscaler.mode(this) == GameUpscaler.MODE_FSR ? View.VISIBLE : View.GONE);
         drsRow.value(Prefs.DRS_NAMES[Prefs.drs(this)]);
         lsfgRow.value(Lsfg.on(this) ? Lsfg.label(this, null) + (!Lsfg.nativeFg(this, null) && Lsfg.find(this) == null ? Tx.s(R.string.home_lossless_dll_missing) : "") : Tx.s(R.string.game_off));   // Native FG only without LSFG (Lsfg.engine)
-        dispRow.value(Tx.arr(R.array.arr_display)[Prefs.stretch(this) ? 1 : 0]);
-        sizeRow.value(GameSettings.sizeNames()[GameSettings.sizeIndex(Prefs.pictureSize(this))]);
         lookRow.value(GameSettings.touchLookValue(this, null));
-        motionRow.value(Prefs.MOTION_NAMES[Prefs.motionSens(this)]);
         panelRow.value(Tx.arr(R.array.arr_panel_look)[Prefs.panelSize(this)] + " · " + Tx.arr(R.array.arr_panel_look)[Prefs.panelText(this)]);
         refreshPlayerLabel();
         GpuDriver.Info d = GpuDriver.selected(this);
@@ -1376,7 +1376,7 @@ public final class MainActivity extends Activity {
         if (i == null || Prefs.adbControl(this)) return i;
         List<String> asked = AdbControl.asked(i::hasExtra);
         if (asked.isEmpty()) return i;
-        android.util.Log.w("nxnative", "launcher intent from " + getReferrer() + " with " + asked + " ignored: ADB control is off (Settings › Help › ADB control)");
+        android.util.Log.w("nxnative", "launcher intent from " + getReferrer() + " with " + asked + " ignored: ADB control is off (Settings › Advanced › ADB control)");
         Toast.makeText(this, Tx.s(R.string.home_a_command_from_another_app), Toast.LENGTH_LONG).show();
         Intent out = new Intent(i);
         for (String k : asked) out.removeExtra(k);
@@ -3323,7 +3323,7 @@ public final class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         Overlay.rows(this, box, null, null);   // the default of every game without its own
-        Ui.sheet(this, Tx.s(R.string.home_overlay), box).setPositiveButton(Tx.s(R.string.common_done), null).setOnDismissListener(d -> refreshSettings()).show();
+        Ui.sheet(this, Tx.s(R.string.settings_overlay), box).setPositiveButton(Tx.s(R.string.common_done), null).setOnDismissListener(d -> refreshSettings()).show();
     }
 
     private String resLabel() { return Prefs.manualWindow(this) ? Prefs.windowName(Prefs.window(this), true) : Tx.s(R.string.game_auto); }
@@ -3334,7 +3334,7 @@ public final class MainActivity extends Activity {
         names[0] = Tx.s(R.string.game_auto);
         System.arraycopy(Prefs.WINDOW_NAMES, 0, names, 1, Prefs.WINDOW_NAMES.length);
         int i = Prefs.manualWindow(this) ? 1 + java.util.Arrays.asList(Prefs.WINDOWS).indexOf(Prefs.window(this)) : 0;
-        new PadFocus.Builder(this).setTitle(Tx.s(R.string.home_game_resolution)).setSingleChoiceItems(names, i, (d, w) -> { Prefs.window(this, w == 0 ? null : Prefs.WINDOWS[w - 1]); refreshSettings(); d.dismiss(); })
+        Ui.choice(this, Tx.s(R.string.common_resolution), Tx.s(R.string.settings_help_resolution)).setSingleChoiceItems(names, i, (d, w) -> { Prefs.window(this, w == 0 ? null : Prefs.WINDOWS[w - 1]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
@@ -3351,7 +3351,7 @@ public final class MainActivity extends Activity {
             labels[k + 1] = capLabel(v);
             if (v == cur) checked = k + 1;
         }
-        new PadFocus.Builder(this).setTitle(Tx.s(R.string.common_frame_rate_cap))
+        Ui.choice(this, Tx.s(R.string.common_frame_rate_cap), Tx.s(R.string.settings_help_frame_rate_cap))
                 .setSingleChoiceItems(labels, checked, (d, w) -> { Prefs.fpsCap(this, w == 0 ? -1 : Prefs.FPS_CAPS[w - 1]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
@@ -3395,12 +3395,8 @@ public final class MainActivity extends Activity {
 
     void error(String msg) { new PadFocus.Builder(this).setMessage(msg).setPositiveButton(android.R.string.ok, null).show(); }
 
-    private static String padPanelLabel(int v) {
-        return Tx.arr(R.array.arr_pad_open)[v] + Tx.s(R.string.game_by_touch_swipe_or_back);
-    }
-    private static String touchLabel(int m) { return m == TouchControls.MODE_AUTO ? Tx.s(R.string.home_auto_hidden_while_a_controller) : Tx.arr(R.array.arr_touch_mode)[m]; }
-    private static String rotationLabel(boolean auto) { return auto ? Tx.s(R.string.home_automatic_the_game_follows_the) : Tx.s(R.string.home_landscape_the_game_window_stays); }
-    /** A default's choice in Settings (no "Default" entry: this is the default) */
+    /** What each Screen rotation choice does, a line each (Settings and a game's page) */
+    static String rotationHelp() { return Tx.s(R.string.home_landscape_the_game_window_stays) + "\n" + Tx.s(R.string.home_automatic_the_game_follows_the); }
     /** Settings › On-screen controls look: the defaults of every game without its own (TouchControls.lookRows; the show / hide button is its own row) */
     private void touchLook() {
         LinearLayout box = new LinearLayout(this);
