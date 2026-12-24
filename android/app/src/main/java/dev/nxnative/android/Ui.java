@@ -39,7 +39,7 @@ import android.widget.TextView;
 final class Ui {
     private Ui() {}
 
-    enum Kind { PRIMARY, TONAL, SOFT, DANGER, QUIET }   // SOFT: an outlined button for use on a tinted surface
+    enum Kind { PRIMARY, TONAL, SOFT, DANGER, QUIET }   // SOFT: a subtle fill for use on a tinted surface
 
     static final int GAP = 12, SECTION_GAP = 24;
 
@@ -81,6 +81,17 @@ final class Ui {
         t.setTypeface(face(weight));
         t.setLineSpacing(0, 1.1f);
         return t;
+    }
+
+    /** Android text selection makes a label a controller target. Keep touch copying without taking input focus. */
+    static void copyOnHold(TextView text) {
+        text.setFocusable(false);
+        text.setOnLongClickListener(v -> {
+            android.content.ClipboardManager clipboard = v.getContext().getSystemService(android.content.ClipboardManager.class);
+            if (clipboard == null) return false;
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Banana Native", text.getText().toString()));
+            return true;
+        });
     }
 
     static TextView title(Context c, CharSequence s) {
@@ -129,7 +140,7 @@ final class Ui {
 
     /**
      * Details, closed by default: a "Details" text button that opens the technical part of a message (file paths, a tool's last error line, build IDs, the logs'
-     * folder) as selectable text with Copy, so the main text stays short and plain and the rest can still be read, copied and sent with a report. set("") hides it all
+     * folder) as read-only text with Copy, so the main text stays short and plain and the rest can still be read, copied and sent with a report. set("") hides it all
      */
     static final class Details extends LinearLayout {
         final Button toggle;
@@ -143,7 +154,6 @@ final class Ui {
             flat(toggle);
             addView(toggle, wrap());
             text = small(c, "");
-            text.setTextIsSelectable(true);
             text.setVisibility(GONE);
             addView(text, fill());
             copy = button(c, Tx.s(R.string.common_copy_details), Kind.QUIET, v -> {
@@ -355,6 +365,7 @@ final class Ui {
         View scrim = new View(a);
         scrim.setBackgroundColor((col(a, R.color.bn_bg) & 0x00FFFFFF) | 0xEE000000);
         ScrollView scroll = fixed ? new FixedScroll(a) : new ScrollView(a);
+        scroll.setFocusable(false);
         scroll.setFillViewport(true);
         if (fixed) scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
@@ -400,7 +411,7 @@ final class Ui {
             TextView s = text(c, subtitle, 11, R.color.bn_accent, 600);
             s.setMaxLines(3);   // the build tag and its commit wrap rather than end in an ellipsis
             s.setEllipsize(TextUtils.TruncateAt.END);
-            s.setTextIsSelectable(true);
+            copyOnHold(s);
             col.addView(s);
             h.addView(col, weight());
         }
@@ -444,15 +455,16 @@ final class Ui {
     // ---- Buttons ----
 
     private static void style(Context c, View b, Kind k, float radiusDp) {
-        int fill, stroke = 0;
+        int fill;
         switch (k) {
             case PRIMARY: fill = col(c, R.color.bn_banana); break;
             case TONAL: fill = col(c, R.color.bn_tint); break;
-            case SOFT: fill = Color.TRANSPARENT; stroke = col(c, R.color.bn_card_stroke); break;
+            case SOFT: fill = (col(c, R.color.bn_text) & 0x00FFFFFF) | 0x14000000; break;
             case DANGER: fill = col(c, R.color.bn_danger_tint); break;
             default: fill = Color.TRANSPARENT; break;
         }
-        b.setBackground(ripple(c, round(fill, dp(c, radiusDp), stroke, stroke != 0 ? dp(c, 1.5f) : 0)));
+        b.setBackground(ripple(c, round(fill, dp(c, radiusDp), 0, 0)));
+        PadFocus.action(b);
     }
 
     private static int textColor(Kind k) {
@@ -466,7 +478,7 @@ final class Ui {
 
     /**
      * A button: 48 dp high, 14 dp corners, one line (labels are kept short; the button grows to fit its label, and a half-width one ellipsizes rather than wraps).
-     * PRIMARY banana yellow, TONAL the soft tint, SOFT an outline, DANGER red-orange on its tint, QUIET text only in the accent. Disabled ones fade
+     * PRIMARY banana yellow, TONAL the soft tint, SOFT a subtle fill, DANGER red-orange on its tint, QUIET text only in the accent. Disabled ones fade
      */
     static Button button(Context c, CharSequence s, Kind k, View.OnClickListener l) {
         Button b = new Button(c) {
@@ -608,7 +620,8 @@ final class Ui {
             view.setPadding(dp(c, 8), dp(c, 4), dp(c, 8), dp(c, 4));
             view.setMinimumHeight(dp(c, 44));
             view.setBackground(ripple(c, round(Color.TRANSPARENT, dp(c, 12), 0, 0)));
-            view.setOnClickListener(l);
+            // Android marks even a null listener clickable. Rows with an action added later become focusable then.
+            if (l != null) view.setOnClickListener(l);
             tile = text(c, emoji, 15, R.color.bn_text, 400);
             tile.setGravity(Gravity.CENTER);
             tile.setIncludeFontPadding(false);
@@ -701,7 +714,10 @@ final class Ui {
             toggle.setChecked(on);
             toggle.setOnCheckedChangeListener((b, x) -> { if (l != null) l.onCheckedChanged(b, x); says(); });   // the value line follows the switch (says)
             view.addView(toggle);
-            if (!view.hasOnClickListeners()) view.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
+            if (!view.hasOnClickListeners()) {
+                toggle.setFocusable(false);   // one stop for the whole row when both taps do the same thing
+                view.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
+            }
             return this;
         }
 
@@ -793,6 +809,7 @@ final class Ui {
         LinearLayout out = new LinearLayout(c);
         out.setOrientation(LinearLayout.VERTICAL);
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
+        hs.setFocusable(false);
         hs.setHorizontalScrollBarEnabled(false);
         hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout row = row(c);
@@ -905,6 +922,7 @@ final class Ui {
 
     private static ScrollView scrolled(Activity a, View content) {
         ScrollView sv = new ScrollView(a);
+        sv.setFocusable(false);
         sv.setFillViewport(true);
         sv.setClipToPadding(false);
         int p = dp(a, DIALOG_EDGE);

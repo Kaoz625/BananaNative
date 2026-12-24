@@ -938,6 +938,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             again.setText(Tx.s(R.string.game_don_t_show_this_again));
             box.addView(again);
             android.widget.ScrollView sv = new android.widget.ScrollView(this);   // a short screen with several warnings still reaches the box
+            sv.setFocusable(false);
             sv.addView(box);
             b.setView(sv);
         }

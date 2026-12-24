@@ -739,6 +739,13 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** the launcher asks GLES once at its start (`GpuGl`, a 1x1 pbuffer context, no host or Vulkan driver loaded) and, while nothing is kept for the system driver, keeps stand-in facts from its strings (`Recommend.glFacts`: `gpu.vendor` from `GL_VENDOR`; on Qualcomm's own driver `driver.id` 8 and the `driverVersion` its `GL_VERSION` carries as `V@<minor>.<patch>`, the same 512.minor.patch the readiness check reports; `Prefs.rememberGlFacts`). The first readiness answer replaces them. `Recommend.probedChoice` takes an explicit `DM_VK_DRIVER=system` (or empty) line as the system driver, so such a start keeps its facts. Checked by `dm/tools/tests/test_android_recommend.py` (`RecommendJvmTest`: GLES's facts equal the tested phone's readiness facts, Ocarina of Time's rows on them, no facts at all, the driver choice of a `system` line).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on the Adreno 840 phone (2026-11-12, branch ui-game-menu); a launcher mechanism, for every profile with `recommend` rows.
 
+### Focus surrounds an entire dialog button bar (Android)
+
+- **Symptom:** A white frame surrounds both dialog actions, or stays on a button underneath another window.
+- **Cause:** Android can focus the scroll view wrapping the dialog buttons. The launcher framed whichever view last gained focus, even when its window lost focus. Secondary buttons also had a permanent light border.
+- **Fix:** Leave the dialog content scrollable and remove the action bar scroller from focus navigation. The shared frame requires an enabled, focused control in the focused window. Secondary actions use a subtle fill at rest.
+- **Found on:** Android 37 emulator, using the launcher buttons and dialog builder. Checked controller navigation, opening and dismissing the dialog, and returning to touch. See `test_android_navigation.py`.
+
 ### The app closes at launch with an OutOfMemoryError in `Zstd.decode` (Android)
 
 - **Symptom:** the launcher closes within seconds of every start, with `FATAL EXCEPTION: nx-pack-check`, `java.lang.OutOfMemoryError: Failed to allocate a 105294414 byte allocation` and a stack `Zstd$Frame.run` ← `Zstd.decode` ← `Nup.read` ← `BuildCheck$Mod.hash` ← `RewriteKey.keys` ← `PackCheck.codeNow`, heap `467MB/512MB`. Reinstalling the APK does not help; only deleting the app's data (the games and packs it remembers) does.

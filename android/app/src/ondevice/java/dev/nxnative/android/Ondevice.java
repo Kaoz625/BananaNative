@@ -513,6 +513,7 @@ final class Ondevice {
         // Retry, Play, Back to Home) stay in sight under it however short the screen is. A tap outside, Back (B on a controller) or Back to Home closes it; the job keeps running behind it
         LinearLayout box = Ui.card(a);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.setFocusable(false);   // focus stays on the actions, even when the progress report overflows
         sv.addView(v);
         box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         Ui.add(box, panel.actions, 12);
@@ -1516,7 +1517,7 @@ final class Ondevice {
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
             TextView info = Ui.small(a, j.statusText(alive()) + "\n\nDump: " + j.dump() + "\nWorking files: " + j.dir() + "\nPack: " + j.pack() + "\nLogs: " + new File(j.dir(), "logs"));
-            info.setTextIsSelectable(true);
+            Ui.copyOnHold(info);
             box.addView(info);
             android.app.AlertDialog[] d = new android.app.AlertDialog[1];
             View line = new View(a);

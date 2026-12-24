@@ -1239,14 +1239,14 @@ public final class MainActivity extends Activity {
 
         LinearLayout about = Ui.add(content, Ui.card(this), 8);
         TextView tag = Ui.chip(this, Prefs.buildTag(this));   // which build this is (also the first line of every log)
-        tag.setTextIsSelectable(true);
+        Ui.copyOnHold(tag);
         about.addView(tag, Ui.wrap());
         poppedText = Ui.small(this, poppedLine(Prefs.bananasPopped(this)));   // the background's bananas pop when tapped (BananaBackgroundView)
         Ui.add(about, poppedText, 10);
         StringBuilder ids = new StringBuilder();   // the games this build includes, so a player can tell whether it has theirs (Profile.missing points here)
         for (Profile p : Profile.all()) ids.append("\n· ").append(p.name).append(" (").append(p.titleId).append(")");   // names and title IDs, not text   // names and title IDs, not text
         TextView t = Ui.small(this, Tx.s(R.string.settings_about_games, ids) + (BuildConfig.NX_LSFG ? "" : Tx.s(R.string.settings_built_without_lsfg)));
-        t.setTextIsSelectable(true);
+        Ui.copyOnHold(t);
         Ui.add(about, t, 10);
         refreshSettings();
     }
@@ -2487,7 +2487,7 @@ public final class MainActivity extends Activity {
             File save = Folders.userSave(this, g);   // the save of the user games start with (Back up / Restore / Import act on it)
             TextView where = Ui.add(content, Ui.small(this, Tx.s(R.string.home_the_save_at, save != null ? save.getPath() : Tx.s(R.string.home_not_set))), 6);
             where.setTextSize(12);
-            where.setTextIsSelectable(true);
+            Ui.copyOnHold(where);
             where.setPadding(dp(4), 0, dp(4), 0);
             return;
         }

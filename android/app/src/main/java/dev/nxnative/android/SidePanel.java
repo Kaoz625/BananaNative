@@ -98,10 +98,12 @@ final class SidePanel extends FrameLayout {
         float dp = getResources().getDisplayMetrics().density;
         View scrim = new View(a);
         scrim.setBackgroundColor(0x66000000);
+        scrim.setFocusable(false);
         scrim.setOnClickListener(v -> close());
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         drawer = new LinearLayout(a);
         drawer.setOrientation(LinearLayout.HORIZONTAL);
+        drawer.setFocusable(false);
         drawer.setClickable(true);   // a tap on the drawer's empty parts is not the scrim's
         final float rad = 24 * dp;   // the launcher's card corner: the drawer is a rounded card whose left side is off screen
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -140,6 +142,7 @@ final class SidePanel extends FrameLayout {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(p, p, p, p);
         scroll = new ScrollView(a);
+        scroll.setFocusable(false);
         scroll.addView(box);
         sheet.addView(scroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         sheet.setVisibility(GONE);   // showPage shows it
@@ -608,7 +611,7 @@ final class SidePanel extends FrameLayout {
         d.setStroke(Math.round((adj ? 4f : 2.5f) * dp), FOCUS);
         d.setCornerRadius(FRAME_RADIUS_DP * dp);
         now.setDefaultFocusHighlightEnabled(false);   // Android's own (square) focus highlight would show past the frame's corners
-        now.setForeground(PadFocus.still(now, d));
+        now.setForeground(new PadFocus.FocusFrame(now, d));
         lit = now;
     }
 
@@ -648,6 +651,12 @@ final class SidePanel extends FrameLayout {
             TextView t = (TextView) v;
             if (text != 1f) t.setTextSize(TypedValue.COMPLEX_UNIT_PX, t.getTextSize() * text);
             if (v instanceof Button || v instanceof CompoundButton) t.setMinHeight(row);
+            if (v instanceof Button && !(v instanceof CompoundButton) && !(v.getBackground() instanceof RowRipple)) {
+                // Plain actions (Clean picture, Reset, Edit layout) share the other rows' idle and pressed states.
+                v.setBackground(rowRipple(v.getResources()));
+                v.setStateListAnimator(null);
+                v.setDefaultFocusHighlightEnabled(false);
+            }
             if (v instanceof CompoundButton && !(v.getBackground() instanceof RowRipple)) {
                 // a check box or radio button: its press highlight in the focus frame's shape over the whole choice (its own was a small circle
                 // around the box), and room after its text so that the frame does not touch it

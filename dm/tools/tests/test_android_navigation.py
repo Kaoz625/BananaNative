@@ -49,6 +49,44 @@ class Navigation(unittest.TestCase):
         for h in ('    @Override public boolean dispatchKeyEvent(', '    @Override public boolean dispatchTouchEvent('): self.assertIn('PadFocus.used(e);', body(self.main, h))
         self.assertLess(body(p, '    private static void start(').index('BUTTON_NEGATIVE'), body(p, '    private static void start(').index('BUTTON_POSITIVE'))
 
+    def test_action_frame_belongs_to_the_active_window(self):
+        pad = (SRC / 'PadFocus.java').read_text(encoding='utf-8')
+        ui = (SRC / 'Ui.java').read_text(encoding='utf-8')
+        active = pad.split('int[] ACTIVE =', 1)[1].split(';', 1)[0]
+        for state in ('state_enabled', 'state_focused', 'state_window_focused'):
+            self.assertIn('android.R.attr.' + state, active)
+        self.assertNotIn('state_selected', active)
+        self.assertIn('addState(ACTIVE, still(view, ring))', pad)
+        self.assertIn('sel.addState(ACTIVE, frame(', pad)
+        self.assertIn('now.getForeground() instanceof ActionFrame', pad)
+        self.assertIn('action(button);', pad)
+        self.assertIn('skipScrollContainers(v);', pad)
+        wrappers = body(pad, '    private static void skipScrollContainers(')
+        self.assertIn('HorizontalScrollView) v.setFocusable(false)', wrappers)
+        self.assertIn('skipScrollContainers(group.getChildAt(i))', wrappers)
+        self.assertIn('!button.isInTouchMode() || button.getRootView().getTag() == HELD', pad)
+        style = body(ui, '    private static void style(')
+        self.assertIn('PadFocus.action(b)', style)
+        self.assertNotIn('bn_card_stroke', style)
+        self.assertIn('new PadFocus.FocusFrame(now, d)', (SRC / 'SidePanel.java').read_text(encoding='utf-8'))
+
+    def test_passive_text_never_enters_controller_navigation(self):
+        ui = (SRC / 'Ui.java').read_text(encoding='utf-8')
+        for file in SRC.glob('*.java'):
+            self.assertNotIn('.setTextIsSelectable(true)', file.read_text(encoding='utf-8'), file.name)
+        copy = body(ui, '    static void copyOnHold(')
+        self.assertIn('text.setFocusable(false)', copy)
+        self.assertIn('setPrimaryClip', copy)
+        self.assertIn('if (l != null) view.setOnClickListener(l)', ui)
+        self.assertIn('toggle.setFocusable(false)', ui)
+        self.assertIn('Ui.copyOnHold(tag)', self.main)
+
+    def test_dialog_scroll_does_not_take_focus(self):
+        pad = (SRC / 'PadFocus.java').read_text(encoding='utf-8')
+        self.assertIn('v.isEnabled() && v.isClickable()', body(pad, '    private static void start('))
+        self.assertIn('smoothScrollBy', body(pad, '    private static boolean pageText('))
+        self.assertIn('scroll.setFocusable(false)', (SRC / 'SidePanel.java').read_text(encoding='utf-8'))
+
     def test_levels(self):
         self.assertIn('!paneLeave()) onBackPressed()', self.main, 'B leaves the rows for the list before it leaves the page')
         self.assertIn('a.paneEnter(v, i2 == sel)', (SRC / 'GameSettings.java').read_text(encoding='utf-8'))
