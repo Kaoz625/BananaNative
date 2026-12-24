@@ -65,6 +65,7 @@ void nxhost_motion_sens(float factor);
 #pragma weak nxhost_audio_volume
 void nxhost_audio_volume(float gain);
 #pragma weak nxhost_fps
+#pragma weak nxhost_has_picture
 #pragma weak nxhost_display_rate
 #pragma weak nxhost_display_revote
 #pragma weak nxhost_overlay_set
@@ -529,6 +530,11 @@ JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_amiiboRemove(JNIEnv *env
     if (nxhost_amiibo_remove) nxhost_amiibo_remove();
 }
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_audioVolume(JNIEnv *env, jclass cls, jfloat gain) { (void)env; (void)cls; if (nxhost_audio_volume) nxhost_audio_volume(gain); }
+
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_hasPicture(JNIEnv *env, jclass cls, jboolean logHint) {
+    (void)env; (void)cls;
+    return nxhost_has_picture ? (jboolean)nxhost_has_picture() : logHint;
+}
 
 // The overlay's frame rate (nxhost_fps): fills out (base fps, output fps, frame time ms, frame generation state, images per game frame, GPU ms a frame or -1); false = stale or not in this host
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_fps(JNIEnv *env, jclass cls, jfloatArray out) {

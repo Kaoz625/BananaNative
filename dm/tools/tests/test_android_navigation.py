@@ -87,6 +87,20 @@ class Navigation(unittest.TestCase):
         self.assertIn('smoothScrollBy', body(pad, '    private static boolean pageText('))
         self.assertIn('scroll.setFocusable(false)', (SRC / 'SidePanel.java').read_text(encoding='utf-8'))
 
+    def test_choice_frames_on_pages_dialogs_and_in_game(self):
+        focus = (SRC / 'PadFocus.java').read_text(encoding='utf-8')
+        panel = (SRC / 'SidePanel.java').read_text(encoding='utf-8')
+        self.assertIn('PadFocus.styleChoice(v)', body(self.main, '    private static void noFocusTint('))
+        self.assertIn('styleChoice(v)', body(focus, '    private static void skipScrollContainers('))
+        self.assertIn('PadFocus.styleChoice(v)', body(panel, '    private static void look('))
+        self.assertIn('setPaddingRelative(', body(focus, '    static void styleChoice('))
+        self.assertIn('android.R.id.mask', body(focus, '    private static GradientDrawable shape('))
+        self.assertIn('new PadFocus.Frame(', body(panel, '    private void frame('))
+        for name in ('Lsfg', 'GameUpscaler', 'SidePanel', 'TouchControls'):
+            source = (SRC / (name + '.java')).read_text(encoding='utf-8')
+            self.assertIn('new Ui.RadioRow(', source, name)
+            self.assertNotIn('setOrientation(RadioGroup.HORIZONTAL)', source, name)
+
     def test_levels(self):
         self.assertIn('!paneLeave()) onBackPressed()', self.main, 'B leaves the rows for the list before it leaves the page')
         self.assertIn('a.paneEnter(v, i2 == sel)', (SRC / 'GameSettings.java').read_text(encoding='utf-8'))

@@ -2,8 +2,13 @@ package dev.nxnative.android;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.KeyEvent;
 import android.view.View;
@@ -24,19 +29,94 @@ import java.util.ArrayList;
 final class PadFocus {
     private PadFocus() {}
 
-    /** The focus frame: a two-tone ring (white outside, dark inside) over a faint accent fill, rounded. Two tones so it shows on anything, the yellow primary buttons
-     *  and the dark and cream pages alike: a single accent ring vanished on a button of the same yellow. The same look in a row, a tile, a tab, a button and a dialog's list */
-    static Drawable frame(Context c) {
-        GradientDrawable outer = new GradientDrawable();
-        outer.setColor((c.getColor(R.color.bn_accent) & 0x00FFFFFF) | 0x26000000);
-        outer.setStroke(Ui.dp(c, 3), 0xFFFFFFFF);
-        outer.setCornerRadius(Ui.dp(c, 14));
-        GradientDrawable inner = new GradientDrawable();
-        inner.setStroke(Ui.dp(c, 2), 0xFF1B1208);
-        inner.setCornerRadius(Ui.dp(c, 12));
-        android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(new Drawable[] {outer, inner});
-        d.setLayerInset(1, Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3));
-        return d;
+    static final int ROW_RADIUS_DP = 14;   // plain choices with no shape of their own
+
+    /** Give the ring its own space before measuring the label. CompoundButton otherwise limits the
+     *  touch ripple to the small indicator and leaves the last letter against the end of the view. */
+    static void styleChoice(View v) {
+        if (!(v instanceof android.widget.CompoundButton) || !v.isClickable() || v.getBackground() instanceof ChoiceRipple) return;
+        Context c = v.getContext();
+        v.setDefaultFocusHighlightEnabled(false);
+        v.setBackground(new ChoiceRipple(c));
+        int gap = Ui.dp(c, 8);
+        v.setPaddingRelative(Math.max(gap, v.getPaddingStart()), Math.max(gap, v.getPaddingTop()),
+                Math.max(Ui.dp(c, 12), v.getPaddingEnd()), Math.max(gap, v.getPaddingBottom()));
+        v.setMinimumHeight(Math.max(v.getMinimumHeight(), Ui.dp(c, 44)));
+    }
+
+    static final class ChoiceRipple extends RippleDrawable {
+        ChoiceRipple(Context c) {
+            super(android.content.res.ColorStateList.valueOf(0x33A58A54), null, Ui.round(0xFFFFFFFF, Ui.dp(c, ROW_RADIUS_DP), 0, 0));
+        }
+        @Override public void setHotspotBounds(int left, int top, int right, int bottom) {}   // the whole choice
+    }
+
+    /** The press mask also defines the focus outline, including the insets on dialog buttons.
+     *  Covers and profile pictures can have only a foreground selector. Its first item is their ring. */
+    private static GradientDrawable shape(Drawable background, Drawable foreground) {
+        Drawable d = background;
+        if (d != null) d = d.getCurrent();
+        if (d instanceof InsetDrawable) d = ((InsetDrawable) d).getDrawable();
+        if (d instanceof RippleDrawable) d = ((RippleDrawable) d).findDrawableByLayerId(android.R.id.mask);
+        if (d instanceof GradientDrawable) return (GradientDrawable) d;
+        if (foreground instanceof StateListDrawable) {
+            StateListDrawable states = (StateListDrawable) foreground;
+            if (states.getStateCount() > 0 && states.getStateDrawable(0) instanceof GradientDrawable)
+                return (GradientDrawable) states.getStateDrawable(0);
+        }
+        return null;
+    }
+
+    /** Two tones keep the ring visible on yellow buttons and both page colours. The panel uses its own single stroke. */
+    private static Drawable frame(Context c, View target) {
+        return new Frame(c, target, (c.getColor(R.color.bn_accent) & 0x00FFFFFF) | 0x26000000, 0xFFFFFFFF, 3, true);
+    }
+
+    static final class Frame extends Drawable {
+        private final View target;
+        private final Drawable previous;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int fill, edge, width, inner, fallback;
+        private int alpha = 255;
+
+        Frame(Context c, View target, int fill, int edge, float strokeDp, boolean twoTone) {
+            this.target = target;
+            Drawable selector = target == null ? null : target.getForeground();
+            previous = selector instanceof StateListDrawable && !(selector instanceof FocusFrame) ? selector : null;
+            this.fill = fill;
+            this.edge = edge;
+            width = Ui.dp(c, strokeDp);
+            inner = twoTone ? Ui.dp(c, 2) : 0;
+            fallback = Ui.dp(c, ROW_RADIUS_DP);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            // A selector can replace its background while it keeps focus. Read the laid-out mask each time.
+            GradientDrawable g = target == null ? null : shape(target.getBackground(), previous);
+            Rect r = getBounds();
+            if (g != null && !g.getBounds().isEmpty() && target.getBackground() instanceof InsetDrawable) r = g.getBounds();
+            float limit = Math.min(r.width(), r.height()) * 0.5f;
+            float radius = g == null ? fallback : g.getShape() == GradientDrawable.OVAL ? limit : g.getCornerRadius();
+            radius = Math.min(radius, limit);
+            layer(canvas, r, radius, fill, 0, 0);
+            layer(canvas, r, radius, edge, 0, width);
+            if (inner > 0) layer(canvas, r, radius, 0xFF1B1208, width, inner);
+        }
+
+        private void layer(Canvas canvas, Rect r, float radius, int color, int inset, int stroke) {
+            float offset = inset + stroke * 0.5f;
+            float corner = Math.max(0, radius - offset);
+            paint.setStyle(stroke == 0 ? Paint.Style.FILL : Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setColor(color);
+            paint.setAlpha(android.graphics.Color.alpha(color) * alpha / 255);
+            canvas.drawRoundRect(r.left + offset, r.top + offset, r.right - offset, r.bottom - offset, corner, corner, paint);
+        }
+
+        @Override public void setAlpha(int a) { alpha = a; invalidateSelf(); }
+        @Override public int getAlpha() { return alpha; }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { paint.setColorFilter(f); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Whether a key is the controller's back button */
@@ -61,7 +141,7 @@ final class PadFocus {
     private static final class ActionFrame extends FocusFrame {
         private final View button;
         ActionFrame(View button) {
-            super(button, frame(button.getContext()));
+            super(button, frame(button.getContext(), button));
             this.button = button;
         }
 
@@ -85,7 +165,8 @@ final class PadFocus {
             if (now == null || now.getForeground() instanceof ActionFrame || now.isInTouchMode() && decor.getTag() != HELD || now instanceof EditText || now instanceof ListView) return;
             lit[0] = now;
             old[0] = now.getForeground();
-            now.setForeground(new FocusFrame(now, frame(now.getContext())));
+            now.setDefaultFocusHighlightEnabled(false);
+            now.setForeground(new FocusFrame(now, frame(now.getContext(), now)));
         };
         decor.getViewTreeObserver().addOnGlobalFocusChangeListener(l);
         View now = decor.findFocus();
@@ -95,6 +176,7 @@ final class PadFocus {
     /** Android creates scroll containers for dialog messages and sometimes the button bar.
      * Leave their children in the focus search, including lists, controls and editable fields. */
     private static void skipScrollContainers(View v) {
+        styleChoice(v);
         if (v instanceof android.widget.ScrollView || v instanceof android.widget.HorizontalScrollView) v.setFocusable(false);
         if (v instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) v;
@@ -128,8 +210,8 @@ final class PadFocus {
                 ListView l = alert.getListView();
                 if (l == null) return;   // only while the list has the focus: its last row kept the frame when the focus went on to a button
                 android.graphics.drawable.StateListDrawable sel = new android.graphics.drawable.StateListDrawable();
-                sel.addState(ACTIVE, frame(d.getContext()));
-                sel.addState(new int[] {android.R.attr.state_pressed}, Ui.round(0x22FFFFFF, Ui.dp(d.getContext(), 14), 0, 0));
+                sel.addState(ACTIVE, frame(d.getContext(), null));
+                sel.addState(new int[] {android.R.attr.state_pressed}, Ui.round(0x22FFFFFF, Ui.dp(d.getContext(), ROW_RADIUS_DP), 0, 0));
                 sel.addState(new int[] {}, new android.graphics.drawable.ColorDrawable(0));
                 l.setSelector(sel);
             }

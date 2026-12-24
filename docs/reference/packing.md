@@ -730,6 +730,15 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** `Updater.releases(Source)` asks each list through `UpdateCheck.busted(source.api, <System.currentTimeMillis()>)`, the URL with a fresh `_=<time>` query parameter appended at request time (`?` or `&` as the URL needs), so each check is a URL no cache has seen, and sends `Cache-Control: no-cache` and `Pragma: no-cache` (`open(..., fresh)`). The configured URL stays the plain one (docs, `update.txt`, `allowedAsset`). The APK download is unchanged: an asset's URL is new with each release and the file is checked by size and, where the API gives a digest, SHA-256. Checked by `dm/tools/tests/test_android_update.py` (`UpdateCheckJvmTest`: `busted` with and without a query, the source URL a prefix; `test_list_not_cached`).
 - **Found on:** the publication of Banana Native v0.2.3 on git.eden-emu.dev (2026-11-08); the launcher, no game. Installed apps up to v0.2.3 keep asking the plain URL: they find the next release once the cache lets it through, or by a manual install.
 
+## Launcher controls (Android)
+
+### Controller focus overlaps a choice label
+
+- **Symptom:** In Frame generation, the focus ring cuts through the last letter of Off. Round controls and inset buttons get a different outline when focused than when pressed.
+- **Cause:** A fixed corner radius and full view bounds ignored each control's press mask. Android radio buttons can end at the last glyph, leaving no room for an inside stroke.
+- **Fix:** `PadFocus.Frame` follows the current mask or foreground ring. `PadFocus.styleChoice` reserves space around interactive choices before layout. `Ui.RadioRow` stacks the choices when their measured widths exceed the available space.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game).
+
 ## Recommended settings (Android)
 
 ### Game settings shows no "Recommended for this phone" card

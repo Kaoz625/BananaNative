@@ -450,6 +450,7 @@ public final class MainActivity extends Activity {
      * only hold the page (they never take a tap) leave the focus to the tiles and rows
      */
     private static void noFocusTint(View v) {
+        PadFocus.styleChoice(v);
         v.setDefaultFocusHighlightEnabled(false);
         if (v instanceof android.widget.ScrollView || v instanceof android.widget.HorizontalScrollView) v.setFocusable(false);
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) noFocusTint(((ViewGroup) v).getChildAt(i));

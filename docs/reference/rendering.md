@@ -2176,6 +2176,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Check:** (partial) AYN Thor, Turnip v26.3.0-R6, Donkey Kong Bananza from the same save and input script, the cache emptied: the hold took 59.0 s with 4 compiles at once (what `DM_VK_PREPARE_SLOTS=4` gives on Turnip) (1,399 made; memory maps at most 11,156 of 65,530, MemAvailable at least 3.3 GiB; the device kept), then the worst frame was 386 ms and 1 pipeline was queued in play. Built from this change on the shader chain the phone's library had (`working`), not this branch's own. Ocarina of Time on Turnip at its default of 1 at once, the cache warm but its 3,518 keys from runs before a shader library update (418 changed shaders) and a host update: the hold took 204 s for 177 compiles of 0.5-1.4 s each (the driver reports a cache hit for a pipeline with any stage cached; the stage times show the stage it compiled), then the cache was saved and the game went on; two runs stopped in their hold at 90 and 200 s had saved nothing (before the save in the hold; not run again with it). Not yet run: Mario Kart World from a cold cache on Turnip, a warm start, Qualcomm's driver, Skip, other games.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#found-on-this-game) (a cold first start on Turnip).
 
+### The Android start screen covers a running game
+
+- **Symptom:** Game audio plays behind the loading screen after pipeline preparation ends. The screen eventually disappears.
+- **Cause:** GameActivity sampled only the last 2 KiB of the log once a second. A burst of messages could displace every frame marker between samples. A quiet run could then leave the cover up until the 90-second fallback.
+- **Fix:** On the first successful presentation of a game image, `vka_fps_note` sets a flag for the game process. The launcher checks `Native.hasPicture()` on its start screen timer independently of the FPS overlay and removes the cover once the pipeline hold ends. Failed presents and generated images do not set the flag.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game).
+
 ### Guest threads ran ahead while the boot hold kept the frame waiting (Android)
 
 - **Symptom:** a game whose frame loop bounds its wait for the render thread by the frame's time budget skips frames, or crashes on its first frame, after a long boot hold (`prepare: the game goes on … after <s> s`), as it does after a long first-submission prepare on the Mac (13 Sentinels: Aegis Rim: `SIGSEGV` at `main+0x309e28` after a 10 s prepare).
