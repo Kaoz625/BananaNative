@@ -65,7 +65,7 @@ A game that asks for a shader your pack lacks gets it built on the phone while y
 
 - **Update channels:** Stable (the default), Hotfix and Preview ([above](#update-channels-stable-and-hotfix)). The channel list shows what each would bring you now; a dot on Home's Settings button tells you an update waits.
 - **Saves backed up before every in-app update** ([Back up saves before updating](#back-up-saves-before-updating)); new page [Going back to an older version](Going-Back-to-an-Older-Version).
-- **Startup log off by default:** one "starting…" line until the first frame; Settings > Display > Show startup log brings the log back.
+- **Startup log off by default:** one "starting…" line until the first frame; Settings > Advanced > Show startup log brings the log back.
 - **Rename game** in a game's long-press menu on Home; Traditional Chinese for the launcher; shortcut icons use the game's cover.
 - **Fixes:** a crash on Qualcomm's driver with Classic render passes on; saves written safely before they replace the old one; one task per game; frame generation, in-game menu, controller and packing changes from this week's pull requests.
 - **Known issues:** Ocarina of Time is slow on Turnip drivers; Mario Kart World: play on Turnip.

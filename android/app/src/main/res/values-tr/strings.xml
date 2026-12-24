@@ -64,7 +64,6 @@
     <string name="game_mouse_window_ms">Sürükle ve bırak süresi %1$d ms</string>
     <string name="game_n_ms">%1$d ms</string>
     <string name="common_open_settings">Ayarları aç</string>
-    <string name="common_open_the_in_game_panel">Oyun içi paneli kumandayla aç</string>
     <string name="common_play">Oyna</string>
     <string name="game_build_while_playing">Oynarken derle</string>
     <string name="common_prepare">Kur</string>
@@ -106,7 +105,6 @@
     <string name="home_forget_the_job_or_delete">İşi unut veya dosyalarını sil</string>
     <string name="home_from_a_backup_the_current">Bir yedekten; geçerli kayıt önce yedeklenir</string>
     <string name="home_game_files">Oyun dosyaları</string>
-    <string name="home_game_resolution">Oyun çözünürlüğü</string>
     <string name="home_import_save">Kaydı içe aktar</string>
     <string name="home_keep_both">İkisini de tut</string>
     <string name="home_lossless_dll_installed">Lossless.dll kuruldu</string>
@@ -160,8 +158,21 @@
     <string name="settings_built_without_lsfg">" LSFG olmadan derlendi."</string>
     <string name="settings_can_this_phone_run_your">Bu telefon oyunlarınızı çalıştırabilir mi?</string>
     <string name="settings_checking_for_updates">Güncellemeler denetleniyor…</string>
-    <string name="settings_controller_in_game_panel">Kumanda: oyun içi panel</string>
     <string name="settings_each_game_s_page_can">Her oyunun sayfası bunları geçersiz kılabilir.</string>
+    <string name="settings_every_game">Tüm oyunlar için</string>
+    <string name="settings_app">Uygulama</string>
+    <string name="settings_touchscreen">Dokunmatik ekran</string>
+    <string name="settings_in_game_panel">Oyun içi panel</string>
+    <string name="settings_free_up_space">Yer aç</string>
+    <string name="settings_sound_built_in">Yerleşik</string>
+    <string name="settings_games_in_app">Bu uygulamadaki oyunlar</string>
+    <string name="settings_each_game_s_page_can_most">Her oyunun sayfası bunların çoğunu geçersiz kılabilir.</string>
+    <string name="settings_help_resolution">Oyunların görüntüyü çizdiği boyut; bir sonraki başlatmadan itibaren geçerlidir. Otomatik, ekranı izler.</string>
+    <string name="settings_help_upscaler">Oyun görüntüsünün ekranınıza nasıl büyütüldüğü. Her seçenek ne kadar keskin ve hızlı olduğunu söyler.</string>
+    <string name="settings_help_screen_fit">Ekranın şekli oyun görüntüsünden farklıysa: siyah çubuklarla şekli koruyun ya da ekranı dolduracak şekilde esnetin.</string>
+    <string name="settings_help_picture_size">Görüntüyü çevresi siyah olacak şekilde daha küçük gösterir. Oyun aynı çözünürlükte işlenir.</string>
+    <string name="settings_help_frame_rate_cap">Bir oyunun saniyede çalıştığı en yüksek kare sayısı. Daha düşük sınır telefonu daha serin tutar.</string>
+    <string name="settings_help_open_panel">Bir kumandanın oyun içi paneli nasıl açtığı. Dokunmatikle: sağ kenardan içeri kaydırın veya Geri.</string>
     <string name="settings_frame_generation">Kare üretimi</string>
     <string name="settings_games_start_with_this_user">Oyunlar bu kullanıcıyla başlar</string>
     <string name="settings_graphics_self_test">Grafik öz sınaması</string>
@@ -225,7 +236,7 @@
     <string name="settings_to_install_the_update_allow">Güncellemeyi kurmak için Banana Native\'in uygulama kurmasına izin verin (\"Bilinmeyen uygulamaları yükle\"), sonra geri dönün.</string>
     <string name="settings_ui_sounds">Arayüz sesleri</string>
     <string name="settings_update">Güncelle</string>
-    <string name="settings_volume_note">Tüm oyunlar ve arayüz sesleri; her oyun bunu geçersiz kılabilir.</string>
+    <string name="settings_volume_note">Oyunlar ve uygulamanın kendi sesleri</string>
     <string name="settings_what_s_new">Yenilikler</string>
     <string name="settings_while_home_shows_a_game">Ana ekranda bir oyun kurulurken veya güncellenirken</string>
     <string name="settings_update_shaders_automatically">Gölgelendiricileri otomatik güncelle</string>
@@ -250,7 +261,7 @@
     <string name="game_gpu_report_on">Ek günlükler oyunu yavaşlatabilir</string>
     <string name="game_classic_render_passes">Klasik çizim geçişleri</string>
     <string name="game_clear">Temizle</string>
-    <string name="game_controller_panel">Oyun menüsünü aç</string>
+    <string name="game_controller_panel">Oyun içi paneli aç</string>
     <string name="game_could_not_save_link_play">Link Play ayarları kaydedilemedi.</string>
     <string name="game_details">Ayrıntılar</string>
     <string name="game_don_t_show_this_again">Bunu bir daha gösterme</string>
@@ -260,7 +271,7 @@
     <string name="game_edit_the_controls_layout">Kontrol düzenini düzenle…</string>
     <string name="game_enter_text">Metin gir</string>
     <string name="game_extra_environment">Ek ortam</string>
-    <string name="game_for_this_game_only_default">Bu ayarlar yalnızca bu oyun içindir. Varsayılan, uygulamanın Ayarlar\'ını izler.</string>
+    <string name="game_for_this_game_only_default">Bu ayarlar yalnızca bu oyun içindir. Değişti işareti olmayanlar varsayılandadır.</string>
     <string name="game_frame_generation_lossless_scaling_yo">Kare üretimi (Lossless Scaling, kendi Lossless.dll dosyanız)</string>
     <string name="game_frame_generation_lsfg">Kare üretimi (LSFG)</string>
     <string name="game_fg_native">Native FG</string>
@@ -317,7 +328,7 @@
     <string name="settings_building_shaders_label">Gölgelendirici sayacı</string>
     <string name="settings_building_shaders_label_note">Oynarken eksik gölgelendiricileri oluşturan bir oyun, ekranın üstünde küçük, yarı saydam bir sayı gösterir. Telefonun soğumasını ya da daha fazla pili bekleyen bir oluşturma her zaman bildirilir. Etiketi gizlemek oluşturmayı durdurmaz.</string>
     <string name="settings_startup_log">Başlangıç günlüğünü göster</string>
-    <string name="settings_startup_log_note">Oyun ilk karesini çizene kadar siyah ekran üzerinde önyükleme günlüğünü gösterir. Çökmeler yine gösterilir ve günlük her zaman diske kaydedilir.</string>
+    <string name="settings_startup_log_note">Oyunun ilk karesine kadar siyah ekranda önyükleme günlüğü. Çökmeler her zaman gösterilir.</string>
     <string-array name="arr_layer_label">
         <item>Kapalı</item>
         <item>Yalnızca sayı</item>
@@ -352,15 +363,15 @@
     <string name="game_position_this_screen">Konum (bu ekran)</string>
     <string name="game_press_l_r">L + R\'ye bas</string>
     <string name="game_ram_saver">RAM tasarrufu</string>
-    <string name="game_ram_saver_strong">RAM tasarrufu: güçlü</string>
-    <string name="game_ram_saver_strong_off">RAM tasarrufu ile aynı</string>
-    <string name="game_ram_saver_strong_on">Daha da az RAM: en ince iki doku düzeyi atlanır (bir doku on altıda birini tutar), RAM\'in altıda biri kadar doku önbelleği, aynı anda tek arka plan işlem hattı. RAM tasarrufunu içerir; kare üretimi kendiliğinden açılmaz</string>
+    <string name="game_ram_saver_strong">Güçlü</string>
+    <string name="game_ram_saver_help">Açık: doku verisi bir dosyaya gider (GB\'larca boş yer gerekir) ve yakın dokular biraz daha yumuşak olur.\nGüçlü: dokular en ince iki düzeyini de kaybeder; belleği hâlâ yetmeyen oyunlar için.</string>
     <string name="game_recommended_for_this_phone">Bu telefon için önerilen</string>
     <string name="game_remove_picked">Seçileni kaldır…</string>
     <string name="game_remove_ticked">İşaretlileri kaldır</string>
     <string name="game_removing">Kaldırılıyor…</string>
     <string name="game_repeated_meshes_drawn_as_one">Tekrarlanan ağlar tek çizimde</string>
     <string name="game_reset">Sıfırla</string>
+    <string name="game_reset_message">Bunlar varsayılana döner: %1$s.\n\nDüğme eşleme, Gelişmiş anahtarlar ve Ek ortam olduğu gibi kalır.</string>
     <string name="game_reset_the_controls">Kontrolleri sıfırla</string>
     <string name="game_reset_to_defaults">Varsayılanlara sıfırla</string>
     <string name="game_rumble_the_game_s_vibration">Titreşim (oyunun titreşimi)</string>
@@ -381,17 +392,13 @@
     <string name="game_stop_the_game_2">Oyun durdurulsun mu?</string>
     <string name="game_switch_2_edition">Switch 2 Edition</string>
     <string name="game_target_frame_rate">Hedef kare hızı</string>
-    <string name="game_texture_data_in_a_file">Doku verisi dosyada (GB\'larca boş yer gerekir), daha küçük doku önbelleği, yakın dokular biraz daha yumuşak</string>
-    <string name="game_texture_data_in_compressed_ram">Doku verisi sıkıştırılmış RAM\'de</string>
     <string name="game_the_game_ends_unsaved_progress">Oyunda kaydetmediğiniz ilerleme kaybolur.</string>
     <string name="game_the_game_s_own">Oyunun kendi dosyası</string>
-    <string name="game_the_game_will_follow_global">Oyun genel ayarları izleyecek. Ek ortam satırları korunur.</string>
     <string name="game_the_settings_you_changed_for">Bu oyun için değiştirdiğiniz ve bu telefon için önerisi olan ayarlar öneriyi yeniden alır. Diğer ayarlarınız kalır.</string>
     <string name="game_this_game_picks_its_own">Bu oyun kendi kare hızını seçer</string>
     <string name="game_use_recommended">Önerileni kullan</string>
     <string name="game_use_the_same_internet_setting">PC ana bilgisayarıyla aynı İnternet ayarını kullanın. Bu açıkken oda kodu gerekir.</string>
     <string name="game_vibrate_on_press">Basınca titret</string>
-    <string name="game_what_the_game_s_gpu">Oyunun GPU zaman damgalarının ölçtüğü şey: bölüm başına, dinamik çözünürlüğün gerçek GPU süresini görmesini sağlar</string>
     <string name="game_window">Pencere</string>
     <string name="game_with_the_device_save">, cihaz kaydıyla birlikte</string>
     <string name="game_xbox_button_labels">Düğme düzeni</string>
@@ -487,7 +494,6 @@
     <string name="home_unsupported_game_version">Desteklenmeyen oyun sürümü</string>
     <string name="home_the_pack_cannot_start_this">Bu oyunun kurulumu oyunu başlatamıyor</string>
     <string name="home_n_nprepare_again_rewrites_the">"\n\nGüncelle, oyunun kodunu oyun dosyalarınızdan yeniden yapar (birkaç dakika; gölgelendiriciler korunur)."</string>
-    <string name="home_overlay">Bindirme</string>
     <string name="home_frame_generation">Kare üretimi</string>
     <string name="home_no_log_yet">Henüz günlük yok.</string>
     <string name="home_no_log_of_this_game">Bu oyunun henüz günlüğü yok.</string>
@@ -529,7 +535,7 @@
     <string name="prepare_delete_the_prepared_pack">Oyun kurulumu silinsin mi?</string>
     <string name="prepare_delete_working_files_2">Çalışma dosyaları silinsin mi?</string>
     <string name="prepare_delete">Sil</string>
-    <string name="settings_about_games">Bu uygulamadaki oyunlar:%1$s\n\nseedds\'in nxnative\'ine dayanır. LSFG, Eden\'den (GPL-3.0).</string>
+    <string name="settings_credits">seedds\'in nxnative\'ine dayanır. LSFG, Eden\'den (GPL-3.0).</string>
     <string name="home_the_save_at">Kayıt: %1$s</string>
     <string name="home_copied_into_the_app">Uygulamaya kopyalandı: %1$s</string>
     <string name="home_game_now_uses">%1$s artık şunu kullanıyor: %2$s.</string>
@@ -814,7 +820,7 @@
     <string name="game_all_grass_and_foliage">Tüm çimen ve yapraklar</string>
     <string name="game_less_grass_and_foliage_less">Daha az çimen ve yaprak, daha az GPU işi</string>
     <string name="game_needs_prepare_again_patches_the">Oyunun güncellenmesi gerekir (Dosyalar ve kurulum › Güncelle)</string>
-    <string name="common_search_every_switch_each_starts">Tüm anahtarlarda ara; her biri Otomatik ile başlar</string>
+    <string name="common_every_switch_by_area">Tüm anahtarlar, alanlara göre</string>
     <string name="game_needs_prepare_again_makes_this">Güncelleme gerekir: bu 3B sahne boyutu oyun dosyalarınızdan oluşturulur (Dosyalar ve kurulum › Güncelle)</string>
     <string name="settings_your_sound">Sesiniz</string>
     <string name="home_release_app_only">" · yalnızca sürüm uygulaması"</string>
@@ -1102,7 +1108,6 @@
     <string name="game_needs_prepare_again_tail">" · güncelleme gerekiyor"</string>
     <string name="game_drs_between">Pencerenin %1$s ila 100%% oranı arasında</string>
     <string name="game_low_performance_here">" (burada düşük performans)"</string>
-    <string name="game_as_in_settings">Varsayılan (%1$s)</string>
     <string name="game_default_settings_value">Varsayılan (Ayarlar: %1$s)</string>
     <string name="game_game_default_dot">Oyun varsayılanı · %1$s</string>
     <string name="game_recommended_value">Önerilen (%1$s)</string>
@@ -1178,7 +1183,6 @@
     <string name="err_game_has_no_romfs">%1$s içinde RomFS olan bir %2$s yok (kurulum %3$s sürümü içindir).</string>
     <string name="err_no_romfs_in">%1$s içinde RomFS yok (aranan: %2$s, romfs/ ve updates/&lt;version&gt;/romfs).</string>
     <string name="game_put_dll_in_documents">. Documents/Emulation/bios veya Switch2 içine koyun ya da seçin.</string>
-    <string name="game_by_touch_swipe_or_back">. Dokunmatikle: sağ kenardan içeri kaydırın veya Geri</string>
     <string name="prepare_copying_progress">%1$s kopyalanıyor: %2$s / %3$s GiB (%4$d %%)\n%5$s\n\nUygulamayı açık tutun. Kopya uygulamanın kendi depolamasına gider, bu yüzden Tüm dosyalara erişim gerekmez.</string>
     <string name="game_turnip_slow_note">Turnip sürücüleri bu oyunu yavaş çalıştırır (düşük performans). 891.14 gibi bir Qualcomm sürücüsü veya Sistem daha hızlıdır.</string>
     <string name="game_aspect_variant_waits">Yerel %1$s, kod güncellemesiyle gelir.</string>
@@ -1586,8 +1590,6 @@
     <string name="game_overlay_simple">Kısa: yalnızca kare hızı ve sıcaklık</string>
     <string name="game_overlay_simple_value">Açık, kısa</string>
     <string name="settings_group_general">Genel</string>
-    <string name="settings_group_defaults">Oyun varsayılanları</string>
-    <string name="settings_group_controllers">Kumandalar</string>
     <string name="settings_group_playing">Oynarken</string>
     <string name="settings_group_updates">Uygulama güncellemeleri</string>
     <string name="settings_group_help">Yardım ve hakkında</string>

@@ -25,7 +25,7 @@ class Navigation(unittest.TestCase):
     def test_home_signature(self):   # what a game reads when it runs does not build Home again; the order, layout, names and edition do
         p = (SRC / 'Prefs.java').read_text(encoding='utf-8')
         off = re.search(r'GAME_SETTINGS = \{(.*?)\};', p, re.S)[1] + re.search(r'addAll\(NOT_ON_HOME, (.*?)\);', p)[1]
-        for k in ('fps_cap', 'gpu_driver', 'hold60', 'volume'): self.assertIn(f'"{k}"', off)
+        for k in ('fps_cap', 'gpu_driver', 'hold60', 'app_volume', 'lang', 'motion_pct'): self.assertIn(f'"{k}"', off)
         for k in ('home_sort', 'game_order', 'edition_program1', 'env', 'layer_build', 'show_experimental'): self.assertNotIn(f'"{k}"', off)
 
     def test_buttons_under_the_row(self):   # Down goes to Play, Up to the selected game, and sideways never to another game
@@ -87,10 +87,24 @@ class Navigation(unittest.TestCase):
         self.assertIn('smoothScrollBy', body(pad, '    private static boolean pageText('))
         self.assertIn('scroll.setFocusable(false)', (SRC / 'SidePanel.java').read_text(encoding='utf-8'))
 
+    def test_choice_frames_on_pages_dialogs_and_in_game(self):
+        focus = (SRC / 'PadFocus.java').read_text(encoding='utf-8')
+        panel = (SRC / 'SidePanel.java').read_text(encoding='utf-8')
+        self.assertIn('PadFocus.styleChoice(v)', body(self.main, '    private static void noFocusTint('))
+        self.assertIn('styleChoice(v)', body(focus, '    private static void skipScrollContainers('))
+        self.assertIn('PadFocus.styleChoice(v)', body(panel, '    private static void look('))
+        self.assertIn('setPaddingRelative(', body(focus, '    static void styleChoice('))
+        self.assertIn('android.R.id.mask', body(focus, '    private static GradientDrawable shape('))
+        self.assertIn('new PadFocus.Frame(', body(panel, '    private void frame('))
+        for name in ('Lsfg', 'GameUpscaler', 'SidePanel', 'TouchControls'):
+            source = (SRC / (name + '.java')).read_text(encoding='utf-8')
+            self.assertIn('new Ui.RadioRow(', source, name)
+            self.assertNotIn('setOrientation(RadioGroup.HORIZONTAL)', source, name)
+
     def test_levels(self):
         self.assertIn('!paneLeave()) onBackPressed()', self.main, 'B leaves the rows for the list before it leaves the page')
         self.assertIn('a.paneEnter(v, i2 == sel)', (SRC / 'GameSettings.java').read_text(encoding='utf-8'))
-        self.assertIn('paneEnter(v, i == settingsGroup)', self.main)
+        self.assertIn('paneEnter(v, s == settingsShown)', self.main)
         for opens, closes in (('    void openAdvanced(', '    private void closeAdvanced('), ('    void usersEdit(', '    void usersBack(')):
             i, j = self.main.index(opens), self.main.index(closes)
             self.assertIn('placePush();', self.main[i:j])

@@ -330,6 +330,39 @@ final class Ui {
         return v;
     }
 
+    /** The header of rows that fold away: its label, "Show 12" or "Hide", and a chevron. The whole line is the touch target */
+    static final class Fold {
+        final LinearLayout head;
+        final TextView act;
+        private final String label;
+        private final ImageView chevron;
+
+        Fold(Context c, String label, View.OnClickListener l) {
+            this.label = label;
+            head = row(c);
+            head.setMinimumHeight(dp(c, 44));
+            head.setBackground(ripple(c, round(Color.TRANSPARENT, dp(c, 12), 0, 0)));
+            head.addView(section(c, label), weight());
+            act = text(c, "", 13, R.color.bn_accent, 700);
+            act.setPadding(dp(c, 8), 0, dp(c, 4), 0);
+            head.addView(act);
+            chevron = new ImageView(c);
+            chevron.setImageDrawable(icon(c, R.drawable.ic_chevron, R.color.bn_accent));
+            chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            head.addView(chevron, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
+            head.setClickable(true);
+            head.setFocusable(true);
+            head.setOnClickListener(l);
+        }
+
+        /** What the header says for its count rows */
+        void show(boolean open, int count) {
+            act.setText(open ? Tx.s(R.string.common_hide) : Tx.s(R.string.game_show_n, count));
+            chevron.setRotation(open ? -90 : 90);
+            head.setContentDescription(label + ": " + act.getText());
+        }
+    }
+
     // ---- Pages ----
 
     /**
@@ -660,6 +693,7 @@ final class Ui {
             lp.topMargin = dp(c, 3);
             col.addView(tags, lp);
             note = small(c, "");
+            note.setTextSize(12);
             note.setMaxLines(8);
             note.setEllipsize(TextUtils.TruncateAt.END);
             note.setVisibility(View.GONE);   // shown by note(…)
@@ -754,6 +788,25 @@ final class Ui {
             tile.setTextSize(14);
             title.setTextSize(14);
             return this;
+        }
+    }
+
+    /** Side by side when all the labels and their focus margins fit. Recheck on resize and when text grows. */
+    static final class RadioRow extends android.widget.RadioGroup {
+        RadioRow(Context c) { super(c); setOrientation(HORIZONTAL); }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            boolean bounded = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED;
+            for (int i = 0; i < getChildCount() && bounded && room >= 0; i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+                LayoutParams lp = (LayoutParams) child.getLayoutParams();
+                room -= child.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+            }
+            setOrientation(bounded && room < 0 ? VERTICAL : HORIZONTAL);
+            super.onMeasure(widthSpec, heightSpec);
         }
     }
 
@@ -898,6 +951,20 @@ final class Ui {
 
     /** A dialog whose content scrolls (a short screen, the folded phone, landscape): every custom dialog view goes through here */
     static AlertDialog.Builder sheet(Activity a, CharSequence title, View content) { return new PadFocus.Builder(a).setTitle(title).setView(scrolled(a, content)); }
+
+    /** A choice dialog that says under its title what the setting does (about; null: the title alone), so the setting's row can stay at its name and its value */
+    static AlertDialog.Builder choice(Activity a, CharSequence title, CharSequence about) {
+        AlertDialog.Builder b = new PadFocus.Builder(a);
+        if (about == null || about.length() == 0) return b.setTitle(title);
+        LinearLayout top = new LinearLayout(a);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(a, DIALOG_EDGE), dp(a, 20), dp(a, DIALOG_EDGE), dp(a, 4));
+        TextView t = text(a, title, 20, R.color.bn_text, 700);
+        t.setAccessibilityHeading(true);
+        top.addView(t);
+        add(top, small(a, about), 6);
+        return b.setCustomTitle(top);
+    }
 
     /** The same under a game: its cover beside the title and one line on what this is about */
     static AlertDialog.Builder sheet(Activity a, View cover, CharSequence title, CharSequence sub, View content) {

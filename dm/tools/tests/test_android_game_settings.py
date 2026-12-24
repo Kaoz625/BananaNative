@@ -40,8 +40,9 @@ class GameSettingsPage(unittest.TestCase):
                      'driver(a, g, again)', 'gpuTiming(a, g, again)', 'language(a, g, again)', 'xbox(a, g, again)', 'PadMapUi.forGame(a, g, again)', 'env(a, g, again)',
                      'Prefs.resetGame(a, id)', 'Prefs.backToRecommended(a, id)'):
             self.assertIn(call, self.gs, f'{call}: its row is gone')
-        for setter in ('fullVegetation', 'skipLayers', 'hold60', 'decouple', 'instancedDraws', 'classicPasses', 'keepGpuUp', 'psoAsync', 'ramSaver', 'pinThreads'):
+        for setter in ('fullVegetation', 'skipLayers', 'hold60', 'decouple', 'instancedDraws', 'classicPasses', 'keepGpuUp', 'psoAsync', 'pinThreads'):
             self.assertIn(f'Prefs.{setter}(a, id, on)', self.gs, f'{setter}: its switch is gone')
+        self.assertIn('Prefs.ramSaverLevel(a, id, w)', self.gs, 'RAM saver: one row, Off / On / Strong')
         self.assertIn('Prefs.rumbleOwn(a, id, ', self.gs)
         self.assertIn('Prefs.pauseOnReturnOwn(a, id, ', self.gs)   # Settings' default first, then the game's own
         self.assertIn('Prefs.gameOption(a, id, opt.env, checked)', self.gs, "the profile's options")
@@ -53,7 +54,7 @@ class GameSettingsPage(unittest.TestCase):
         act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
         self.assertIn('if (Prefs.keepGpuUp(this, id)) env.add("DM_VK_ADPF_SPAN_ANY=1");', act, 'only the switch on passes the env line')
         self.assertNotIn('DM_VK_ADPF_SPAN=', act, 'the launcher never sets the share itself')
-        self.assertRegex(self.gs, r'advanced\.add\(track\(recRows, Recommend\.KEEP_GPU, new Ui\.Setting\(a, "[^"]+", "Keep GPU clock up", null\)\.toggle\(a, Prefs\.keepGpuUp\(a, id\)', 'a row under Advanced on the Speed tab, with its Recommended tag')
+        self.assertRegex(self.gs, r'advanced\.add\(own\.add\(track\(recRows, Recommend\.KEEP_GPU, new Ui\.Setting\(a, "[^"]+", "Keep GPU clock up", null\)\.toggle\(a, Prefs\.keepGpuUp\(a, id\)', 'a row under Advanced on the Speed tab, with its Recommended tag')
         self.assertIn('the phone runs warmer', self.gs, 'the row says the cost')
 
     def test_short_titles(self):
@@ -68,7 +69,7 @@ class GameSettingsPage(unittest.TestCase):
             self.assertIn(f'"{key}", ', self.gs); self.assertIn(f'"{label}")', self.gs)
         self.assertIn('new Ui.Segmented(a, new String[] {"Recommended", "Custom"}', self.gs)
         self.assertIn('screenWidthDp >= 600', self.gs, 'a wide window gets the left column')
-        self.assertIn('Ui.navItem(a, e, labels[k]', self.gs, 'the left column lists the tabs'); self.assertIn('column(a, content, all, reset)', self.gs)
+        self.assertIn('Ui.navItem(a, e, labels[k]', self.gs, 'the left column lists the tabs'); self.assertIn('column(a, content, all, reset[0])', self.gs)
         self.assertNotIn('Ui.sheet(a, "Game settings', self.gs, 'a page, not a dialog')
 
     def test_ui_helpers(self):
