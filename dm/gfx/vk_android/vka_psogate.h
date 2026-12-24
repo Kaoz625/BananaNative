@@ -30,6 +30,15 @@ enum { VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once
        VKPG_MAPS_PER = 10000,       // ... and the maps one more compile may take below it (three long Turnip compiles took ~14,000 each outside the guest block)
        VKPG_SPEC_PCT = 50 };        // a speculative compile (prewarm, optimizer) starts only under this share of vm.max_map_count (vkpg_spec_ok)
 
+// A prewarm compile needs its own share above the reserve, including the first.
+// Unknown MemAvailable keeps the normal gate. Zero reserve disables this extra bound.
+static inline int vkpg_prewarm_slots(uint64_t available, unsigned reserve, int slots) {
+    if (!available || !reserve) return slots;
+    if (available <= reserve) return 0;
+    uint64_t room = (available - reserve) / VKPG_MEM_PER_MB;
+    return room < (unsigned)slots ? (int)room : slots;
+}
+
 // Compiles that may run at once: at least 1 (the frame's pipelines must go on), at most cap; avail_mb 0 = MemAvailable not known, maps_max <= 0 or maps < 0 = the maps
 // not known: that bound is not applied
 static inline int vkpg_slots(uint64_t avail_mb, long maps, long maps_max, int cap) {

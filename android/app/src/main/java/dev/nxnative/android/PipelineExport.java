@@ -43,7 +43,7 @@ final class PipelineExport {
             try (BufferedReader in = Files.newBufferedReader(journal.toPath(), StandardCharsets.US_ASCII)) {
                 Map<String, String> rows = null;
                 for (String line; (line = in.readLine()) != null;) {
-                    if (line.startsWith("BNP1")) {
+                    if (line.startsWith("BNP")) {
                         rows = header(line, id) ? builds.computeIfAbsent(line, key -> new LinkedHashMap<>()) : null;
                     } else if (rows != null && line.length() <= 512 && DRAW.matcher(line).matches()) {
                         String[] cols = line.split("\t");

@@ -100,6 +100,10 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    CHECK(vkpg_prewarm_slots(0, 2048, 4) == 4 && vkpg_prewarm_slots(1000, 0, 4) == 4, "unknown or disabled");
+    CHECK(!vkpg_prewarm_slots(1800, 2048, 4) && !vkpg_prewarm_slots(2559, 2048, 4), "even the first worker needs room");
+    CHECK(vkpg_prewarm_slots(2560, 2048, 4) == 1 && vkpg_prewarm_slots(3584, 2048, 4) == 3, "one share per worker");
+    CHECK(vkpg_prewarm_slots(8192, 2048, 1) == 1 && vkpg_prewarm_slots(4500, 4096, 4) == 0, "driver cap and custom reserve");
     CHECK(vkpg_reuse_window(1536, 0, 1, 1, 1, 1) == 4, "recent repeat with measured small growth");
     CHECK(!vkpg_reuse_window(1535, 0, 1, 1, 1, 1), "emergency pressure drops every extension");
     CHECK(!vkpg_reuse_window(1800, 1, 1, 1, 1, 1), "previous large allocation overrides new sample");

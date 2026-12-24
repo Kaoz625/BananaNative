@@ -908,9 +908,7 @@ def static_graphics(g):
                 if len(seen) == 32: return
 
 
-def graphics_seed(g):
-    # Two little-endian shader keys followed by the sample count and coverage bit.
-    # Byte strings keep the catalog small and avoid hundreds of thousands of C initializers.
+def graphics_costs(g):
     costs = {}
     measured = g.table('vk_graphics_costs.tsv')
     if measured.is_file():
@@ -918,6 +916,11 @@ def graphics_seed(g):
             if line and not line.startswith('#'):
                 vs, fs, ms = line.split()
                 costs[vs, fs] = float(ms)
+    return costs
+
+
+def graphics_seed(g):
+    costs = graphics_costs(g)
     p = g.table('vk_prewarm_graphics.tsv')
     rows = []
     if p.is_file():
@@ -980,9 +983,9 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
     if recipes.is_file():
         sys.path.insert(0, str(HERE.parent / 'tools'))
         import vk_prewarm
-        modules, data = vk_prewarm.recipe_list(g, recipes)
+        modules, data = vk_prewarm.recipe_list(g, recipes, pair_costs=graphics_costs(g))
         if not catalog:
-            L += [RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
+            L += [vk_prewarm.recipe_checks(), RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
                   '#define dm_vk_recipe_module_count (sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0])',
                   '#define dm_vk_recipes_len (sizeof dm_vk_recipes)']
         L += ['// Build-specific Vulkan recipes. See the profile table and android/NOTICE.md for provenance.',

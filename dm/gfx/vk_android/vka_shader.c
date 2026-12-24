@@ -1160,7 +1160,17 @@ vka_shader *vka_shader_by_key(uint64_t key) {
     }
     return ok ? vka_shader_make(&g_lib, key) : NULL;
 }
-int vka_shader_lib_has(uint64_t key) { int ok = lib_ready(); return ok && (vka_shlib_find(&g_lib, key) || mod_find(key) || sibling_find(key)); }
+int vka_shader_lib_stage(uint64_t key) {
+    if (!lib_ready()) return -1;
+    const dmsh_vk_entry *e = vka_shlib_find(&g_lib, key);
+    if (!e) e = mod_find(key);
+    if (!e) {
+        const vka_shlib *lib = sibling_find(key);
+        if (lib) e = vka_shlib_find(lib, key);
+    }
+    return e ? (int)e->stage : -1;
+}
+int vka_shader_lib_has(uint64_t key) { return vka_shader_lib_stage(key) >= 0; }
 // key names no shader this run can make: a library is there and neither it nor its module and sibling libraries have key, and key is no compute or vertex form of a
 // task / mesh shader drawn through compute. With no library (g_lib_empty) every shader comes from the run-time layer, which may still gain it: never absent then.
 // The prewarm threads ask before vka_shader_by_key, so a record of an earlier game or shader library version is dropped with a line saying so, instead of make_new's

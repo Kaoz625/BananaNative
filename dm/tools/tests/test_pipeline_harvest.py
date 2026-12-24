@@ -46,8 +46,28 @@ class Contributions(unittest.TestCase):
         self.assertIsNone(harvest.merge(self.p, 'v1', rows, 16000, 10))
         self.assertEqual(len(vk.parse(vk.recipe_list(self.p, path)[1])[2]), 2)
 
+    def test_cost_order_only_in_the_runtime_seed(self):
+        path = self.d / 'vk_prewarm.tsv'
+        for wait, color in [(18000, 37), (90000, 44), (18000, 50)]:
+            self.f.write_text(HEADER + row(wait, color))
+            rows = {k: v for _, k, v in harvest.observations(self.f)}
+            harvest.write(self.p, harvest.merge(self.p, 'v1', rows, 16000, 10), path)
+
+        def colors(**options):
+            data = vk.recipe_list(self.p, path, **options)[1]
+            return [r[vk.REC.size] for r, kind in vk.parse(data)[2]]
+
+        self.assertEqual(colors(), [37, 44, 50])
+        self.assertEqual(colors(pair_costs={}), [44, 37, 50])
+        source = path.read_text()
+        path.write_text(source.replace('\twait_us=18000', '', 1))
+        self.assertEqual(colors(pair_costs={(VS, FS): 120}), [37, 44, 50])
+        path.write_text(source.replace('wait_us=18000', 'wait_us=4294967296'))
+        with self.assertRaisesRegex(ValueError, 'invalid draw wait'):
+            colors()
+
     def test_invalid_or_unrepresentable(self):
-        for text in [row(), HEADER.replace('3710792d', '00000000') + row(),
+        for text in [row(), HEADER.replace("BNP1", "BNP2") + row(), HEADER.replace('3710792d', '00000000') + row(),
                      HEADER + row().strip() + '\tPRIVATE', HEADER + row().replace(VS, '../')]:
             self.f.write_text(text)
             with self.assertRaises(ValueError):
@@ -94,6 +114,7 @@ public class Export {
         subprocess.run(['javac', '-d', str(self.d), str(java), str(test)], check=True)
         (self.d / 'pipeline-draws.tsv.prev').write_text(HEADER + row(78000))
         (self.d / 'pipeline-draws.tsv').write_text(HEADER + row() + 'PRIVATE\n' +
+            HEADER.replace("BNP1", "BNP2") + row(120000) +
             HEADER.replace(TITLE, '0' * 16) + row(90000) + HEADER + row().strip() + '\tPRIVATE\n')
         result = subprocess.check_output(['java', '-cp', str(self.d), 'dev.nxnative.android.Export', str(self.d), TITLE])
         self.assertEqual(result.strip(), b'1')

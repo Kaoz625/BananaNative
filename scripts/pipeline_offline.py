@@ -59,8 +59,11 @@ def examples(g):
     for row in lines(path):
         if row[0] == 'state':
             states[row[1]] = vk.recipe_state(row[2:])
-        elif row[0] == 'draw' and len(row) == 4:
-            samples.append((tuple(row[2:]), states[row[1]]))
+        elif row[0] == 'draw':
+            if row[-1].startswith('wait_us='):
+                row.pop()
+            if len(row) == 4:
+                samples.append((tuple(row[2:]), states[row[1]]))
     if not samples:
         raise ValueError('no build-specific draws for prediction')
     return {body: number for number, body in states.items()}, samples

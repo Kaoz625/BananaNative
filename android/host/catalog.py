@@ -54,7 +54,8 @@ def generate(ids, out):
     # Keep build gates and recipe sizes with their seed. A selected pointer loses the array's sizeof.
     recipes = ['dm_vk_recipes[]' in seed for seed in unique]
     if any(recipes):
-        seed_data += [game.RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1']
+        import vk_prewarm
+        seed_data += [vk_prewarm.recipe_checks(), game.RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1']
     for i, seed in enumerate(unique):
         seed_data.append(seed.replace('dm_vk_', f'dm_seed_{i}_'))
     for i, seed in enumerate(seeds):

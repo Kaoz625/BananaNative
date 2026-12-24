@@ -27,6 +27,10 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+# BNP1 and recipe v1 specify the same draw semantics, independently of shader library revisions.
+RECIPE_VERSION = 1
+RECIPE_HEADER = f'recipe\t{RECIPE_VERSION}'
+RECIPE_LAYOUT = 0x3710792d
 MAGIC1, MAGIC2 = b'NXVKPW1\0', b'NXVKPW2\0'
 HDR1, HDR2 = struct.Struct('<8sII'), struct.Struct('<8sIIII')   # pwhdr, pwhdr2
 REC = struct.Struct('<BBBBI5Q')                                  # pwrec: kind, bad, inst[2], klen, key[5]
@@ -155,6 +159,17 @@ STATE_FIELDS = {
 for attachment in range(8):
     for index, field in enumerate(('en', 'src', 'dst', 'op', 'srca', 'dsta', 'opa', 'mask')):
         STATE_FIELDS[f'att{attachment}.{field}'] = (144 + attachment * 8 + index, 'B')
+
+
+def recipe_checks():
+    """Compile the Python codec's assumptions against the actual Android headers."""
+    checks = ['#ifdef VKA_RECIPE_VERSION',
+              f'_Static_assert(VKA_RECIPE_VERSION == {RECIPE_VERSION} && sizeof(vka_gkey) == 992 && sizeof(pwrec) == {REC.size}, "pipeline recipe version or size");']
+    for name, (offset, fmt) in STATE_FIELDS.items():
+        field = re.sub(r'^(cfmt|att|tex_u)([0-9]+)', r'\1[\2]', name)
+        checks.append(f'_Static_assert(offsetof(vka_gkey, {field}) == {offset} && '
+                      f'sizeof(((vka_gkey *)0)->{field}) == {struct.calcsize("<" + fmt)}, "pipeline recipe {name}");')
+    return '\n'.join(checks + ['#endif'])
 
 
 def graphics_costs(logs):
@@ -289,7 +304,7 @@ def capture_group(profile, version, captures, min_ms):
     def measured():
         for data, costs in captures:
             size, layout, records = parse(data)
-            if (size, layout) != (992, 0x3710792d):
+            if (size, layout) != (992, RECIPE_LAYOUT):
                 raise Error('unsupported Vulkan key layout')
             for rec, kind in records:
                 if not kind:
@@ -302,7 +317,7 @@ def capture_group(profile, version, captures, min_ms):
     stages = recipe_keys(profile.table('shader_map.tsv'))
     lines = ['# Android Vulkan draws with measured frame-path links.',
              '# State, vertex and pixel keys in capture order.',
-             '\t'.join(['build', version, *ids])]
+             RECIPE_HEADER, '\t'.join(['build', version, *ids])]
     states, accepted = {}, {}
     for rec, costs in measured():
         if rec in accepted:
@@ -335,12 +350,18 @@ def capture_group(profile, version, captures, min_ms):
     return '\n'.join(lines) + '\n', b''.join(accepted)
 
 
-def recipe_list(profile, path):
+def recipe_list(profile, path, *, pair_costs=None):
     """Compile the reviewable build-specific recipes, checking shader keys and stages."""
     keys = recipe_keys(profile.table('shader_map.tsv'))
     states, records, modules = {}, {}, {}
+    versioned = False
     for i, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
         if not line or line.startswith('#'):
+            continue
+        if not versioned:
+            if line != RECIPE_HEADER:
+                raise ValueError(f'{path}:{i}: expected recipe version {RECIPE_VERSION}')
+            versioned = True
             continue
         kind, *args = line.split('\t')
         try:
@@ -357,6 +378,12 @@ def recipe_list(profile, path):
             if kind == 'state' and args[0] not in states:
                 states[args[0]] = recipe_state(args[1:])
                 continue
+            wait = None
+            if kind == 'draw' and args and args[-1].startswith('wait_us='):
+                value = args.pop()[8:]
+                if not re.fullmatch('[0-9]{1,10}', value) or int(value) >= 2**32:
+                    raise ValueError('invalid draw wait')
+                wait = int(value)
             if kind == 'compute' and len(args) == 1:
                 stages, body = ['compute'], b''
             elif kind == 'draw' and len(args) in (3, 4):
@@ -368,12 +395,21 @@ def recipe_list(profile, path):
                 raise ValueError('shader stage mismatch')
             slots = [int(k, 16) for k in args] + [0] * (5 - len(args))
             record = REC.pack(int(kind == 'compute'), 0, 0, 0, len(body), *slots)
-            records[record + body + bytes(-len(body) % 8)] = None
+            record += body + bytes(-len(body) % 8)
+            if wait is None and pair_costs and kind == 'draw':
+                wait = 1000 * pair_costs.get(tuple(args[:2]), 0)
+            records[record] = max(records.get(record, 0), wait or 0)
         except (ValueError, KeyError, IndexError, struct.error) as e:
             raise ValueError(f'{path}:{i}: invalid pipeline recipe: {e}') from e
     if not modules or not records:
         raise ValueError(f'{path}: expected a build and pipeline recipes')
-    return modules, HDR2.pack(MAGIC2, 992, len(records), 0x3710792d, 0) + b''.join(records)
+    # Only the runtime seed requests scheduling. Preserve capture order for imports
+    # and holdouts, and leave compute positions and equal-cost draws stable.
+    ordered = records
+    if pair_costs is not None:
+        draws = iter(sorted((r for r in records if r[0] == 0), key=records.get, reverse=True))
+        ordered = (next(draws) if r[0] == 0 else r for r in records)
+    return modules, HDR2.pack(MAGIC2, 992, len(records), RECIPE_LAYOUT, 0) + b''.join(ordered)
 
 
 def show(name, data):

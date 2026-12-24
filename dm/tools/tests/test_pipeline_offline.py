@@ -47,7 +47,7 @@ class Offline(unittest.TestCase):
             offline.generate(self.g, self.out, 0, 0)
 
     def test_opt_in_and_disagreement(self):
-        text = ('build\tv1\tmain=' + 'a' * 32 + '\nstate\t1\tsamples=1\ttopo=3\n'
+        text = ('recipe\t1\nbuild\tv1\tmain=' + 'a' * 32 + '\nstate\t1\tsamples=1\ttopo=3\n'
                 'state\t2\tsamples=1\ttopo=3\tdepth_clamp=1\n')
         text += ''.join(f'draw\t1\t{self.vs}\t{k}\n' for k in self.fs[:3])
         self.g.table('vk_prewarm.tsv').write_text(text)

@@ -30,9 +30,9 @@ def observations(path):
             if line.startswith('#') or not line.strip():
                 continue
             fields = line.rstrip('\r\n').split('\t')
-            if fields[0] == 'BNP1' and len(fields) >= 4:
+            if fields[0] == f'BNP{vk.RECIPE_VERSION}' and len(fields) >= 4:
                 _, title, layout, *ids = fields
-                if not re.fullmatch('[0-9A-F]{16}', title) or layout != '3710792d':
+                if not re.fullmatch('[0-9A-F]{16}', title) or layout != f'{vk.RECIPE_LAYOUT:08x}':
                     raise ValueError(f'{path}:{i}: unsupported title or layout')
                 if not all(re.fullmatch(r'(?:main|sdk|subsdk[0-9]{1,2}|rtld)=[a-f0-9]{32}', m) for m in ids):
                     raise ValueError(f'{path}:{i}: invalid module')
@@ -106,7 +106,7 @@ def merge(profile, version, rows, minimum, limit):
         return None
     if not text:
         ids = [f'{k}={v}' for k, v in profile.builds()[version].items() if k != 'display']
-        text = '\t'.join(['build', version, *ids]) + '\n'
+        text = vk.RECIPE_HEADER + '\n' + '\t'.join(['build', version, *ids]) + '\n'
     lines = [text.rstrip(), '# Measured Android pipeline requests, in descending order of observed wait.']
     numbers = set(states.values())
     for vs, fs, body, fields, _ in accepted:
@@ -117,7 +117,7 @@ def merge(profile, version, rows, minimum, limit):
             numbers.add(number)
             states[body] = number
             lines.append('\t'.join(['state', number, *fields]))
-        lines.append('\t'.join(['draw', states[body], vs, fs]))
+        lines.append('\t'.join(['draw', states[body], vs, fs, f'wait_us={rows[vs, fs, body][0]}']))
     return '\n'.join(lines) + '\n', old + b''.join(r[-1] for r in accepted), len(accepted)
 
 

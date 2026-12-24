@@ -45,6 +45,8 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 **Android prewarm (v983040, 2026-12-24, open).** Turnip captures supplied 312 additional [draw recipes](vk_prewarm.tsv), bringing the total to 1,427. Each measured build and wait took at least 16 ms. The R4 run supplied 121 of these draws. After frame 27,697 through frame 78,318, pipeline creation accounted for more than half of 47 of the 54 logged stalls lasting at least 100 ms. At frame 75,203 it took 1,451.4 of 1,543.6 ms. The extractor matched all 163 draws previously identified by hand in this run. Startup and gameplay impact remain unmeasured.
 
+**Recipe scheduling (1.9.0, open, 2026-12-24).** All 1,490 recipes matched vertex and pixel stages in the three device libraries `20511c5d0b50`, `219ff353e754` and `db0c05d8eb34` with ABI `33cfc5a2bc13`. The table retains exact wait times for 653 draws. In a profile-only replay of 1,790 Turnip R4 observations, the first 256 slots matched 180 exact draws after ordering, previously 88. They accounted for 21.58 s of recorded waits, previously zero. At 512 slots the counts were 388 and 146, accounting for 35.86 s and 1 ms. All slots matched 826 either way. These timings also informed the order. The next 483 distinct observations in the same race included 200 new stalls of at least 16 ms. None of those costly draws had an exact earlier recipe. Replay measures coverage only. Startup memory and frame times with the new gate require a fresh run.
+
 **Offline coverage (1.9.0, open, 2026-12-24).** From frames 78,319 to 101,934 the R4 run logged 30 frames lasting at least 100 ms. Pipeline creation accounted for more than half of 28. Frame 97,131 spent 443.8 of 473.3 ms creating three pipelines.
 
 [Offline extraction](../README.md#offline-pipeline-candidates) found 9,593 shader pairs and 729 compute keys. All 63 newly expensive pairs were already listed for graphics library preparation. Only the measured draws were appended, bringing the profile to 1,490.
@@ -389,6 +391,8 @@ In the order they block. Line numbers are those of `dm/gfx/vk_android/vka_tex.c`
 On the Thor, the full v983040 NX split took 3,005 s for 206,332 files. The targeted scan read [106 files](shader_files.tsv) in 32 s and reproduced all four tables for 11,607 shaders. The [optional keys](shader_optional.tsv) identify the corresponding registered builds so that the scan can distinguish the three absent v0 keys.
 
 ## Found on this game
+
+- [Prewarm memory reserve](../../../docs/reference/memory.md#prewarm-workers-can-compile-below-the-memory-reserve-android) (1.9.0, on-device race retest open).
 
 - [Second-screen launcher restarts under memory pressure](../../../docs/reference/memory.md#a-launcher-on-a-two-screen-phones-other-display-takes-the-games-place-android) (AYN Thor, Auto trigger revised, race retest pending).
 

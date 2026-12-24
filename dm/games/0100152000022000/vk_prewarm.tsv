@@ -1,6 +1,7 @@
 # Android Turnip 27.0.0, shader pairs with a frame-path link of at least 16 ms.
 # Android Vulkan draws with measured frame-path links.
 # State, vertex and pixel keys in capture order.
+recipe	1
 build	v1507328	main=158c0c7399aabd7bf83795c2ef3484c7	subsdk0=d9de423efc1512328c3c05378c7cb031	sdk=ba520906609c503227871a314a94fb5f
 state	1	dfmt=124	samples=1	topo=3	depth_clamp=1	gl_depth=1	vin_u=64
 draw	1	ce6ecbce2176ed78	5ca848bd6687eb13

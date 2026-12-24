@@ -1,3 +1,4 @@
+recipe	1
 build	v0	main=6fc84352f8ff29908d3e708f11be183a	subsdk0=588265372f2c3e7ca5d069cf073590f2	sdk=559b60868949ff0dbc304f0cc57f361c
 # Unique Android draws for shader pairs with a logged frame-path link of at least 16 ms.
 state	1	cfmt0=37	cfmt1=122	cfmt2=37	cfmt4=122	cfmt5=37	dfmt=126	ncolor=6	samples=1	topo=3	gl_depth=1	att0.mask=15	att2.mask=15	att5.mask=15

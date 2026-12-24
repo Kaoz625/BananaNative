@@ -189,6 +189,11 @@ class BuildRecipes(unittest.TestCase):
             path = root / 'vk_prewarm.tsv'
             profile = game.Game(root)
             record = 'compute\t1122334455667788\n'
+            for prefix in ('', 'recipe\t2\n'):
+                path.write_text(prefix + build + '\n' + record)
+                with self.assertRaisesRegex(ValueError, 'recipe version'):
+                    vk_prewarm.recipe_list(profile, path)
+            build = 'recipe\t1\n' + build
             path.write_text(build + '\n' + record * 2)
             modules, data = vk_prewarm.recipe_list(profile, path)
             self.assertEqual(modules, {'main': 'a' * 32})
@@ -280,6 +285,18 @@ class BuildRecipes(unittest.TestCase):
             with self.assertRaisesRegex(vk_prewarm.Error, 'no representable'):
                 vk_prewarm.capture_group(profile, version, [(data, {}), (empty, vk_prewarm.graphics_costs([log]))], 16)
 
+    @unittest.skipUnless(shutil.which('clang'), 'needs clang')
+    def test_recipe_contract(self):
+        def compile_checks(checks):
+            return subprocess.run(['clang', '-I', REPO / 'dm/gfx/vk_android', '-x', 'c', '-fsyntax-only', '-'],
+                                  input='#include "vka_pwlist.h"\n' + checks, text=True, capture_output=True)
+        checks = vk_prewarm.recipe_checks()
+        valid = compile_checks(checks)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        for incompatible in (checks.replace('VKA_RECIPE_VERSION == 1', 'VKA_RECIPE_VERSION == 2'),
+                             checks.replace('att[7].mask) == 207', 'att[7].mask) == 206')):
+            self.assertNotEqual(compile_checks(incompatible).returncode, 0)
+
     def test_compiled_recipes(self):
         import game
         # Digests cover the ordered, accepted capture records before factoring out repeated state.
@@ -308,7 +325,9 @@ class BuildRecipes(unittest.TestCase):
                 text = game.seed_header(profile)
                 body = text.split('dm_vk_recipes[]', 1)[1].split('= {', 1)[1].split('};', 1)[0]
                 data = bytes(map(int, re.findall(r'\d+', body)))
-                self.assertEqual(hashlib.sha256(data[vk_prewarm.HDR2.size:]).hexdigest(), digest)
+                _, original_data = vk_prewarm.recipe_list(profile, profile.table('vk_prewarm.tsv'))
+                self.assertEqual(hashlib.sha256(original_data[vk_prewarm.HDR2.size:]).hexdigest(), digest)
+                self.assertCountEqual(vk_prewarm.parse(original_data)[2], vk_prewarm.parse(data)[2])
                 self.assertEqual(len(vk_prewarm.parse(data)[2]), count)
                 original = profile.dir / game.SEED
                 if original.exists():
