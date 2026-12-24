@@ -217,6 +217,14 @@ A game's profile can recommend settings per phone (`game.tsv` `recommend` rows: 
 - **Log:** every start writes one line, `[nxlaunch] settings: Resolution performance (recommended), GPU driver system (default), Upscaler sgsr1 (yours), …`: each of these settings the game offers, its value in the row's words, and its source (yours, recommended, default). `env.txt` and the game's own environment lines come later and win, as for every setting.
 - **Tests:** `python3 dm/tools/tests/test_android_recommend.py` (the JVM test `RecommendJvmTest`: matching, later rows winning, driver resolution, the value order; the value lists of `build.gradle`, `dm/tools/recommend.py` and `Recommend.java`; every profile's rows).
 
+### Contribute a pipeline list
+
+Play the course or area where you saw a hitch, then return to the launcher. Open the game's page and choose **More → Export pipelines**. Check the draw count, then choose **Save file** or **Share file**. Attach the resulting `<title ID>-pipelines.txt` to a project issue and mention the scene you played. Nothing uploads automatically.
+
+The text contains game and module build IDs, shader identifiers, draw state, first-use frame numbers and timings. It excludes shader code, driver caches, logs, saves, file paths and device identifiers. A game with no recorded compatible draws needs more gameplay with pipeline learning enabled. Old versions without the capture feature do not create this list.
+
+Maintainers can [review and merge lists](../dm/games/README.md#review-pipeline-contributions) from multiple players.
+
 ## Languages
 
 The launcher can be shown in English, Spanish, Turkish, Simplified and Traditional Chinese, French, Arabic (right to left), Polish, Korean, Ukrainian, German, Italian and Brazilian Portuguese. The player picks it in Settings › Appearance › Language; "System default" is the phone's language when the launcher has it, English when it does not. It is Android's per-app language (`LocaleManager.setApplicationLocales`, `android:localeConfig`), so the system also lists it in the phone's own app language settings. The game's own language (Game settings › Game language) is a separate setting.

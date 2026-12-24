@@ -1701,4 +1701,12 @@
     <string name="home_show_progress">عرض التقدم</string>
     <string name="home_empty_text">أضف ملفات اللعبة التي أنشأتها من جهازك الخاص.</string>
     <string name="hint_more_hold">المزيد (ضغط مطوّل)</string>
+    <string name="home_pipeline_export">تصدير مسارات الرسم</string>
+    <string name="home_pipeline_detail">حفظ القائمة أو مشاركتها مع المشروع</string>
+    <string name="home_pipeline_content">عدد عمليات الرسم %1$d. تتضمن القائمة معرّفات اللعبة والإصدار والمظللات وإعدادات الرسم والتوقيتات. لا تتضمن ملفات اللعبة أو السجلات أو البيانات الشخصية. أرفق الملف النصي ببلاغ في مستودع المشروع.</string>
+    <string name="home_pipeline_save">حفظ الملف</string>
+    <string name="home_pipeline_share">مشاركة الملف</string>
+    <string name="home_pipeline_empty">لا توجد بيانات بعد. العب مع تفعيل تعلّم مسارات الرسم ثم حاول مرة أخرى.</string>
+    <string name="home_pipeline_error">تعذّر تصدير المسارات.</string>
+    <string name="home_pipeline_saved">تم حفظ القائمة.</string>
 </resources>

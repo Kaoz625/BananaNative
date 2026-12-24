@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <errno.h>
 #include <time.h>
 
@@ -318,6 +319,10 @@ typedef struct {
     uint32_t first;
     _Atomic uint32_t frames, blocked_us, skips;
     _Atomic uint32_t *build_us;
+    // Published with g_run_n. Only the saver touches the last exported timing.
+    uint64_t vs, fs;
+    uint8_t state[offsetof(vka_gkey, va)];
+    uint32_t saved_wait, saved_build;
 } rank_use;
 static rank_use *g_run;
 static vkpr_file *g_prior;
@@ -352,10 +357,56 @@ static void rank_load(void) {
     fclose(f);
 }
 static uint32_t rank_us(uint64_t ns) { return ns / 1000 > UINT32_MAX ? UINT32_MAX : (uint32_t)(ns / 1000); }
+// Keep a bounded, local contribution journal. One line per first use or
+// increased stall cost. No driver binaries, shader code, paths or saves.
+// The launcher merges matching records only on an explicit export.
+static void capture_draws(uint32_t n) {
+    const char *dir = getenv("DM_TEMP");
+    if (!dir || !*dir || !*dm_main_build()) return;
+    char path[1152], prev[1160];
+    if (snprintf(path, sizeof path, "%s/pipeline-draws.tsv", dir) >= (int)sizeof path) return;
+    FILE *f = NULL;
+    for (uint32_t i = 0; i < n; ++i) {
+        rank_use *u = &g_run[i];
+        if (!u->vs) continue;
+        uint32_t build = atomic_load(u->build_us), wait = atomic_load(&u->blocked_us);
+        if (!build || (build <= u->saved_build && wait <= u->saved_wait)) continue;
+        if (!f) {
+            struct stat st;
+            if (!stat(path, &st) && st.st_size >= (8 << 20)) {
+                snprintf(prev, sizeof prev, "%s.prev", path);
+                if (rename(path, prev)) return;
+            }
+            f = fopen(path, "a");
+            if (!f) return;
+            fprintf(f, "\nBNP1\t%s\t%08x", DM_GAME_ID, vka_pw_layout());
+            for (int j = 0; j < g_nmod; j++)
+                if (!g_mod[j].nro && g_mod[j].build_id[0]) fprintf(f, "\t%s=%s", g_mod[j].name, g_mod[j].build_id);
+            fputc('\n', f);
+        }
+        // Zero trailing state is implicit. Preserve every other byte.
+        size_t end = sizeof u->state;
+        while (end && !u->state[end-1]) --end;
+        char hex[2 * sizeof u->state + 1];
+        const char *digits = "0123456789abcdef";
+        for (size_t j = 0; j < end; j++) {
+            hex[2*j] = digits[u->state[j] >> 4];
+            hex[2*j+1] = digits[u->state[j] & 15];
+        }
+        hex[2*end] = 0;
+        if (fprintf(f, "draw\t%016llx\t%016llx\t%s\t%u\t%u\t%u\n",
+                    (unsigned long long)u->vs, (unsigned long long)u->fs, hex, u->first, build, wait) < 0) break;
+        u->saved_build = build;
+        u->saved_wait = wait;
+    }
+    if (f) fclose(f);
+}
+
 static void rank_save(int force) {
     int dirty = atomic_exchange(&g_rank_dirty, 0);
     uint32_t n = atomic_load(&g_run_n);
     if (!n || (!dirty && !force)) return;
+    capture_draws(n);
     vkpr_row *run = malloc(n * sizeof *run);
     vkpr_file *next = malloc(vkpr_bytes(VKPR_MAX));
     int ok = 0;
@@ -2542,6 +2593,12 @@ static void rank_request(gval *g, vka_shader *const sh[VKA_NSTAGE], const vka_gk
         if (!pw_identity(kind, s5, (uint32_t)(len - offsetof(gkey_full, k)), &r)) return;
         rank_use *u = &g_run[i];
         u->hash = vka_pw_hash(&r, k);
+        if (kind == VKA_PW_GFX && r.klen == sizeof u->state && !k->vin_static &&
+            !r.inst[0] && !r.inst[1] && r.key[1] && !r.key[2] && !r.key[3] && !r.key[4]) {
+            u->vs = r.key[0];
+            u->fs = r.key[1];
+            memcpy(u->state, k, sizeof u->state);
+        }
         u->first = (uint32_t)vka_exec_frame();
         if (g_prior && kind == VKA_PW_GFX) {
             const vkpr_row *row = vkpr_find(g_prior, u->hash);

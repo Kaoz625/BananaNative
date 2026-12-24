@@ -44,6 +44,9 @@ import java.util.Locale;
  * readable width, centered on a wide window. The activity handles rotation itself (configChanges), so a size change builds the page again (onConfigurationChanged).
  */
 public final class MainActivity extends Activity {
+    private static final int SAVE_PIPELINES = 4321;
+    private String pipelineGame;
+    private boolean exportingPipelines;
     private static final int PICK_GAME = 1, PICK_PACK = 2, PICK_DLL = 3, PICK_DRIVER = 4, PICK_NUP = 5, PICK_NUP_HERE = 6, PICK_BG = 7, PICK_SND = 8, PICK_GAMES_FOLDER = 12;   // (9 is UsersUi.PICK_PHOTO)
 
     private final List<Game> games = new ArrayList<>();
@@ -67,6 +70,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (saved != null) pipelineGame = saved.getString("pipeline_game");
         if (saved != null) settingsPage = saved.getBoolean("settings");
         if (saved != null && saved.getString("game_settings") != null)   // a fold or unfold makes the activity again: the game's settings page stays open
             for (Game g : Game.load(this)) if (g.gameDir.equals(saved.getString("game_settings"))) { settingsGame = g; break; }
@@ -98,6 +102,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("pipeline_game", pipelineGame);
         out.putBoolean("settings", settingsPage);
         if (settingsGame != null) out.putString("game_settings", settingsGame.gameDir);
     }
@@ -2548,6 +2553,9 @@ public final class MainActivity extends Activity {
         if (noProfile == null && Shortcuts.supported(this))
             more.addView(new Ui.Setting(this, "🏠", Tx.s(R.string.home_add_to_home_screen), v -> Shortcuts.pin(this, g)).value(Tx.s(R.string.home_a_shortcut_that_starts_this)).chevron(this).view);
         more.addView(new Ui.Setting(this, "📨", Tx.s(R.string.common_share_log), v -> shareLog(g.titleId)).value(Tx.s(R.string.home_this_game_s_newest_log)).chevron(this).view);
+        if (g.titleId.matches("[0-9A-F]{16}"))
+            more.addView(new Ui.Setting(this, "📤", Tx.s(R.string.home_pipeline_export), v -> exportPipelines(g.titleId))
+                .value(Tx.s(R.string.home_pipeline_detail)).chevron(this).view);
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         File save = Folders.save(this, g);
         Ui.Details info = Ui.details(this, Tx.s(R.string.home_game_details, g.titleId,
@@ -2782,6 +2790,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_PIPELINES) {
+            String id = pipelineGame;
+            pipelineGame = null;
+            if (id != null && result == RESULT_OK && data != null && data.getData() != null)
+                savePipelines(id, data.getData());
+            return;
+        }
         if (Ondevice.activityResult(this, request, result, data)) return;
         if (Covers.activityResult(this, request, result, data)) return;
         if (request == ReadinessActivity.REQUEST) { if (result == ReadinessActivity.FIX_DRIVER) GpuDriver.dialog(this, PICK_DRIVER); return; }   // its "Pick a GPU driver"
@@ -3370,6 +3385,46 @@ public final class MainActivity extends Activity {
                 startActivityForResult(i, PICK_DLL);
             });
         b.show();
+    }
+
+    private void exportPipelines(String id) {
+        if (exportingPipelines) return;
+        exportingPipelines = true;
+        new Thread(() -> {
+            File out = new File(getCacheDir(), PipelineExport.name(id));
+            int rows;
+            try {
+                rows = PipelineExport.write(new File(getExternalFilesDir(null), "temp/" + id), id, out);
+            } catch (IOException e) { rows = -1; }
+            int count = rows;
+            runOnUiThread(() -> {
+                exportingPipelines = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (count <= 0) { error(Tx.s(count == 0 ? R.string.home_pipeline_empty : R.string.home_pipeline_error)); return; }
+                new PadFocus.Builder(this).setTitle(Tx.s(R.string.home_pipeline_export))
+                        .setMessage(Tx.s(R.string.home_pipeline_content, count))
+                        .setPositiveButton(Tx.s(R.string.home_pipeline_save), (dialog, which) -> {
+                            pipelineGame = id;
+                            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                    .setType("text/plain").putExtra(Intent.EXTRA_TITLE, out.getName()), SAVE_PIPELINES);
+                        })
+                        .setNeutralButton(Tx.s(R.string.home_pipeline_share), (dialog, which) -> LogProvider.share(this, out, null))
+                        .setNegativeButton(R.string.common_cancel, null).show();
+            });
+        }, "nx-pipeline-export").start();
+    }
+
+    private void savePipelines(String id, Uri uri) {
+        new Thread(() -> {
+            try (java.io.OutputStream dest = getContentResolver().openOutputStream(uri, "wt")) {
+                if (dest == null) throw new IOException();
+                java.nio.file.Files.copy(new File(getCacheDir(), PipelineExport.name(id)).toPath(), dest);
+            } catch (IOException | SecurityException e) {
+                runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) error(Tx.s(R.string.home_pipeline_error)); });
+                return;
+            }
+            runOnUiThread(() -> Toast.makeText(this, Tx.s(R.string.home_pipeline_saved), Toast.LENGTH_SHORT).show());
+        }, "nx-pipeline-save").start();
     }
 
     private void shareLog() { shareLog((String) null); }

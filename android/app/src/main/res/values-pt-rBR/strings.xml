@@ -1668,4 +1668,12 @@
     <string name="home_show_progress">Mostrar progresso</string>
     <string name="home_empty_text">Adicione os arquivos de jogo que você fez a partir do seu próprio console.</string>
     <string name="hint_more_hold">Mais (segurar)</string>
+    <string name="home_pipeline_export">Exportar pipelines</string>
+    <string name="home_pipeline_detail">Salvar ou compartilhar uma lista para o projeto</string>
+    <string name="home_pipeline_content">%1$d chamadas de desenho. Inclui IDs do jogo, da versão e dos shaders, configurações gráficas e tempos. Sem arquivos do jogo, registros ou dados pessoais. Anexe o arquivo de texto a um problema no repositório.</string>
+    <string name="home_pipeline_save">Salvar arquivo</string>
+    <string name="home_pipeline_share">Compartilhar arquivo</string>
+    <string name="home_pipeline_empty">Nenhum dado. Jogue com o aprendizado de pipelines ativado e tente de novo.</string>
+    <string name="home_pipeline_error">Falha ao exportar pipelines.</string>
+    <string name="home_pipeline_saved">Lista salva.</string>
 </resources>

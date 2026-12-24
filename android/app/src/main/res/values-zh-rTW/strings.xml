@@ -1646,4 +1646,12 @@
     <string name="home_show_progress">顯示進度</string>
     <string name="home_empty_text">新增你從自己的主機製作的遊戲檔案。</string>
     <string name="hint_more_hold">更多（長按）</string>
+    <string name="home_pipeline_export">匯出管線</string>
+    <string name="home_pipeline_detail">儲存或分享清單以協助專案</string>
+    <string name="home_pipeline_content">共 %1$d 個繪製呼叫。包含遊戲、組建及著色器 ID、繪圖設定和耗時。不含遊戲檔案、記錄或個人資料。請將文字檔附加到儲存庫的議題中。</string>
+    <string name="home_pipeline_save">儲存檔案</string>
+    <string name="home_pipeline_share">分享檔案</string>
+    <string name="home_pipeline_empty">尚無記錄。請啟用管線學習並遊玩後再試。</string>
+    <string name="home_pipeline_error">無法匯出管線。</string>
+    <string name="home_pipeline_saved">已儲存管線清單。</string>
 </resources>

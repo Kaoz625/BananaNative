@@ -1679,4 +1679,12 @@
     <string name="home_show_progress">Показати прогрес</string>
     <string name="home_empty_text">Додайте файли гри, створені з вашої власної консолі.</string>
     <string name="hint_more_hold">Більше (утримуйте)</string>
+    <string name="home_pipeline_export">Експортувати конвеєри</string>
+    <string name="home_pipeline_detail">Зберегти список або поділитися ним із проєктом</string>
+    <string name="home_pipeline_content">Кількість викликів малювання — %1$d. Включено ідентифікатори гри, збірки та шейдерів, налаштування графіки й час. Без файлів гри, журналів і особистих даних. Додайте текстовий файл до звернення в репозиторії.</string>
+    <string name="home_pipeline_save">Зберегти файл</string>
+    <string name="home_pipeline_share">Поділитися файлом</string>
+    <string name="home_pipeline_empty">Даних ще немає. Пограйте з увімкненим навчанням конвеєрів і повторіть спробу.</string>
+    <string name="home_pipeline_error">Не вдалося експортувати конвеєри.</string>
+    <string name="home_pipeline_saved">Список збережено.</string>
 </resources>

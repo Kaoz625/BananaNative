@@ -613,3 +613,11 @@ inner screen). `GameActivity` reads the window's size at the start (`ScreenShape
 Settings › Screen rotation is Landscape on a phone; none of it passed when the window is within 4 % of 16:9) and passes `DM_VK_PICTURE_ASPECT=<w>:<h>` like a fixed shape. The host's camera code accepts
 shapes from 0.4 to 4.0 (a narrower window is clamped to 4:5, a wider one to 3.99, so a portrait phone gets a mild shape with bars above and below), so 2.17:1 (13:6) works. The shape is read once: a fold or a turn afterwards leaves the picture at the old shape (fitted, with bars)
 until the next start. Display › Stretch with Screen shape changes nothing visible (the picture already fills the window).
+
+## Review pipeline contributions
+
+Run `python3 scripts/pipeline_harvest.py <files or directories>` for a dry run. Directories are searched recursively for `*-pipelines*.txt`. Add `--out <review directory>` to inspect proposed `<id>/vk_prewarm.tsv` tables outside the checkout. Use `--game <title ID>` and `--build <version>` to select one registered build when submissions span versions. A table cannot mix builds.
+
+The tool groups matching shader IDs and draw states, retains the observation with the longest wait and checks shader stages against the profile. By default both build and wait must reach 16 ms. At most 256 new draws per profile are appended in descending wait order (`--min-ms`, `--limit`). Review the state and timings before using `--apply`. The tool checks the compiled bytes and preserves existing records. Recheck any pinned counts and digests in `test_vk_prewarm.py`, rebuild the APK and compare startup time, memory and scene stalls. Keep player attachments outside the checkout.
+
+Without a graphics seed the catalog tries up to 32 unique shader pairs from `pso_pairs.tsv` then `shader_pairs.tsv` for single-sample graphics library preparation. Complete recipes still require observed state. See [pipeline learning](../../docs/reference/rendering.md#learning-which-graphics-pipelines-a-scene-needs).

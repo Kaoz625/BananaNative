@@ -890,6 +890,24 @@ COMPUTE_SEED = 'vk_prewarm_compute.tsv'
 RECIPE_MODULE = 'typedef struct { const char *name, *id; } dm_recipe_module_t;'
 
 
+def static_graphics(g):
+    """Bounded first-launch library candidates for a game without a graphics capture."""
+    # The pair tables cannot specify a complete draw. Try single-sample shader
+    # parts only. The host checks both stages against the active shader library.
+    seen = set()
+    for name in ('pso_pairs.tsv', 'shader_pairs.tsv'):
+        table = g.table(name)
+        if not table.is_file(): continue
+        with table.open(encoding='utf-8') as f:
+            for line in f:
+                if line.startswith('#'): continue
+                pair = tuple(line.split()[:2])
+                if len(pair) != 2 or pair in seen or not all(re.fullmatch('[0-9a-f]{16}', k) and int(k, 16) for k in pair): continue
+                seen.add(pair)
+                yield (*pair, '1', '0')
+                if len(seen) == 32: return
+
+
 def graphics_seed(g):
     # Two little-endian shader keys followed by the sample count and coverage bit.
     # Byte strings keep the catalog small and avoid hundreds of thousands of C initializers.
@@ -909,9 +927,14 @@ def graphics_seed(g):
             if not re.fullmatch(r'[0-9a-f]{16}\t[0-9a-f]{16}\t[1248]\t[01]\t[1-9][0-9]*', line):
                 raise ValueError(f'{p}:{i}: invalid graphics library candidate')
             vs, fs, samples, coverage, _ = line.split()
-            data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
-            rows.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
-    ordered = [row for _, row in sorted(rows, key=lambda pair: -pair[0])] if costs else [row for _, row in rows]
+            rows.append((vs, fs, samples, coverage))
+    if not rows:
+        rows.extend(static_graphics(g))
+    encoded = []
+    for vs, fs, samples, coverage in rows:
+        data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
+        encoded.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
+    ordered = [row for _, row in sorted(encoded, key=lambda pair: -pair[0])] if costs else [row for _, row in encoded]
     return ['static const unsigned char dm_vk_graphics[] =', *(ordered or ['""']), ';',
             f'static const size_t dm_vk_graphics_count = {len(rows)};']
 

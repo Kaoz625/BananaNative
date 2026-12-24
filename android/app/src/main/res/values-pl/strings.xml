@@ -1679,4 +1679,12 @@
     <string name="home_show_progress">Pokaż postęp</string>
     <string name="home_empty_text">Dodaj pliki gry zrobione z własnej konsoli.</string>
     <string name="hint_more_hold">Więcej (przytrzymaj)</string>
+    <string name="home_pipeline_export">Eksportuj potoki</string>
+    <string name="home_pipeline_detail">Zapisz lub udostępnij listę dla projektu</string>
+    <string name="home_pipeline_content">Liczba wywołań rysowania wynosi %1$d. Lista zawiera identyfikatory gry, wersji i shaderów, ustawienia grafiki oraz czasy. Bez plików gry, dzienników i danych osobowych. Dołącz plik tekstowy do zgłoszenia w repozytorium.</string>
+    <string name="home_pipeline_save">Zapisz plik</string>
+    <string name="home_pipeline_share">Udostępnij plik</string>
+    <string name="home_pipeline_empty">Brak danych. Zagraj z włączonym uczeniem potoków i spróbuj ponownie.</string>
+    <string name="home_pipeline_error">Nie udało się wyeksportować potoków.</string>
+    <string name="home_pipeline_saved">Zapisano listę.</string>
 </resources>

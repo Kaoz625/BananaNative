@@ -1657,4 +1657,12 @@
     <string name="home_show_progress">İlerlemeyi göster</string>
     <string name="home_empty_text">Kendi konsolunuzdan çıkardığınız oyun dosyalarını ekleyin.</string>
     <string name="hint_more_hold">Daha fazla (basılı tut)</string>
+    <string name="home_pipeline_export">İşlem hatlarını dışa aktar</string>
+    <string name="home_pipeline_detail">Proje için listeyi kaydet veya paylaş</string>
+    <string name="home_pipeline_content">%1$d çizim çağrısı. Oyun, derleme ve gölgelendirici kimlikleri, grafik ayarları ve süreler içerir. Oyun dosyası, günlük veya kişisel bilgi içermez. Metin dosyasını depodaki bir sorun bildirimine ekle.</string>
+    <string name="home_pipeline_save">Dosyayı kaydet</string>
+    <string name="home_pipeline_share">Dosyayı paylaş</string>
+    <string name="home_pipeline_empty">Henüz kayıt yok. İşlem hattı öğrenmesi açıkken oyna ve yeniden dene.</string>
+    <string name="home_pipeline_error">İşlem hatları dışa aktarılamadı.</string>
+    <string name="home_pipeline_saved">Liste kaydedildi.</string>
 </resources>

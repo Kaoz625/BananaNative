@@ -1657,4 +1657,12 @@
     <string name="home_show_progress">Fortschritt anzeigen</string>
     <string name="home_empty_text">Füge die Spieldateien hinzu, die du von deiner eigenen Konsole erstellt hast.</string>
     <string name="hint_more_hold">Mehr (halten)</string>
+    <string name="home_pipeline_export">Pipelines exportieren</string>
+    <string name="home_pipeline_detail">Liste für das Projekt speichern oder teilen</string>
+    <string name="home_pipeline_content">%1$d Zeichenaufrufe. Enthält Spiel-, Build- und Shader-IDs, Grafikeinstellungen und Zeitmessungen. Keine Spieldateien, Protokolle oder persönlichen Daten. Hänge die Textdatei an ein Issue im Repository an.</string>
+    <string name="home_pipeline_save">Datei speichern</string>
+    <string name="home_pipeline_share">Datei teilen</string>
+    <string name="home_pipeline_empty">Noch keine Aufzeichnung. Spiele mit aktiviertem Pipeline-Lernen und versuche es erneut.</string>
+    <string name="home_pipeline_error">Pipelines konnten nicht exportiert werden.</string>
+    <string name="home_pipeline_saved">Pipeline-Liste gespeichert.</string>
 </resources>

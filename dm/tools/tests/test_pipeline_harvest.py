@@ -1,0 +1,88 @@
+"""Player pipeline contributions round-trip through the launcher and the Vulkan seed compiler."""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import pipeline_harvest as harvest
+import vk_prewarm as vk
+import game
+
+TITLE = '0400C3F00006E000'
+MODULE = 'a' * 32
+VS, FS = '1' * 16, '2' * 16
+HEADER = f'BNP1\t{TITLE}\t3710792d\tmain={MODULE}\n'
+
+
+def row(wait=22000, color=37):
+    state = vk.recipe_state([f'cfmt0={color}', 'ncolor=1', 'samples=1', 'topo=3', 'att0.mask=15'])
+    return f'draw\t{VS}\t{FS}\t{state.rstrip(bytes(1)).hex()}\t345\t36000\t{wait}\n'
+
+
+class Contributions(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        (self.d / 'game.tsv').write_text(f'build\tv1\t1.0\tmain={MODULE}\n')
+        (self.d / 'shader_map.tsv').write_text(f'vs.bin\t0\tvertex\t{VS}\tsource\nps.bin\t0\tpixel\t{FS}\tsource\n')
+        self.p = game.Game(self.d)
+        self.f = self.d / (TITLE + '-pipelines.txt')
+
+    def test_merge_and_repeat(self):
+        self.f.write_text(HEADER + row() + row(56000, 44) + row(4000, 3))
+        rows = {k: v for _, k, v in harvest.observations(self.f)}
+        result = harvest.merge(self.p, 'v1', rows, 16000, 1)
+        self.assertIn('cfmt0=44', result[0])
+        path = self.d / 'vk_prewarm.tsv'
+        harvest.write(self.p, result, path)
+        result = harvest.merge(self.p, 'v1', rows, 16000, 10)
+        self.assertEqual(result[2], 1)
+        harvest.write(self.p, result, path)
+        self.assertIsNone(harvest.merge(self.p, 'v1', rows, 16000, 10))
+        self.assertEqual(len(vk.parse(vk.recipe_list(self.p, path)[1])[2]), 2)
+
+    def test_invalid_or_unrepresentable(self):
+        for text in [row(), HEADER.replace('3710792d', '00000000') + row(),
+                     HEADER + row().strip() + '\tPRIVATE', HEADER + row().replace(VS, '../')]:
+            self.f.write_text(text)
+            with self.assertRaises(ValueError):
+                list(harvest.observations(self.f))
+        self.f.write_text(HEADER + row(color=999) + row().replace(VS, FS))
+        rows = {k: v for _, k, v in harvest.observations(self.f)}
+        self.assertIsNone(harvest.merge(self.p, 'v1', rows, 0, 10))
+        self.f.write_text(HEADER + row())
+        with self.assertRaisesRegex(ValueError, 'module IDs'):
+            harvest.main([str(self.f)])
+
+    def test_static_pairs(self):
+        (self.d / 'shader_pairs.tsv').write_text(f'# cover: {FS} {VS}\n{VS}\t{FS}\n' * 3)
+        self.assertEqual(list(game.static_graphics(self.p)), [(VS, FS, '1', '0')])
+        self.assertIn('dm_vk_graphics_count = 1;', game.graphics_seed(self.p)[-1])
+
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'needs a JDK')
+    def test_android_export(self):
+        java = ROOT / 'android/app/src/main/java/dev/nxnative/android/PipelineExport.java'
+        test = self.d / 'Export.java'
+        test.write_text('''package dev.nxnative.android;
+import java.io.File;
+public class Export {
+    public static void main(String[] args) throws Exception {
+        File dir = new File(args[0]);
+        System.out.println(PipelineExport.write(dir, args[1], new File(dir, PipelineExport.name(args[1]))));
+    }
+}''')
+        subprocess.run(['javac', '-d', str(self.d), str(java), str(test)], check=True)
+        (self.d / 'pipeline-draws.tsv.prev').write_text(HEADER + row(78000))
+        (self.d / 'pipeline-draws.tsv').write_text(HEADER + row() + 'PRIVATE\n' +
+            HEADER.replace(TITLE, '0' * 16) + row(90000) + HEADER + row().strip() + '\tPRIVATE\n')
+        result = subprocess.check_output(['java', '-cp', str(self.d), 'dev.nxnative.android.Export', str(self.d), TITLE])
+        self.assertEqual(result.strip(), b'1')
+        self.assertNotIn('PRIVATE', self.f.read_text())
+        entries = list(harvest.observations(self.f))
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0][2][0], 78000)

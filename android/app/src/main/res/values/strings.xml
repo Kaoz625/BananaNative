@@ -1761,4 +1761,12 @@
     <string name="home_show_progress">Show progress</string>
     <string name="home_empty_text">Add the game files you made from your own console.</string>
     <string name="hint_more_hold">More (hold)</string>
+    <string name="home_pipeline_export">Export pipelines</string>
+    <string name="home_pipeline_detail">Save or share a list for the project</string>
+    <string name="home_pipeline_content">%1$d draws. Includes game and build IDs, shader IDs, render settings and timings. No game files, logs or personal details. Attach the text file to a repository issue.</string>
+    <string name="home_pipeline_save">Save file</string>
+    <string name="home_pipeline_share">Share file</string>
+    <string name="home_pipeline_empty">No recorded draws yet. Play this game with pipeline learning enabled, then try again.</string>
+    <string name="home_pipeline_error">Could not export pipelines.</string>
+    <string name="home_pipeline_saved">Pipeline list saved.</string>
 </resources>

@@ -41,6 +41,8 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 **Race stalls and playback (1.9.0, open, 2026-12-23).** On an Adreno 740 with Turnip R4, 2× LSFG and a five-second startup hold, a three-lap Mario Bros. Circuit run reached the results screen with 688 draw recipes. At frame 9,000, 794 of 1,159 distinct graphics pipelines were ready on first use. All 96 graphics lookups of at least 16 ms were accounted for.
 
+**Pipeline contributions (1.9.0, open, 2026-12-24).** On a 12 GB Thor with Turnip R4 and Strong RAM saver, pipeline creation accounted for over half the time in 60 of 64 logged stalls of at least 100 ms after frame 13,703. Reconstructing the [player export](../../../android/README.md#contribute-a-pipeline-list) from the final device keys and timing history yielded 1,378 distinct observations with current use. Of these, 278 additional draws met both 16 ms thresholds and matched the saved records byte for byte. The original 837 recipes retain their order. Startup time, peak memory and race pacing with all 1,115 remain unmeasured.
+
 | Reason | Lookups | Total time |
 | --- | ---: | ---: |
 | Previously unseen shaders | 79 | 13,032 ms |
