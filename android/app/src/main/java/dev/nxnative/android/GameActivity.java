@@ -65,7 +65,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private Overlay.Block tagBlock, fpsBlock;   // the build tag and the items as pixels for the host's present (fpsTick)
     private String fpsShown;   // the text the top-right view has (Overlay.key): set again only when it changes
     private static Boolean overlayEnv;   // DM_OVERLAY in env.txt: overrides the setting for this run (static: a screen created again keeps it)
-    private static int secondScreenMode = 0;   // DM_SECOND_SCREEN in env.txt or the game's lines (Settings > Advanced, Game holds the other screen): 0 (the default) the other screen stays the system's, 1 a two-screen phone's own panel only, 2 any display (SecondScreenActivity)
+    private static int secondScreenMode;   // DM_SECOND_SCREEN (Settings > Advanced, Game holds the other screen)
+    private SecondScreenActivity.Watch screenWatch;
+
+    private void updateSecondScreen() {
+        if (secondScreenMode == SecondScreenPolicy.OFF || !onScreen) return;
+        if (secondScreenMode == SecondScreenPolicy.AUTO && !SecondScreenActivity.held()) {
+            if (resumedNow && screenWatch == null) screenWatch = SecondScreenActivity.watch(this, ui);
+            return;
+        }
+        SecondScreenActivity.open(this, secondScreenMode);
+    }
+
     private TouchControls controls;
     private SidePanel panel;
     private View handle;   // the panel's strip along the right edge (clean mode hides it too; Back still opens the menu, and the panel from it)
@@ -1281,7 +1292,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             for (String kv : env) {   // the last line wins, as for the host
                 if (kv.startsWith("DM_VK_DRIVER=")) runDriverLine = kv;
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
-                if (kv.startsWith("DM_SECOND_SCREEN=")) { String m = kv.substring(17).trim(); secondScreenMode = m.equals("1") ? 1 : m.equals("2") ? 2 : 0; }
+                if (kv.startsWith("DM_SECOND_SCREEN=")) secondScreenMode = SecondScreenPolicy.parse(kv.substring(17).trim());
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
                 if (kv.startsWith("DM_VK_PICTURE_SIZE=")) picSize = PictureFit.size((int) envNum(kv.substring(19)));
                 if (kv.startsWith("DM_VK_PICTURE_ASPECT=")) {   // w:h, as the present reads it
@@ -1761,7 +1772,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
     private void hostSetup() {
         if (lsfgFollow == null) lsfgFollow = Lsfg.follow(this, ui, titleId());   // the screen's refresh set higher or lower while the game runs: frame generation's choices follow
-        if (secondScreenMode > 0) { String n = SecondScreenActivity.open(this, secondScreenMode); if (n != null) Native.note(n); }   // a two-screen phone: the other screen is the game's too (SecondScreenActivity)
+        updateSecondScreen();
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);
         padMotion = new PadMotion();
@@ -2010,7 +2021,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onStart();
         onScreen = true;
         if (!started) return;
-        if (secondScreenMode > 0) { String n = SecondScreenActivity.open(this, secondScreenMode); if (n != null) Native.note(n); }   // back from the background: the other screen is the game's again
+        updateSecondScreen();
         // back from the background: stays suspended (4 before 2, so the host never lets it run in between) until the tap
         if (stopped && !paused && Prefs.pauseOnReturn(this, titleId()) && !getIntent().getBooleanExtra("no_pause", false)) {
             paused = true; Native.lifecycle(4);
@@ -2058,6 +2069,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         modeKick();   // frame generation's display mode asked for again (the system may have changed the panel's mode while the game was away)
         if (!started) return;
         GameKeepAlive.ensure(this, getIntent().getStringExtra("name"));   // while the screen shows (Android refuses it from the background); asked again at each return until it runs
+        if (secondScreenMode == SecondScreenPolicy.AUTO) updateSecondScreen();
         Native.lifecycle(3);
         followMotionRotation();
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off (they would wake the host at their rate for a frozen game); unpause starts them
@@ -2065,6 +2077,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private boolean resumedNow;
     @Override protected void onPause() {
         resumedNow = false;
+        if (screenWatch != null) { screenWatch.stop(); screenWatch = null; }
         stopFollowingMotionRotation();
         if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
         super.onPause();
