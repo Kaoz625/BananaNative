@@ -382,6 +382,8 @@ On the Thor, the full v983040 NX split took 3,005 s for 206,332 files. The targe
 
 - [Audio consumption during graphics preparation](../../../docs/reference/audio.md#audio-consumption-during-graphics-preparation-on-android) (startup, 1.9.0, 2026-12-23). In two Turnip R4 runs with and without 2× LSFG, 1,329 callbacks each returned silence during the five-second hold. The first 2,000 active callbacks had four underruns (16 ms) each. Previously the first report included about 1,325 underruns. The LSFG run had two additional underruns by frame 3,600. Audible stutter during racing remains open.
 
+- [Game settings open behind the setup sheet](../../../docs/reference/packing.md#game-settings-open-behind-the-setup-sheet-android) (Android, resolved).
+
 - [Graphics pipeline memory during scene changes on older Qualcomm drivers](../../../docs/reference/memory.md#graphics-pipeline-memory-during-scene-changes-on-older-qualcomm-drivers-android)
 
 - [Learning which graphics pipelines a scene needs](../../../docs/reference/rendering.md#learning-which-graphics-pipelines-a-scene-needs).

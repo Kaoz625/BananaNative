@@ -82,6 +82,7 @@ The v131072 Thor scan found 133,154 shaders in the [pak and IoStore container](s
 
 ## Found on this game
 
+- [Prepare returns to Home between shaders and the code update](../../../docs/reference/packing.md#prepare-returns-to-home-between-shaders-and-the-code-update-android) (resolved in the launcher, phone retest pending). On an AYN Thor with v131072, the two jobs took 26 minutes combined, including 872 s rewriting main and about 9 minutes finding shaders.
 - [An inline shader probe aborts the game decoder](../../../docs/reference/packing.md#an-inline-shader-probe-aborts-the-game-decoder) (resolved). In the SunaAnko VDB cloud material at offset 3600, a 256-byte candidate declared one payload byte. Rejecting that candidate preserved the four table records in the package. WorldGridMaterial also contained an invalid fill marker. Rejecting that candidate preserved its 451 records.
 - [Unreal packages report that Shaders is not iterable](../../../docs/reference/packing.md#unreal-packages-report-that-shaders-is-not-iterable) (resolved).
 

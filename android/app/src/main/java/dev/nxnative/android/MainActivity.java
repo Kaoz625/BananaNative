@@ -1274,9 +1274,24 @@ public final class MainActivity extends Activity {
         timeRow.value(TimeOfDay.label(this));
     }
 
+    // A startup check can finish while a dialog owns focus. ReleasePage is a view in this window.
+    private UpdateCheck.Update pendingRelease;
+
+    void offerRelease(UpdateCheck.Update update) {
+        if (!hasWindowFocus()) {
+            pendingRelease = update;
+            return;
+        }
+        pendingRelease = null;
+        Updater.popup(this, update);
+    }
+
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) refreshSettings();   // back from a dialog (GPU driver, Folders, …)
+        if (focus) {
+            refreshSettings();
+            if (pendingRelease != null) offerRelease(pendingRelease);
+        }
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -1370,6 +1385,11 @@ public final class MainActivity extends Activity {
         bananas.setRunning(true);
         refreshSettings();
         workTick();
+    }
+
+    @Override protected void onStop() {
+        Ondevice.stopped(this);
+        super.onStop();
     }
 
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
@@ -2337,9 +2357,6 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** The game's Manage sheet, also from its progress card while it is being prepared (Ondevice) */
-    void manageGame(Game g) { manage(g); }
-
     /** The optional shader update from the game's page: Home, then Prepare (Ondevice asks first and says what it will make) */
     void updateShaders(Game g) { page(false); Ondevice.prepareShaders(this, new File(g.gameDir), true); }
 
@@ -3013,7 +3030,15 @@ public final class MainActivity extends Activity {
     }
 
     /** Play for the game launch decided on (the card, or its edition's program 1) */
-    private void launchGame(Game card, String runSave) {
+    private void launchGame(Game card, String runSave) { launchGame(card, runSave, false); }
+
+    // Recheck the pack, saves and permissions after Prepare. Quick setup already chose how to handle shaders.
+    void playPrepared(Game game, String runSave) {
+        if (resumed && onHome() && !isFinishing() && !isDestroyed() && !needAccess(new File(game.gameDir)))
+            launchGame(game, runSave, true);
+    }
+
+    private void launchGame(Game card, String runSave, boolean prepared) {
         Game g = Folders.repack(this, card);   // a remembered pack folder that is gone: the usual search instead
         File saveGone = runSave != null ? null : Folders.goneSave(this, g);
         if (saveGone != null) { Folders.saveGoneDialog(this, g, saveGone); return; }
@@ -3035,7 +3060,7 @@ public final class MainActivity extends Activity {
         try {
             p = Pack.read(new File(g.packDir));
         } catch (IOException e) {
-            if (dump) packProblem(g, Tx.s(R.string.home_this_game_has_no_pack_2), e.getMessage(), pickPack);
+            if (dump) packProblem(g, Tx.s(R.string.home_this_game_has_no_pack_2), e.getMessage(), pickPack, runSave);
             else Ui.explain(this, Tx.s(R.string.home_no_pack_for_this_game), Tx.s(R.string.home_this_game_has_no_pack), e.getMessage() + "\nPack: " + g.packDir)
                     .setPositiveButton(android.R.string.ok, null).show();
             return;
@@ -3050,7 +3075,7 @@ public final class MainActivity extends Activity {
                     && (b.kind == BuildCheck.Kind.UNSUPPORTED || b.kind == BuildCheck.Kind.ROMFS);
             if (!untested) {
                 int cut = bad.indexOf("\n\n");   // BuildCheck: the build IDs that differ follow the sentence
-                packProblem(g, cut > 0 ? bad.substring(0, cut) : bad, cut > 0 ? bad.substring(cut + 2) : "", pickPack);
+                packProblem(g, cut > 0 ? bad.substring(0, cut) : bad, cut > 0 ? bad.substring(cut + 2) : "", pickPack, runSave);
                 return;
             }
             if (!playAnyway.contains(g.gameDir)) {
@@ -3072,7 +3097,7 @@ public final class MainActivity extends Activity {
             File manifest = new File(packDir, "pack.tsv");
             String revision = manifest.getAbsolutePath() + "@" + manifest.lastModified() + "@" + BuildConfig.NX_DMSH_VK_CHAIN
                     + (onDemand ? "@missing" : legacy ? "@legacy" : "@older");
-            if ((onDemand || build) && !Prefs.layerExplained(this, g.titleId, revision)) {
+            if (!prepared && (onDemand || build) && !Prefs.layerExplained(this, g.titleId, revision)) {
                 boolean whilePlaying = onDemand || Pack.shaderLayerFills(packDir, g.titleId, env);
                 String message;
                 if (onDemand) message = PrepareText.LAYER_FIRST_RUN(!ShaderLibs.noShaderStep(g.titleId));
@@ -3090,8 +3115,7 @@ public final class MainActivity extends Activity {
                     start(g, runSave);
                 };
                 if (build) choice.setPositiveButton(Tx.s(R.string.common_prepare_shaders), (d, w) -> {
-                    page(false);
-                    Ondevice.prepareConfirmedShaders(this, g);
+                    Ondevice.prepareForPlay(this, g, runSave, true);
                 })
                         .setNeutralButton(Tx.s(whilePlaying ? R.string.game_build_while_playing : R.string.common_play), play);
                 else choice.setPositiveButton(Tx.s(R.string.common_play), play);
@@ -3108,7 +3132,7 @@ public final class MainActivity extends Activity {
                     .setMessage(GameSettings.neededText(new File(g.packDir), g.titleId, ShaderState.Off.SWITCH, dump))
                     .setPositiveButton(Tx.s(R.string.home_turn_on_and_play), (d, w) -> { Prefs.layerBuild(this, g.titleId, true); refresh(); launch(g, runSave); })
                     .setNegativeButton(Tx.s(R.string.common_cancel), null);
-            if (dump) b.setNeutralButton(Tx.s(R.string.common_prepare), (d, w) -> Ondevice.prepare(this, gd, false));
+            if (dump) b.setNeutralButton(Tx.s(R.string.common_prepare), (d, w) -> Ondevice.prepareForPlay(this, g, runSave, false));
             else b.setNeutralButton(Tx.s(R.string.home_pick_pack_folder), (d, w) -> pickPack.run());
             b.show();
             return;
@@ -3118,7 +3142,7 @@ public final class MainActivity extends Activity {
                     .setMessage((dump ? Ondevice.shadersText(new File(g.packDir), g.titleId) : Tx.s(R.string.home_without_them_the_game_draws))
                             + "\n\n" + lp)
                     .setNeutralButton(Tx.s(R.string.home_pick_pack_folder), (d, w) -> pickPack.run()).setNegativeButton(Tx.s(R.string.common_cancel), null);
-            if (dump) b.setPositiveButton(Tx.s(R.string.common_prepare), (d, w) -> Ondevice.prepare(this, gd, false));
+            if (dump) b.setPositiveButton(Tx.s(R.string.common_prepare), (d, w) -> Ondevice.prepareForPlay(this, g, runSave, false));
             else b.setPositiveButton(Tx.s(R.string.home_start_anyway), (d, w) -> start(g, runSave));
             b.show();
             return;
@@ -3130,13 +3154,13 @@ public final class MainActivity extends Activity {
     private static final java.util.Set<String> playAnyway = new java.util.HashSet<>();
 
     /** A pack that cannot run with this game folder: why (its technical part in Details), then Prepare again from the dump (the default), or another pack folder */
-    private void packProblem(Game g, String why, String detail, Runnable pickPack) {
+    private void packProblem(Game g, String why, String detail, Runnable pickPack, String runSave) {
         File gd = new File(g.gameDir);
         boolean dump = Ondevice.isDump(gd);
         AlertDialog.Builder b = Ui.explain(this, Tx.s(R.string.home_the_pack_cannot_start_this), why + (dump ? Tx.s(R.string.home_n_nprepare_again_rewrites_the) : ""),
                         (detail.isEmpty() ? "" : detail + "\n") + "Pack: " + g.packDir)
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).setNeutralButton(Tx.s(R.string.home_pick_pack_folder), (d, w) -> pickPack.run());
-        if (dump) b.setPositiveButton(Tx.s(R.string.common_prepare_again), (d, w) -> Ondevice.prepare(this, gd, false));
+        if (dump) b.setPositiveButton(Tx.s(R.string.common_prepare_again), (d, w) -> Ondevice.prepareForPlay(this, g, runSave, false));
         b.show();
     }
 
