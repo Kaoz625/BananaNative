@@ -791,6 +791,25 @@ final class Ui {
         }
     }
 
+    /** Side by side when all the labels and their focus margins fit. Recheck on resize and when text grows. */
+    static final class RadioRow extends android.widget.RadioGroup {
+        RadioRow(Context c) { super(c); setOrientation(HORIZONTAL); }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            boolean bounded = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED;
+            for (int i = 0; i < getChildCount() && bounded && room >= 0; i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+                LayoutParams lp = (LayoutParams) child.getLayoutParams();
+                room -= child.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+            }
+            setOrientation(bounded && room < 0 ? VERTICAL : HORIZONTAL);
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     /** A choice of a few words side by side in one rounded track (Recommended | Custom): the picked one on banana yellow. pick gets the index when the player picks another */
     static final class Segmented extends LinearLayout {
         private final TextView[] items;

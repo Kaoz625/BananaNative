@@ -512,8 +512,7 @@ final class TouchControls extends View {
     void positionRows(Context ctx, LinearLayout box) {
         TextView t = new TextView(ctx);
         t.setText(Tx.s(dev.nxnative.android.R.string.game_position_this_screen));
-        android.widget.RadioGroup rg = new android.widget.RadioGroup(ctx);
-        rg.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.RadioGroup rg = new Ui.RadioRow(ctx);
         String[] names = {Tx.s(dev.nxnative.android.R.string.game_top), Tx.s(dev.nxnative.android.R.string.game_centre), Tx.s(dev.nxnative.android.R.string.game_bottom)};
         float[] at = {0, 0.5f, 1};
         for (int i = 0; i < 3; i++) {
@@ -828,8 +827,7 @@ final class TouchControls extends View {
      *  kept as the running game's own (Settings' stay the default of the others); the layout itself is kept per screen shape */
     void controlRows(Context ctx, LinearLayout box) {
         if (touchMouseGame(game)) {   // Touch input (game.tsv touch_mouse): Virtual gamepad / Mouse / Off, applied at once and kept as the game's own (the panel's section heading names it)
-            RadioGroup ig = new RadioGroup(ctx);
-            ig.setOrientation(RadioGroup.HORIZONTAL);
+            RadioGroup ig = new Ui.RadioRow(ctx);
             for (int i = 0; i < INPUT_NAMES.length; i++) { RadioButton b = new RadioButton(ctx); b.setId(4100 + i); b.setText(Tx.arr(dev.nxnative.android.R.array.arr_touch_input)[i]); b.setEnabled(!forcedMouse); ig.addView(b); }
             ig.check(4100 + touchInput);
             box.addView(ig);
@@ -867,8 +865,7 @@ final class TouchControls extends View {
             this.mouseRows = mouseRows;
             ig.setOnCheckedChangeListener((g, id) -> { touchInput(ctx, game, id - 4100); setTouchInput(id - 4100); relayoutRows(); });
         } else { padLabel = null; this.mouseRows = null; }
-        RadioGroup mg = new RadioGroup(ctx);
-        mg.setOrientation(RadioGroup.HORIZONTAL);
+        RadioGroup mg = new Ui.RadioRow(ctx);
         for (int i = 0; i < MODE_NAMES.length; i++) { RadioButton b = new RadioButton(ctx); b.setId(4000 + i); b.setText(Tx.arr(dev.nxnative.android.R.array.arr_touch_mode)[i]); mg.addView(b); }
         mg.check(4000 + mode);
         mg.setOnCheckedChangeListener((g, id) -> { if (game != null) mode(ctx, game, id - 4000); else mode(ctx, id - 4000); setMode(id - 4000); });

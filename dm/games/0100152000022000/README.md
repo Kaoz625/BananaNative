@@ -67,6 +67,7 @@ The game builds Mii heads from the console's MiiModel system data, starting at b
 
 ## Found on this game
 
+- [Controller focus overlaps a choice label](../../../docs/reference/packing.md#controller-focus-overlaps-a-choice-label) in the Frame generation dialog.
 - Current on the Adreno 740 system driver. At frame 2400 two runs each requested 546 distinct graphics keys. Starting with the small existing cache gave 71 graphics lookups of 16 ms or more and 3004 ms in lookups of at least 1 ms. Reusing the saved driver cache, key list and [timing history](../../../docs/reference/rendering.md#learning-which-graphics-pipelines-a-scene-needs) gave 12 and 278 ms. Neither run retired graphics pipelines. The comparison measures combined cache reuse. It does not isolate ordering.
 - Open on the Adreno 740 system driver. By frame 2100 the earlier run recorded 52 graphics lookups of 16 ms or more across 488 distinct requests. Two later runs recorded 82 and 86 across 515 and 532 requests. The draw sets differed, so the cause of the extra transition stalls remains open.
 - The first Android [draw recipes](../../../docs/reference/rendering.md#graphics-library-preparation-from-metal-captures) include 38 measured draws from v1507328 on Turnip R4, through a 50 cc Grand Prix at Mario Kart Stadium. At frame 2400, ready requests went from 91/476 to 118/450 and graphics lookups of 16 ms or more from 33 to 21. Startup preparation took 3.8 seconds versus 2.9 in the earlier run. The two runs reached slightly different draw sets.
