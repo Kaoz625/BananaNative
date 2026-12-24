@@ -1609,8 +1609,8 @@
     <string name="home_remove_from_list_text">Zdejmuje grę z ekranu głównego. Nic nie jest usuwane.</string>
     <string name="start_loading">Wczytywanie gry</string>
     <string name="start_loading_note">Przesuń od prawej krawędzi, aby otworzyć menu gry.</string>
-    <string name="start_shaders">Szykowanie shaderów</string>
-    <string name="start_shaders_note">Potrzebne tylko po zmianie gry lub sterownika GPU. Pomiń uruchamia grę od razu, ale początkowo może się zacinać.</string>
+    <string name="start_shaders">Przygotowywanie shaderów i potoków</string>
+    <string name="start_shaders_note">Pomiń, aby zagrać od razu. Przygotowanie będzie trwało w tle i gra może się zacinać.</string>
     <string name="start_skip">Pomiń</string>
     <string name="game_overlay_simple">Krótko: tylko liczba klatek i temperatura</string>
     <string name="game_overlay_simple_value">Włączone, krótko</string>
@@ -1686,4 +1686,12 @@
     <string name="home_show_progress">Pokaż postęp</string>
     <string name="home_empty_text">Dodaj pliki gry zrobione z własnej konsoli.</string>
     <string name="hint_more_hold">Więcej (przytrzymaj)</string>
+    <string name="home_pipeline_export">Eksportuj potoki</string>
+    <string name="home_pipeline_detail">Zapisz lub udostępnij listę dla projektu</string>
+    <string name="home_pipeline_content">Liczba wywołań rysowania wynosi %1$d. Lista zawiera identyfikatory gry, wersji i shaderów, ustawienia grafiki oraz czasy. Bez plików gry, dzienników i danych osobowych. Dołącz plik tekstowy do zgłoszenia w repozytorium.</string>
+    <string name="home_pipeline_save">Zapisz plik</string>
+    <string name="home_pipeline_share">Udostępnij plik</string>
+    <string name="home_pipeline_empty">Brak danych. Zagraj z włączonym uczeniem potoków i spróbuj ponownie.</string>
+    <string name="home_pipeline_error">Nie udało się wyeksportować potoków.</string>
+    <string name="home_pipeline_saved">Zapisano listę.</string>
 </resources>

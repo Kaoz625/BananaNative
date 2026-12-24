@@ -1579,8 +1579,8 @@
     <string name="home_remove_from_list_text">將遊戲從首頁移除。不會刪除任何內容。</string>
     <string name="start_loading">正在載入遊戲</string>
     <string name="start_loading_note">從右邊緣向內滑動可開啟遊戲選單。</string>
-    <string name="start_shaders">正在準備著色器</string>
-    <string name="start_shaders_note">僅在遊戲或 GPU 驅動變更後需要。“跳過”會立即啟動遊戲，但起初可能卡頓。</string>
+    <string name="start_shaders">正在準備著色器和管線</string>
+    <string name="start_shaders_note">跳過即可立即開始遊戲。準備工作會在背景繼續，遊戲可能會卡頓。</string>
     <string name="start_skip">跳過</string>
     <string name="game_overlay_simple">精簡：僅顯示影格率和溫度</string>
     <string name="game_overlay_simple_value">開，精簡</string>
@@ -1653,4 +1653,12 @@
     <string name="home_show_progress">顯示進度</string>
     <string name="home_empty_text">新增你從自己的主機製作的遊戲檔案。</string>
     <string name="hint_more_hold">更多（長按）</string>
+    <string name="home_pipeline_export">匯出管線</string>
+    <string name="home_pipeline_detail">儲存或分享清單以協助專案</string>
+    <string name="home_pipeline_content">共 %1$d 個繪製呼叫。包含遊戲、組建及著色器 ID、繪圖設定和耗時。不含遊戲檔案、記錄或個人資料。請將文字檔附加到儲存庫的議題中。</string>
+    <string name="home_pipeline_save">儲存檔案</string>
+    <string name="home_pipeline_share">分享檔案</string>
+    <string name="home_pipeline_empty">尚無記錄。請啟用管線學習並遊玩後再試。</string>
+    <string name="home_pipeline_error">無法匯出管線。</string>
+    <string name="home_pipeline_saved">已儲存管線清單。</string>
 </resources>

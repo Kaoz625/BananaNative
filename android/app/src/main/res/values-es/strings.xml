@@ -1599,8 +1599,8 @@
     <string name="home_remove_from_list_text">Quita el juego de Inicio. No se elimina nada.</string>
     <string name="start_loading">Cargando el juego</string>
     <string name="start_loading_note">Desliza desde el borde derecho para abrir el menú del juego.</string>
-    <string name="start_shaders">Dejando listos los shaders</string>
-    <string name="start_shaders_note">Solo hace falta tras cambiar el juego o el controlador de GPU. Omitir inicia el juego ya, pero al principio puede ir a tirones.</string>
+    <string name="start_shaders">Preparando sombreadores y pipelines</string>
+    <string name="start_shaders_note">Omite este paso para jugar ya. La preparación seguirá en segundo plano y el juego podría dar tirones.</string>
     <string name="start_skip">Omitir</string>
     <string name="game_overlay_simple">Corta: solo fotogramas por segundo y temperatura</string>
     <string name="game_overlay_simple_value">Activada, corta</string>
@@ -1675,4 +1675,12 @@
     <string name="home_show_progress">Ver progreso</string>
     <string name="home_empty_text">Añade los archivos de juego que hiciste desde tu propia consola.</string>
     <string name="hint_more_hold">Más (mantener)</string>
+    <string name="home_pipeline_export">Exportar pipelines</string>
+    <string name="home_pipeline_detail">Guardar o compartir una lista para el proyecto</string>
+    <string name="home_pipeline_content">%1$d operaciones de dibujo. Incluye identificadores de juego, compilación y shaders, ajustes gráficos y tiempos. Sin archivos de juego, registros ni datos personales. Adjunta el archivo de texto a una incidencia del repositorio.</string>
+    <string name="home_pipeline_save">Guardar archivo</string>
+    <string name="home_pipeline_share">Compartir archivo</string>
+    <string name="home_pipeline_empty">Aún no hay datos. Juega con el aprendizaje de pipelines activado y vuelve a intentarlo.</string>
+    <string name="home_pipeline_error">No se pudieron exportar los pipelines.</string>
+    <string name="home_pipeline_saved">Lista guardada.</string>
 </resources>

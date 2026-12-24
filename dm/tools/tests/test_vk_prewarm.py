@@ -189,6 +189,11 @@ class BuildRecipes(unittest.TestCase):
             path = root / 'vk_prewarm.tsv'
             profile = game.Game(root)
             record = 'compute\t1122334455667788\n'
+            for prefix in ('', 'recipe\t2\n'):
+                path.write_text(prefix + build + '\n' + record)
+                with self.assertRaisesRegex(ValueError, 'recipe version'):
+                    vk_prewarm.recipe_list(profile, path)
+            build = 'recipe\t1\n' + build
             path.write_text(build + '\n' + record * 2)
             modules, data = vk_prewarm.recipe_list(profile, path)
             self.assertEqual(modules, {'main': 'a' * 32})
@@ -280,16 +285,38 @@ class BuildRecipes(unittest.TestCase):
             with self.assertRaisesRegex(vk_prewarm.Error, 'no representable'):
                 vk_prewarm.capture_group(profile, version, [(data, {}), (empty, vk_prewarm.graphics_costs([log]))], 16)
 
+    @unittest.skipUnless(shutil.which('clang'), 'needs clang')
+    def test_recipe_contract(self):
+        def compile_checks(checks):
+            return subprocess.run(['clang', '-I', REPO / 'dm/gfx/vk_android', '-x', 'c', '-fsyntax-only', '-'],
+                                  input='#include "vka_pwlist.h"\n' + checks, text=True, capture_output=True)
+        checks = vk_prewarm.recipe_checks()
+        valid = compile_checks(checks)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        for incompatible in (checks.replace('VKA_RECIPE_VERSION == 1', 'VKA_RECIPE_VERSION == 2'),
+                             checks.replace('att[7].mask) == 207', 'att[7].mask) == 206')):
+            self.assertNotEqual(compile_checks(incompatible).returncode, 0)
+
     def test_compiled_recipes(self):
         import game
         # Digests cover the ordered, accepted capture records before factoring out repeated state.
         expected = {
-            '0100152000022000': (59, '51378bd8bf09b5f0bb6245446501527708191510d3f596afd4594c6fe7db0b92'),
+            '010015100B514000': (243, 'd453430ab13c2d1b05ae157ca4b594f5439f57d998d48cacc9d11884ce7f3b87'),
+            '0100152000022000': (64, '1d3c1c49f3c452313f498eb02c4da66f6dff95ecf8eb769bfa615387aeb76f31'),
             '01004D300C5AE000': (4, '7836c7b4e9163acef86c9b5543f896cfc17db278804387c0e65ad764ab1bcae5'),
             '01007EF00011E000': (24, '1fe98523951f591f3e80627a26dc908f7dfe095d3ff800420c0c07e18323b8b4'),
-            '0400C3F00006E000': (837, 'a2109c67b21201fbfa67ead15d925baea2288bab4982aa955a2445ac5e663fbe'),
-            '040077201BE50000': (3805, '719ec323d9fee31fbe42c8b55d07d53bf8920c2a142cb8b8edb04afc3855bf57'),
+            '0400245021D2C000': (6, '48f2398869c676ed1022bd3da1e89dc6061651397cf6974721626e2b11d9860b'),
+            '04003F40232DE000': (4, 'a76bbdef67598b2e610a96ffe72e345f1f04f0e65c65fdc5888ecc6abe764407'),
+            '040041E0212AE000': (4, '5e96f2380428570b231e47895c1d8b181c73dc048528ddd493b0ad259de90488'),
             '0400486024DEC000': (2060, '07636c0c7e8370b66342569cd68cb8c25b927aac0e127eab707c6bbaa4c04aac'),
+            '040074A01BF12000': (41, '719d9910a633b1e898dca29261f9aec88759c56109574dd474f085e7c931c434'),
+            '040077201BE50000': (3805, '719ec323d9fee31fbe42c8b55d07d53bf8920c2a142cb8b8edb04afc3855bf57'),
+            '04007EF01F8AE000': (4, '5cb60109f4d771583a37f516631305d1555c1214f1ac029f068e60c10331631a'),
+            '04008E001F098000': (39, '8fbc6ad2778156af5739ce4fddf4f3d832330f0a632572cb2bde4bb927b67da7'),
+            '0400A3A01EE4C000': (16, '1cbdc78122bd5376258f066b3b76b998903456c7028392e3a90fccee1d8a8fd4'),
+            '0400C3F00006E000': (1666, '26b10c3889d42945d382579691071a5be79ad9fc737addb91a864835436c4e72'),
+            '0400E88025B1A000': (29, 'b98c8996d0f1d11b4cbf60ee16f828341c3c9ce9deb09b5abde1721f691100d8'),
+            '0400F2C0115B6001': (7, '1b1d2336211380c03ca85c6d681f9c16dd281fd15d6ea575092db346806b6a77'),
         }
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -298,7 +325,9 @@ class BuildRecipes(unittest.TestCase):
                 text = game.seed_header(profile)
                 body = text.split('dm_vk_recipes[]', 1)[1].split('= {', 1)[1].split('};', 1)[0]
                 data = bytes(map(int, re.findall(r'\d+', body)))
-                self.assertEqual(hashlib.sha256(data[vk_prewarm.HDR2.size:]).hexdigest(), digest)
+                _, original_data = vk_prewarm.recipe_list(profile, profile.table('vk_prewarm.tsv'))
+                self.assertEqual(hashlib.sha256(original_data[vk_prewarm.HDR2.size:]).hexdigest(), digest)
+                self.assertCountEqual(vk_prewarm.parse(original_data)[2], vk_prewarm.parse(data)[2])
                 self.assertEqual(len(vk_prewarm.parse(data)[2]), count)
                 original = profile.dir / game.SEED
                 if original.exists():

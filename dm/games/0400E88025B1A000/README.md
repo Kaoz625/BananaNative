@@ -4,6 +4,8 @@ A Switch 2 game: update v131072, SDK 21.4.4 built for the Switch 2 (`Ounce`), NV
 
 **Status on Android (current):** playable by the project's rule (listed as supported, no bring-up warning): it boots and reaches its first scenes on both the system driver and Turnip, and a player played it from start to finish with no complaints reported (user, 2026-11-15; phone and driver not recorded). Upstream plays on Mac (M4 Pro / M5 Max): title, prologue cinematic, and tutorial flight.
 
+**Android prewarm (v131072, 2026-12-24, open).** Turnip captures supplied 29 additional [draw recipes](vk_prewarm.tsv). The frame-path log recorded a link of at least 16 ms for each pair. Each pair matched only one state in its capture. Startup and gameplay impact remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |

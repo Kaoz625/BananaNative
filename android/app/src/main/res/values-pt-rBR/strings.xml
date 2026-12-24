@@ -1599,8 +1599,8 @@
     <string name="home_remove_from_list_text">Tira o jogo da Tela Inicial. Nada é excluído.</string>
     <string name="start_loading">Carregando o jogo</string>
     <string name="start_loading_note">Deslize da borda direita para dentro para abrir o menu do jogo.</string>
-    <string name="start_shaders">Deixando os shaders prontos</string>
-    <string name="start_shaders_note">Só é necessário após uma mudança no jogo ou no driver de GPU. Pular inicia o jogo agora, mas ele pode engasgar no começo.</string>
+    <string name="start_shaders">Preparando shaders e pipelines</string>
+    <string name="start_shaders_note">Pule para jogar agora. A preparação continuará em segundo plano e o jogo poderá engasgar.</string>
     <string name="start_skip">Pular</string>
     <string name="game_overlay_simple">Curta: só taxa de quadros e temperatura</string>
     <string name="game_overlay_simple_value">Ativada, curta</string>
@@ -1675,4 +1675,12 @@
     <string name="home_show_progress">Mostrar progresso</string>
     <string name="home_empty_text">Adicione os arquivos de jogo que você fez a partir do seu próprio console.</string>
     <string name="hint_more_hold">Mais (segurar)</string>
+    <string name="home_pipeline_export">Exportar pipelines</string>
+    <string name="home_pipeline_detail">Salvar ou compartilhar uma lista para o projeto</string>
+    <string name="home_pipeline_content">%1$d chamadas de desenho. Inclui IDs do jogo, da versão e dos shaders, configurações gráficas e tempos. Sem arquivos do jogo, registros ou dados pessoais. Anexe o arquivo de texto a um problema no repositório.</string>
+    <string name="home_pipeline_save">Salvar arquivo</string>
+    <string name="home_pipeline_share">Compartilhar arquivo</string>
+    <string name="home_pipeline_empty">Nenhum dado. Jogue com o aprendizado de pipelines ativado e tente de novo.</string>
+    <string name="home_pipeline_error">Falha ao exportar pipelines.</string>
+    <string name="home_pipeline_saved">Lista salva.</string>
 </resources>

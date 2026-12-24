@@ -2,6 +2,8 @@
 
 A Switch 2 game: update v655360 (the title screen says Ver. 2.0.1) and update v720896 (Ver. 3.0.0, [below](#ver-300-update-v720896)), SDK 20.5.25 built for the Switch 2 (`Ounce`). Koei Tecmo's KTGL engine on NVN2, modules `main`, `subsdk0` (WebM movies) and `sdk`. **Plays on the Mac**: the opening, the character choice and the first area's tutorial at about 60 fps, including 31 minutes of the user's playtest with no GPU error and no crash. A save from an earlier run loads and continues. No IPA has been built.
 
+**Android prewarm (v720896, 2026-12-24, open).** Turnip captures supplied 16 additional [draw recipes](vk_prewarm.tsv). The frame-path log recorded a link of at least 16 ms for each pair. Each pair matched only one state in its capture. Startup and gameplay impact remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |

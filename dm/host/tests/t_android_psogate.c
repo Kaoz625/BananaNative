@@ -100,6 +100,15 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    CHECK(vkpg_prewarm_slots(0, 2048, 4) == 4 && vkpg_prewarm_slots(1000, 0, 4) == 4, "unknown or disabled");
+    CHECK(vkpg_prewarm_slots(1024, 2048, 4) == 1 && vkpg_prewarm_slots(2048, 2048, 4) == 1 && vkpg_prewarm_slots(2559, 2048, 4) == 1, "one compile goes on below the reserve");
+    CHECK(!vkpg_prewarm_slots(1023, 2048, 4) && !vkpg_prewarm_slots(1023, 4096, 4), "none under the low mark");
+    CHECK(vkpg_prewarm_slots(600, 512, 4) == 1 && !vkpg_prewarm_slots(511, 512, 4), "a smaller reserve is its own low mark");
+    CHECK(vkpg_prewarm_slots(2560, 2048, 4) == 1 && vkpg_prewarm_slots(3584, 2048, 4) == 3, "one share per worker");
+    CHECK(vkpg_prewarm_slots(8192, 2048, 1) == 1 && vkpg_prewarm_slots(5120, 4096, 4) == 2, "driver cap and custom reserve");
+    CHECK(vkpg_low_step(0) == VKPG_LOW_WAIT && vkpg_low_step(1999999999ull) == VKPG_LOW_WAIT, "a dip only pauses the queue");
+    CHECK(vkpg_low_step(2000000000ull) == VKPG_LOW_RELEASE && vkpg_low_step(29999999999ull) == VKPG_LOW_RELEASE, "a longer one lets the game go on from the boot hold");
+    CHECK(vkpg_low_step(30000000000ull) == VKPG_LOW_END, "lasting pressure ends the queue");
     CHECK(vkpg_reuse_window(1536, 0, 1, 1, 1, 1) == 4, "recent repeat with measured small growth");
     CHECK(!vkpg_reuse_window(1535, 0, 1, 1, 1, 1), "emergency pressure drops every extension");
     CHECK(!vkpg_reuse_window(1800, 1, 1, 1, 1, 1), "previous large allocation overrides new sample");
@@ -123,11 +132,10 @@ int main(void) {
     CHECK(vkpg_pressure_slots(4, 1, 0, 9, 10) == 4, "frame compiles keep their slots");
     CHECK(vkpg_pressure_slots(4, 0, 1, 9, 10) == 4, "startup hold keeps its slots");
     CHECK(vkpg_pressure_slots(4, 0, 0, 10, 10) == 4, "restore after pressure");
-    CHECK(vkpg_prepare_seconds(1, 1, 1, 3462) == 5, "repeat Turnip imports release the frame path after five seconds");
-    CHECK(vkpg_prepare_seconds(1, 1, 0, 3462) == 0, "missing, rejected or carried cache keeps the cold hold");
-    CHECK(vkpg_prepare_seconds(1, 1, 1, 0) == 0 && vkpg_prepare_seconds(1, 1, 1, -1) == 0, "borrowed or unreadable history is cold");
-    CHECK(vkpg_prepare_seconds(1, 0, 1, 3462) == 0, "other drivers keep the import hold");
-    CHECK(vkpg_prepare_seconds(0, 1, 1, 3462) == 300 && vkpg_prepare_seconds(0, 0, 0, 0) == 300, "no imports keep the history limit");
+    CHECK(vkpg_prepare_cap(1, 1, 0, VKPG_CAP) == 4, "Turnip can prepare in parallel before replay");
+    CHECK(vkpg_prepare_cap(1, 0, 0, VKPG_CAP) == 1, "Skip restores the gameplay cap");
+    CHECK(vkpg_prepare_cap(1, 1, 1, VKPG_CAP) == 1, "Strong keeps its memory budget");
+    CHECK(vkpg_prepare_cap(1, 1, 0, 2) == 2 && vkpg_prepare_cap(4, 1, 0, 2) == 4, "explicit preparation slots can raise the cap");
     // Speculative compiles hold from half the memory maps' limit (the frame's never: the caller does not ask); unknown counts hold nothing
     CHECK(vkpg_spec_ok(11645, 65530, 50) && vkpg_spec_ok(32764, 65530, 50), "speculative compiles start under half of the limit (a compile adds up to 28,000 maps: 43 %%)");
     CHECK(!vkpg_spec_ok(32765, 65530, 50) && !vkpg_spec_ok(57807, 65530, 50) && !vkpg_spec_ok(66276, 65530, 50) && !vkpg_spec_ok(11645, 65530, 10), "and not from half of it on (#338 ran prewarm on at 57,807 and 64,529)");

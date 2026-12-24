@@ -1599,8 +1599,8 @@
     <string name="home_remove_from_list_text">Retire le jeu de l\'Accueil. Rien n\'est supprimé.</string>
     <string name="start_loading">Chargement du jeu</string>
     <string name="start_loading_note">Balayez depuis le bord droit pour ouvrir le menu du jeu.</string>
-    <string name="start_shaders">Mise en place des shaders</string>
-    <string name="start_shaders_note">Nécessaire seulement après un changement du jeu ou du pilote GPU. Passer lance le jeu tout de suite, mais il peut saccader au début.</string>
+    <string name="start_shaders">Préparation des shaders et des pipelines</string>
+    <string name="start_shaders_note">Passez cette étape pour jouer maintenant. La préparation continuera en arrière-plan et le jeu risque de saccader.</string>
     <string name="start_skip">Passer</string>
     <string name="game_overlay_simple">Courte : cadence d\'images et température seulement</string>
     <string name="game_overlay_simple_value">Activée, courte</string>
@@ -1675,4 +1675,12 @@
     <string name="home_show_progress">Afficher la progression</string>
     <string name="home_empty_text">Ajoutez les fichiers de jeu que vous avez faits depuis votre propre console.</string>
     <string name="hint_more_hold">Plus (maintenir)</string>
+    <string name="home_pipeline_export">Exporter les pipelines</string>
+    <string name="home_pipeline_detail">Enregistrer ou partager une liste pour le projet</string>
+    <string name="home_pipeline_content">%1$d appels de dessin. Identifiants du jeu, de la version et des shaders, paramètres graphiques et durées. Aucun fichier de jeu, journal ou renseignement personnel. Joignez le fichier texte à un ticket du dépôt.</string>
+    <string name="home_pipeline_save">Enregistrer</string>
+    <string name="home_pipeline_share">Partager</string>
+    <string name="home_pipeline_empty">Aucune donnée. Jouez avec l’apprentissage des pipelines activé, puis réessayez.</string>
+    <string name="home_pipeline_error">Échec de l’exportation des pipelines.</string>
+    <string name="home_pipeline_saved">Liste enregistrée.</string>
 </resources>
