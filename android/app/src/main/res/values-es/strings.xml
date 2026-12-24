@@ -824,7 +824,7 @@
     <string name="game_all_grass_and_foliage">Toda la hierba y el follaje</string>
     <string name="game_less_grass_and_foliage_less">Menos hierba y follaje, menos trabajo de GPU</string>
     <string name="game_needs_prepare_again_patches_the">Requiere actualizar el juego (Archivos y configuración › Actualizar)</string>
-    <string name="common_search_every_switch_each_starts">Busca en todos los interruptores; cada uno empieza en Auto</string>
+    <string name="common_every_switch_by_area">Todos los interruptores, por área</string>
     <string name="game_needs_prepare_again_makes_this">Requiere actualizar: este tamaño de escena 3D se crea a partir de los archivos de tu juego (Archivos y configuración › Actualizar)</string>
     <string name="settings_your_sound">Tu sonido</string>
     <string name="home_release_app_only">" · solo en la app de versión final"</string>

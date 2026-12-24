@@ -6,11 +6,14 @@
 
 ## How the page is laid out
 
-Each row has its name, a line "Try this if ...", a line "Auto: ..." that says what happens when you set nothing, and a row of chips: **Auto**, then the values. One tap sets one. A number with a few useful values is also chips; the other numbers open a small box.
+Every switch is on the page, in groups that open with a tap. The number beside a group says how many it holds.
 
-- **Search** at the top finds a row by its name, its "Try this if" line or its `DM_` name.
-- **Experimental** adds the rows that are not measured on every game, with a warning: they may look wrong or crash.
-- **Developer** lists every other switch by area, with its `DM_` name and what it does, and the rows a Settings control already sets. These are for bug hunting; set one when a maintainer asks.
+- **Common** has the switches with a plain name, the ones worth trying. A row with an **Experimental** tag is not measured on every game: it may look wrong or crash.
+- **Graphics**, **Performance**, **Memory**, **Input**, **Audio**, **Packing**, **Game** and **Diagnostics** hold all the others, each with its `DM_` name and what it does, and the rows a Settings control already sets (the row says which). These are for bug hunting; set one when a maintainer asks. A wrong value can slow or stop a game, and **Auto** undoes it.
+
+A row under **Common** has its name, a line "Try this if ...", a line "Auto: ..." that says what happens when you set nothing, and a row of chips: **Auto**, then the values. One tap sets one. A number with a few useful values is also chips; the other numbers open a small box.
+
+- **Search** at the top is a shortcut to any of them: by name, by the "Try this if" line or by `DM_` name.
 - **Reset all** undoes every row you set. **Back** returns to Settings or to the game's page.
 - A line in `env.txt` or in a game's **Extra environment** wins over this page.
 
@@ -80,7 +83,7 @@ Rows that a launcher control sets (**Frame rate cap**, **Keep GPU clock up**, **
 
 ## Developer switches new in 0.3.40
 
-Behind **Show developer options**; raw names.
+In the groups by area; raw names.
 
 | Switch | What it does |
 |---|---|

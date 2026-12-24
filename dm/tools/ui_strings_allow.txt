@@ -12,13 +12,10 @@ main/java/dev/nxnative/android/AdvancedPage.java	Every switch starts at Auto: no
 main/java/dev/nxnative/android/AdvancedPage.java	 only; these win over Settings > Advanced. Auto writes nothing. A change applies at the next start.
 main/java/dev/nxnative/android/AdvancedPage.java	For 
 main/java/dev/nxnative/android/AdvancedPage.java	Search a name, a symptom or DM_...
-main/java/dev/nxnative/android/AdvancedPage.java	Experimental  
-main/java/dev/nxnative/android/AdvancedPage.java	Developer  
-main/java/dev/nxnative/android/AdvancedPage.java	. Turn on Developer to search every switch.
-main/java/dev/nxnative/android/AdvancedPage.java	Nothing matches
-main/java/dev/nxnative/android/AdvancedPage.java	. Experimental shows the rest.
-main/java/dev/nxnative/android/AdvancedPage.java	Nothing to set here
-main/java/dev/nxnative/android/AdvancedPage.java	Search finds more switches.
+main/java/dev/nxnative/android/AdvancedPage.java	Nothing matches.
+main/java/dev/nxnative/android/AdvancedPage.java	These are the first 
+main/java/dev/nxnative/android/AdvancedPage.java	. One more word finds fewer.
+main/java/dev/nxnative/android/AdvancedPage.java	All other switches, by area. They are for finding bugs: a wrong value can slow or stop a game, and Auto undoes it.
 main/java/dev/nxnative/android/AdvancedPage.java	Auto
 main/java/dev/nxnative/android/AdvancedPage.java	Experimental
 main/java/dev/nxnative/android/AdvancedPage.java	Try this if 

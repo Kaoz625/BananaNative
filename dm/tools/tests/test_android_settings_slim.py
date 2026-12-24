@@ -79,6 +79,22 @@ class Grouping(unittest.TestCase):
                 self.assertTrue(both, section)
                 self.assertEqual(both, [r for r in here if r in both], f'{section}: the same order in both')
 
+    def test_wide_list_keeps_every_section_in_sight(self):   # a phone on its side: the captions give way, then the rows get tighter
+        m = raw('MainActivity.java')
+        b = method(m, '    private void buildSettings(')
+        self.assertIn('SectionList left = new SectionList(this);', b)
+        self.assertIn('left.caption(', b)
+        self.assertIn('n.setMinHeight(dp(SectionList.TIGHT));', b)
+        s = m[m.index('class SectionList extends ViewGroup'):]
+        measure = s[s.index('protected void onMeasure('):s.index('protected void onLayout(')]
+        self.assertNotRegex(measure, r'\.set(?!MeasuredDimension)\w+\(', 'nothing is set while measuring, or the page lays out for ever')
+        self.assertLess(measure.index('measure(w, true, row)'), measure.index('measure(w, false, row)'))
+
+    def test_advanced_page_lists_every_switch(self):
+        a = raw('AdvancedPage.java')
+        self.assertIn('if (query.isEmpty()) { groups(a, list, rows, titleId); return; }', a)
+        self.assertNotIn('Switch(a)', a, 'no toggle that hides switches')
+
     def test_open_section_survives_a_new_theme(self):   # a new theme or language makes the activity again
         m = raw('MainActivity.java')
         self.assertIn('out.putString("settings_open", settingsOpen.name())', m)

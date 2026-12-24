@@ -824,7 +824,7 @@
     <string name="game_all_grass_and_foliage">Tutta l\'erba e il fogliame</string>
     <string name="game_less_grass_and_foliage_less">Meno erba e fogliame, meno lavoro per la GPU</string>
     <string name="game_needs_prepare_again_patches_the">Il gioco richiede un aggiornamento (File e configurazione › Aggiorna)</string>
-    <string name="common_search_every_switch_each_starts">Cerca in tutti gli interruttori; ognuno parte da Auto</string>
+    <string name="common_every_switch_by_area">Tutti gli interruttori, per area</string>
     <string name="game_needs_prepare_again_makes_this">Richiede un aggiornamento: questa dimensione della scena 3D viene creata dai file del tuo gioco (File e configurazione › Aggiorna)</string>
     <string name="settings_your_sound">Il tuo suono</string>
     <string name="home_release_app_only">" · solo app di rilascio"</string>

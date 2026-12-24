@@ -871,7 +871,7 @@
     <string name="game_all_grass_and_foliage">All grass and foliage</string>
     <string name="game_less_grass_and_foliage_less">Less grass and foliage, less GPU work</string>
     <string name="game_needs_prepare_again_patches_the">Needs an update of the game (Files and setup › Update)</string>
-    <string name="common_search_every_switch_each_starts">Search every switch; each starts at Auto</string>
+    <string name="common_every_switch_by_area">Every switch, by area</string>
     <string name="game_needs_prepare_again_makes_this">Needs an update: this 3D scene size is made from your game files (Files and setup › Update)</string>
     <string name="settings_your_sound">Your sound</string>
     <string name="home_release_app_only">" · release app only"</string>

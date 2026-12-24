@@ -641,7 +641,7 @@ final class GameSettings {
                 .says(Tx.s(R.string.game_busy_threads_off_the_small), Tx.s(R.string.game_android_places_the_threads)), () -> Prefs.pinThreads(a, id) != Prefs.pinThreads(a)));
         Ui.Setting advRow = new Ui.Setting(a, "🛠️", Tx.s(R.string.game_advanced_switches), null).chevron(a);   // every switch for this game, by area, with search (AdvancedPage.java)
         advRow.view.setOnClickListener(v -> AdvancedPage.show(a, id, g.name, again));
-        advRow.value(AdvancedSettings.count(a, id) == 0 ? Tx.s(R.string.common_search_every_switch_each_starts) : Tx.n(R.plurals.common_n_set, AdvancedSettings.count(a, id), AdvancedSettings.count(a, id)));
+        advRow.value(AdvancedSettings.count(a, id) == 0 ? Tx.s(R.string.common_every_switch_by_area) : Tx.n(R.plurals.common_n_set, AdvancedSettings.count(a, id), AdvancedSettings.count(a, id)));
         advanced.add(advRow);
         String env = Prefs.gameEnv(a, id);
         int envLines = env.isEmpty() ? 0 : env.split("\n").length;
@@ -667,35 +667,22 @@ final class GameSettings {
                 if (s.info != null) info(a, content, s.info);
                 continue;
             }
-            LinearLayout head = Ui.row(a);   // its label and Show / Hide: the whole line is the touch target
-            head.setMinimumHeight(Ui.dp(a, 44));
-            head.setBackground(Ui.ripple(a, Ui.round(android.graphics.Color.TRANSPARENT, Ui.dp(a, 12), 0, 0)));
-            head.addView(Ui.section(a, s.label), Ui.weight());
-            TextView act = Ui.text(a, "", 13, R.color.bn_accent, 700);
-            act.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 4), 0);
-            head.addView(act);
-            ImageView ch = new ImageView(a);
-            ch.setImageDrawable(Ui.icon(a, R.drawable.ic_chevron, R.color.bn_accent));
-            ch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            head.addView(ch, new LinearLayout.LayoutParams(Ui.dp(a, 20), Ui.dp(a, 20)));
-            head.setClickable(true);
-            head.setFocusable(true);
-            Ui.add(content, head, 12);
+            Runnable[] show = new Runnable[1];
+            Ui.Fold fold = new Ui.Fold(a, s.label, v -> { if (!opened.remove(s.key)) opened.add(s.key); show[0].run(); });
+            Ui.add(content, fold.head, 12);
             boolean adv = s.key.equals("advanced");
             String has = (s.info == null ? "" : s.info + " ") + String.join(", ", s.titles) + (adv ? "." : "");
             TextView sum = info(a, content, has);
             Ui.add(content, s.rows, 6);
-            Runnable show = () -> {
+            show[0] = () -> {
                 boolean open = opened.contains(s.key);
                 s.rows.setVisibility(open ? View.VISIBLE : View.GONE);
                 sum.setText(open ? s.info : has);
                 sum.setVisibility(open && s.info == null ? View.GONE : View.VISIBLE);
-                act.setText(open ? Tx.s(R.string.common_hide) : Tx.s(R.string.game_show_n, s.titles.size()));
-                ch.setRotation(open ? -90 : 90);
-                head.setContentDescription(!adv ? s.label + ": " + act.getText() : open ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
+                fold.show(open, s.titles.size());
+                if (adv) fold.head.setContentDescription(open ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
             };
-            head.setOnClickListener(v -> { if (!opened.remove(s.key)) opened.add(s.key); show.run(); });
-            show.run();
+            show[0].run();
         }
         if (reset != null) Ui.add(content, reset, 20, Ui.wrap());
     }

@@ -824,7 +824,7 @@
     <string name="game_all_grass_and_foliage">Toda a grama e vegetação</string>
     <string name="game_less_grass_and_foliage_less">Menos grama e vegetação, menos carga na GPU</string>
     <string name="game_needs_prepare_again_patches_the">O jogo precisa de atualização (Arquivos e instalação › Atualizar)</string>
-    <string name="common_search_every_switch_each_starts">Pesquisar todas as chaves; cada uma começa em Automático</string>
+    <string name="common_every_switch_by_area">Todas as chaves, por área</string>
     <string name="game_needs_prepare_again_makes_this">Precisa de atualização: este tamanho de cena 3D é gerado a partir dos arquivos do seu jogo (Arquivos e instalação › Atualizar)</string>
     <string name="settings_your_sound">Seu som</string>
     <string name="home_release_app_only">" · apenas no app de lançamento"</string>

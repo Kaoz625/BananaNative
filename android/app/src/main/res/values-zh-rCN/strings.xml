@@ -816,7 +816,7 @@
     <string name="game_all_grass_and_foliage">全部草木</string>
     <string name="game_less_grass_and_foliage_less">减少草木，减轻 GPU 负担</string>
     <string name="game_needs_prepare_again_patches_the">需要更新游戏（文件与配置 › 更新）</string>
-    <string name="common_search_every_switch_each_starts">搜索所有开关；每个开关默认为自动</string>
+    <string name="common_every_switch_by_area">按类别列出所有开关</string>
     <string name="game_needs_prepare_again_makes_this">需要更新：此 3D 场景大小根据你的游戏文件生成（文件与配置 › 更新）</string>
     <string name="settings_your_sound">你的声音</string>
     <string name="home_release_app_only">" · 仅限正式版应用"</string>

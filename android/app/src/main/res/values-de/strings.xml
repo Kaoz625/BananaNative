@@ -820,7 +820,7 @@
     <string name="game_all_grass_and_foliage">Alles Gras und Laub</string>
     <string name="game_less_grass_and_foliage_less">Weniger Gras und Laub, weniger GPU-Last</string>
     <string name="game_needs_prepare_again_patches_the">Das Spiel braucht ein Update (Dateien und Einrichtung › Aktualisieren)</string>
-    <string name="common_search_every_switch_each_starts">Alle Schalter durchsuchen; jeder startet bei Auto</string>
+    <string name="common_every_switch_by_area">Alle Schalter, nach Bereich</string>
     <string name="game_needs_prepare_again_makes_this">Braucht ein Update: Diese 3D-Szenengröße wird aus deinen Spieldateien erstellt (Dateien und Einrichtung › Aktualisieren)</string>
     <string name="settings_your_sound">Dein Sound</string>
     <string name="home_release_app_only">" · nur Release-App"</string>

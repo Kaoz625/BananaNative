@@ -983,11 +983,10 @@ public final class MainActivity extends Activity {
         LinearLayout body = new LinearLayout(this);   // wide: the sections at the left, the picked one's page at the right
         body.setOrientation(LinearLayout.HORIZONTAL);
         target.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
+        SectionList left = new SectionList(this);
         android.widget.ScrollView ls = new android.widget.ScrollView(this);
         ls.setVerticalScrollBarEnabled(false);
-        ls.setVerticalFadingEdgeEnabled(true);   // a phone on its side is lower than the list: its last line fades out, so the player sees that it goes on
+        ls.setVerticalFadingEdgeEnabled(true);   // where even the tight list is too long (a large font): its last line fades out, so the player sees that it goes on
         ls.setFadingEdgeLength(dp(48));
         ls.addView(left);
         body.addView(ls, new LinearLayout.LayoutParams(dp(200), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -997,14 +996,72 @@ public final class MainActivity extends Activity {
         title.setAccessibilityHeading(true);
         title.setPaddingRelative(dp(10), 0, 0, 0);
         top.addView(title);
+        top.setPadding(0, 0, 0, dp(4));
         left.addView(top);
         for (Section s : pages.keySet()) {
-            if (s == Section.PICTURE || s == Section.GENERAL) Ui.add(left, Ui.section(this, Tx.s(s.everyGame() ? R.string.settings_every_game : R.string.settings_app)), 10).setPaddingRelative(dp(12), 0, 0, 0);
+            if (s == Section.PICTURE || s == Section.GENERAL) left.caption(Tx.s(s.everyGame() ? R.string.settings_every_game : R.string.settings_app));
             TextView n = Ui.navItem(this, s.emoji, Tx.s(s.label), s == settingsShown, v -> { if (paneEnter(v, s == settingsShown)) return; settingsShown = s; build(); });
-            n.setMinHeight(dp(38));
+            n.setMinHeight(dp(SectionList.TIGHT));
             left.addView(n);
         }
         newPane(body).addView(pages.get(settingsShown).view);   // (the list at the left says the section)
+    }
+
+    /**
+     * The sections at the left of a wide window, all in sight: a phone on its side is too low for them with their captions, so there the captions give way to a line between
+     * the two groups, and the rows to the height that is left (ROW down to TIGHT dp). Heights only: nothing is set while measuring, so no second layout pass
+     */
+    private static final class SectionList extends ViewGroup {
+        static final int ROW = 38, TIGHT = 32;
+        private final java.util.List<View> captions = new java.util.ArrayList<>();
+        private View line;   // between the groups, in place of the second caption
+
+        SectionList(android.content.Context c) { super(c); }
+
+        void caption(CharSequence words) {
+            if (!captions.isEmpty()) {
+                line = new View(getContext());
+                line.setBackground(new android.graphics.drawable.InsetDrawable(new android.graphics.drawable.ColorDrawable(Ui.col(getContext(), R.color.bn_card_stroke)), Ui.dp(getContext(), 12), Ui.dp(getContext(), 4), Ui.dp(getContext(), 12), Ui.dp(getContext(), 4)));
+                addView(line);
+            }
+            TextView t = Ui.section(getContext(), words);
+            t.setPaddingRelative(Ui.dp(getContext(), 12), Ui.dp(getContext(), 10), 0, 0);
+            captions.add(t);
+            addView(t);
+        }
+
+        /** Every child at its height: the captions or the line, the rows at least row px high (a name on two lines keeps its own height). The sum */
+        private int measure(int width, boolean words, int row) {
+            int w = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), sum = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                boolean caption = captions.contains(c);
+                int h = -1;
+                if (caption && !words || c == line && words) h = 0;
+                else if (c == line) h = Ui.dp(getContext(), 9);
+                else c.measure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                if (h < 0 && !caption && c.getMeasuredHeight() < row) h = row;
+                if (h >= 0) c.measure(w, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+                sum += c.getMeasuredHeight();
+            }
+            return sum;
+        }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            int w = MeasureSpec.getSize(wSpec), room = MeasureSpec.getSize(hSpec), row = Ui.dp(getContext(), ROW);   // (a scroll view says its own height with UNSPECIFIED)
+            int h = measure(w, true, row);
+            if (room > 0 && h > room) {
+                h = measure(w, false, row);
+                int rows = Section.values().length;
+                if (h > room) h = measure(w, false, row - (h - room + rows - 1) / rows);
+            }
+            setMeasuredDimension(w, h);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int y = 0;
+            for (int i = 0; i < getChildCount(); i++) { View c = getChildAt(i); c.layout(0, y, r - l, y + c.getMeasuredHeight()); y += c.getMeasuredHeight(); }
+        }
     }
 
     /** A narrow window: first the list of sections, each with what is in it (one tap opens one), then the section's page under a header whose Back returns to the list */
@@ -1236,7 +1293,7 @@ public final class MainActivity extends Activity {
     /** What a player does not need day to day: the host's switches, the testers' rows, the log over the start, the checks for a bug report */
     private void advancedPage(SectionPage p) {
         Ui.Setting adv = new Ui.Setting(this, "🛠️", Tx.s(R.string.game_advanced_switches), null).chevron(this);   // every switch the host offers, by area, with search (AdvancedPage.java)
-        Runnable set = () -> { int n = AdvancedSettings.count(this, null); adv.value(n == 0 ? Tx.s(R.string.common_search_every_switch_each_starts) : Tx.n(R.plurals.common_n_set, n, n)); };
+        Runnable set = () -> { int n = AdvancedSettings.count(this, null); adv.value(n == 0 ? Tx.s(R.string.common_every_switch_by_area) : Tx.n(R.plurals.common_n_set, n, n)); };
         adv.view.setOnClickListener(v -> AdvancedPage.show(this, null, null, set));
         set.run();
         p.add(adv);

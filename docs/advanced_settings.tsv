@@ -1,5 +1,5 @@
 # One row for each row of docs/env_switches.tsv (dm/tools/advanced_switches.py writes and checks it; the columns are described there). The launcher shows the
-# friendly and advanced rows in Settings > Advanced and on each game's page; developer rows are behind "Show developer options"; internal rows are never shown.
+# rows in Settings > Advanced > Advanced switches and on each game's page: friendly and advanced ones under Common, the others by area; internal rows are never shown.
 name	tier	area	label	try_if	type	choices	default	scope	warn	owner	profile_key	games	fixes	reason	live
 DMSH_VK_ABSENT_FILE	developer	Diagnostics			text			both							
 DMSH_VK_BATCH	developer	Packing			text			both							

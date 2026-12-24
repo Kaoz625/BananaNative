@@ -330,6 +330,39 @@ final class Ui {
         return v;
     }
 
+    /** The header of rows that fold away: its label, "Show 12" or "Hide", and a chevron. The whole line is the touch target */
+    static final class Fold {
+        final LinearLayout head;
+        final TextView act;
+        private final String label;
+        private final ImageView chevron;
+
+        Fold(Context c, String label, View.OnClickListener l) {
+            this.label = label;
+            head = row(c);
+            head.setMinimumHeight(dp(c, 44));
+            head.setBackground(ripple(c, round(Color.TRANSPARENT, dp(c, 12), 0, 0)));
+            head.addView(section(c, label), weight());
+            act = text(c, "", 13, R.color.bn_accent, 700);
+            act.setPadding(dp(c, 8), 0, dp(c, 4), 0);
+            head.addView(act);
+            chevron = new ImageView(c);
+            chevron.setImageDrawable(icon(c, R.drawable.ic_chevron, R.color.bn_accent));
+            chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            head.addView(chevron, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
+            head.setClickable(true);
+            head.setFocusable(true);
+            head.setOnClickListener(l);
+        }
+
+        /** What the header says for its count rows */
+        void show(boolean open, int count) {
+            act.setText(open ? Tx.s(R.string.common_hide) : Tx.s(R.string.game_show_n, count));
+            chevron.setRotation(open ? -90 : 90);
+            head.setContentDescription(label + ": " + act.getText());
+        }
+    }
+
     // ---- Pages ----
 
     /**

@@ -828,7 +828,7 @@
     <string name="game_all_grass_and_foliage">Уся трава та листя</string>
     <string name="game_less_grass_and_foliage_less">Менше трави й листя, менше навантаження на GPU</string>
     <string name="game_needs_prepare_again_patches_the">Потрібне оновлення гри (Файли та конфігурація › Оновити)</string>
-    <string name="common_search_every_switch_each_starts">Пошук усіх перемикачів; кожен починається з «Авто»</string>
+    <string name="common_every_switch_by_area">Усі перемикачі за розділами</string>
     <string name="game_needs_prepare_again_makes_this">Потрібне оновлення: цей розмір 3D-сцени створюється з ваших файлів гри (Файли та конфігурація › Оновити)</string>
     <string name="settings_your_sound">Ваш звук</string>
     <string name="home_release_app_only">" · лише для релізної версії додатка"</string>

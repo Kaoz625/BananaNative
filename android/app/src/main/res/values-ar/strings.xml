@@ -836,7 +836,7 @@
     <string name="game_all_grass_and_foliage">كل العشب والأوراق</string>
     <string name="game_less_grass_and_foliage_less">عشب وأوراق أقل، وعمل أقل للـ GPU</string>
     <string name="game_needs_prepare_again_patches_the">يحتاج إلى تحديث اللعبة (الملفات والتهيئة › تحديث)</string>
-    <string name="common_search_every_switch_each_starts">ابحث في كل المفاتيح؛ يبدأ كل منها على تلقائي</string>
+    <string name="common_every_switch_by_area">كل المفاتيح حسب المجال</string>
     <string name="game_needs_prepare_again_makes_this">يحتاج إلى تحديث: يُنشأ حجم المشهد ثلاثي الأبعاد هذا من ملفات لعبتك (الملفات والتهيئة › تحديث)</string>
     <string name="settings_your_sound">صوتك</string>
     <string name="home_release_app_only">" · تطبيق الإصدار فقط"</string>

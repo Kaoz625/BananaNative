@@ -816,7 +816,7 @@
     <string name="game_all_grass_and_foliage">모든 풀과 나뭇잎</string>
     <string name="game_less_grass_and_foliage_less">풀과 나뭇잎을 줄여 GPU 부담 감소</string>
     <string name="game_needs_prepare_again_patches_the">게임 업데이트 필요(파일 및 설치 › 업데이트)</string>
-    <string name="common_search_every_switch_each_starts">모든 스위치를 탐색해요. 각 스위치는 자동에서 시작해요</string>
+    <string name="common_every_switch_by_area">모든 스위치를 영역별로 표시</string>
     <string name="game_needs_prepare_again_makes_this">업데이트 필요: 이 3D 장면 크기는 게임 파일로 만들어요(파일 및 설치 › 업데이트)</string>
     <string name="settings_your_sound">내 사운드</string>
     <string name="home_release_app_only">" · 릴리스 앱 전용"</string>

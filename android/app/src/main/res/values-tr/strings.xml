@@ -820,7 +820,7 @@
     <string name="game_all_grass_and_foliage">Tüm çimen ve yapraklar</string>
     <string name="game_less_grass_and_foliage_less">Daha az çimen ve yaprak, daha az GPU işi</string>
     <string name="game_needs_prepare_again_patches_the">Oyunun güncellenmesi gerekir (Dosyalar ve kurulum › Güncelle)</string>
-    <string name="common_search_every_switch_each_starts">Tüm anahtarlarda ara; her biri Otomatik ile başlar</string>
+    <string name="common_every_switch_by_area">Tüm anahtarlar, alanlara göre</string>
     <string name="game_needs_prepare_again_makes_this">Güncelleme gerekir: bu 3B sahne boyutu oyun dosyalarınızdan oluşturulur (Dosyalar ve kurulum › Güncelle)</string>
     <string name="settings_your_sound">Sesiniz</string>
     <string name="home_release_app_only">" · yalnızca sürüm uygulaması"</string>
