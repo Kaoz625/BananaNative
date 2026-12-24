@@ -2,6 +2,8 @@
 
 Base game v0 (1.0.0, SDK 16.2.0), update 1.0.1 (v65536, SDK 16.2.0; short Mac crash regression only) and update 1.2.1 (v327680, a new `main` build on SDK 16.2.12); the profile records these builds and packs 1.2.1 by default. Nintendo EPD's engine (sead, agl), on NVN 55 (it requires 55.x with minor ≥ 15). Modules `main` and `sdk`. The first game of this repository, after Diablo II: Resurrected in d2r-mobile: much of the host was brought up on it. Plays on the iPhone. The README lists its IPA at about 4 GB.
 
+**Android prewarm (v327680, 2026-12-24, open).** Turnip captures supplied 243 additional [draw recipes](vk_prewarm.tsv). Each measured build and wait took at least 16 ms. Startup and gameplay impact remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |

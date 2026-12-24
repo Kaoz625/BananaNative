@@ -6,6 +6,8 @@ A Switch 2 game: update v65536 over the base game, SDK 22.2.10 built for the Swi
 
 **Android qualification (2026-12-22).** The boot abort is resolved on the AYN Thor with update v65536. Qualcomm reached the safety and strap screens. Turnip v27.0.0 R4 reached the airplane intro. Both logged warnings about conditional rendering and mesh per-primitive outputs. Motion gameplay remains unverified on Android. This build stays outside the default roster.
 
+**Android prewarm (v65536, 2026-12-24, open).** Turnip captures supplied 39 additional [draw recipes](vk_prewarm.tsv). The frame-path log recorded a link of at least 16 ms for each pair. Each pair matched only one state in its capture. Startup and gameplay impact remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |

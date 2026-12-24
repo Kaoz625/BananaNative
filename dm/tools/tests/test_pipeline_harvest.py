@@ -59,6 +59,21 @@ class Contributions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'module IDs'):
             harvest.main([str(self.f)])
 
+    def test_color_attachments(self):
+        for count in (3, 8):
+            last = count - 1
+            body = vk.recipe_state(['samples=1', f'ncolor={count}', f'cfmt{last}=37', f'att{last}.mask=15'])
+            result = harvest.merge(self.p, 'v1', {(VS, FS, body): (22000, 36000, -1)}, 16000, 10)
+            self.assertIn(f'att{last}.mask=15', result[0])
+            self.assertEqual(result[1][vk.REC.size:-4], body)
+            invalid = bytearray(body)
+            invalid[144 + last * 8 + 1] = 19
+            self.assertFalse(harvest.portable(invalid))
+        for index, value in ((40, 9), (49, 5)):
+            invalid = bytearray(body)
+            invalid[index] = value
+            self.assertFalse(harvest.portable(invalid))
+
     def test_static_pairs(self):
         (self.d / 'shader_pairs.tsv').write_text(f'# cover: {FS} {VS}\n{VS}\t{FS}\n' * 3)
         self.assertEqual(list(game.static_graphics(self.p)), [(VS, FS, '1', '0')])

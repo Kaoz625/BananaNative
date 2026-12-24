@@ -55,11 +55,11 @@ def observations(path):
 
 def portable(body):
     """Refuse invalid enums and state the current recipe format cannot reproduce."""
-    if body[40] > 2 or body[41] not in (1, 2, 4, 8) or body[42] > 9 or body[44] > 1 or body[48] > 1:
+    if body[40] > 8 or body[49] > 4 or body[41] not in (1, 2, 4, 8) or body[42] > 9 or body[44] > 1 or body[48] > 1:
         return False
     if any(n > 184 for n in struct.unpack_from('<10I', body)):
         return False
-    for start in (144, 152):
+    for start in range(144, 208, 8):
         if any(v > limit for v, limit in zip(body[start:start+8], (1, 18, 18, 4, 18, 18, 4, 15))):
             return False
     return not any(body[208:])

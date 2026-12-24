@@ -43,6 +43,8 @@ Both runs had four startup queue underruns and no device xruns through frame 3,9
 
 **Pipeline contributions (1.9.0, open, 2026-12-24).** On a 12 GB Thor with Turnip R4 and Strong RAM saver, pipeline creation accounted for over half the time in 60 of 64 logged stalls of at least 100 ms after frame 13,703. Reconstructing the [player export](../../../android/README.md#contribute-a-pipeline-list) from the final device keys and timing history yielded 1,378 distinct observations with current use. Of these, 278 additional draws met both 16 ms thresholds and matched the saved records byte for byte. The original 837 recipes retain their order. Startup time, peak memory and race pacing with all 1,115 remain unmeasured.
 
+**Android prewarm (v983040, 2026-12-24, open).** Turnip captures supplied 312 additional [draw recipes](vk_prewarm.tsv), bringing the total to 1,427. Each measured build and wait took at least 16 ms. The R4 run supplied 121 of these draws. After frame 27,697 through frame 78,318, pipeline creation accounted for more than half of 47 of the 54 logged stalls lasting at least 100 ms. At frame 75,203 it took 1,451.4 of 1,543.6 ms. The extractor matched all 163 draws previously identified by hand in this run. Startup and gameplay impact remain unmeasured.
+
 | Reason | Lookups | Total time |
 | --- | ---: | ---: |
 | Previously unseen shaders | 79 | 13,032 ms |

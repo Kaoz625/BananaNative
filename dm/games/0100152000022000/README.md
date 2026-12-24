@@ -6,6 +6,8 @@ The 4.0.1 build has the same `subsdk0` and `sdk` build IDs as 4.0.0 and a differ
 
 Brought up on the Mac from 4.0.0: boot, the title with its demo race, the Mii pick, the menus (their movie previews play), a 50cc Grand Prix race at Mario Kart Stadium to its results, and a second boot that loads the save. 60 fps (p50 16.7 ms), sound; about 2.4 GB resident and 1.26 GB of Metal allocations in the race, flat over minutes.
 
+**Android prewarm (v1507328, 2026-12-24, open).** Turnip captures supplied 5 additional [draw recipes](vk_prewarm.tsv), bringing the total to 64. Each measured build and wait took at least 16 ms. Startup and gameplay impact remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |
