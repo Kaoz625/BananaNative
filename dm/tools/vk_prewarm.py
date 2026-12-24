@@ -22,6 +22,7 @@ import gzip
 import hashlib
 import math
 import re
+import statistics
 import struct
 import sys
 from pathlib import Path
@@ -396,18 +397,21 @@ def recipe_list(profile, path, *, pair_costs=None):
             slots = [int(k, 16) for k in args] + [0] * (5 - len(args))
             record = REC.pack(int(kind == 'compute'), 0, 0, 0, len(body), *slots)
             record += body + bytes(-len(body) % 8)
-            if wait is None and pair_costs and kind == 'draw':
-                wait = 1000 * pair_costs.get(tuple(args[:2]), 0)
-            records[record] = max(records.get(record, 0), wait or 0)
+            if wait is None and pair_costs and tuple(args[:2]) in pair_costs:
+                wait = 1000 * pair_costs[tuple(args[:2])]
+            records[record] = max((w for w in (records.get(record), wait) if w is not None), default=None)
         except (ValueError, KeyError, IndexError, struct.error) as e:
             raise ValueError(f'{path}:{i}: invalid pipeline recipe: {e}') from e
     if not modules or not records:
         raise ValueError(f'{path}: expected a build and pipeline recipes')
     # Only the runtime seed requests scheduling. Keep capture order for imports.
-    # Compute positions and the order of equal-cost draws stay stable.
+    # Compute positions and the order of equal-cost draws stay stable. A draw without a time
+    # was selected for a slow link too, so its cost is unknown, not zero: rank it as a typical one.
     ordered = records
     if pair_costs is not None:
-        draws = iter(sorted((r for r in records if r[0] == 0), key=records.get, reverse=True))
+        typical = statistics.median([w for r, w in records.items() if r[0] == 0 and w is not None] or [0])
+        draws = iter(sorted((r for r in records if r[0] == 0), reverse=True,
+                            key=lambda r: typical if records[r] is None else records[r]))
         ordered = (next(draws) if r[0] == 0 else r for r in records)
     return modules, HDR2.pack(MAGIC2, 992, len(records), RECIPE_LAYOUT, 0) + b''.join(ordered)
 

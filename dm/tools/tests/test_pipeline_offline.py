@@ -17,7 +17,9 @@ class Offline(unittest.TestCase):
         self.out = root / 'out'
         folder = root / '0400000000000000'
         folder.mkdir()
-        (folder / 'game.tsv').write_text('build\tv1\t1.0\tmain=' + 'a' * 32 + '\n')
+        # The keys the Android build's header needs (game.py header_one), which generate checks.
+        (folder / 'game.tsv').write_text('build\tv1\t1.0\tmain=' + 'a' * 32 + '\nname\tTest\nmodules\tmain sdk\nprogram_id\t0400000000000000\n'
+                                         'romfs_marker\tmarker\nmem_reserve\t0x468000000\nmem_alias\t0x200000000\nmem_stack\t0x10000000\napp_pool\t0x240000000\n')
         self.g = game.Game(folder)
         self.vs = '1' * 16
         self.fs = [str(n) * 16 for n in range(2, 7)]
@@ -40,6 +42,20 @@ class Offline(unittest.TestCase):
         self.assertFalse(self.g.table('vk_prewarm_compute.tsv').exists())
         with self.assertRaises(ValueError):
             offline.generate(self.g, self.out, 0)
+
+    def test_cheat_files(self):
+        """The Android catalog refuses a profile whose cheats row names a missing file."""
+        name = 'cheats/' + 'A' * 16 + '.txt'
+        (self.g.dir / 'cheats').mkdir()
+        (self.g.dir / name).write_text('[A]\n')
+        with (self.g.dir / 'game.tsv').open('a') as f: f.write(f'cheats\t{name}\n')
+        offline.generate(game.Game(self.g.dir), self.out, 0)
+        self.assertEqual((self.out / self.g.id / name).read_text(), '[A]\n')
+
+    def test_a_profile_the_build_refuses_is_not_kept(self):
+        with (self.g.dir / 'game.tsv').open('a') as f: f.write('fps_target\t45\n')
+        with self.assertRaises(SystemExit): offline.generate(game.Game(self.g.dir), self.out, 0)
+        self.assertFalse((self.out / self.g.id).exists())
 
     def test_preserve_measured_draws(self):
         text = ('recipe\t1\nbuild\tv1\tmain=' + 'a' * 32 + '\nstate\t1\tsamples=1\ttopo=3\n'

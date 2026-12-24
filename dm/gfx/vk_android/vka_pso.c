@@ -1283,7 +1283,8 @@ static int gate_slots(void) {
     return atomic_load(&g_gate_slots);
 }
 // Each prewarm thread samples outside the gate lock, including after a long
-// wait. Stop this queue together so no worker waits for an abandoned lane.
+// wait. Lasting pressure ends the queue for all of them together, so no worker
+// waits for an abandoned lane.
 static _Atomic int g_pw_pressure;
 static unsigned g_pw_reserve;
 static int pw_memory_slots(int slots) {
@@ -1295,14 +1296,38 @@ static int pw_memory_slots(int slots) {
         available = mem_avail_mb();
         sampled = now;
     }
-    int room = vkpg_prewarm_slots(available, g_pw_reserve, slots);
-    if (!room && !atomic_exchange(&g_pw_pressure, 1))
-        VLOG("prewarm: stopping at %llu MiB available (%u MiB reserve, %d MiB per compile)",
-             (unsigned long long)available, g_pw_reserve, VKPG_MEM_PER_MB);
-    return room;
+    return vkpg_prewarm_slots(available, g_pw_reserve, slots);
+}
+static void prep_end(const char *why);
+static _Atomic uint64_t g_pw_low_t0, g_pw_memwait_ns;   // since when no prewarm compile has room (0 = one has), the time the threads waited for it
+// Wait outside the gate, with the record kept, until a prewarm compile has room. Returns 0 once the queue has ended.
+static int pw_memory_wait(void) {
+    static _Atomic int logged;
+    uint64_t start = 0;
+    while (!pw_memory_slots(1) && !atomic_load(&g_pw_pressure)) {
+        uint64_t now = now_ns(), low = 0;
+        if (!start) start = now;
+        if (atomic_compare_exchange_strong(&g_pw_low_t0, &low, now)) {
+            low = now;
+            if (atomic_fetch_add(&logged, 1) < 8) VLOG("prewarm: waiting for memory, %llu MiB available", (unsigned long long)mem_avail_mb());
+        }
+        int step = vkpg_low_step(now > low ? now - low : 0);
+        if (step == VKPG_LOW_END) {
+            if (!atomic_exchange(&g_pw_pressure, 1)) VLOG("prewarm: ended, no memory for a compile in %.0f s (%llu MiB available)", (now - low) / 1e9, (unsigned long long)mem_avail_mb());
+            break;
+        }
+        if (step == VKPG_LOW_RELEASE && atomic_load(&g_prep)) prep_end("memory reserve");
+        usleep(250000); pause_point();
+        if (now_ns() - now > 1000000000ull) atomic_store(&g_pw_low_t0, 0);   // the app was in the background meanwhile: that time says nothing about the memory
+    }
+    if (start) atomic_fetch_add(&g_pw_memwait_ns, now_ns() - start);
+    if (atomic_load(&g_pw_pressure)) return 0;
+    atomic_store(&g_pw_low_t0, 0);
+    return 1;
 }
 
-// frame: a compile a draw waits for (an asynchronous thread's); heavy: its shader is in the .heavy list. Returns a gate_leave token, -1 for overlap or -2 for refused speculative work
+// frame: a compile a draw waits for (an asynchronous thread's); heavy: its shader is in the .heavy list. Returns a gate_leave token, -1 for overlap or -2 for a
+// prewarm compile without memory (pw_memory_wait) or, with try_only, without a slot
 static int gate_enter_mode(int frame, int heavy, int try_only) {
     if (pso_overlap()) return t_pw && !frame && !pw_memory_slots(1) ? -2 : -1;
     uint64_t t0 = now_ns(); int waited = 0, stopped = 0;
@@ -1855,10 +1880,14 @@ static void pw_run_record(size_t off, int order, int me) {
         // Yield before admission, without occupying a compiler slot. This
         // also works on single-slot drivers. Replay can claim this key.
         yield_pressure(atomic_load(&g_audio_until));
-        tok = gate_enter(0, cs_lane ? 0 : gate_heavy(pre, r.kind == VKA_PW_CS ? NULL : sh[1]));
-        if (tok == -2) return;
-        atomic_fetch_add(&g_pw_heavywait_ns, gate_hold(tok, key, cs_lane ? 2 : 1));
-        if (!pw_memory_slots(1)) { gate_leave(tok); return; }
+        for (;;) {   // (a wait in the gate or the hold can outlast the memory it was admitted with)
+            if (!pw_memory_wait()) return;
+            tok = gate_enter(0, cs_lane ? 0 : gate_heavy(pre, r.kind == VKA_PW_CS ? NULL : sh[1]));
+            if (tok == -2) continue;
+            atomic_fetch_add(&g_pw_heavywait_ns, gate_hold(tok, key, cs_lane ? 2 : 1));
+            if (pw_memory_slots(1)) break;
+            gate_leave(tok);
+        }
         if (order) { pthread_mutex_lock(&g_pw_qmu); vkpo_compiling(&g_pw_q, me, now_ns()); pthread_mutex_unlock(&g_pw_qmu); }
         spec_begin(key);
     }
@@ -1933,7 +1962,8 @@ static void pw_shader_parts(void) {
         if (!vka_shader_lib_has(pair.vs) || !vka_shader_lib_has(pair.fs) || unf_has(pair.vs) || unf_has(pair.fs)) continue;
         vka_gkey k = {.samples = p[16] & 15, .a2c = p[16] >> 4, .vin_static = !V.vin_dyn, .gl_depth = !vka_depth_zero()};
         if (!(V.props.limits.framebufferColorSampleCounts & k.samples)) continue;
-        if (!pw_memory_slots(1)) break;
+        uint64_t avail = mem_avail_mb();
+        if (avail && avail < g_pw_reserve) break;   // (a guess, not a recorded draw: never below the reserve)
         vka_shader *sh[VKA_NSTAGE] = {vka_shader_by_key(pair.vs), vka_shader_by_key(pair.fs)};
         if (!sh[0] || !sh[1] || sh[0]->e->stage != DMSH_VK_STAGE_VS || sh[1]->e->stage != DMSH_VK_STAGE_FS) continue;
         vka_layout lay;
@@ -2007,6 +2037,8 @@ __attribute__((visibility("default"))) void nxhost_pso_prepare_status(char *buf,
     uint32_t tot = prep_total(), done = atomic_load(&g_pw_finished) + atomic_load(&g_pair_tried);
     if (done > tot) done = tot;
     int eta = done >= 16 && done < tot ? (int)(s * (tot - done) / done + 0.5) : -1;   // (from the rate so far; the slow kinds come first, so it falls faster than it counts)
+    int lim = VKA_ENV("DM_VK_PREPARE_MAX_S", g_prepare_seconds), left = lim > s ? lim - (int)s : 0;
+    if (lim > 0 && eta > left) eta = left;   // (the hold ends there and the rest is made beside the game)
     snprintf(buf, n, "%u %u %d", (unsigned)done, (unsigned)tot, eta);
 }
 __attribute__((visibility("default"))) void nxhost_pso_prepare_skip(void) { prep_end("the player skipped the rest"); }
@@ -2038,8 +2070,8 @@ static void *pw_main(void *a) {
             for (int k = 0; k < 3; k++) for (size_t o = 0, j = 0; j < n; j++) { pwrec r; memcpy(&r, g_pw_load + o, sizeof r); if (r.kind == rank[k] || (k == 2 && r.kind > VKA_PW_MESH)) offs[i++] = o; o += pw_size(&r); }
             for (uint32_t j = 0; j < n; j++) { pwrec r; memcpy(&r, g_pw_load + offs[j], sizeof r); if (r.kind != VKA_PW_MESH) break; nm++; } }
     }
-    // A pressure stop preserves all remaining keys for on-demand use. Let
-    // in-flight work finish and release the startup hold with the last worker.
+    // Without memory for a compile each thread waits with its record (pw_memory_wait). Lasting pressure ends the queue: the remaining keys stay in the list
+    // and are made on demand.
     // Each build goes through the gate (gate_enter: the frame's compiles first, as many at once as memory allows, a known long one alone) and holds while another build
     // of the same shader runs (gate_hold); with DM_VK_PREWARM_OVERLAP=1 each thread builds on its own and holds while any long compile runs (DM_VK_PREWARM_HEAVY_MS)
     uint64_t repeat_start = now_ns();
@@ -2052,7 +2084,7 @@ static void *pw_main(void *a) {
             uint64_t avail = mem_avail_mb();
             if (avail < g_pw_reserve || avail < VKPG_REPEAT_RESERVE_MB + VKPG_REPEAT_KEY_MB) break;
         }
-        if (!pw_memory_slots(1)) break;
+        if (atomic_load(&g_pw_pressure)) break;
         size_t off = 0;
         if (!g_pw_order) {
             uint32_t i = me == 0 ? atomic_fetch_add(&g_pw_next_mesh, 1) : nm;   // the mesh thread: the next mesh record while there is one
@@ -2106,9 +2138,9 @@ static void *pw_main(void *a) {
         }
         if (atomic_load(&g_pw_deferred)) VLOG("prewarm: %u possible upscaler pipelines deferred to dispatch", atomic_load(&g_pw_deferred));
         VLOG("prewarm: %u of %u pipeline keys in %.1f s on %d threads: %u made, %u already there, %u dropped (shaders no longer in the library, another device's keys); the frame path waited %.0f ms for them; "
-             "threads waited %.1f s for a long compile (DM_VK_PREWARM_HEAVY_MS); %u left out (a compile that did not finish before)",
+             "threads waited %.1f s for memory (DM_VK_PREWARM_MEM_MB), %.1f s for a long compile (DM_VK_PREWARM_HEAVY_MS); %u left out (a compile that did not finish before)",
              (unsigned)(atomic_load(&g_pw_made) + atomic_load(&g_pw_had) + atomic_load(&g_pw_bad)), n - g_pw_filtered, (now_ns() - g_pw_t0) / 1e9, g_pw_threads, (unsigned)atomic_load(&g_pw_made),
-             (unsigned)atomic_load(&g_pw_had), (unsigned)atomic_load(&g_pw_bad), atomic_load(&g_pw_wait_ns) / 1e6,
+             (unsigned)atomic_load(&g_pw_had), (unsigned)atomic_load(&g_pw_bad), atomic_load(&g_pw_wait_ns) / 1e6, atomic_load(&g_pw_memwait_ns) / 1e9,
              atomic_load(&g_pw_heavywait_ns) / 1e9, (unsigned)atomic_load(&g_pw_unf));
     }
     return NULL;

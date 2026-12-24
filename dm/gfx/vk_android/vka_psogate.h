@@ -26,17 +26,27 @@ enum { VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once
        VKPG_CAP_MAX = 8,            // ... and the most it may ask for
        VKPG_MEM_FREE_MB = 2048,     // MemAvailable under which only one compile runs (DM_VK_PREWARM_MEM_MB's default: the share the game and the system keep) ...
        VKPG_MEM_PER_MB = 512,       // ... and above it one more for each of these (a compile's share of the driver's memory, hundreds of MB)
+       VKPG_MEM_LOW_MB = 1024,      // MemAvailable under which no prewarm compile starts (a phone ran out at 380 MiB: that and one compile's share)
        VKPG_MAPS_BUDGET_PCT = 75,   // the memory maps' budget (vka_mapbudget.h VKMB_BUDGET_PCT, where compaction starts) ...
        VKPG_MAPS_PER = 10000,       // ... and the maps one more compile may take below it (three long Turnip compiles took ~14,000 each outside the guest block)
        VKPG_SPEC_PCT = 50 };        // a speculative compile (prewarm, optimizer) starts only under this share of vm.max_map_count (vkpg_spec_ok)
 
-// A prewarm compile needs its own share above the reserve, including the first.
+// Prewarm compiles that may run at once. Each needs its own share above the reserve. Without one a single compile still goes on, since the frame path would make
+// the same pipelines one at a time anyway (a game's first 3D scene leaves 1.1-1.9 GB), down to VKPG_MEM_LOW_MB or a smaller reserve. Under that: 0, none starts.
 // Unknown MemAvailable keeps the normal gate. Zero reserve disables this extra bound.
 static inline int vkpg_prewarm_slots(uint64_t available, unsigned reserve, int slots) {
     if (!available || !reserve) return slots;
-    if (available <= reserve) return 0;
-    uint64_t room = (available - reserve) / VKPG_MEM_PER_MB;
+    if (available < (reserve < VKPG_MEM_LOW_MB ? reserve : VKPG_MEM_LOW_MB)) return 0;
+    uint64_t room = available > reserve ? (available - reserve) / VKPG_MEM_PER_MB : 0;
+    if (!room) room = 1;
     return room < (unsigned)slots ? (int)room : slots;
+}
+
+// What the prewarm threads do after low_ns without room for a compile. The compiles in flight can cause a dip themselves, so they wait first. A boot hold then lets
+// the game go on, and only lasting pressure ends the queue.
+enum { VKPG_LOW_WAIT, VKPG_LOW_RELEASE, VKPG_LOW_END };
+static inline int vkpg_low_step(uint64_t low_ns) {
+    return low_ns >= 30000000000ull ? VKPG_LOW_END : low_ns >= 2000000000ull ? VKPG_LOW_RELEASE : VKPG_LOW_WAIT;
 }
 
 // Compiles that may run at once: at least 1 (the frame's pipelines must go on), at most cap; avail_mb 0 = MemAvailable not known, maps_max <= 0 or maps < 0 = the maps
@@ -64,11 +74,12 @@ static inline int vkpg_slots(uint64_t avail_mb, long maps, long maps_max, int ca
 // a draw waits for them. A cause in the driver, not the host (docs/reference/memory.md "Driver compiles leave memory maps behind"); this only stops work nobody asked for
 static inline int vkpg_spec_ok(long maps, long max, int pct) { return max <= 0 || maps < 0 || pct <= 0 || maps * 100 < (long)pct * max; }   // (pct: DM_VK_SPEC_MAPS_PCT, VKPG_SPEC_PCT by default; 0 = never held)
 
-// Only shorten an imported queue on repeat Turnip launches. Its driver can report
-// partial hits while spending seconds compiling other stages of the same pipeline.
+// The boot hold's limit in seconds. The device's own keys alone: 300. An imported queue: 5 on repeat Turnip launches, whose driver can report partial hits while
+// spending seconds compiling other stages of the same pipeline, else 60. Mario Kart World's 1,726 imported keys held a cold start on Turnip, one compile at a time,
+// for 171.6 s. The queue has the costliest draws first and goes on beside the game.
 static inline int vkpg_prepare_seconds(int imported, int turnip, int matching_cache, int own_keys) {
     if (!imported) return 300;
-    return turnip && matching_cache && own_keys > 0 ? 5 : 0;
+    return turnip && matching_cache && own_keys > 0 ? 5 : 60;
 }
 
 // DM_VK_PSO_SLOTS's default by driver (driverID): one on Turnip (VK_DRIVER_ID_MESA_TURNIP), as g_pw_one ran them before 2026-11-11. With the gate at 4 slots Mario Kart

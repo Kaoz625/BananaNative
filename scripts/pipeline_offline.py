@@ -75,6 +75,10 @@ def generate(g, output, compute_limit, pair_limit=256):
         for path in g.dir.iterdir():
             if path.is_file() and (path.name.endswith(('.tsv', '.tsv.gz')) or path.name == game.SEED):
                 shutil.copyfile(path, folder / path.name)
+        for path in g.cheats():   # game.tsv names them, and the Android catalog refuses a profile without them
+            copy = folder / path.relative_to(g.dir)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, copy)
         append(folder / 'vk_prewarm_graphics.tsv', 'Static shader pairs, single-sample library parts only', added)
         append(folder / 'vk_prewarm_compute.tsv', 'Static base compute candidates', extra)
         with (folder / 'offline_inventory.tsv').open('w', encoding='utf-8') as f:
@@ -82,7 +86,9 @@ def generate(g, output, compute_limit, pair_limit=256):
                 f.write(f'pair\t{vs}\t{fs}\n')
             for key in compute:
                 f.write(f'compute\t{key}\n')
-        game.seed_header(game.Game(folder))
+        made = game.Game(folder)   # both headers the Android build makes from it, before it takes its place
+        game.header_one(made)
+        game.seed_header(made)
         folder.rename(target)
     print(target)
 

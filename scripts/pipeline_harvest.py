@@ -2,7 +2,9 @@
 """Merge Banana Native pipeline exports into build-specific Vulkan prewarm tables.
 
 Pass one or more files or directories. Review with --out DIR or update the
-checkout with --apply. Without either option this prints a dry run.
+checkout with --apply. Without either option this prints a dry run. A damaged
+file, or a list from a build no profile has (a mod adds modules), is named and
+skipped. The rest is still merged. A damaged file makes the exit code 1.
 """
 import argparse
 import collections
@@ -149,27 +151,37 @@ def main(argv=None):
     a = parser.parse_args(argv)
     if not math.isfinite(a.min_ms) or a.min_ms < 0 or a.limit < 1:
         parser.error('expected a finite nonnegative threshold and positive limit')
-    groups = collections.defaultdict(dict)
+    groups, sources, damaged = collections.defaultdict(dict), collections.defaultdict(set), 0
     for path in a.paths:
         for file in sorted(path.rglob('*-pipelines*.txt')) if path.is_dir() else [path]:
-            for group, key, observation in observations(file):
+            try:
+                found = list(observations(file))   # the whole file first: none of a damaged one is used
+            except (OSError, ValueError) as e:
+                print(f'[RED] skipped a damaged file: {e if str(file) in str(e) else f"{file}: {e}"}', file=sys.stderr)
+                damaged += 1
+                continue
+            for group, key, observation in found:
                 if a.game and a.game.upper() != group[0]:
                     continue
                 rows = groups[group]
                 rows[key] = max(rows.get(key, observation), observation)
+                sources[group].add(str(file))
     if not groups:
         raise ValueError('no matching pipeline observations')
     profiles = {p.id: p for p in game.all_games()}
     plans = {}
     for (title, modules), rows in sorted(groups.items()):
+        files = ', '.join(sorted(sources[title, modules]))
         g = profiles.get(title)
         if not g or not g.table('shader_map.tsv').is_file():
-            raise ValueError(f'{title}: missing profile or shader map')
+            print(f'{title}: skipped, no profile or shader map: {files}', file=sys.stderr)
+            continue
         versions = [v for v, m in g.builds().items() if {k: x for k, x in m.items() if k != 'display'} == dict(modules)]
         if a.build and a.build not in versions:
             continue
         if len(versions) != 1:
-            raise ValueError(f'{title}: unknown or ambiguous module IDs')
+            print(f'{title}: skipped, unknown or ambiguous module IDs (an unregistered build, or a mod): {files}', file=sys.stderr)
+            continue
         if title in plans:
             raise ValueError(f'{title}: specify one version with --build')
         result = merge(g, versions[0], rows, a.min_ms * 1000, a.limit)
@@ -182,10 +194,11 @@ def main(argv=None):
             dest = profile.table('vk_prewarm.tsv') if a.apply else a.out / title / 'vk_prewarm.tsv'
             write(profile, result, dest)
             print(dest)
+    return 1 if damaged else 0
 
 
 if __name__ == '__main__':
     try:
-        main()
+        sys.exit(main())
     except (OSError, ValueError, vk.Error) as e:
         sys.exit(f'[RED] {e}')

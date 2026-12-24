@@ -1,10 +1,13 @@
 """Player pipeline contributions round-trip through the launcher and the Vulkan seed compiler."""
+import contextlib
+import io
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -62,6 +65,10 @@ class Contributions(unittest.TestCase):
         source = path.read_text()
         path.write_text(source.replace('\twait_us=18000', '', 1))
         self.assertEqual(colors(pair_costs={(VS, FS): 120}), [37, 44, 50])
+        # A draw without any time is a typical one (the median of the known times), not a free one.
+        self.assertEqual(colors(pair_costs={}), [44, 37, 50])
+        path.write_text(source.replace('\twait_us=18000', ''))
+        self.assertEqual(colors(pair_costs={}), [37, 44, 50])
         path.write_text(source.replace('wait_us=18000', 'wait_us=4294967296'))
         with self.assertRaisesRegex(ValueError, 'invalid draw wait'):
             colors()
@@ -76,8 +83,39 @@ class Contributions(unittest.TestCase):
         rows = {k: v for _, k, v in harvest.observations(self.f)}
         self.assertIsNone(harvest.merge(self.p, 'v1', rows, 0, 10))
         self.f.write_text(HEADER + row())
-        with self.assertRaisesRegex(ValueError, 'module IDs'):
+        with self.assertRaisesRegex(ValueError, 'no matching build'):
             harvest.main([str(self.f)])
+
+    def test_unusable_files_are_skipped(self):
+        """A mod's extra module, an unregistered build, an unknown title or a damaged file must not stop the other players' lists."""
+        inbox, out = self.d / 'inbox', self.d / 'out'
+        inbox.mkdir()
+
+        def put(name, text): (inbox / f'{name}-pipelines.txt').write_text(text)
+        def run():
+            err = io.StringIO()
+            with mock.patch.object(game, 'all_games', return_value=[self.p]), contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                return harvest.main([str(inbox), '--out', str(out)]), err.getvalue()
+
+        self.p.id = TITLE   # (the profile folder of this test is a temporary one)
+        put('good', HEADER + row())
+        put('mod', HEADER.strip() + '\tsubsdk9=' + 'b' * 32 + '\n' + row(color=44))
+        put('unregistered', HEADER.replace(MODULE, 'c' * 32) + row(color=44))
+        put('unknown', HEADER.replace(TITLE, '0' * 16) + row(color=44))
+        code, err = run()
+        self.assertEqual(code, 0)
+        for name in ('mod', 'unregistered', 'unknown'): self.assertIn(f'{name}-pipelines.txt', err)
+        self.assertNotIn('good-pipelines.txt', err)
+        table = out / TITLE / 'vk_prewarm.tsv'
+        self.assertEqual(table.read_text().count('\ndraw\t'), 1)
+        put('damaged', HEADER + row(color=50) + 'draw\tabc\n')
+        table.unlink()
+        code, err = run()
+        self.assertEqual(code, 1)
+        self.assertIn('[RED] skipped a damaged file', err)
+        self.assertNotIn('cfmt0=50', table.read_text())
+        (inbox / 'binary-pipelines.txt').write_bytes(b'\xff\xfe')
+        self.assertIn('binary-pipelines.txt', run()[1])
 
     def test_color_attachments(self):
         for count in (3, 8):
