@@ -1631,6 +1631,7 @@
     <string name="work_refused_text">Android 不允許它在背景啟動。點按“繼續”以接著進行。</string>
     <string name="work_apk_text">應用程式已更新，並以新的方式生成著色器。點按“繼續”以重新生成。</string>
     <string name="work_back">返回首頁</string>
+    <string name="home_rescan_games">重新掃描遊戲</string>
     <string name="home_games">遊戲</string>
     <string name="home_sort">遊戲排序</string>
     <string name="home_sort_recent">最近遊玩</string>

@@ -1642,6 +1642,7 @@
     <string name="work_refused_text">Android hat den Start im Hintergrund nicht erlaubt. Tippe auf „Fortsetzen“, um weiterzumachen.</string>
     <string name="work_apk_text">Die App wurde aktualisiert und baut Shader auf neue Weise. Tippe auf „Fortsetzen“, um sie neu zu bauen.</string>
     <string name="work_back">Zurück zu Home</string>
+    <string name="home_rescan_games">Spiele erneut suchen</string>
     <string name="home_games">Spiele</string>
     <string name="home_sort">Spiele sortieren</string>
     <string name="home_sort_recent">Zuletzt gespielt</string>

@@ -1746,6 +1746,7 @@
     <string name="work_back">Back to Home</string>
 
     <!-- Home: the page's name, what is said about the selected game, its buttons -->
+    <string name="home_rescan_games">Rescan games</string>
     <string name="home_games">Games</string>
     <string name="home_sort">Sort games</string>
     <string name="home_sort_recent">Recently played</string>

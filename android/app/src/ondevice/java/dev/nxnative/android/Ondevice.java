@@ -904,6 +904,7 @@ final class Ondevice {
             String key = job.dump().getPath() + "\n" + job.pack().getPath();
             if (!was || !key.equals(placedFor)) {
                 placedFor = key;
+                a.invalidateGame(job.titleId());
                 a.refresh();   // this also hides the "no games yet" card while this one shows
                 Ui.tileIcon(tile, null);   // like the game card: the icon from the .nup if it has one, and its version and publisher before the state
                 metaLine = null;
@@ -1086,8 +1087,9 @@ final class Ondevice {
         }
 
         void addGame(Job j) {
+            a.invalidateGame(j.titleId());
             Prefs.open(a, "ondevice").edit().putString("added", addedKey(j)).apply();
-            if (listed(j)) return;
+            if (listed(j)) { a.refresh(); return; }
             Pack p;
             try { p = Pack.read(j.pack()); } catch (IOException e) { return; }
             if (p.simulated) return;
@@ -1387,6 +1389,7 @@ final class Ondevice {
                 Prefs.open(a, "ondevice").edit().putString("added", addedKey(j)).apply();
                 Pack p = Pack.read(packDir);
                 Game g = new Game(r.titleId, p.name.isEmpty() ? j.name() : p.name, r.dump.getPath(), packDir.getPath());
+                a.invalidateGame(g.titleId);
                 Game.put(a, g);   // one card per game (GameList)
                 a.refresh();
                 show();
@@ -1589,6 +1592,7 @@ final class Ondevice {
                         wait.dismiss();
                         Job.remember(a, null);
                         job = null;
+                        a.invalidateGame(j.titleId());
                         show();
                         a.refresh();
                         android.widget.Toast.makeText(a, Tx.s(R.string.prepare_deleted_your_dump_and_saves), android.widget.Toast.LENGTH_LONG).show();

@@ -378,7 +378,11 @@ public final class MainActivity extends Activity {
         Kept k = homeKept;
         homeKept = null;
         if (k == null) return false;
-        if (homeStale || k.gameBox == null || !k.signature.equals(homeSignature()) || k.pack != null && k.pack.lastModified() != k.packTime) { keepSelected = k.selected; return false; }
+        if (k.pack != null && k.pack.lastModified() != k.packTime) {
+            for (Game g : games) if (k.pack.equals(new File(g.packDir, "pack.tsv"))) invalidateGame(g.titleId);
+            homeStale = true;
+        }
+        if (homeStale || k.gameBox == null || !k.signature.equals(homeSignature())) { keepSelected = k.selected; return false; }
         splitScroll = null;
         poppedText = null;
         overlayRow = null;
@@ -525,6 +529,7 @@ public final class MainActivity extends Activity {
         ImageView mark;   // the corner badge: an update waits, or the game needs something before it plays
         Ui.Action act;   // what the game needs first (check sets its label and click), else Play
         Runnable update;   // the update the game can do without, null: none
+        HomeChecks.Entry<HomeState> check;
         Runnable recheck;   // checks this game again on its tile (check), null: no check
         TileInfo(String name, TextView st, View.OnClickListener open) { this.name = name; this.st = st; this.open = open; }
     }
@@ -564,9 +569,14 @@ public final class MainActivity extends Activity {
         checksLine.setMaxLines(1);
         checksLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(narrow ? new View(this) : checksLine, new LinearLayout.LayoutParams(0, narrow ? 1 : ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        LinearLayout actions = narrow ? Ui.row(this) : top;
+        if (narrow) actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        actions.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-        if (narrow) content.addView(checksLine, Ui.fill());
+        if (narrow) {
+            content.addView(actions, Ui.fill());
+            content.addView(checksLine, Ui.fill());
+        }
         homeTop = top;
         if (!BuildConfig.NX_MOVED_TO.isEmpty()) Ui.add(content, movedCard(), 8);   // the project's hand-over: never dismissed, in every language
         accessCard = accessCard();
@@ -616,6 +626,7 @@ public final class MainActivity extends Activity {
         up.leftMargin = up.rightMargin = dp(4);
         addFab = dockButton(R.drawable.ic_add, Tx.s(R.string.home_add_game), false, v -> addGame());
         dockRow.addView(addFab);
+        dockRow.addView(dockButton(R.drawable.ic_rescan, Tx.s(R.string.home_rescan_games), false, v -> lookForGames(GamesFolder.Trigger.LOOK, null, true)));
         dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.settings_player_wiki), false, v -> openLink(WIKI_URL)));
         settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> { settingsGroup = Updater.dot(this) ? UPDATES_GROUP : 0; page(true); });   // with the update dot: at the updates
         FrameLayout sb = new FrameLayout(this);   // the button with the update dot in its corner
@@ -699,6 +710,7 @@ public final class MainActivity extends Activity {
         if (old != null) old.setSelected(false);
         selectedTile = t;
         Object first = t == null ? null : t.getTag();
+        if (first instanceof TileInfo) first = ((TileInfo) first).check;
         Background.STATE.prefer(first);
         Background.CODE.prefer(first);
         if (t != null) t.setSelected(true);
@@ -839,6 +851,7 @@ public final class MainActivity extends Activity {
         if (homeTop == null) return;
         java.util.ArrayList<View> l = new java.util.ArrayList<>();
         focusRow(homeTop, l);
+        if (dockRow != null && dockRow.getParent() != homeTop) focusRow(dockRow, l);
         for (View v : l) if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
         boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         for (int k = 0; k < l.size(); k++) {
@@ -1324,9 +1337,21 @@ public final class MainActivity extends Activity {
                 }
             } catch (IOException e) { error(e.getMessage()); return; }
         }
-        if (!addWithPack(dir, id, pack)) return;
+        boolean run = i.getBooleanExtra("run", false);
+        // A launcher can send the same game and pack on every Play. Keep its existing card and validation.
+        boolean listed = false;
+        if (run) for (Game g : games) {
+            if (g.titleId.equals(id) && GameList.samePath(g.gameDir, dir.getPath()) && GameList.samePath(g.packDir, pack.getPath())) {
+                listed = true;
+                break;
+            }
+        }
+        if (!listed && !addWithPack(dir, id, pack, null, !run)) return;
         if (save != null && !isolated) Prefs.folder(this, "save_" + id, new File(save).getPath());
-        if (i.getBooleanExtra("run", false)) for (Game g : games) if (GameList.samePath(g.gameDir, dir.getPath())) { launch(g, isolated ? new File(save).getPath() : null); break; }
+        if (run) for (Game g : games) if (g.titleId.equals(id) && GameList.samePath(g.gameDir, dir.getPath())) {
+            launch(g, isolated ? new File(save).getPath() : null);
+            break;
+        }
     }
 
     /** The intent without its adb control extras (AdbControl) while Prefs.adbControl refuses them: MainActivity is exported, so any app may send them (a toast and a
@@ -1356,6 +1381,7 @@ public final class MainActivity extends Activity {
         resumed = true;
         GameReturn.homeInRecents(this, true);   // Home's card in Recents again (a game's screen leaves it out while it shows: one card, the game's)
         if (gameBox != null && Game.load(this).size() != games.size()) refresh();   // a card FrontendLaunch added while Home was in the background
+        checkChangedFiles();
         onResumeViews();
         Ondevice.resume(this);
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting
@@ -1401,7 +1427,7 @@ public final class MainActivity extends Activity {
         updateUi.removeCallbacks(sampleRun);
         if (!resumed) return;
         if (!Ondevice.sampleSignature().equals(sampleSig)) {   // a check started, ended, was skipped, or the line moved
-            if (gameBox == null) { refresh(); return; }   // Home is away: it is built again when it comes back
+            if (gameBox == null) { for (Game g : updating.values()) invalidateGame(g.titleId); refresh(); return; }   // Home is away: it is built again when it comes back
             sampleSig = Ondevice.sampleSignature();
             updateTick();
         }
@@ -1441,7 +1467,7 @@ public final class MainActivity extends Activity {
             if (shTotal > 0) shaderProgress.put(e.getKey(), (float) j.shadersDone() / shTotal); else shaderProgress.remove(e.getKey());
             if (s.equals("done")) {   // once per finished job: a card that still reads as updating after the check is not checked again and again
                 String key = j.file.getPath() + ":" + j.file.lastModified();
-                if (!key.equals(updateDone)) { updateDone = key; done = true; }
+                if (!key.equals(updateDone)) { updateDone = key; invalidateGame(g.titleId); done = true; }
                 continue;
             }
             if (j.currentStep().equals("rewrite")) { state(e.getKey(), s.equals("running") ? Tx.s(R.string.home_ready_updating_game_code) : Tx.s(R.string.home_ready_game_code_update_paused), R.color.bn_leaf, s.equals("running") ? ST_SOFT | ST_WORKING : ST_SOFT); continue; }   // (its progress once the rewrite step reports one)
@@ -1477,12 +1503,16 @@ public final class MainActivity extends Activity {
     void refresh() {
         if (isDestroyed()) return;   // a late callback of an activity made again (a fold, the dark mode): the queues of the checks are shared, and it would drop the new Home's
         updating.clear();
+        sampleSeen.clear();
         checksRestart();
         sampleSig = Ondevice.sampleSignature();
         updateUi.removeCallbacks(sampleRun);
         if (Ondevice.sampleAny()) updateUi.postDelayed(sampleRun, 2000);
         games.clear();
         games.addAll(Game.load(this));
+        java.util.Set<String> paths = new java.util.HashSet<>();
+        for (Game g : games) paths.add(g.gameDir);
+        homeChecks.retain(paths);
         orderRecent();
         if (gameBox == null) { homeStale = true; return; }
         if (BuildConfig.DEBUG && Prefs.demoGames(this)) { refreshDemo(); return; }   // test builds only: sample tiles to judge the look
@@ -1538,6 +1568,7 @@ public final class MainActivity extends Activity {
             if (prep && Ondevice.shows(g)) workTile(t);
             if (g.orderId().equals(keepSelected)) keep = layoutNow == HomeLayout.ROW ? t : (View) t.getParent();   // the grid's and the list's item holds the tile
         }
+        android.util.Log.i("nxnative", "Home: " + visible.size() + " visible, " + checks.size() + " pending checks");
         startSelection(row, onTiles);
         if (keep != null) {   // the selection stays on the game (a move: the moved one) and the row scrolls to it (once the tiles are laid out)
             final View moved = keep;
@@ -2013,6 +2044,13 @@ public final class MainActivity extends Activity {
         info.recheck = () -> {
             while (meta.getChildCount() > 1) meta.removeViewAt(1);   // the chips of the last check
             info.update = null;
+            invalidateGame(g.titleId);
+            act.setText("");
+            act.setIcon(0);
+            act.setOnClickListener(v -> launch(g));
+            st.setOnClickListener(null);
+            st.setClickable(false);
+            st.setContentDescription(null);
             shaderProgress.remove(st);
             check(g, st, act, meta, info);
         };
@@ -2084,7 +2122,7 @@ public final class MainActivity extends Activity {
     }
 
     /** The card's short state when the game cannot start as it is; null when it can */
-    private Problem problem(Game g) {
+    private Problem problem(Game g, HomeState result) {
         File pd = new File(g.packDir), gd = new File(g.gameDir);
         File saveGone = Folders.goneSave(this, g);
         if (saveGone != null) {   // a picked save folder that is gone: the start would make a new empty save there, so it asks first
@@ -2102,12 +2140,13 @@ public final class MainActivity extends Activity {
             s.detail = gone;
             return s;
         }
-        boolean dump = Ondevice.isDump(gd);
         Pack p;
         String readError = null;
         try { p = Pack.read(pd); } catch (IOException e) { p = null; readError = e.getMessage(); }
+        result.pack = p;
         String unfinished = p == null ? null : p.unfinishedModule();
         if (p == null || unfinished != null) {
+            boolean dump = Ondevice.isDump(gd);
             // Why it needs preparing, so the card does not only say "Needs preparing": no pack yet, one that cannot be read, code left unfinished, or a Prepare that
             // stopped part way (its job beside the dump: the button continues it rather than asking to start over)
             Job j = stoppedJob(gd, g.titleId);
@@ -2120,8 +2159,11 @@ public final class MainActivity extends Activity {
             return s;
         }
         if (PackCheck.rewriting(this, pd, gd, p.titleId) != null) { Problem w = new Problem(Tx.s(R.string.home_preparing), false); w.working = true; return w; }
-        BuildCheck.Result b = BuildCheck.build(p, gd);
+        // Resolving the version reads module headers. Reuse it for the code check too.
+        result.version = p.gameVersion(gd);
+        BuildCheck.Result b = BuildCheck.build(p, gd, result.version);
         if (!b.ok()) {
+            boolean dump = Ondevice.isDump(gd);
             android.util.Log.w("nxnative", g.titleId + " " + g.gameDir + " with pack " + g.packDir + ": " + b.label() + ": " + b.detail);
             Problem s = new Problem(b.label(), dump && (b.kind == BuildCheck.Kind.OTHER_BUILD || b.kind == BuildCheck.Kind.MISSING));   // Prepare makes a pack of the dump's build; it cannot fix unreadable files, an unsupported build or another version's data
             s.anyway = b.kind == BuildCheck.Kind.UNSUPPORTED || b.kind == BuildCheck.Kind.ROMFS;
@@ -2129,29 +2171,29 @@ public final class MainActivity extends Activity {
             s.detail = b.message + "\n\n" + b.detail + "\nPack: " + pd;
             return s;
         }
-        if (Pack.libraryProblem(pd, g.titleId) != null && Pack.shadersOnDemand(pd, g.titleId, Prefs.layerEnv(this, g.titleId))) {
+        String libraryIssue = Pack.libraryProblem(pd, g.titleId);
+        if (libraryIssue == null) return null;
+        boolean dump = result.dump = Ondevice.isDump(gd);
+        if (Pack.shadersOnDemand(pd, g.titleId, Prefs.layerEnv(this, g.titleId))) {
             // Never blocks Play: the layer builds what the game asks for while it runs (LayerWatch), and the game page offers Prepare shaders for the whole set (GameSettings)
             Problem s = new Problem(Tx.s(R.string.home_ready), false);
             s.onDemand = true;
             s.shadersOnly = true;
             s.reason = Tx.s(R.string.prepare_no_shaders_yet) + " " + Tx.s(dump ? R.string.prepare_build_all_makes_set : R.string.prepare_import_library_makes_set);
-            s.detail = Pack.libraryProblem(pd, g.titleId);
+            s.detail = libraryIssue;
             return s;
         }
-        if (Pack.libraryProblem(pd, g.titleId) != null) {
-            Problem s = new Problem(Tx.s(R.string.game_shaders_needed), dump);
-            s.shadersOnly = true;
-            s.playable = Pack.playableLibrary(pd, g.titleId) != null;
-            s.legacy = !s.playable && Pack.legacyLibrary(pd, g.titleId) != null;
-            if (!s.playable && !s.legacy) {
-                // why the game cannot build them as it plays (the switch, a line of its own, no folder to build in, not a Switch 2 title) and what the player can do: ShaderState
-                s.off = GameSettings.layerOff(this, pd, g.titleId);
-                s.reason = GameSettings.neededText(pd, g.titleId, s.off, dump);
-                s.detail = Pack.libraryProblem(pd, g.titleId);
-            }
-            return s;
+        Problem s = new Problem(Tx.s(R.string.game_shaders_needed), dump);
+        s.shadersOnly = true;
+        s.playable = Pack.playableLibrary(pd, g.titleId) != null;
+        s.legacy = !s.playable && Pack.legacyLibrary(pd, g.titleId) != null;
+        if (!s.playable && !s.legacy) {
+            // why the game cannot build them as it plays (the switch, a line of its own, no folder to build in, not a Switch 2 title) and what the player can do: ShaderState
+            s.off = GameSettings.layerOff(this, pd, g.titleId);
+            s.reason = GameSettings.neededText(pd, g.titleId, s.off, dump);
+            s.detail = libraryIssue;
         }
-        return null;
+        return s;
     }
 
     /** Why a game's file or folder is gone, for Details; null when it is there (or cannot be told: no All files access for a game read by its path) */
@@ -2176,16 +2218,15 @@ public final class MainActivity extends Activity {
     // ---- The checks of Home's games that still run. After an app update they can take a while (a changed rewriter: every module is read again), so after a moment Home says how
     // many are done and the tiles still waiting carry the small ring; a normal start is over before that and shows nothing ----
     private final java.util.Set<TileInfo> checks = new java.util.LinkedHashSet<>(), checksShown = new java.util.HashSet<>();
-    private int checksAll;
+    private int checksAll, checksGeneration;
     private long checksFrom;
     private boolean checksSlow;
     private TextView checksLine;
     private final Runnable checksReveal = () -> { checksSlow = true; for (TileInfo ti : new ArrayList<>(checks)) checking(ti); checksSay(); };
 
-    /** The tiles are built again: the checks of the old ones that have not started are dropped */
+    /** Rebind pending work to the new tiles without restarting either queue. */
     private void checksRestart() {
-        Background.STATE.clear();
-        Background.CODE.clear();
+        checksGeneration++;
         checks.clear();
         checksShown.clear();
         checksSlow = false;
@@ -2214,127 +2255,205 @@ public final class MainActivity extends Activity {
         if (!checks.remove(ti)) return;
         if (checksShown.remove(ti)) { state(ti.st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN); overlay(ti); }
         checksSay();
+        if (checks.isEmpty()) updateUi.removeCallbacks(checksReveal);
         if (checks.isEmpty()) android.util.Log.i("nxnative", "Home: " + checksAll + " game(s) checked in " + (android.os.SystemClock.elapsedRealtime() - checksFrom) + " ms");
     }
 
-    /**
-     * The card's state, checked off the main thread: first what the game needs (NSO headers, the stamp), shown at once, then for a ready pack the rewriter's key, which
-     * hashes the modules (Background.CODE)
-     */
+    private static final HomeChecks<HomeState> homeChecks = new HomeChecks<>();
+
+    private static final class HomeState {
+        String packDir, version;
+        File other;
+        Problem problem;
+        Pack pack;   // handed to CODE, released before caching
+        boolean dump, auto, layerFills, automatic;
+        long[] files;
+    }
+
+    void invalidateGame(String title) { homeChecks.invalidate(title); }
+
+    /** Detect external replacements on return without opening any game, module or shader library. */
+    private long[] fileStamp(Game g) {
+        return HomeChecks.stamp(new File(g.gameDir), new File(g.packDir), BuildConfig.NX_DMSH_VK_CHAIN, Folders.goneSave(this, g) != null);
+    }
+
+    private void checkChangedFiles() {
+        java.util.Map<Game, HomeChecks.Entry<HomeState>> snapshot = new java.util.LinkedHashMap<>();
+        for (Game g : games) {
+            HomeChecks.Entry<HomeState> e = homeChecks.find(g.gameDir);
+            if (e != null && e.result() != null) snapshot.put(g, e);
+        }
+        if (snapshot.isEmpty()) return;
+        Background.LOOK.execute(() -> {
+            List<Game> changed = new ArrayList<>();
+            snapshot.forEach((g, e) -> {
+                HomeState state = e.result();
+                if (!java.util.Arrays.equals(state.files, fileStamp(resolved(g, state)))) changed.add(g);
+            });
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                boolean dirty = false;
+                for (Game g : changed) {
+                    if (homeChecks.find(g.gameDir) != snapshot.get(g)) continue;
+                    invalidateGame(g.titleId);
+                    dirty = true;
+                }
+                if (dirty) refresh();
+            });
+        });
+    }
+
+    private List<String> checkInputs(Game g) {
+        return java.util.Arrays.asList(g.packDir, Prefs.folder(this, "pack_" + g.titleId), Prefs.folder(this, "save_" + g.titleId),
+                Prefs.savesRoot(this), Prefs.layerEnv(this, g.titleId), Boolean.toString(Prefs.autoShaderUpdate(this)),
+                Boolean.toString(Environment.isExternalStorageManager()), getResources().getConfiguration().getLocales().toLanguageTags());
+    }
+
     private void check(Game card, TextView st, Ui.Action play, LinearLayout info, TileInfo ti) {
-        if (checks.isEmpty()) {   // the first of a round: all of Home's, or one tile's again (TileInfo.recheck)
+        HomeChecks.Entry<HomeState> previous = homeChecks.find(card.gameDir);
+        HomeChecks.Entry<HomeState> entry = homeChecks.get(card.gameDir, card.titleId, checkInputs(card));
+        ti.check = entry;
+        boolean pending = !entry.complete();
+        if (pending && checks.isEmpty()) {
             checksAll = 0;
             checksFrom = android.os.SystemClock.elapsedRealtime();
             checksSlow = false;
             updateUi.removeCallbacks(checksReveal);
             updateUi.postDelayed(checksReveal, 800);
         }
-        if (checks.add(ti)) checksAll++;
-        Background.STATE.add(ti, () -> {
-            Game g = Folders.repack(this, card);   // a remembered pack folder that is gone: the usual search instead (app storage first)
-            // An APK update whose shaders did not change: the pack's older library becomes this version's by its header (Pack.restamp), before anything else is decided
+        if (pending && checks.add(ti)) checksAll++;
+        // A cached result can start an update. Attach all tiles before running those callbacks.
+        int generation = checksGeneration;
+        Runnable bind = () -> {
+            if (generation != checksGeneration || ti.check != entry || homeChecks.find(card.gameDir) != entry || isDestroyed()) return;
+            entry.bind(result -> {
+                if (isDestroyed() || generation != checksGeneration || ti.check != entry) return;
+                showState(result, resolved(card, result), st, play, info, ti);
+                if (pending) checking(ti);
+            }, update -> {
+                if (isDestroyed() || generation != checksGeneration || ti.check != entry) return;
+                checked(ti);
+                if (update) showCodeUpdate(resolved(card, entry.result()), st, ti);
+            });
+        };
+        if (entry.result() == null) bind.run();
+        else updateUi.post(bind);
+        if (entry == previous) return;
+        Background.STATE.add(ti.check, () -> {
+            Game g = Folders.repack(this, card);
             String restamped = Pack.restamp(new File(g.packDir), g.titleId);
             if (restamped != null) android.util.Log.i("nxnative", g.titleId + ": shader library v-" + restamped + " taken over as v-" + BuildConfig.NX_DMSH_VK_CHAIN + " (restamp)");
-            Problem problem = problem(g);
-            File other = problem != null ? Folders.packWithLibrary(this, g) : null;   // another pack of this game has this app's shaders: offered, not taken
+            HomeState result = new HomeState();
+            result.packDir = g.packDir;
+            Problem problem = result.problem = problem(g, result);
+            if (problem != null) {
+                result.other = Folders.packWithLibrary(this, g);
+                result.auto = problem.shadersOnly && problem.prepare;
+                if (problem.playable && problem.prepare) {
+                    result.layerFills = Pack.shaderLayerFills(new File(g.packDir), g.titleId, Prefs.layerEnv(this, g.titleId));
+                    result.automatic = !result.layerFills && Pack.deltaAutomatic(new File(g.packDir), g.titleId);
+                }
+            }
+            result.files = fileStamp(g);
+            Pack pack = result.pack;
+            result.pack = null;
             boolean code = problem == null || problem.onDemand;
-            boolean auto = problem != null && problem.shadersOnly && problem.prepare;
-            boolean dump = auto && Ondevice.isDump(new File(g.gameDir));   // here, off the main thread: a .nup is opened to say (Nup.onOpen's red line on the main thread)
             runOnUiThread(() -> {
-                if (info.getParent() == null) { checked(ti); return; }
-                checksShown.remove(ti);   // the state below is the game's own
-                // An APK update's new shaders: made in the background with no question when the pack's older library is one the delta manifest knows (Ondevice.autoUpdate)
-                if (auto) Ondevice.autoUpdate(this, new File(g.gameDir), new File(g.packDir), g.titleId, dump);
-                if (problem == null) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);
-                else if (problem.onDemand) state(st, problem.label, R.color.bn_leaf, ST_HIDDEN);   // Play starts it; the layer builds the shaders as it runs
-                else if (problem.playable && !problem.prepare) state(st, PrepareText.READY_OLDER(), R.color.bn_leaf, ST_SOFT);   // not a dump: nothing is updated on the phone (the page says where new ones come from)
-                else if (problem.playable && Ondevice.sampling(new File(g.packDir))) { state(st, PrepareText.CHECKING_SHADERS(), R.color.bn_leaf, ST_SOFT | ST_WORKING); updating.put(st, g); sampleSeen.add(st); updateTick(); updateUi.removeCallbacks(sampleRun); updateUi.postDelayed(sampleRun, 2000); }   // the quick check of the older library (Ondevice.sampledKeep): the card follows it
-                else if (problem.playable && Pack.shaderLayerFills(new File(g.packDir), g.titleId, Prefs.layerEnv(this, g.titleId))) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);   // the layer builds what the older library lacks: no "update" to nag about
-                else if (problem.playable && !Pack.deltaAutomatic(new File(g.packDir), g.titleId)) state(st, Tx.s(R.string.home_ready_update), R.color.bn_accent, ST_SOFT);   // an optional shader update (no manifest row, or a large delta): the game's page offers it (GameSettings.shaderUpdateCard)
-                else if (problem.playable && !Prefs.autoShaderUpdate(this) && !Ondevice.busy(this)) state(st, Tx.s(R.string.home_ready_update), R.color.bn_accent, ST_SOFT);   // Update shaders automatically is off: nothing started, the game's page updates them
-                else if (problem.playable) { state(st, Tx.s(R.string.home_ready_updating_shaders), R.color.bn_leaf, ST_SOFT | ST_WORKING); updating.put(st, g); updateTick(); }   // the count follows (updateTick)
-                else if (problem.legacy) state(st, Tx.s(R.string.home_ready_shaders_need_one_update), R.color.bn_accent, ST_SOFT);
-                else state(st, problem.label, problem.prepare || problem.anyway ? R.color.bn_accent : R.color.bn_danger, problem.working ? ST_WORKING : 0);
-                if (problem != null && !problem.playable && !problem.legacy && !problem.onDemand && (!problem.reason.isEmpty() || !problem.detail.isEmpty())) {   // why, and what the chip does, behind a badge
-                    TextView why = Ui.warnChip(this, Tx.s(R.string.home_why), problem.label, problem.reason);
-                    why.setOnClickListener(v -> Ui.explain(this, problem.label, problem.reason.isEmpty() ? problem.label : problem.reason, problem.detail).setPositiveButton(android.R.string.ok, null).show());
-                    LinearLayout.LayoutParams wl = Ui.wrap();
-                    wl.topMargin = dp(6);
-                    info.addView(why, wl);
-                }
-                // an update the game plays without: offered beside Play (an older library that nothing replaces by itself, or that wants one update)
-                if (problem != null && problem.prepare && (problem.legacy || problem.playable && !updating.containsKey(st)
-                        && !Pack.shaderLayerFills(new File(g.packDir), g.titleId, Prefs.layerEnv(this, g.titleId)))) ti.update = () -> updateShaders(g);
-                // an untested build: Play asks first (launch)
-                if (problem != null && problem.saveGone != null) {
-                    play.setText(Tx.s(R.string.home_fix_the_save_folder));
-                    play.setOnClickListener(v -> Folders.saveGoneDialog(this, g, problem.saveGone));
-                    st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
-                    st.setContentDescription(play.label.getText() + ": " + st.getText());
-                }
-                if (problem != null && problem.repick) {
-                    play.setText(Tx.s(R.string.home_pick_it_again));
-                    play.setIcon(R.drawable.ic_add);
-                    play.setOnClickListener(v -> relink(g));
-                    st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
-                    st.setContentDescription(play.label.getText() + ": " + st.getText());
-                }
-                if (other != null) {   // the player decides: a tap shows the pack and takes it for this card (Folders.usePack)
-                    TextView n = Ui.warnChip(this, Tx.s(R.string.home_other_pack_has_shaders), Tx.s(R.string.home_other_pack_has_shaders), "");
-                    n.setOnClickListener(v -> Ui.explain(this, Tx.s(R.string.home_other_pack_has_shaders), Tx.s(R.string.home_other_pack_has_shaders_message, g.name), Tx.s(R.string.home_other_pack_details, g.packDir, other))
-                            .setPositiveButton(Tx.s(R.string.home_use_that_pack), (d, w) -> new Thread(() -> { Folders.usePack(this, g, other); runOnUiThread(this::refresh); }, "nx-use-pack").start())
-                            .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
-                    LinearLayout.LayoutParams wl = Ui.wrap();
-                    wl.topMargin = dp(6);
-                    info.addView(n, wl);
-                }
-                if (problem != null && problem.legacy) {   // Play stays Play; a chip says why the shaders want one more update
-                    TextView n = Ui.warnChip(this, Tx.s(R.string.home_shaders_need_one_update), Tx.s(R.string.home_shaders_need_one_update), ShaderLibs.legacyWarning(problem.prepare));
-                    LinearLayout.LayoutParams wl = Ui.wrap();
-                    wl.topMargin = dp(6);
-                    info.addView(n, wl);
-                }
-                if (problem != null && problem.prepare && !problem.playable && !problem.legacy) {   // the big button prepares (Ondevice asks first and says what it will make)
-                    play.setText(problem.resume ? Tx.s(R.string.home_continue_preparing) : problem.shadersOnly ? Tx.s(R.string.common_prepare_shaders) : Tx.s(R.string.common_prepare));
-                    play.setIcon(R.drawable.ic_build);
-                    play.setOnClickListener(v -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), false); });
-                    st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
-                    st.setContentDescription(play.label.getText() + ": " + st.getText());
-                }
-                overlay(ti);   // the buttons under the row follow what the check found
-                if (!code) { checked(ti); return; }
-                checking(ti);
-                Background.CODE.add(ti, () -> codeCheck(g, st, info, ti));
+                if (homeChecks.find(card.gameDir) != entry) return;
+                entry.publish(result);
+                if (!code) { entry.finish(false); return; }
+                Background.CODE.add(entry, () -> {
+                    boolean old = Boolean.FALSE.equals(PackCheck.code(this, pack, new File(g.gameDir), result.version));
+                    boolean update = old && Ondevice.ownPack(new File(g.gameDir), pack.dir, g.titleId);
+                    runOnUiThread(() -> { if (homeChecks.find(card.gameDir) == entry) entry.finish(update); });
+                });
             });
         });
     }
 
-    /** The second part of a card's check: whether the pack's code is this app version's */
-    private void codeCheck(Game g, TextView st, LinearLayout info, TileInfo ti) {
-        Boolean ok = null;
-        try { ok = PackCheck.code(this, Pack.read(new File(g.packDir)), new File(g.gameDir)); } catch (IOException e) { ok = null; }
-        boolean old = Boolean.FALSE.equals(ok);
-        boolean own = old && Ondevice.ownPack(new File(g.gameDir), new File(g.packDir), g.titleId);   // the app's own pack, its code from older tools
-        runOnUiThread(() -> {
-            checked(ti);
-            if (info.getParent() == null || !old) return;
-            // The app's own pack whose code older tools made (an APK update changed the rewriter or the profile's patches): updated in the background, no question;
-            // the card says so like a shader update. Play stays on: the new code is swapped in only when the rewrite is complete
-            if (own) {
-                if (Ondevice.autoCodeUpdate(this, new File(g.gameDir), new File(g.packDir))) {
-                    state(st, Tx.s(R.string.home_ready_updating_game_code), R.color.bn_leaf, ST_SOFT | ST_WORKING);
-                    updating.put(st, g); updateTick();
-                    ti.update = null;
-                } else {
-                    boolean stopped = Ondevice.codeUpdateTried(new File(g.gameDir)) && !Ondevice.busy(this);   // started this run and the code is still not new (stopped, failed): nothing starts it again by itself
-                    state(st, Tx.s(stopped ? R.string.home_ready_game_code_update_stopped : R.string.home_ready_game_code_update_waits), stopped ? R.color.bn_accent : R.color.bn_leaf, ST_SOFT);
-                    // a tap runs Prepare again either way (it asks first): the chip may wait for a game or a job that is stuck, and a chip that does nothing when tapped is the report this answers
-                    ti.update = () -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), true); };
-                }
-                overlay(ti);
-            }
-            // A pack whose code other tools made shows nothing: it usually runs; the game page offers the update
-        });
+    private static Game resolved(Game card, HomeState result) {
+        return card.packDir.equals(result.packDir) ? card : new Game(card.titleId, card.name, card.gameDir, result.packDir, card.used);
+    }
+
+    private void showState(HomeState result, Game g, TextView st, Ui.Action play, LinearLayout info, TileInfo ti) {
+        Problem problem = result.problem;
+        File other = result.other;
+        checksShown.remove(ti);   // the state below is the game's own
+        // An APK update's new shaders: made in the background with no question when the pack's older library is one the delta manifest knows (Ondevice.autoUpdate)
+        if (result.auto) Ondevice.autoUpdate(this, new File(g.gameDir), new File(g.packDir), g.titleId, result.dump);
+        if (problem == null) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);
+        else if (problem.onDemand) state(st, problem.label, R.color.bn_leaf, ST_HIDDEN);   // Play starts it; the layer builds the shaders as it runs
+        else if (problem.playable && !problem.prepare) state(st, PrepareText.READY_OLDER(), R.color.bn_leaf, ST_SOFT);   // not a dump: nothing is updated on the phone (the page says where new ones come from)
+        else if (problem.playable && Ondevice.sampling(new File(g.packDir))) { state(st, PrepareText.CHECKING_SHADERS(), R.color.bn_leaf, ST_SOFT | ST_WORKING); updating.put(st, g); sampleSeen.add(st); updateTick(); updateUi.removeCallbacks(sampleRun); updateUi.postDelayed(sampleRun, 2000); }   // the quick check of the older library (Ondevice.sampledKeep): the card follows it
+        else if (problem.playable && result.layerFills) state(st, Tx.s(R.string.home_ready), R.color.bn_leaf, ST_HIDDEN);   // the layer builds what the older library lacks: no "update" to nag about
+        else if (problem.playable && !result.automatic) state(st, Tx.s(R.string.home_ready_update), R.color.bn_accent, ST_SOFT);   // an optional shader update (no manifest row, or a large delta): the game's page offers it (GameSettings.shaderUpdateCard)
+        else if (problem.playable && !Prefs.autoShaderUpdate(this) && !Ondevice.busy(this)) state(st, Tx.s(R.string.home_ready_update), R.color.bn_accent, ST_SOFT);   // Update shaders automatically is off: nothing started, the game's page updates them
+        else if (problem.playable) { state(st, Tx.s(R.string.home_ready_updating_shaders), R.color.bn_leaf, ST_SOFT | ST_WORKING); updating.put(st, g); updateTick(); }   // the count follows (updateTick)
+        else if (problem.legacy) state(st, Tx.s(R.string.home_ready_shaders_need_one_update), R.color.bn_accent, ST_SOFT);
+        else state(st, problem.label, problem.prepare || problem.anyway ? R.color.bn_accent : R.color.bn_danger, problem.working ? ST_WORKING : 0);
+        if (problem != null && !problem.playable && !problem.legacy && !problem.onDemand && (!problem.reason.isEmpty() || !problem.detail.isEmpty())) {   // why, and what the chip does, behind a badge
+            TextView why = Ui.warnChip(this, Tx.s(R.string.home_why), problem.label, problem.reason);
+            why.setOnClickListener(v -> Ui.explain(this, problem.label, problem.reason.isEmpty() ? problem.label : problem.reason, problem.detail).setPositiveButton(android.R.string.ok, null).show());
+            LinearLayout.LayoutParams wl = Ui.wrap();
+            wl.topMargin = dp(6);
+            info.addView(why, wl);
+        }
+        // an update the game plays without: offered beside Play (an older library that nothing replaces by itself, or that wants one update)
+        if (problem != null && problem.prepare && (problem.legacy || problem.playable && !updating.containsKey(st)
+                && !result.layerFills)) ti.update = () -> updateShaders(g);
+        // an untested build: Play asks first (launch)
+        if (problem != null && problem.saveGone != null) {
+            play.setText(Tx.s(R.string.home_fix_the_save_folder));
+            play.setOnClickListener(v -> Folders.saveGoneDialog(this, g, problem.saveGone));
+            st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
+            st.setContentDescription(play.label.getText() + ": " + st.getText());
+        }
+        if (problem != null && problem.repick) {
+            play.setText(Tx.s(R.string.home_pick_it_again));
+            play.setIcon(R.drawable.ic_add);
+            play.setOnClickListener(v -> relink(g));
+            st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
+            st.setContentDescription(play.label.getText() + ": " + st.getText());
+        }
+        if (other != null) {   // the player decides: a tap shows the pack and takes it for this card (Folders.usePack)
+            TextView n = Ui.warnChip(this, Tx.s(R.string.home_other_pack_has_shaders), Tx.s(R.string.home_other_pack_has_shaders), "");
+            n.setOnClickListener(v -> Ui.explain(this, Tx.s(R.string.home_other_pack_has_shaders), Tx.s(R.string.home_other_pack_has_shaders_message, g.name), Tx.s(R.string.home_other_pack_details, g.packDir, other))
+                    .setPositiveButton(Tx.s(R.string.home_use_that_pack), (d, w) -> new Thread(() -> { Folders.usePack(this, g, other); runOnUiThread(this::refresh); }, "nx-use-pack").start())
+                    .setNegativeButton(Tx.s(R.string.common_cancel), null).show());
+            LinearLayout.LayoutParams wl = Ui.wrap();
+            wl.topMargin = dp(6);
+            info.addView(n, wl);
+        }
+        if (problem != null && problem.legacy) {   // Play stays Play; a chip says why the shaders want one more update
+            TextView n = Ui.warnChip(this, Tx.s(R.string.home_shaders_need_one_update), Tx.s(R.string.home_shaders_need_one_update), ShaderLibs.legacyWarning(problem.prepare));
+            LinearLayout.LayoutParams wl = Ui.wrap();
+            wl.topMargin = dp(6);
+            info.addView(n, wl);
+        }
+        if (problem != null && problem.prepare && !problem.playable && !problem.legacy) {   // the big button prepares (Ondevice asks first and says what it will make)
+            play.setText(problem.resume ? Tx.s(R.string.home_continue_preparing) : problem.shadersOnly ? Tx.s(R.string.common_prepare_shaders) : Tx.s(R.string.common_prepare));
+            play.setIcon(R.drawable.ic_build);
+            play.setOnClickListener(v -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), false); });
+            st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
+            st.setContentDescription(play.label.getText() + ": " + st.getText());
+        }
+        overlay(ti);   // the buttons under the row follow what the check found
+    }
+
+    private void showCodeUpdate(Game g, TextView st, TileInfo ti) {
+        // The app's own pack whose code older tools made (an APK update changed the rewriter or the profile's patches): updated in the background, no question;
+        // the card says so like a shader update. Play stays on: the new code is swapped in only when the rewrite is complete
+        if (Ondevice.autoCodeUpdate(this, new File(g.gameDir), new File(g.packDir))) {
+            state(st, Tx.s(R.string.home_ready_updating_game_code), R.color.bn_leaf, ST_SOFT | ST_WORKING);
+            updating.put(st, g); updateTick();
+            ti.update = null;
+        } else {
+            boolean stopped = Ondevice.codeUpdateTried(new File(g.gameDir)) && !Ondevice.busy(this);   // started this run and the code is still not new (stopped, failed): nothing starts it again by itself
+            state(st, Tx.s(stopped ? R.string.home_ready_game_code_update_stopped : R.string.home_ready_game_code_update_waits), stopped ? R.color.bn_accent : R.color.bn_leaf, ST_SOFT);
+            // a tap runs Prepare again either way (it asks first): the chip may wait for a game or a job that is stuck, and a chip that does nothing when tapped is the report this answers
+            ti.update = () -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), true); };
+        }
+        overlay(ti);
     }
 
     /** The game's Manage sheet, also from its progress card while it is being prepared (Ondevice) */
@@ -2526,7 +2645,9 @@ public final class MainActivity extends Activity {
      * does for several games (checkGames), and says on the main thread what it added and what it could not (added). The start look says nothing when it found
      * nothing new; Look for new games says so in a toast; a folder just added says when it holds no game
      */
-    void lookForGames(GamesFolder.Trigger t, List<String> trees) {
+    void lookForGames(GamesFolder.Trigger t, List<String> trees) { lookForGames(t, trees, false); }
+
+    private void lookForGames(GamesFolder.Trigger t, List<String> trees, boolean rescan) {
         Ui.Working w = t == GamesFolder.Trigger.START ? null : new Ui.Working(this, Tx.s(R.string.scan_title), Tx.s(R.string.scan_reading), true);
         Background.LOOK.execute(() -> {
             GamesFolders.Outcome o = GamesFolders.look(this, t, trees);
@@ -2536,8 +2657,13 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (w != null) w.close();
                 if (isFinishing()) return;
-                if (o.moved > 0) refresh();
+                if (rescan) {
+                    homeChecks.clear();
+                    Background.STATE.clear();
+                    Background.CODE.clear();
+                }
                 if (!picks.isEmpty() || !o.problems.isEmpty()) { added(picks, false, o.problems); offerCopies(o.copyable); return; }
+                if (rescan || o.moved > 0) refresh();
                 if (t == GamesFolder.Trigger.LOOK) Toast.makeText(this, Tx.s(R.string.games_folders_nothing_new), Toast.LENGTH_LONG).show();
                 else if (t == GamesFolder.Trigger.ADDED && o.games == 0)
                     new PadFocus.Builder(this).setTitle(Tx.s(R.string.home_no_game_added)).setMessage(Tx.s(R.string.games_folders_no_game, trees == null || trees.isEmpty() ? "" : GamesFolders.name(trees.get(0))))
@@ -2804,7 +2930,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             askReplace(k.name, k.game, k.others, replace -> {
-                if (k.pack != null) { addWithPack(k.game, k.id, k.pack.dir, replace); return; }
+                if (k.pack != null) { addWithPack(k.game, k.id, k.pack.dir, replace, true); return; }
                 if (replace != null) removeEntries(replace);   // the user chose this dump: the other's card goes now (nothing is deleted), this one's comes with its pack
                 if (k.found != null && k.found.error == null) {
                     if (k.found.build >= 0 && k.found.build != k.found.version)
@@ -2917,19 +3043,26 @@ public final class MainActivity extends Activity {
         pickFolder(PICK_PACK, Tx.s(R.string.common_pick_the_pack_folder_the));
     }
 
-    private boolean addWithPack(File game, String id, File packDir) { return addWithPack(game, id, packDir, null); }
+    private Toast addedToast;
 
-    private boolean addWithPack(File game, String id, File packDir, List<String> replace) {
+    private boolean addWithPack(File game, String id, File packDir) { return addWithPack(game, id, packDir, null, true); }
+
+    private boolean addWithPack(File game, String id, File packDir, List<String> replace, boolean announce) {
+        int before = games.size();
         String err = add(game, id, packDir, replace);
         if (err != null) { error(err); return false; }
-        refresh();
         if (packDir.equals(pendingPackPick)) Folders.pickedPack(this, id, packDir.getPath());   // a pack folder the user picked is remembered for this game's next pick and updates
+        refresh();
+        // Reopening, relinking and replacing a card all use this path. Only an addition grows the list.
+        if (!announce || games.size() <= before) return true;
         String note = "";
         String lp = Pack.libraryProblem(packDir, id);
         if (lp != null) note += Pack.shadersOnDemand(packDir, id, Prefs.layerEnv(this, id)) ? " " + ShaderState.onDemandNote(Pack.isDump(game), !ShaderLibs.noShaderStep(id)) : " " + lp;
         String name;
         try { name = Pack.read(packDir).name; } catch (IOException e) { name = id; }
-        Toast.makeText(this, Tx.s(R.string.home_added_name, name.isEmpty() ? id : name) + note, Toast.LENGTH_LONG).show();
+        if (addedToast != null) addedToast.cancel();
+        addedToast = Toast.makeText(this, Tx.s(R.string.home_added_name, name.isEmpty() ? id : name) + note, Toast.LENGTH_LONG);
+        addedToast.show();
         return true;
     }
 
@@ -2961,6 +3094,7 @@ public final class MainActivity extends Activity {
     private String put(File game, String id, File packDir, List<String> replace) {
         Pack pack;
         try { pack = Pack.read(packDir); } catch (IOException e) { return e.getMessage(); }
+        invalidateGame(id);
         Game.put(this, new Game(id, pack.name.isEmpty() ? id : pack.name, game.getPath(), packDir.getPath()), replace);
         return null;
     }
@@ -3015,6 +3149,7 @@ public final class MainActivity extends Activity {
     /** Play for the game launch decided on (the card, or its edition's program 1) */
     private void launchGame(Game card, String runSave) {
         Game g = Folders.repack(this, card);   // a remembered pack folder that is gone: the usual search instead
+        if (addedToast != null) { addedToast.cancel(); addedToast = null; }
         File saveGone = runSave != null ? null : Folders.goneSave(this, g);
         if (saveGone != null) { Folders.saveGoneDialog(this, g, saveGone); return; }
         String gone = gone(g);

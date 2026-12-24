@@ -1664,6 +1664,7 @@
     <string name="work_refused_text">Android не дозволив запуск у фоні. Натисніть «Продовжити», щоб іти далі.</string>
     <string name="work_apk_text">Додаток оновлено, і він збирає шейдери по-новому. Натисніть «Продовжити», щоб зібрати їх знову.</string>
     <string name="work_back">На головний екран</string>
+    <string name="home_rescan_games">Повторно сканувати ігри</string>
     <string name="home_games">Ігри</string>
     <string name="home_sort">Сортувати ігри</string>
     <string name="home_sort_recent">Нещодавно зіграні</string>

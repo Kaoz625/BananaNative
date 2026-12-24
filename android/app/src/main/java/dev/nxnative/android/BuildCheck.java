@@ -165,12 +165,15 @@ final class BuildCheck {
      * (not only the first that differs), so detail lists all of them: "main: pack e25c90c1c1366388, game a1dd7480bca7b6e8 (update/458752/exefs/main)"
      */
     static Result build(Pack p, File game) {
+        return build(p, game, p.gameVersion(game));
+    }
+
+    static Result build(Pack p, File game, String gv) {
         Map<String, String> want = builds(p);
         if (want.isEmpty()) return OK;   // a pack from before the build rows: nothing to compare
         String name = p.name.isEmpty() ? p.titleId : p.name;
         StringBuilder diff = new StringBuilder();
         String firstMod = null, firstWant = null, firstHave = null;
-        String gv = p.gameVersion(game);   // the dump's version with the pack's build IDs (the same code under another version number plays as it is), else the pack's
         for (Map.Entry<String, String> e : want.entrySet()) {
             Mod nso = mod(game, gv, e.getKey());
             if (nso.error != null) return new Result(Kind.UNREADABLE, nso.error, nso.label + ": " + nso.error);
