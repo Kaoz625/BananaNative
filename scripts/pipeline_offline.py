@@ -2,11 +2,11 @@
 """Build a local Android prewarm profile from shader tables without running the game."""
 
 import argparse
-from collections import defaultdict
-from heapq import nsmallest
+from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import shutil
+import struct
 import sys
 import tempfile
 
@@ -29,72 +29,84 @@ def lines(path):
 
 def extract(g):
     """Use only the split's declared pairs. No cartesian product of the two stages."""
-    stages, source = {}, {}
+    stages = {}
     table = g.table('shader_map.tsv')
     if not table.is_file():
         raise ValueError(f'{g.id}: split the shaders first (missing shader_map.tsv)')
     for row in lines(table):
         if len(row) < 4:
             continue
-        _, index, stage, key = row[:4]
+        _, _, stage, key = row[:4]
         if not KEY.fullmatch(key) or not int(key, 16):
             continue
         stages[key] = stage if stages.get(key, stage) == stage else None
-        if len(row) >= 5 and index.isdecimal() and '#BNSH@' in row[4] and '#var' in row[4]:
-            source[key] = row[4].split('#var')[0], int(index)
     pairs = {}
     for name in ('shader_pairs.tsv', 'pso_pairs.tsv'):
         for row in lines(g.table(name)):
             if len(row) == 2 and stages.get(row[0]) == 'vertex' and stages.get(row[1]) == 'pixel':
                 pairs[tuple(row)] = None
-    return pairs, [k for k, stage in stages.items() if stage == 'compute'], source
+    return pairs, [k for k, stage in stages.items() if stage == 'compute']
 
 
-def predictions(g, pairs, source):
-    """Estimate a state only within a shader archive, keeping the registered build gate."""
+def examples(g):
     path = g.table('vk_prewarm.tsv')
     if not path.exists():
-        return []
+        raise ValueError('pass prediction needs build-specific draw examples')
     if MARKER in path.read_text(encoding='utf-8'):
         raise ValueError('use the original profile as input, never train on predictions')
     vk.recipe_list(g, path)
-    states, observed = {}, defaultdict(set)
+    states, samples = {}, []
     for row in lines(path):
         if row[0] == 'state':
             states[row[1]] = vk.recipe_state(row[2:])
         elif row[0] == 'draw' and len(row) == 4:
-            observed[tuple(row[2:])].add(row[1])
+            samples.append((tuple(row[2:]), states[row[1]]))
+    if not samples:
+        raise ValueError('no build-specific draws for prediction')
+    return {body: number for number, body in states.items()}, samples
 
-    def groups(pair):
-        vs, fs = pair
-        a, b = source[vs][0], source[fs][0]
-        return ((0, a, fs), (1, vs, b), (2, a, b))
 
-    buckets = defaultdict(list)
-    for pair in observed:
-        if all(k in source for k in pair):
-            for group in groups(pair):
-                buckets[group].append(pair)
-    result = []
-    for pair in pairs:
-        if pair in observed or any(k not in source for k in pair):
+def predictions(groups, samples):
+    """Vote once per distinct shader pair within the same model and dynamic key."""
+    observed = defaultdict(set)
+    for pair, state in samples:
+        observed[pair].add(state)
+    votes = defaultdict(Counter)
+    totals = Counter(groups.values())
+    for pair, states in observed.items():
+        if pair in groups:
+            # Conflicting observations count against consensus.
+            votes[groups[pair]][next(iter(states)) if len(states) == 1 else None] += 1
+    seen = {key for pair in observed for key in pair}
+    ranked = []
+    for pair, group in groups.items():
+        if pair in observed or not votes[group]:
             continue
-        def distance(other):
-            return sum(abs(source[k][1] - source[q][1]) for k, q in zip(pair, other))
-        for group in groups(pair):
-            pool = buckets[group]
-            if len(pool) < 3:
-                continue
-            nearest = nsmallest(3, pool, key=lambda q: (distance(q), q))
-            matches = set().union(*(observed[q] for q in nearest))
-            if len(matches) == 1:
-                number = next(iter(matches))
-                body = states[number]
-                # Static vertex layouts and shader-specific retyping cannot be transferred.
-                if len(body) == 212 and not any(body[49:144]) and body[42] == 3:
-                    result.append((group[0], distance(nearest[-1]), pair, number))
-            break
-    return sorted(result)
+        state, count = votes[group].most_common(1)[0]
+        if state is None or count < 3 or count * 10 < 9 * sum(votes[group].values()):
+            continue
+        # The pass alone does not determine vertex layout or shader-specific retyping.
+        if len(state) != 212 or any(state[49:144]) or state[42] != 3:
+            continue
+        ranked.append((seen.isdisjoint(pair), -count / totals[group], -count, pair, state))
+    return [(pair, state) for _, _, _, pair, state in sorted(ranked)]
+
+
+def validate(groups, samples, holdout, budget):
+    if not 0 < holdout < len(samples):
+        raise ValueError('holdout must leave at least one training draw')
+    target = defaultdict(set)
+    for pair, state in samples[-holdout:]:
+        target[pair].add(state)
+    # Withhold the entire pair, including any earlier states for it.
+    train = [(pair, state) for pair, state in samples[:-holdout] if pair not in target]
+    if not train:
+        raise ValueError('holdout leaves no independent training pairs')
+    proposed = predictions(groups, train)
+    covered = sum(pair in target for pair, _ in proposed)
+    exact = [pair in target and state in target[pair] for pair, state in proposed]
+    print(f'Withheld {len(target)} pairs. {len(proposed)} proposals, {covered} pairs covered, '
+          f'{sum(exact)} exact states, {sum(exact[:budget])} exact in the first {budget}.')
 
 
 def append(path, comment, rows):
@@ -105,14 +117,27 @@ def append(path, comment, rows):
                 f.write('\t'.join(row) + '\n')
 
 
-def generate(g, output, compute_limit, predict, pair_limit=256):
-    pairs, compute, source = extract(g)
+def generate(g, output, compute_limit, predict, pair_limit=256, romfs=None, holdout=0):
+    pairs, compute = extract(g)
     existing = {tuple(row[:2]) for row in lines(g.table('vk_prewarm_graphics.tsv'))}
     added = [(*pair, '1', '0', '1') for pair in pairs if pair not in existing]
     added = added[:pair_limit]
     seeded = {row[0].strip() for row in lines(g.table('vk_prewarm_compute.tsv'))}
     extra = [(key,) for key in compute if key not in seeded][:compute_limit]
-    guessed = predictions(g, pairs, source)[:predict] if predict else []
+    guessed = []
+    if predict or holdout:
+        if not romfs:
+            raise ValueError('supply --romfs to read the shader program tables')
+        import vk_passes
+        numbers, samples = examples(g)
+        groups = vk_passes.groups(g, romfs, pairs)
+        if not groups:
+            raise ValueError('no matching FSHA v9 graphics programs')
+        print(f'{len(groups)} pairs with unambiguous archive, model and dynamic option key.')
+        if holdout:
+            validate(groups, samples, holdout, predict or 256)
+            return
+        guessed = [(pair, numbers[state]) for pair, state in predictions(groups, samples)[:predict]]
     print(f'{g.id}: {len(pairs)} static pairs, {len(compute)} compute keys. '
           f'Additional candidates: {len(added)} shader pairs, {len(extra)} base compute, {len(guessed)} predicted draws.')
     if output is None:
@@ -130,7 +155,7 @@ def generate(g, output, compute_limit, predict, pair_limit=256):
         append(folder / 'vk_prewarm_graphics.tsv', 'Static shader pairs, single-sample library parts only', added)
         append(folder / 'vk_prewarm_compute.tsv', 'Static base compute candidates', extra)
         append(folder / 'vk_prewarm.tsv', 'Offline predictions for local testing only, no timing evidence',
-               [('draw', number, *pair) for _, _, pair, number in guessed])
+               [('draw', number, *pair) for pair, number in guessed])
         with (folder / 'offline_inventory.tsv').open('w', encoding='utf-8') as f:
             for vs, fs in pairs:
                 f.write(f'pair\t{vs}\t{fs}\n')
@@ -148,14 +173,18 @@ def main():
     parser.add_argument('--pair-limit', type=int, default=256, help='maximum additional graphics library pairs')
     parser.add_argument('--compute-limit', type=int, default=32, help='maximum additional base compute keys')
     parser.add_argument('--predict', type=int, default=0, help='opt in to at most N speculative complete draws')
+    parser.add_argument('--romfs', help='RomFS directory or archive selector for FSHA program tables')
+    parser.add_argument('--holdout', type=int, default=0, help='evaluate against the last N measured draws without writing')
     a = parser.parse_args()
-    if min(a.compute_limit, a.predict, a.pair_limit) < 0:
+    if a.holdout and a.out:
+        parser.error('--holdout is for evaluation only, omit --out')
+    if min(a.compute_limit, a.predict, a.pair_limit, a.holdout) < 0:
         parser.error('limits must be nonnegative')
-    generate(game.load(a.title), a.out, a.compute_limit, a.predict, a.pair_limit)
+    generate(game.load(a.title), a.out, a.compute_limit, a.predict, a.pair_limit, a.romfs, a.holdout)
 
 
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, vk.Error) as e:
+    except (OSError, ValueError, struct.error, vk.Error) as e:
         sys.exit(f'[RED] {e}')
