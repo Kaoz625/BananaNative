@@ -63,6 +63,7 @@ final class Mods {
 
     static final class Layers {
         final List<String> base = new ArrayList<>();
+        final List<String> code = new ArrayList<>();
         final Map<Integer, List<String>> dlc = new TreeMap<>();
 
         String overlay() { return String.join(":", base); }
@@ -83,7 +84,8 @@ final class Mods {
             if (dirs == null) continue;
             for (File dir : dirs) {
                 String name = dir.getName();
-                if (name.equals("romfs") || builds.contains(name)) out.base.add(dir.getPath());
+                if (name.equals("code")) out.code.add(dir.getPath());
+                else if (name.equals("romfs") || builds.contains(name)) out.base.add(dir.getPath());
                 else if (name.matches("[1-9][0-9]{0,3}"))
                     out.dlc.computeIfAbsent(Integer.parseInt(name), n -> new ArrayList<>()).add(dir.getPath());
             }
@@ -137,6 +139,10 @@ final class Mods {
     }
 
     static Imported importZip(InputStream in, File root, String fileName, Converter converter) throws IOException {
+        return importZip(in, root, fileName, converter, false);
+    }
+
+    static Imported importZip(InputStream in, File root, String fileName, Converter converter, boolean allowCode) throws IOException {
         String base = safeName(fileName);
         if (!root.isDirectory() && !root.mkdirs()) throw new IOException("the mods folder cannot be made");
         File tmp = new File(root, ".import-" + System.nanoTime());
@@ -146,7 +152,7 @@ final class Mods {
             extract(in, tmp, layout);
             if (layout.files == 0) throw new IOException("the zip has no files");
             File top = layout.romfs == null ? tmp : new File(tmp, layout.romfs);
-            if (layout.romfs == null && layout.dlc.isEmpty() && layout.packaged)
+            if (layout.romfs == null && layout.dlc.isEmpty() && layout.packaged && layout.patches.isEmpty())
                 throw new IOException("no romfs folder for " + root.getName());
             if (layout.romfs == null && layout.dlc.isEmpty()) {
                 for (int i = 0; i < 4; i++) {
@@ -156,12 +162,29 @@ final class Mods {
                 }
             }
             Converted converted = converter == null || layout.romfs == null ? null : converter.convert(top, tmp);
-            if (converted == null && layout.code) throw new IOException("only RomFS data mods are supported");
+            boolean executable = converted == null && !layout.patches.isEmpty();
+            if (converted == null && layout.unsupported) throw new IOException("unsupported module or cheat folder");
+            if (executable && !allowCode) throw new IOException("executable mods need the native packer");
             int count = layout.romfs == null && layout.dlc.isEmpty() ? layout.files : layout.selected;
-            if (converted != null || !layout.dlc.isEmpty()) {
+            if (executable || converted != null || !layout.dlc.isEmpty()) {
                 File bundle = Files.createTempDirectory(tmp.toPath(), ".bundle-").toFile();
                 File sub = new File(bundle, LAYERS);
                 Files.createDirectory(sub.toPath());
+                if (executable) {
+                    File code = new File(sub, "code");
+                    Files.createDirectory(code.toPath());
+                    File patches = new File(code, "patches");
+                    Files.createDirectory(patches.toPath());
+                    for (String path : layout.patches) {
+                        File source = new File(tmp, path);
+                        if (source.length() > 8L << 20) throw new IOException("patch too large");
+                        // Independent patches for one build have the same IPS filename.
+                        // Preserve the validated ZIP path so each edit reaches the overlap check.
+                        java.nio.file.Path target = patches.toPath().resolve(path);
+                        Files.createDirectories(target.getParent());
+                        Files.move(source.toPath(), target);
+                    }
+                }
                 if (converted != null) {
                     Files.move(converted.tree.toPath(), new File(sub, "main=" + converted.build).toPath());
                 } else if (layout.romfs != null) Files.move(top.toPath(), new File(sub, "romfs").toPath());
@@ -196,13 +219,14 @@ final class Mods {
             return index > 0 && index <= 2000 ? (int) index : 0;
         }
         int files, selected;
-        boolean packaged, code;
+        boolean packaged, unsupported;
+        final List<String> patches = new ArrayList<>();
 
         Layout(String title) { this.title = title; }
 
         void add(String path) throws IOException {
             if (++files > MAX_FILES) throw new IOException("more than " + MAX_FILES + " files");
-            boolean matches = true;
+            boolean matches = true, exefs = false;
             int start = 0, index = 0;
             for (int end; (end = path.indexOf('/', start)) >= 0; start = end + 1) {
                 String part = path.substring(start, end);
@@ -214,22 +238,25 @@ final class Mods {
                     }
                 }
                 if (!matches) continue;
-                if (part.equalsIgnoreCase("exefs") || part.equalsIgnoreCase("exefs_patches")
-                        || part.equalsIgnoreCase("cheats"))
-                    code = true;
+                if (part.equalsIgnoreCase("cheats")) unsupported = true;
+                if (part.equalsIgnoreCase("exefs") || part.equalsIgnoreCase("exefs_patches")) exefs = true;
                 if (part.equalsIgnoreCase("romfs")) {
                     String prefix = path.substring(0, end);
                     String previous = index == 0 ? romfs : dlc.get(index);
                     if (previous != null && !previous.equals(prefix))
                         throw new IOException("multiple romfs folders for this game, import one at a time");
                     if (index == 0) romfs = prefix; else dlc.put(index, prefix);
+                    if (path.toLowerCase(Locale.ROOT).endsWith(".nro")) unsupported = true;
                     selected++;
                     return;
                 }
             }
             String leaf = path.substring(start).toLowerCase(Locale.ROOT);
-            if (matches && (leaf.endsWith(".ips") || leaf.endsWith(".pchtxt") || leaf.endsWith(".ips32")))
-                code = true;
+            if (!matches) return;
+            if (index == 0 && (leaf.endsWith(".ips") || leaf.endsWith(".pchtxt") || leaf.endsWith(".ips32"))) {
+                if (patches.size() >= 128) throw new IOException("too many patch files");
+                patches.add(path);
+            } else if (exefs || leaf.endsWith(".nro")) unsupported = true;
         }
     }
 

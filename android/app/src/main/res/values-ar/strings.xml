@@ -1464,6 +1464,11 @@
     <string name="game_mod_shaders_preparing_note">يجري إنشاء مظللات التعديلات المفعّلة قبل بدء اللعبة.</string>
     <string name="game_mod_shaders_play_without">العب من دون مظللات التعديلات</string>
     <string name="game_mod_shaders_unavailable">تعذّر بناء مُظلِّلات التعديلات. ستبدأ اللعبة بالمُظلِّلات التي لديها.</string>
+    <string name="game_mod_code_title">تعديلات تنفيذية</string>
+    <string name="game_mod_code_run">تشغيل التعديلات</string>
+    <string name="game_mod_code_warning">شغّل التعديلات الموثوقة فقط. يمكنها الوصول إلى بيانات اللعبة وملفات الحفظ.</string>
+    <string name="game_mod_code_failed">تعذر تجهيز التعديلات. تحقق من إصدار اللعبة أو عطّل هذه التعديلات.</string>
+    <string name="game_mod_code_preparing">جارٍ تجهيز التعديلات…</string>
     <string name="game_mods_note">ملفات بديلة توضع فوق بيانات اللعبة عند التشغيل التالي، مثل تعديل نصوص أو خامات أو ترجمة. لا تتغير ملفات لعبتك. يمكن للتعديلات إضافة مُظلِّلات تُبنى عند بدء اللعبة.</string>
     <string name="game_mods_title">التعديلات · %1$s</string>
     <string name="game_mods_import">استيراد تعديل (.zip)…</string>

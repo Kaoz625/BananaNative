@@ -1436,6 +1436,11 @@
     <string name="game_mod_shaders_preparing_note">Oyun başlamadan önce etkin modların gölgelendiricileri derleniyor.</string>
     <string name="game_mod_shaders_play_without">Mod gölgelendiricileri olmadan oyna</string>
     <string name="game_mod_shaders_unavailable">Mod gölgelendiricileri oluşturulamadı. Oyun mevcut gölgelendiricilerle başlayacak.</string>
+    <string name="game_mod_code_title">Çalıştırılabilir modlar</string>
+    <string name="game_mod_code_run">Modları çalıştır</string>
+    <string name="game_mod_code_warning">Yalnızca güvendiğiniz modları çalıştırın. Oyun verilerine ve kayıtlara erişebilirler.</string>
+    <string name="game_mod_code_failed">Modlar hazırlanamadı. Oyun sürümünü kontrol edin veya bu modları devre dışı bırakın.</string>
+    <string name="game_mod_code_preparing">Modlar hazırlanıyor…</string>
     <string name="game_mods_note">Bir sonraki başlatmada oyunun verilerinin üzerine konan değiştirme dosyaları; metin veya doku modu ya da çeviri gibi. Oyun dosyalarınız değişmez. Modlar gölgelendirici ekleyebilir; bunlar oyunu başlattığınızda oluşturulur.</string>
     <string name="game_mods_title">Modlar · %1$s</string>
     <string name="game_mods_import">Mod içe aktar (.zip)…</string>

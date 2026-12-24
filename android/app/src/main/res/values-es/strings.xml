@@ -1443,6 +1443,11 @@
     <string name="game_mod_shaders_preparing_note">Se crean los sombreadores de los mods activados antes de iniciar el juego.</string>
     <string name="game_mod_shaders_play_without">Jugar sin sombreadores de mods</string>
     <string name="game_mod_shaders_unavailable">No se pudieron crear los shaders de los mods. El juego se iniciará con los shaders que tiene.</string>
+    <string name="game_mod_code_title">Mods ejecutables</string>
+    <string name="game_mod_code_run">Ejecutar mods</string>
+    <string name="game_mod_code_warning">Usa solo mods de confianza. Pueden acceder a datos y partidas guardadas.</string>
+    <string name="game_mod_code_failed">No se pudieron preparar los mods. Revisa la versión del juego o desactívalos.</string>
+    <string name="game_mod_code_preparing">Preparando mods…</string>
     <string name="game_mods_note">Archivos de reemplazo sobre los datos del juego en el próximo inicio, como un mod de texto o texturas o una traducción. Los archivos de tu juego no se modifican. Los mods pueden añadir shaders, que se crean al iniciar el juego.</string>
     <string name="game_mods_title">Mods · %1$s</string>
     <string name="game_mods_import">Importar mod (.zip)…</string>

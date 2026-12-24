@@ -1429,6 +1429,11 @@
     <string name="game_mod_shaders_preparing_note">遊戲啟動前會編譯已啟用模組的著色器。</string>
     <string name="game_mod_shaders_play_without">不使用模組著色器遊玩</string>
     <string name="game_mod_shaders_unavailable">無法生成模組著色器。遊戲將使用現有著色器啟動。</string>
+    <string name="game_mod_code_title">可執行模組</string>
+    <string name="game_mod_code_run">執行模組</string>
+    <string name="game_mod_code_warning">請只執行可信任的模組。它們可以存取遊戲資料和存檔。</string>
+    <string name="game_mod_code_failed">無法準備模組。請檢查遊戲版本或停用這些模組。</string>
+    <string name="game_mod_code_preparing">正在準備模組…</string>
     <string name="game_mods_note">下次啟動時覆蓋在遊戲資料之上的替換檔案，例如文字或材質模組、翻譯。你的遊戲檔案不會被修改。模組可以加入著色器，這些著色器會在你啟動遊戲時生成。</string>
     <string name="game_mods_title">模組 · %1$s</string>
     <string name="game_mods_import">匯入模組（.zip）…</string>

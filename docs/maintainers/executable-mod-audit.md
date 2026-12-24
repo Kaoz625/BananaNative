@@ -2,7 +2,7 @@
 
 Reviewed Banana Native at `4a98c6ae` plus the working tree's RomFS importer on 2026-12-24. The test target was an AYN Thor running Android 13 on ARM64. This report covers Switch code and Android libraries built from source. Windows plugins are outside the scope.
 
-## What the importer does today
+## Initial importer behavior
 
 Running the checkout's `Mods.java` on Android with synthetic ZIPs confirmed that ExeFS modules, IPS and PCHTXT packages are refused. A ZIP containing only `romfs/skyline/plugins/demo.nro` or `engage/mods/demo/plugin.nro` imports as ordinary overlay files. An import success message therefore cannot establish plugin support. The test used the generic importer without a conversion recipe. A recognized recipe such as CTGP Deluxe can deliberately consume a plugin marker and discard the code.
 
@@ -34,8 +34,12 @@ A separate [Mario Kart 8 Deluxe test](../../dm/games/0100152000022000/README.md#
 
 The test applied a locally generated IPS32 file to a copy of the dump's main module before the APK's Android rewrite. A different build ID selected no patches. An independent PCHTXT file produced a byte-identical input to the rewriter. Only the IPS32 result went through the modded game launch. The unmodified module was also rewritten with the same APK tools so changes between packer versions could not affect the binary comparison.
 
-These runs used explicit pack selection in the test app with separate copied saves. The launcher still lacks executable ZIP import and automatic selection of a modded pack. Changes to ARM64 instructions, extra modules and third-party plugins remain unverified in-game.
+These runs used explicit pack selection in the test app with separate copied saves. The original runs predated launcher integration.
+
+## Standard patch support
+
+The native launcher now imports build-matched IPS, IPS32 and PCHTXT files. It asks for confirmation before preparing a private module directory and returns to the stock pack when the patches are disabled. The [game note](../../dm/games/0100152000022000/README.md#exefs-mod-test) records the ARM64 and course selection checks. Extra startup modules and external plugins remain outside this change.
 
 ## Source and attribution
 
-The tested Peanuts source is [revision 7c57a85](https://github.com/igawa6/peanuts-native/tree/7c57a85bcc13d38b0824a0432d3a1f9f2fe09f0b), immediately before the [root license change](https://github.com/igawa6/peanuts-native/commit/14fcdcac2a). Its [MIT notice](https://github.com/igawa6/peanuts-native/blob/7c57a85bcc13d38b0824a0432d3a1f9f2fe09f0b/LICENSE) names seedds, Swap2-Native contributors and EddizEge. Preserve that notice and check file-specific terms when porting. Credit igawa6 and the Peanuts Native contributors, davdxpx for CTGP support and the CTGP Deluxe team for the mod. The existing [Android notice](../../android/NOTICE.md) covers an earlier data converter revision. This audit incorporates no upstream code.
+The tested Peanuts source is [revision 7c57a85](https://github.com/igawa6/peanuts-native/tree/7c57a85bcc13d38b0824a0432d3a1f9f2fe09f0b), immediately before the [root license change](https://github.com/igawa6/peanuts-native/commit/14fcdcac2a). Its [MIT notice](https://github.com/igawa6/peanuts-native/blob/7c57a85bcc13d38b0824a0432d3a1f9f2fe09f0b/LICENSE) names seedds, Swap2-Native contributors and EddizEge. Preserve that notice and check file-specific terms when porting. Credit igawa6 and the Peanuts Native contributors, davdxpx for CTGP support and the CTGP Deluxe team for the mod. The [Android notice](../../android/NOTICE.md) credits the earlier MIT snapshot used for the data converter and patch readers.

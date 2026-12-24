@@ -1020,38 +1020,77 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private AlertDialog modShadersDialog;
     private String modShaderOverlay, modShaderLibrary;
 
-    private boolean prepareModShaders(String id, File packDir, String overlay) {
-        if (modShadersChecked || !"native".equals(BuildConfig.NX_PACK_ENGINE)) return false;
+    private String modCodeDir;
+    private List<String> approvedMods;
+
+    private boolean prepareModShaders(String id, File packDir, File game, Mods.Layers mods) {
+        if (modShadersChecked) return false;
         if (modShadersDialog != null) return true;
-        if (overlay.isEmpty()) return false;
+        boolean code = !mods.code.isEmpty();
+        if (!"native".equals(BuildConfig.NX_PACK_ENGINE)) {
+            if (code) fail(Tx.s(R.string.game_mod_code_failed));
+            return code;
+        }
+        String overlay = mods.overlay();
+        if (!code && overlay.isEmpty()) return false;
+        if (code && !mods.code.equals(approvedMods)) {
+            List<String> names = new java.util.ArrayList<>();
+            for (String path : mods.code) names.add(new File(path).getParentFile().getParentFile().getName());
+            modShadersDialog = Ui.gameDialog(this).setTitle(R.string.game_mod_code_title)
+                    .setMessage(Tx.s(R.string.game_mod_code_warning) + "\n\n" + String.join("\n", names))
+                    .setNegativeButton(R.string.common_cancel, (d, w) -> finish())
+                    .setOnCancelListener(d -> finish())
+                    .setPositiveButton(R.string.game_mod_code_run, (d, w) -> {
+                        modShadersDialog = null;
+                        approvedMods = mods.code;
+                        start();
+                    }).show();
+            return true;
+        }
         File base = ShaderLibs.hostLibrary(packDir, id, BuildConfig.NX_DMSH_VK_CHAIN,
                 BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
-        if (base == null) return false;
+        if (!code && base == null) return false;
 
-        AlertDialog dialog = Ui.gameDialog(this).setTitle(R.string.game_mod_shaders_preparing)
+        AlertDialog dialog = code ? Ui.gameDialog(this).setTitle(R.string.game_mod_code_title)
+                .setMessage(R.string.game_mod_code_preparing).setCancelable(false).create()
+                : Ui.gameDialog(this).setTitle(R.string.game_mod_shaders_preparing)
                 .setMessage(R.string.game_mod_shaders_preparing_note)
                 .setNegativeButton(R.string.game_mod_shaders_play_without, (d, w) -> continueWithModShaders(null))
                 .setOnCancelListener(d -> continueWithModShaders(null)).create();
         modShadersDialog = dialog;
         dialog.show();
         android.os.ResultReceiver reply = new android.os.ResultReceiver(ui) {
-            @Override protected void onReceiveResult(int code, Bundle data) {
+            @Override protected void onReceiveResult(int status, Bundle data) {
                 if (modShadersDialog != dialog || isDestroyed() || isFinishing()) return;
-                if (code != 0) android.widget.Toast.makeText(GameActivity.this, R.string.game_mod_shaders_unavailable, android.widget.Toast.LENGTH_LONG).show();
+                if (code) {
+                    modCodeDir = data == null ? null : data.getString(LayerService.MOD_CODE_DIR);
+                    if (status != 0 || modCodeDir == null) {
+                        dialog.dismiss();
+                        modShadersDialog = null;
+                        fail(Tx.s(R.string.game_mod_code_failed));
+                        return;
+                    }
+                }
+                if (status != 0 || (data != null && data.getBoolean(LayerService.MOD_SHADER_FAILED)))
+                    android.widget.Toast.makeText(GameActivity.this, R.string.game_mod_shaders_unavailable, android.widget.Toast.LENGTH_LONG).show();
                 modShaderOverlay = overlay;
-                continueWithModShaders(code == 0 && data != null ? data.getString(LayerService.MOD_LIBRARY) : null);
+                continueWithModShaders(status == 0 && data != null ? data.getString(LayerService.MOD_LIBRARY) : null);
             }
         };
         try {
-            startService(new Intent(this, LayerService.class)
+            Intent intent = new Intent(this, LayerService.class)
                     .putExtra(LayerService.EXTRA_GAME, id)
                     .putExtra(LayerService.EXTRA_ROOT, LayerService.modCache(this, id).getPath())
-                    .putExtra(LayerService.EXTRA_MOD_BASE, base.getPath())
-                    .putExtra(LayerService.EXTRA_MOD_OVERLAYS, overlay.split(":"))
-                    .putExtra(LayerService.EXTRA_MOD_REPLY, reply));
+                    .putExtra(LayerService.EXTRA_MOD_BASE, base == null ? null : base.getPath())
+                    .putExtra(LayerService.EXTRA_MOD_OVERLAYS, overlay.isEmpty() ? new String[0] : overlay.split(":"))
+                    .putExtra(LayerService.EXTRA_MOD_REPLY, reply);
+            if (code) intent.putExtra(LayerService.EXTRA_CODE_MODS, mods.code.toArray(new String[0]))
+                    .putExtra(LayerService.EXTRA_CODE_PACK, packDir.getPath())
+                    .putExtra(LayerService.EXTRA_CODE_GAME, game.getPath());
+            startService(intent);
         } catch (IllegalStateException | SecurityException e) {
-            android.util.Log.w("nxnative", "Could not start mod shader preparation", e);
-            ui.post(() -> { if (modShadersDialog == dialog) continueWithModShaders(null); });
+            android.util.Log.w("nxnative", "Could not start mod preparation", e);
+            reply.send(1, null);
         }
         return true;
     }
@@ -1080,7 +1119,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
             if (readinessHold(id)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written
-            if (program == 0 && prepareModShaders(id, packDir, ModsUi.layers(this, id, pack.builds).overlay())) return;
+            if (program == 0 && prepareModShaders(id, packDir, game, ModsUi.layers(this, id, pack.builds))) return;
             boolean enabled = ShaderLibs.layerCovers(id, Prefs.layerEnv(this, id));
             LayerPending.selfPackage = getPackageName();
             // Serialize cleanup across activity recreation. No save locks or
@@ -1314,7 +1353,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
             controls.setAspect(picAspect);
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
-            String[] args = {"nxhost", packDir.getPath()};
+            if (program == 0 && (!modLayers.code.equals(approvedMods == null ? java.util.Collections.emptyList() : approvedMods)
+                    || (modCodeDir != null && env.stream().anyMatch(line -> line.startsWith("DM_PATCH_VARIANT=") && !line.endsWith("=")))))
+                throw new IOException(Tx.s(R.string.game_mod_code_failed));
+            String[] args = {"nxhost", program == 0 && modCodeDir != null ? modCodeDir : packDir.getPath()};
             int r = Native.start(args, env.toArray(new String[0]), AdvancedSettings.envEcho(this, KNOWN_SWITCHES, env, userFrom, userTo), log.getPath(), files.getPath());
             if (r != 0) throw new IOException("the host did not start (" + r + Native.startError(r) + ")");
             AlbumExport.watch(this, album, bootName, id);   // pictures the game saves to the console album go to the gallery (Pictures/<app>/<game>)

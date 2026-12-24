@@ -33,6 +33,32 @@ public final class ModsJvmTest {
             File root = Mods.root(tmp, id);
             String prefix = "release/atmosphere/contents/" + id.toLowerCase(java.util.Locale.ROOT) + "/";
             String other = "release/atmosphere/contents/0100000000010000/romfs/";
+            Mods.Imported mixed = Mods.importZip(new ByteArrayInputStream(zip(prefix + "exefs/test.pchtxt",
+                    prefix + "romfs/UI/menu")), root, "Mixed.zip", null, true);
+            Mods.Layers active = Mods.layers(root, Collections.emptySet(), Collections.emptyList());
+            check(active.code.size() == 1 && active.base.size() == 1, "mixed code and data");
+            File code = new File(active.code.get(0));
+            check(new File(code, "patches/" + prefix + "exefs/test.pchtxt").isFile(), "patch is separate from RomFS");
+            for (String path : new String[] {"romfs/skyline/plugins/demo.nro", "exefs/subsdk9", "exefs/main", "cheats/abc.txt"}) {
+                try {
+                    Mods.importZip(new ByteArrayInputStream(zip(prefix + path)), root, "unsupported.zip", null, true);
+                    check(false, "accepted " + path);
+                } catch (IOException expected) {
+                    // Only standard patches are executable imports.
+                }
+            }
+            Mods.Layers disabled = Mods.layers(root, Collections.singleton(mixed.dir.getName()), Collections.emptyList());
+            check(disabled.code.isEmpty() && disabled.base.isEmpty(), "disable code and data together");
+            Mods.deleteTree(mixed.dir);
+            String bid = "000102030405060708090a0b0c0d0e0f.ips";
+            String one = "atmosphere/exefs_patches/one/" + bid;
+            String two = "atmosphere/exefs_patches/two/" + bid;
+            Mods.Imported pair = Mods.importZip(new ByteArrayInputStream(zip(one, two)), root, "Pair.zip", null, true);
+            File patches = new File(pair.dir, ".bn-layers/code/patches");
+            for (String path : new String[]{one, two})
+                check(Arrays.equals(Files.readAllBytes(new File(patches, path).toPath()), path.getBytes(StandardCharsets.UTF_8)),
+                        "preserve independent patches with matching build IDs");
+            Mods.deleteTree(pair.dir);
             Mods.Imported pack = Mods.importZip(new ByteArrayInputStream(zip("guide.txt", other + "file",
                     prefix + "RomFS/UI/cmn/menu.sarc", prefix + "RomFS/UI/cmn/common.sarc")), root, "bundle.zip");
             check(pack.files == 2 && Mods.countFiles(pack.dir) == 2 && new File(pack.dir, "UI/cmn/menu.sarc").isFile(),
