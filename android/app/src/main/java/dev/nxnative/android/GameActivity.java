@@ -349,23 +349,36 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /**
      * The compiling-shaders screen (PrepareScreen): the host holds the game at its first pipeline while it makes the pipelines of earlier runs and of the game's profile
-     * (vka_pso.c, DM_VK_PREPARE), and answers Native.prepareStatus() while that hold runs past a second. Polled every 300 ms over the run's first 3 minutes until it shows,
+     * (vka_pso.c, DM_VK_PREPARE), and answers Native.prepareStatus() while that hold runs past a second. Polled every 300 ms through startup (at least 3 minutes) until it shows,
      * then until the hold ends; the start screen says it (the game draws nothing meanwhile): a bar, the count, the time left, and Skip, which ends the hold. Once per run
      */
     private static boolean prepareDone;
     private StartScreen startView;   // from Play to the first picture, the hold included
+    private TextView logSkip;   // the startup log replaces the cover screen, but the hold still needs Skip
     private static long prepareT0;   // (the run's: a recreated screen keeps counting from the start)
     private final Runnable prepareRun = this::prepareTick;
     private void prepareTick() {
         if (prepareDone || rootView == null) return;
+        if (failed) { prepareGone(); return; }
         int[] st = PrepareScreen.parse(Native.prepareStatus());
         if (st != null) {
-            if (startView == null) startShow();
+            if (startView == null && logSkip == null) startShow();
             if (!prepareSeen && startView != null) Native.note("compiling shaders: the screen shown (" + Native.prepareStatus() + ")");
             prepareSeen = true;
-            if (startView != null) startView.shaders(st);   // Show startup log can keep the screen hidden
+            if (startView != null) startView.shaders(st);
+            else {
+                if (logSkip == null) {
+                    logSkip = StartScreen.skipButton(this, 0xFF353439, this::skipPreparation);
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                            FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                    lp.topMargin = Ui.dp(this, 12);
+                    rootView.addView(logSkip, panel != null ? rootView.indexOfChild(panel) : rootView.getChildCount(), lp);
+                    if (!logSkip.isInTouchMode()) logSkip.requestFocus();
+                }
+                logSkip.setText(st[0] + " / " + st[1] + "  ·  " + Tx.s(R.string.start_skip));
+            }
         } else if (prepareSeen) { prepareGone(); return; }
-        else if (android.os.SystemClock.elapsedRealtime() - prepareT0 > 180000) { prepareDone = true; return; }   // no hold came: nothing to make, or a host without it
+        else if (drawing && android.os.SystemClock.elapsedRealtime() - prepareT0 > 180000) { prepareDone = true; return; }   // no hold came: nothing to make, or a host without it
         ui.postDelayed(prepareRun, 300);
     }
     private void prepareStart() {
@@ -375,11 +388,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         ui.post(prepareRun);
     }
     private boolean prepareSeen;
+    private void skipPreparation() {
+        if (prepareDone) return;
+        Native.note("compiling shaders: skipped by the player");
+        Native.prepareSkip();
+        prepareGone();
+    }
     private void prepareGone() {
         prepareDone = true;
         ui.removeCallbacks(prepareRun);
+        if (logSkip != null) {
+            rootView.removeView(logSkip);
+            logSkip = null;
+        }
         if (startView == null) return;
-        if (drawing) startGone(); else startView.loading();
+        if (failed || drawing) startGone(); else startView.loading();
     }
 
     /**
@@ -388,7 +411,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void startShow() {
         if (startView != null || rootView == null || fullLog()) return;
-        startView = new StartScreen(this, bootName, StartScreen.gameOf(getIntent()), () -> { Native.note("compiling shaders: skipped by the player"); Native.prepareSkip(); prepareGone(); });
+        startView = new StartScreen(this, bootName, StartScreen.gameOf(getIntent()), this::skipPreparation);
         rootView.addView(startView, panel != null ? rootView.indexOfChild(panel) : rootView.getChildCount(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         ui.postDelayed(this::startTick, 500);
     }
@@ -2289,6 +2312,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (gamepad(e.getSource()) && panelKeys.contains(k)) { if (up) panelKeys.remove(k); return true; }
         if (paused && gamepad(e.getSource())) {   // paused: A or Start continues; no pad key reaches the game
             if (e.getAction() == KeyEvent.ACTION_UP && (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START)) unpause();
+            return true;
+        }
+        // Native.key normally consumes A before the focused Skip button can see it.
+        // Consume its release too, even when replay resumes before the player lets go.
+        if (prepareSeen && !prepareDone && gamepad(e.getSource()) && down && e.getRepeatCount() == 0
+                && k == KeyEvent.KEYCODE_BUTTON_A && (logSkip != null || startView != null)) {
+            panelKeys.add(k);
+            skipPreparation();
             return true;
         }
         // Back from the phone and keyboard keys stay with the launcher: the host takes only pad buttons
