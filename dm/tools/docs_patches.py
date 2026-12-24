@@ -198,6 +198,8 @@ SWITCH_BINDING = [
      'why': "the most image memory the game's scenes need, measured on the game; the measured limit still acts below it"}),
     ('low_ram_app_pool_mb', '', {'what': 'a smaller memory total reported to the game on a device of 12 GB or less, the pool unchanged', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
      'why': "the total the game's SDK sizes its cache of freed pages from, measured on the game; the pool and the map limit stay the profile's"}),
+    ('low_ram_tex_soft', 'on', {'what': 'large block-compressed textures kept without their finest level on devices of 12 GB or less', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
+     'why': 'lower texture detail only for games that exhaust GPU memory on smaller devices'}),
     ('low_ram_addr_noplace', 'on', {'what': "memory pools placed by parts left unplaced for the pool's own address on a device of 12 GB or less", 'now': 'game', 'goal': 'host', 'purpose': 'memory',
      'why': "texture heaps the game takes the address of hold placed memory only where their buffers and textures lie; the rule for every game once the per-part placement's cost and raw reads into unplaced parts are checked on other games"}),
     ('xfb_gs', 'on', {'what': 'transform feedback captured from geometry shaders (NVN2 layouts, GPU byte counts)', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',

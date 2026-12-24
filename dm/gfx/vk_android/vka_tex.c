@@ -29,6 +29,9 @@
 #include "vka_lowram.h"
 #include "vka_spvpatch.h"
 #include "game_profile.h"
+#ifndef DM_GAME_LOW_RAM_TEX_SOFT
+#define DM_GAME_LOW_RAM_TEX_SOFT 0
+#endif
 #ifndef DM_GAME_LOW_RAM_ADDR_NOPLACE
 #define DM_GAME_LOW_RAM_ADDR_NOPLACE 0   // (an older header)
 #endif
@@ -1884,7 +1887,8 @@ static uint32_t d_levels_of(const tex_t *t) { return t->d.levels ? (uint32_t)t->
 // dropping those pages (madvise) frees nothing; releasing them would take splitting the pool's allocation (open). DM_VK_TEX_SOFT=0 / 1 overrides the profile (live: images made from then on)
 static int soft_on(void) {
     // RAM saver (DM_VK_RAM_SAVER) turns it on for a game whose profile does not forbid it (ram_saver_soft off); DM_VK_TEX_SOFT=0 / 1 still wins
-    int on = VKA_ENV("DM_VK_TEX_SOFT", DM_GAME_TEX_SOFT || (DM_GAME_RAM_SAVER_SOFT && VKA_ENV("DM_VK_RAM_SAVER", 0))) != 0;
+    int profile = DM_GAME_TEX_SOFT || (DM_GAME_LOW_RAM_TEX_SOFT && vka_low_ram());
+    int on = VKA_ENV("DM_VK_TEX_SOFT", profile || (DM_GAME_RAM_SAVER_SOFT && VKA_ENV("DM_VK_RAM_SAVER", 0))) != 0;
     static _Atomic int logged; if (on && !atomic_exchange(&logged, 1)) VLOG("soft textures: large block-compressed textures from the game's files kept without their finest level (profile tex_soft; DM_VK_TEX_SOFT=0 turns it off)");
     return on;
 }
@@ -2139,7 +2143,7 @@ int vka_low_ram(void) {
     static _Atomic int on = -1;
     int r = atomic_load(&on);
     if (r >= 0) return r;
-    int has = DM_GAME_LOW_RAM_PLACE_PART_MB || DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB || DM_GAME_LOW_RAM_APP_POOL_MB || DM_GAME_LOW_RAM_ADDR_NOPLACE, force = VKA_ENV("DM_VK_LOW_RAM", -1);
+    int has = DM_GAME_LOW_RAM_PLACE_PART_MB || DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB || DM_GAME_LOW_RAM_APP_POOL_MB || DM_GAME_LOW_RAM_ADDR_NOPLACE || DM_GAME_LOW_RAM_TEX_SOFT, force = VKA_ENV("DM_VK_LOW_RAM", -1);
     uint64_t total = 0;
     if (has) {
         int fd = open("/proc/meminfo", O_RDONLY | O_CLOEXEC);
