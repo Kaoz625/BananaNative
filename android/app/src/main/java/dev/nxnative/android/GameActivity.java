@@ -1020,10 +1020,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private AlertDialog modShadersDialog;
     private String modShaderOverlay, modShaderLibrary;
 
-    private boolean prepareModShaders(String id, File packDir) {
+    private boolean prepareModShaders(String id, File packDir, String overlay) {
         if (modShadersChecked || !"native".equals(BuildConfig.NX_PACK_ENGINE)) return false;
         if (modShadersDialog != null) return true;
-        String overlay = ModsUi.overlay(this, id);
         if (overlay.isEmpty()) return false;
         File base = ShaderLibs.hostLibrary(packDir, id, BuildConfig.NX_DMSH_VK_CHAIN,
                 BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
@@ -1081,7 +1080,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
             if (readinessHold(id)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written
-            if (program == 0 && prepareModShaders(id, packDir)) return;
+            if (program == 0 && prepareModShaders(id, packDir, ModsUi.layers(this, id, pack.builds).overlay())) return;
             boolean enabled = ShaderLibs.layerCovers(id, Prefs.layerEnv(this, id));
             LayerPending.selfPackage = getPackageName();
             // Serialize cleanup across activity recreation. No save locks or
@@ -1259,7 +1258,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // The UI at the picture's shape (pack_android.py ui_overlay): the game's widgets re-anchored for a shape other than 16:9, a RomFS overlay made from the player's files
             String uiOverlay = Pack.uiOverlay(pack, packDir, env);
             if (uiOverlay != null) Mods.addTo(env, uiOverlay);
-            String mods = ModsUi.overlay(this, id);
+            Mods.Layers modLayers = ModsUi.layers(this, id, pack.builds);
+            String mods = modLayers.overlay();
+            modLayers.addDlc(env);
             Mods.addTo(env, mods);   // the player's mods (Game settings › Mods), after the Resolution choice's overlay; a DM_ROMFS_OVERLAY line of the user's comes later and wins
             String resNote = resPresets.isEmpty() ? null   // the choice in force, for the log: which preset (or Advanced), and the window and scene it gave
                     : "[nxlaunch] resolution " + Prefs.resolutionChoice(this, id) + (Prefs.resPreset(this, id).isEmpty() ? " (nothing chosen: the earlier settings' match or the default)" : "")

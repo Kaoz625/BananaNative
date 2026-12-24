@@ -732,6 +732,20 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 
 ## Launcher controls (Android)
 
+### Imported mod files sit above the RomFS root
+
+- **Symptom:** A mod appears enabled but the game still reads the original files. With `DM_FS=1` on an image dump, the relevant open still reports an image entry.
+- **Cause:** A distribution ZIP can put previews alongside `romfs` or nest it under a release name and a title ID. Stripping only a single known wrapper leaves those extra components in the overlay path.
+- **Fix:** `Mods.importZip` identifies the selected title's single RomFS tree while streaming the ZIP into staging. It promotes that tree by rename, refuses ambiguous variants and retains flat data ZIPs. An add-on title ID selects its own `DM_AOC_OVERLAY_<index>` list. A package can provide both base and add-on files under one toggle. Only mounted add-ons consume those lists.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
+
+### A mod targets another game build
+
+- **Symptom:** The game reads only part of a mod, or opens its UI archive and then crashes.
+- **Cause:** Updates change resource names, archive members and allocation limits. Replacing a complete archive can discard files added by the update.
+- **Fix:** The launcher selects a bundled profile recipe by path and optional input CRC. It maps files or changes selected members in a copy of the active dump's archives. For compressed archives it preserves unrelated resource sizes and collision records, and accounts for archive growth. Converted trees live under `.bn-layers/main=<build ID>`. Both shader preparation and game startup select only the active build. No mod code runs.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
+
 ### Controller focus overlaps a choice label
 
 - **Symptom:** In Frame generation, the focus ring cuts through the last letter of Off. Round controls and inset buttons get a different outline when focused than when pressed.

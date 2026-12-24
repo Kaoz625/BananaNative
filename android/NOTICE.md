@@ -174,6 +174,12 @@ for both [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools/tree/vulkan-s
 
 ## Peanuts Native ports
 
+The Android mod converter adapts [ModPort, Sarc, Bntx, Msbt and ModImporter’s add-on detection](https://github.com/igawa6/peanuts-native/tree/d7a7f797d78df3be0c2b308fe1651712bc3f6c9b/android/app/src/main/java/dev/peanuts/mods)
+and [davdxpx’s CTGP Deluxe track replacement recipe](https://github.com/igawa6/peanuts-native/blob/d7a7f797d78df3be0c2b308fe1651712bc3f6c9b/dm/games/0100152000022000/mod_ports/ctgpdx.tsv)
+from Peanuts Native, revision `d7a7f797d78df3be0c2b308fe1651712bc3f6c9b`, under [that revision’s MIT license](https://github.com/igawa6/peanuts-native/blob/d7a7f797d78df3be0c2b308fe1651712bc3f6c9b/LICENSE)
+([license text](../LICENSE)). Credit to davdxpx, igawa6 and the Peanuts Native contributors. CTGP Deluxe is by the [CTGP Deluxe team](https://www.ctgpdx.com/).
+Players supply their own mod files and game data.
+
 Banana Native incorporates game profiles, preparation tools, host fixes and graphics changes from
 [Peanuts Native](https://github.com/igawa6/peanuts-native). The links below point to representative
 upstream commits for the names recorded in the source and port histories. Individual port commits
