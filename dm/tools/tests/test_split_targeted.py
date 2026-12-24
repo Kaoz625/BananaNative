@@ -64,6 +64,22 @@ def bnsh(v, p):
     return bytes(d)
 
 
+class OptionalShaderVersions(unittest.TestCase):
+    def test_registered_versions_account_for_every_optional_key(self):
+        for path in sorted((REPO / 'dm/games').glob('*/shader_optional.tsv')):
+            with self.subTest(game=path.parent.name):
+                game = ss._game.Game(path.parent)
+                versions = game.words('shader_versions', '')
+                if len(versions) < 2: continue
+                with mock.patch.object(ss, 'GAME', game):
+                    keys = ss.optional_keys()
+                    self.assertLessEqual(keys, ss.map_keys(game.table('shader_map.tsv')))
+                    # Each exclusive key must be required by exactly its owning build.
+                    required = [keys - ss.optional_keys(version) for version in versions]
+                    self.assertEqual(len(set.union(*required)), len(keys))
+                    self.assertEqual(sum(map(len, required)), len(keys), 'each optional key needs one registered (v<number>) only suffix')
+
+
 class HyruleWarriorsSources(unittest.TestCase):
     def test_definitive_edition_includes_terrain_without_new_keys(self):
         with mock.patch.object(ss, 'GAME', ss._game.load('0100AE00096EA000')):
