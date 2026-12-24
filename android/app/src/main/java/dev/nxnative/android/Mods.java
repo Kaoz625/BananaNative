@@ -178,7 +178,11 @@ final class Mods {
                     for (String path : layout.patches) {
                         File source = new File(tmp, path);
                         if (source.length() > 8L << 20) throw new IOException("patch too large");
-                        Files.move(source.toPath(), new File(patches, source.getName()).toPath());
+                        // Independent patches for one build have the same IPS filename.
+                        // Preserve the validated ZIP path so each edit reaches the overlap check.
+                        java.nio.file.Path target = patches.toPath().resolve(path);
+                        Files.createDirectories(target.getParent());
+                        Files.move(source.toPath(), target);
                     }
                 }
                 if (converted != null) {

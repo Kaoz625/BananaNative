@@ -104,7 +104,7 @@ def prepare(dump, pack, cache, mods):
         raise ValueError('module list differs from the profile')
     patches = {}
     for mod in mods:
-        files = sorted((mod / 'patches').glob('*'))
+        files = sorted(p for p in (mod / 'patches').rglob('*') if p.is_file())
         matched = False
         for path in files:
             target, _ = read_patch(path)
@@ -112,7 +112,7 @@ def prepare(dump, pack, cache, mods):
                 name = select({m: builds[m] for m in modules}, target)
                 patches.setdefault(name, []).append(path)
                 matched = True
-        if files and not matched:
+        if not matched:
             raise ValueError(f'{mod.parent.parent.name} has no patch for this build')
     if not patches:
         raise ValueError('no supported executable mod')

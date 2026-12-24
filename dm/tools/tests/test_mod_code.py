@@ -108,7 +108,7 @@ class CodeMods(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'conflicts'):
                 mod_code.check_rewrites(out, 'main', [edits])
             edits.unlink()
-            with self.assertRaisesRegex(ValueError, 'no supported'):
+            with self.assertRaisesRegex(ValueError, 'no patch for this build'):
                 prepare()
             self.assertEqual((pack / 'main.patched.bin').read_bytes(), b'stock')
             self.assertEqual((exe / 'main').read_bytes(), raw)
@@ -121,3 +121,16 @@ class CodeMods(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'this build'):
                     prepare()
                 wrong.unlink()
+
+                # Separate exefs_patches folders can target different words of the same build.
+                paths = [code / 'patches/atmosphere/exefs_patches' / label / path.name for label in ('one', 'two')]
+                for offset, target in zip((0x200, 0x204), paths):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(magic + offset.to_bytes(width, 'big') + bytes.fromhex('000440008052') + end)
+                prepare()
+                self.assertEqual((out / 'main.patched.bin').read_bytes()[256:264], bytes.fromhex('40008052') * 2)
+                paths[1].write_bytes(paths[0].read_bytes())
+                with self.assertRaisesRegex(ValueError, 'overlapping'):
+                    prepare()
+                for target in paths:
+                    target.unlink()

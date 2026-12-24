@@ -44,7 +44,7 @@ Import every resulting ZIP and keep the parts enabled together. Use only one cou
 
 ## Executable mods on Android
 
-The native packer accepts a ZIP with `exefs/<module build ID>.ips`, `.ips32` or an IPSwitch `.pchtxt` file with an `@nsobid-` line. The selected game build must match. The launcher asks before running code. Only approve mods you trust because they can access game data and saves.
+The native packer accepts a ZIP with `exefs/<module build ID>.ips`, `.ips32` or an IPSwitch `.pchtxt` file with an `@nsobid-` line. Separate patch folders in one ZIP can target the same module if their edits do not overlap. The selected game build must match. The launcher asks before running code. Only approve mods you trust because they can access game data and saves.
 
 The first start rewrites affected modules in the app cache. Disable the mod to use the original modules again. Overlapping edits, edits that conflict with Android rewriting and a native aspect ratio variant cannot be combined. If preparation fails, check the game version and try one mod at a time.
 
