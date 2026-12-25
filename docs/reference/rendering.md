@@ -1295,6 +1295,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 ## Uniforms, copies and ordering
 
+### Single invocation buffer writes during pipeline compilation
+
+- **Symptom:** A cold pipeline cache leaves a particle count or indirect dispatch size from a previous frame.
+- **Cause:** Asynchronous compilation skipped the dispatch that initializes the buffer. A later fence cannot restore the missing write.
+- **Fix:** Wait for the base or retyped pipeline for a direct dispatch with one invocation and a writable storage buffer or storage texel buffer.
+- **Found on:** Unravel Two and [Princess Peach Showtime](../../dm/games/01007A3009184000/README.md#found-on-this-game) upstream in Peanuts Native.
+
 ### Depth plane copies between depth formats
 
 - **Symptom:** `[RED] texture→texture copy case not implemented: 1920x1080x1→1920x1080x1 flags 0 format 260→252 3D 0→0`.
