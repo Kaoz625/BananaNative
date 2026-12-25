@@ -39,6 +39,30 @@ class DepthCopy(unittest.TestCase):
             self.assertIn('vk_depth_copy', out)
 
 
+class ConcurrentHeaders(unittest.TestCase):
+    def test_host_and_graphics_publish_the_same_header(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from unittest.mock import patch
+        from dm.games.game import write_if_changed
+
+        ready = Barrier(2)
+        replace = Path.replace
+        def publish(path, target):
+            ready.wait(timeout=10)   # both writers have finished their temporary file
+            return replace(path, target)
+
+        with tempfile.TemporaryDirectory() as d:
+            header = Path(d, 'game_profile.h')
+            with patch.object(Path, 'replace', publish), ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda _: write_if_changed(header, 'profile'), range(2)))
+            self.assertEqual(list(Path(d).iterdir()), [header])
+            self.assertEqual(header.read_bytes(), b'profile')
+            before = header.stat().st_mtime_ns
+            write_if_changed(header, 'profile')
+            self.assertEqual(header.stat().st_mtime_ns, before)
+
+
 class HeaderEncoding(unittest.TestCase):
     def test_title_is_utf8_under_legacy_locale(self):
         title = 'Profile – with an en dash'
