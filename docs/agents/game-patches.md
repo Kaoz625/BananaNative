@@ -1191,7 +1191,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - gate 16433 at `+0x924eec`: ml::LayoutRenderer SetViewport #3 (stp s0,s1,[sp,#0x10]): x0=sp+8 viewport rect
   - gate 24625 at `+0x925104`: ml::LayoutRenderer SetViewport #4 (stp s1,s2,[sp,#0x10]): x0=sp+8 viewport rect
   - gate 24625 at `+0x9251ec`: ml::LayoutRenderer SetViewport #5 (stp s1,s2,[sp,#0x10]): x0=sp+8 viewport rect
-  - host [xc2_wide.c:21](../../dm/host/android/xc2_wide.c#L21): build check
+  - host [xc2_wide.c:23](../../dm/host/android/xc2_wide.c#L23): build check
 
 ### Xenoblade Chronicles 3
 

@@ -49,7 +49,9 @@ aspect	10:9
 aspect	1:1
 
 # ---- Recommended settings ----
+# Turnip is recommended over Qualcomm's system driver: ~38-42 fps on Motorola Razr Ultra 2025 (Adreno 830, Turnip v27.0.0-R4-patched) vs ~21 fps on the system driver (README.md "Status on Android").
 recommend	driver.id=8	driver=18
+# FSR 3.1 DLSS stand-in runs cleanly (960x540 -> 1280x720) with sharpening on; verified on Motorola Razr Ultra 2025 (README.md "What it needs").
 recommend	any	upscaler=fsr3
 
 # ---- Shader split ----

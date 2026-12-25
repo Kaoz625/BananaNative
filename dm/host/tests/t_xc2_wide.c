@@ -26,33 +26,52 @@ static void cam_case(int which) {
     double A; int on;
     setup(which, &A, &on);
     uint64_t r[100];
+    uint8_t cam[0x610];
+    memset(cam, 0, sizeof cam);
     const float fovy = (float)(40.0 * M_PI / 180.0);
     const float exp_fov = (on && A < K169) ? vertplus_rad(fovy, A) : fovy;
 
-    // Kind 0: aspect store (s0)
+    // 16:9 camera: kind 0 (aspect store at [x19,#0x600]) followed by kind 1 (fovy_rad store at [x19,#0x604])
     memset(r, 0, sizeof r);
+    r[19] = (uintptr_t)cam;
     *sreg(r, 0) = (float)K169;
     callbacks[OBS_XC2_WIDE](r, 0 << 5);
     assert(fabs(*sreg(r, 0) - (on ? (float)A : (float)K169)) < 1e-5);
+    ws_wrf((uintptr_t)(cam + 0x600), *sreg(r, 0));   // emulate str s0, [x19, #0x600]
 
-    // Non-16:9 aspect untouched
-    memset(r, 0, sizeof r);
-    *sreg(r, 0) = 1.0f;
-    callbacks[OBS_XC2_WIDE](r, 0 << 5);
-    assert(*sreg(r, 0) == 1.0f);
-
-    // Kind 1: fovy_rad store (s0) — Vert+ only when narrower
-    memset(r, 0, sizeof r);
     *sreg(r, 0) = fovy;
     callbacks[OBS_XC2_WIDE](r, 1 << 5);
     assert(fabs(*sreg(r, 0) - exp_fov) < 1e-5);
     if (on && A < K169) assert(fabs(tan(*sreg(r, 0) * 0.5) * A - tan(fovy * 0.5) * K169) < 1e-4);
 
-    // Invalid fovy untouched
+    // Consecutive square (1.0) camera: both aspect and fovy must stay untouched even when A < 16:9
+    memset(cam, 0, sizeof cam);
     memset(r, 0, sizeof r);
+    r[19] = (uintptr_t)cam;
+    *sreg(r, 0) = 1.0f;
+    callbacks[OBS_XC2_WIDE](r, 0 << 5);
+    assert(*sreg(r, 0) == 1.0f);
+    ws_wrf((uintptr_t)(cam + 0x600), *sreg(r, 0));   // emulate str s0, [x19, #0x600]
+
+    *sreg(r, 0) = fovy;
+    callbacks[OBS_XC2_WIDE](r, 1 << 5);
+    assert(fabs(*sreg(r, 0) - fovy) < 1e-5);
+
+    // Invalid fovy (on a freshly converted 16:9 camera) and null x19 untouched
+    r[19] = (uintptr_t)cam;
+    *sreg(r, 0) = (float)K169;
+    callbacks[OBS_XC2_WIDE](r, 0 << 5);
     *sreg(r, 0) = 0.0f;
     callbacks[OBS_XC2_WIDE](r, 1 << 5);
     assert(*sreg(r, 0) == 0.0f);
+    // Second kind 1 call without a preceding eligible kind 0 (already consumed) stays untouched
+    *sreg(r, 0) = fovy;
+    callbacks[OBS_XC2_WIDE](r, 1 << 5);
+    assert(fabs(*sreg(r, 0) - fovy) < 1e-5);
+    r[19] = 0;
+    *sreg(r, 0) = fovy;
+    callbacks[OBS_XC2_WIDE](r, 1 << 5);
+    assert(fabs(*sreg(r, 0) - fovy) < 1e-5);
 }
 
 static void ui_case(int which) {
