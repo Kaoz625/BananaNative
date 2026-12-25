@@ -1,5 +1,5 @@
 # One row for each row of docs/env_switches.tsv (dm/tools/advanced_switches.py writes and checks it; the columns are described there). The launcher shows the
-# friendly and advanced rows in Settings > Advanced and on each game's page; developer rows are behind "Show developer options"; internal rows are never shown.
+# rows in Settings > Advanced > Advanced switches and on each game's page: friendly and advanced ones under Common, the others by area; internal rows are never shown.
 name	tier	area	label	try_if	type	choices	default	scope	warn	owner	profile_key	games	fixes	reason	live
 DMSH_VK_ABSENT_FILE	developer	Diagnostics			text			both							
 DMSH_VK_BATCH	developer	Packing			text			both							
@@ -519,7 +519,7 @@ DM_SAVE_SYNC	internal	Game			text			both						Mac or iOS only
 DM_SAVE_SYNC_CHOICE	developer	Game			text			both							
 DM_SCHEME_NAME	developer	Game			text			both							
 DM_SCREEN_MATCH	internal	Game			text			both						Mac or iOS only	
-DM_SECOND_SCREEN	advanced	Game	Game holds the other screen	on a two-screen phone the game is closed while you play, with a launcher on the other screen	choice	Built-in screens=1;Any display=2	Off: the other screen stays the system's	both	Checked on the AYN Thor only.				lmk-kill;killed		
+DM_SECOND_SCREEN	advanced	Game	Second screen	on a two-screen phone the game is closed while you play, with a launcher on the other screen	choice	Off=0;Auto=3;Always=1;Any display=2	Off	both					lmk-kill;killed		
 DM_SF_TRACE	developer	Diagnostics			text			both							
 DM_SHADER_SAMPLE	developer	Packing			number	0..5000	300	both							
 DM_SHADER_SAMPLE_FIRST	developer	Packing			number	0..5000	200	both							
@@ -852,9 +852,9 @@ DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both
 DM_VK_PREFAULT	developer	Diagnostics			text			both							
 DM_VK_PREPARE	developer	Graphics			text		1: the game waits at its start until the pipelines of earlier runs are made	both							
 DM_VK_PREPARE_CLOCK	developer	Packing			text			both							
-DM_VK_PREPARE_MAX_S	developer	Graphics			text		300 s without imports, 5 s for warm Turnip imports, otherwise unlimited	both							
+DM_VK_PREPARE_MAX_S	developer	Graphics			text		0 (wait for completion or Skip)	both							
 DM_VK_PREPARE_SHOW_MS	developer	Graphics			text		1000 ms	both							
-DM_VK_PREPARE_SLOTS	developer	Graphics			text		4 compiles at once while the game waits (Turnip: its own 1 unless set)	both							
+DM_VK_PREPARE_SLOTS	developer	Graphics			text		4 during startup, 1 with Strong RAM saver	both							
 DM_VK_PRESENT_GATE_WAIT	developer	Performance			text		30 ms with Turnip, 0 (off) with other drivers	both							
 DM_VK_PRESENT_NEAREST	developer	Performance			text			both							
 DM_VK_PRESENT_ORDER	developer	Diagnostics			text			both							

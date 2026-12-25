@@ -391,7 +391,35 @@ static void test_imports(void) {
     CHECK(!items[39].state && items[35].state && items[36].state, "limit and deferred jobs");
 }
 
+static void test_contributions(void) {
+    vkpr_sample cold = {.build = 80000}, hit = {.previous = &cold};
+    vkpr_sample rebuild = {.previous = &hit, .wait = 35000};
+    uint32_t build, wait;
+    CHECK(vkpr_pending(&rebuild, &build, &wait) == &cold && build == 80000 && wait == 0,
+          "pending compiler and cache hit leave cold timing intact");
+    atomic_store(&rebuild.build, 5000);
+    CHECK(vkpr_pending(&rebuild, &build, &wait) == &rebuild && build == 5000 && wait == 35000,
+          "the rebuild wait belongs to the fast rebuild only");
+    rebuild.saved_build = build;
+    rebuild.saved_wait = wait;
+    CHECK(!vkpr_pending(&rebuild, &build, &wait), "no duplicate timing");
+    atomic_store(&rebuild.wait, 45000);
+    CHECK(vkpr_pending(&rebuild, &build, &wait) == &rebuild && build == 5000 && wait == 45000,
+          "later wait on the same build");
+
+    char dir[] = "pso-export-XXXXXX", path[128];
+    CHECK(mkdtemp(dir), "private module directory");
+    CHECK(vkpr_can_export(dir), "stock launch");
+    snprintf(path, sizeof path, "%s/.bn-code-mods", dir);
+    FILE *marker = fopen(path, "w");
+    if (marker) fclose(marker);
+    CHECK(!vkpr_can_export(dir), "patched code retains stock IDs but cannot contribute");
+    unlink(path);
+    rmdir(dir);
+}
+
 int main(void) {
+    test_contributions();
     test_imports();
     uint64_t anchor = (uint64_t)500 << 32 | 101;
     CHECK(vkpr_scene(anchor, 529) == 101 && vkpr_scene(anchor, 530) == 131, "advance from the scene anchor");

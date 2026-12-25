@@ -3,6 +3,36 @@
 #ifndef VKA_PWRANK_H
 #define VKA_PWRANK_H
 #include "vka_pworder.h"
+#include <stdatomic.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdio.h>
+
+// Executable patches keep the original NSO IDs. The private module directory
+// marks those launches so their draws stay in local history only.
+static inline int vkpr_can_export(const char *dir) {
+    char path[1152];
+    if (!dir || !*dir) return 0;
+    int n = snprintf(path, sizeof path, "%s/.bn-code-mods", dir);
+    return n > 0 && (size_t)n < sizeof path && access(path, F_OK) < 0 && errno == ENOENT;
+}
+
+// Each pipeline creation has its own sample. The builder publishes the duration
+// once, possibly after replay records a wait. Only the saver updates saved_*.
+typedef struct vkpr_sample {
+    struct vkpr_sample *previous;
+    _Atomic uint32_t build, wait;
+    uint32_t saved_wait, saved_build;
+} vkpr_sample;
+
+// Cache hits have no compiler duration. Walk past them to any older unsaved
+// build. A saved sample ends the search because older builds are immutable.
+static inline vkpr_sample *vkpr_pending(vkpr_sample *s, uint32_t *build, uint32_t *wait) {
+    while (s && !(*build = atomic_load(&s->build))) s = s->previous;
+    if (!s) return NULL;
+    *wait = atomic_load(&s->wait);
+    return *build != s->saved_build || *wait > s->saved_wait ? s : NULL;
+}
 
 // Only the base VS/FS pair without specialization, retyping or additional
 // stages covers a Metal prediction. Vertex input and attachment formats

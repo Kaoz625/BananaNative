@@ -70,7 +70,7 @@ Every game has a **Cheats** row: import a cheat file for it. A game with cheats 
 - **Default:** the game's own picture.
 
 ### Time of day
-- **What it does:** for a game whose day and night cycle follows its clock (Pokopia), **Pick a date and time…** gives the game that time at its next start, or **The phone's clock** (default). The phone's own clock is never changed. It is one setting for the app, in Settings > Game defaults as well as on the game's page.
+- **What it does:** for a game whose day and night cycle follows its clock (Pokopia), **Pick a date and time…** gives the game that time at its next start, or **The phone's clock** (default). The phone's own clock is never changed. It is one setting for the app, in Settings > While playing as well as on the game's page.
 
 ## Controls
 

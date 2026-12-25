@@ -730,6 +730,43 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** `Updater.releases(Source)` asks each list through `UpdateCheck.busted(source.api, <System.currentTimeMillis()>)`, the URL with a fresh `_=<time>` query parameter appended at request time (`?` or `&` as the URL needs), so each check is a URL no cache has seen, and sends `Cache-Control: no-cache` and `Pragma: no-cache` (`open(..., fresh)`). The configured URL stays the plain one (docs, `update.txt`, `allowedAsset`). The APK download is unchanged: an asset's URL is new with each release and the file is checked by size and, where the API gives a digest, SHA-256. Checked by `dm/tools/tests/test_android_update.py` (`UpdateCheckJvmTest`: `busted` with and without a query, the source URL a prefix; `test_list_not_cached`).
 - **Found on:** the publication of Banana Native v0.2.3 on git.eden-emu.dev (2026-11-08); the launcher, no game. Installed apps up to v0.2.3 keep asking the plain URL: they find the next release once the cache lets it through, or by a manual install.
 
+## Launcher controls (Android)
+
+### Imported mod files sit above the RomFS root
+
+- **Symptom:** A mod appears enabled but the game still reads the original files. With `DM_FS=1` on an image dump, the relevant open still reports an image entry.
+- **Cause:** A distribution ZIP can put previews alongside `romfs` or nest it under a release name and a title ID. Stripping only a single known wrapper leaves those extra components in the overlay path.
+- **Fix:** `Mods.importZip` identifies the selected title's single RomFS tree while streaming the ZIP into staging. It promotes that tree by rename, refuses ambiguous variants and retains flat data ZIPs. An add-on title ID selects its own `DM_AOC_OVERLAY_<index>` list. A package can provide both base and add-on files under one toggle. Only mounted add-ons consume those lists.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
+
+### Executable mod accepted only with a warm cache
+
+- **Symptom:** A renamed IPS or IPS32 patch runs after a previous launch but fails after clearing the cache.
+- **Cause:** The pack identifies the first 16 bytes of the module ID. The cache omitted the filename containing the full target, so changing only the suffix of that ID skipped the full comparison.
+- **Fix:** [mod_code.py](../../dm/tools/mod_code.py) includes the filename target in the input key. A cache miss checks all supplied bytes against the original NSO. PCHTXT carries its target in the patch contents and must declare it only once before `@stop`.
+- **Found on:** Synthetic module fixtures in [test_mod_code.py](../../dm/tools/tests/test_mod_code.py).
+
+### Executable mods start with an empty shader library
+
+- **Symptom:** The host reports a missing shader library under the executable mod cache and skips draws.
+- **Cause:** The Vulkan host looks up the shader library relative to the directory passed to `nxhost`. A directory with only rewritten modules and the pack manifest loses that lookup.
+- **Fix:** [mod_code.py](../../dm/tools/mod_code.py) links the stock shader directory and unchanged module files into the private launch directory. It applies build-matched edits before the Android rewrite and checks modified instruction ranges against the rewriter’s change table. The launcher uses this directory only for the approved launch.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#exefs-mod-test).
+
+### A mod targets another game build
+
+- **Symptom:** The game reads only part of a mod, or opens its UI archive and then crashes.
+- **Cause:** Updates change resource names, archive members and allocation limits. Replacing a complete archive can discard files added by the update.
+- **Fix:** The launcher selects a bundled profile recipe by path and optional input CRC. It maps files or changes selected members in a copy of the active dump's archives. For compressed archives it preserves unrelated resource sizes and collision records, and accounts for archive growth. Converted trees live under `.bn-layers/main=<build ID>`. Both shader preparation and game startup select only the active build. No mod code runs.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
+
+### Controller focus overlaps a choice label
+
+- **Symptom:** In Frame generation, the focus ring cuts through the last letter of Off. Round controls and inset buttons get a different outline when focused than when pressed.
+- **Cause:** A fixed corner radius and full view bounds ignored each control's press mask. Android radio buttons can end at the last glyph, leaving no room for an inside stroke.
+- **Fix:** `PadFocus.Frame` follows the current mask or foreground ring. `PadFocus.styleChoice` reserves space around interactive choices before layout. `Ui.RadioRow` stacks the choices when their measured widths exceed the available space.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game).
+
 ## Recommended settings (Android)
 
 ### Game settings shows no "Recommended for this phone" card
@@ -738,6 +775,13 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** the rows match on the driver's facts the launcher keeps (`vk_facts@<driver choice>`), and only the readiness check wrote them: the Readiness check screen, or a game's start-up check, which kept them only when `GameActivity.probedChoice` matched the launcher's own driver choice. A game environment line `DM_VK_DRIVER=system` (the player's or a test's) made it null, so no start ever kept the system driver's facts; a player who had never started a game had none either. With no facts only `any` rows apply.
 - **Fix:** the launcher asks GLES once at its start (`GpuGl`, a 1x1 pbuffer context, no host or Vulkan driver loaded) and, while nothing is kept for the system driver, keeps stand-in facts from its strings (`Recommend.glFacts`: `gpu.vendor` from `GL_VENDOR`; on Qualcomm's own driver `driver.id` 8 and the `driverVersion` its `GL_VERSION` carries as `V@<minor>.<patch>`, the same 512.minor.patch the readiness check reports; `Prefs.rememberGlFacts`). The first readiness answer replaces them. `Recommend.probedChoice` takes an explicit `DM_VK_DRIVER=system` (or empty) line as the system driver, so such a start keeps its facts. Checked by `dm/tools/tests/test_android_recommend.py` (`RecommendJvmTest`: GLES's facts equal the tested phone's readiness facts, Ocarina of Time's rows on them, no facts at all, the driver choice of a `system` line).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on the Adreno 840 phone (2026-11-12, branch ui-game-menu); a launcher mechanism, for every profile with `recommend` rows.
+
+### Focus surrounds an entire dialog button bar (Android)
+
+- **Symptom:** A white frame surrounds both dialog actions, or stays on a button underneath another window.
+- **Cause:** Android can focus the scroll view wrapping the dialog buttons. The launcher framed whichever view last gained focus, even when its window lost focus. Secondary buttons also had a permanent light border.
+- **Fix:** Leave the dialog content scrollable and remove the action bar scroller from focus navigation. The shared frame requires an enabled, focused control in the focused window. Secondary actions use a subtle fill at rest.
+- **Found on:** Android 37 emulator, using the launcher buttons and dialog builder. Checked controller navigation, opening and dismissing the dialog, and returning to touch. See `test_android_navigation.py`.
 
 ### The app closes at launch with an OutOfMemoryError in `Zstd.decode` (Android)
 
@@ -771,6 +815,21 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** a change of the line updates the tiles in place (`updateTick`); a game whose quick check ended is checked again on its own tile (`TileInfo.recheck`). Every rebuild notes the selected game and whether the focus was on the tiles or the buttons under them before it removes them, and puts both back; a focus on the top row stays there.
 - **Check:** `dm/tools/tests/test_android_home_checks.py` (the source only). Not yet run on a phone.
 - **Found on:** the first start of 0.4.1 Preview after an update, on an AYN Thor with a controller; a launcher mechanism, for every game with an older shader library.
+
+### Prepare returns to Home between shaders and the code update (Android)
+
+- **Symptom:** After Play → Prepare shaders, progress disappears. A separate code update starts on Home, and the player has to press Play again.
+- **Cause:** The dump check detected stale code, but only Prepare again acted on that result. Shader setup kept the old code and wrote the pack. Home then scheduled the rewrite and a second pack step. The completion handler had no record of the Play request.
+- **Fix:** When the player requests shaders and the code is known to be stale, offer the combined update. Full update runs the rewrite and shader steps in one job with one final pack step. Quick update keeps the existing shader policy. Play follows the active job by file and creation time, rechecks launch conditions once it is ready and cancels on dismissal, failure or leaving the app. Background work and standalone setup never request a launch.
+- **Check:** `test_android_prepare_start.py` and `test_android_prepare_sheet.py`.
+- **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game).
+
+### Game settings open behind the setup sheet (Android)
+
+- **Symptom:** Selecting the three dots while a game is setting up changes the dimmed page behind the progress sheet. The controller stays in the sheet.
+- **Cause:** The launcher replaced Home with Game Settings in the activity window while a separate dialog still had focus. The release page also uses the activity window.
+- **Fix:** Remove the shortcut from setup. Paused and stopped jobs have a Manage button that opens the job controls in a dialog, including for games without a library entry. Check for updates dismisses setup first. A startup update offer waits for the activity to regain focus.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) during shader preparation on an AYN Thor.
 
 ## Diagnostic reports
 

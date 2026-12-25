@@ -48,12 +48,7 @@ final class StartScreen extends FrameLayout {
         Ui.add(col, count, 8);
         note = words(c, Tx.s(R.string.start_loading_note), 13, 0x99FFFFFF, false);
         Ui.add(col, note, 2);
-        skip = words(c, Tx.s(R.string.start_skip), 14, 0xFFFFFFFF, true);
-        skip.setPadding(Ui.dp(c, 22), Ui.dp(c, 11), Ui.dp(c, 22), Ui.dp(c, 11));
-        skip.setBackground(Ui.ripple(c, Ui.round(0x26FFFFFF, Ui.dp(c, 14), 0, 0)));
-        skip.setClickable(true);
-        skip.setFocusable(true);
-        skip.setOnClickListener(v -> onSkip.run());
+        skip = skipButton(c, 0x26FFFFFF, onSkip);
         skip.setVisibility(GONE);
         Ui.add(col, skip, 14, Ui.wrap());
         count.setVisibility(GONE);
@@ -63,6 +58,18 @@ final class StartScreen extends FrameLayout {
         if (narrow) lp.topMargin = Ui.dp(c, 20); else lp.setMarginStart(Ui.dp(c, 28));
         row.addView(col, lp);
         addView(row, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+    }
+
+    static TextView skipButton(Context c, int background, Runnable onSkip) {
+        TextView skip = words(c, Tx.s(R.string.start_skip), 14, 0xFFFFFFFF, true);
+        skip.setPadding(Ui.dp(c, 22), Ui.dp(c, 11), Ui.dp(c, 22), Ui.dp(c, 11));
+        skip.setBackground(Ui.ripple(c, Ui.round(background, Ui.dp(c, 14), 0, 0)));
+        skip.setClickable(true);
+        skip.setFocusable(true);
+        skip.setOnClickListener(v -> onSkip.run());
+        skip.setMinHeight(Ui.dp(c, 48));
+        skip.setGravity(Gravity.CENTER);
+        return skip;
     }
 
     private static TextView words(Context c, CharSequence s, int sp, int color, boolean bold) {

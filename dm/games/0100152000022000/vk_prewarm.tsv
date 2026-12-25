@@ -1,6 +1,7 @@
 # Android Turnip 27.0.0, shader pairs with a frame-path link of at least 16 ms.
 # Android Vulkan draws with measured frame-path links.
 # State, vertex and pixel keys in capture order.
+recipe	1
 build	v1507328	main=158c0c7399aabd7bf83795c2ef3484c7	subsdk0=d9de423efc1512328c3c05378c7cb031	sdk=ba520906609c503227871a314a94fb5f
 state	1	dfmt=124	samples=1	topo=3	depth_clamp=1	gl_depth=1	vin_u=64
 draw	1	ce6ecbce2176ed78	5ca848bd6687eb13
@@ -71,3 +72,11 @@ draw	7	866853d6472ce1ec	58713863c86b4d2c
 draw	8	f2b2a923209aaac6	e7c2e05b1e2ce546
 draw	8	4ef7f5b8ec29423b	4a48fae50e88f560
 draw	4	427ad7a5f351950b	2bde66d4e7195e91
+# Measured Android pipeline requests, in descending order of observed wait.
+state	11	cfmt0=107	ncolor=1	samples=1	topo=3	gl_depth=1	fs_variant=4	att0.mask=15
+draw	11	5fd6dc35f96bffa4	dad37f31501f8e8f
+draw	11	19bd966f32d9e66a	3ac90e12ec05bb3c
+draw	4	838288bcff47e7bd	5a9d21f000abf906
+state	12	cfmt0=122	cfmt1=122	cfmt2=122	cfmt3=122	cfmt4=122	cfmt5=122	cfmt6=122	cfmt7=122	ncolor=8	samples=1	topo=3	gl_depth=1	att0.mask=15	att1.mask=15	att2.mask=15	att3.mask=15	att4.mask=15	att5.mask=15	att6.mask=15	att7.mask=15
+draw	12	358e76855cec6a14	a8492da84e80286d
+draw	3	9558db4e76585353	2a9cf3aba7481aaf

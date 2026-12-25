@@ -127,7 +127,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('Ui.Choices c = covered && !none ? new Ui.Choices(a)', setup)   # Full or Quick setup only where there is a shader set to choose
         self.assertIn('none ? Tx.s(R.string.setup_takes_few)', setup)   # code only also with DM_VK_LAYER=0: the time of the code alone
         self.assertIn('go.accept(c != null && c.picked() == 0)', setup)
-        self.assertIn('adopt(r, pd, true, c.picked() == 0)', od)
+        self.assertIn('adopt(f, pd, true, c.picked() == 0)', od)
         gs = (MAIN / 'GameSettings.java').read_text(encoding='utf-8')
         self.assertIn('boolean build = dump && !ShaderLibs.noShaderStep(g.titleId);', gs)
         self.assertIn('else if (build && w == 1) a.prepareShaders(g);', gs)

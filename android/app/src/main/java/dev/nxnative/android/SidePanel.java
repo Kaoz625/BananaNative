@@ -72,7 +72,6 @@ final class SidePanel extends FrameLayout {
     private static final int TAB_PERF = 0, TAB_DISPLAY = 1, TAB_CONTROLS = 2, TAB_GENERAL = 3;
     private int tab = TAB_PERF;
     private static final int FOCUS = 0xFFFFD54F;   // a controller's selection in the menu and the focus frame: a banana yellow, dark text on it
-    private static final int FRAME_RADIUS_DP = 14;   // the focus frame's corners, and the press highlight's of a row (rowRipple): one shape
 
     // A controller: its confirm and back keys (padButtons), the held direction and its repeat
     private int confirm = KeyEvent.KEYCODE_BUTTON_B, back = KeyEvent.KEYCODE_BUTTON_A;
@@ -98,10 +97,12 @@ final class SidePanel extends FrameLayout {
         float dp = getResources().getDisplayMetrics().density;
         View scrim = new View(a);
         scrim.setBackgroundColor(0x66000000);
+        scrim.setFocusable(false);
         scrim.setOnClickListener(v -> close());
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         drawer = new LinearLayout(a);
         drawer.setOrientation(LinearLayout.HORIZONTAL);
+        drawer.setFocusable(false);
         drawer.setClickable(true);   // a tap on the drawer's empty parts is not the scrim's
         final float rad = 24 * dp;   // the launcher's card corner: the drawer is a rounded card whose left side is off screen
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -140,6 +141,7 @@ final class SidePanel extends FrameLayout {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(p, p, p, p);
         scroll = new ScrollView(a);
+        scroll.setFocusable(false);
         scroll.addView(box);
         sheet.addView(scroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         sheet.setVisibility(GONE);   // showPage shows it
@@ -601,14 +603,10 @@ final class SidePanel extends FrameLayout {
     /** The frame on v: a slider being adjusted gets a stronger fill and a thicker line */
     private void frame(View now) {
         if (lit != null && lit != now) lit.setForeground(null);
-        float dp = getResources().getDisplayMetrics().density;
         boolean adj = now == adjusting;
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(adj ? 0x55FFD54F : 0x26FFD54F);
-        d.setStroke(Math.round((adj ? 4f : 2.5f) * dp), FOCUS);
-        d.setCornerRadius(FRAME_RADIUS_DP * dp);
-        now.setDefaultFocusHighlightEnabled(false);   // Android's own (square) focus highlight would show past the frame's corners
-        now.setForeground(PadFocus.still(now, d));
+        PadFocus.Frame d = new PadFocus.Frame(now.getContext(), now, adj ? 0x55FFD54F : 0x26FFD54F, FOCUS, adj ? 4f : 2.5f, false);
+        now.setDefaultFocusHighlightEnabled(false);
+        now.setForeground(new PadFocus.FocusFrame(now, d));
         lit = now;
     }
 
@@ -648,14 +646,13 @@ final class SidePanel extends FrameLayout {
             TextView t = (TextView) v;
             if (text != 1f) t.setTextSize(TypedValue.COMPLEX_UNIT_PX, t.getTextSize() * text);
             if (v instanceof Button || v instanceof CompoundButton) t.setMinHeight(row);
-            if (v instanceof CompoundButton && !(v.getBackground() instanceof RowRipple)) {
-                // a check box or radio button: its press highlight in the focus frame's shape over the whole choice (its own was a small circle
-                // around the box), and room after its text so that the frame does not touch it
-                v.setBackground(rowRipple(v.getResources()));
+            if (v instanceof Button && !(v instanceof CompoundButton) && !(v.getBackground() instanceof PadFocus.ChoiceRipple)) {
+                // Plain actions (Clean picture, Reset, Edit layout) share the other rows' idle and pressed states.
+                v.setBackground(new PadFocus.ChoiceRipple(v.getContext()));
+                v.setStateListAnimator(null);
                 v.setDefaultFocusHighlightEnabled(false);
-                int ph = Math.round(12 * v.getResources().getDisplayMetrics().density);
-                v.setPaddingRelative(v.getPaddingStart(), v.getPaddingTop(), ph, v.getPaddingBottom());
             }
+            PadFocus.styleChoice(v);
         } else if (v instanceof SeekBar) v.setMinimumHeight(row);
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) look(((ViewGroup) v).getChildAt(i), text, row);
     }
@@ -1011,7 +1008,7 @@ final class SidePanel extends FrameLayout {
             note(ResPresets.note() + " " + Tx.s(R.string.game_kept_for_game_resolution));
             if (!ResPresets.ADVANCED.equals(rc) || simple) return;
         }
-        String winTitle = ps.isEmpty() ? Tx.s(R.string.home_game_resolution) : Tx.s(R.string.game_advanced_u00b7_window);
+        String winTitle = ps.isEmpty() ? Tx.s(R.string.common_resolution) : Tx.s(R.string.game_advanced_u00b7_window);
         String cur = Prefs.gameWindow(act, game());
         String[] modes = p.modes();
         if (modes != null) {   // a game with one docked and one handheld row (Profile.modes): those two radio buttons only, drawn as the Frame rate cap's
@@ -1131,8 +1128,7 @@ final class SidePanel extends FrameLayout {
         boolean live = ga != null && ga.live();
         boolean st = live ? ga.runStretch() : Prefs.stretch(act, game());   // what the game shows now (an env.txt line may have set it), else what the next start uses
         int sz = live ? ga.runPictureSize() : Prefs.pictureSize(act, game());
-        RadioGroup fit = new RadioGroup(act);
-        fit.setOrientation(RadioGroup.HORIZONTAL);
+        RadioGroup fit = new Ui.RadioRow(act);
         String[] names = {Tx.s(R.string.game_fit), Tx.s(R.string.game_stretch)};
         for (int i = 0; i < names.length; i++) { RadioButton b = new RadioButton(act); b.setId(ID_FIT + i); b.setText(names[i]); fit.addView(b); }
         fit.check(ID_FIT + (st ? 1 : 0));
@@ -1174,8 +1170,7 @@ final class SidePanel extends FrameLayout {
         int[] ids = {ID_SIZE, ID_TEXT}, cur = {Prefs.panelSize(act), Prefs.panelText(act)};
         for (int k = 0; k < 2; k++) {
             TextView l = new TextView(act); l.setText(what[k]); box.addView(l);
-            RadioGroup g = new RadioGroup(act);
-            g.setOrientation(RadioGroup.HORIZONTAL);
+            RadioGroup g = new Ui.RadioRow(act);
             for (int i = 0; i < Tx.arr(R.array.arr_panel_look).length; i++) { RadioButton b = new RadioButton(act); b.setId(ids[k] + i); b.setText(Tx.arr(R.array.arr_panel_look)[i]); g.addView(b); }
             g.check(ids[k] + cur[k]);
             int base = ids[k];
@@ -1222,20 +1217,6 @@ final class SidePanel extends FrameLayout {
         map.setOnClickListener(v -> PadMapUi.forGame(act, ga.game(), () -> restyle(ID_MAP)));
     }
 
-    /** A row's press and focus highlight, in the focus frame's rounded shape (focusMoved): the theme's selectableItemBackground is square and showed past the frame's corners */
-    private static final class RowRipple extends android.graphics.drawable.RippleDrawable {
-        RowRipple(android.graphics.drawable.Drawable mask) { super(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, mask); }
-        // a check box or radio button keeps its ripple to the box (CompoundButton sets the hotspot bounds to it): here it fills the whole choice, in the frame's shape
-        @Override public void setHotspotBounds(int left, int top, int right, int bottom) {}
-    }
-    private RowRipple rowRipple() { return rowRipple(getResources()); }
-    private static RowRipple rowRipple(android.content.res.Resources r) {
-        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
-        mask.setColor(Color.WHITE);
-        mask.setCornerRadius(FRAME_RADIUS_DP * r.getDisplayMetrics().density);
-        return new RowRipple(mask);
-    }
-
     /**
      * One compact row: the label, then the value in grey and a chevron. A borderless Button, so that look() gives it the panel's row height and text size and the
      * D-pad can focus it.
@@ -1244,7 +1225,7 @@ final class SidePanel extends FrameLayout {
         Button map = new Button(act);
         map.setId(id);
         map.setAllCaps(false);
-        map.setBackground(rowRipple());   // a list row with the focus and press highlight, not a raised default Button
+        map.setBackground(new PadFocus.ChoiceRipple(act));   // a list row with the focus and press highlight, not a raised default Button
         map.setStateListAnimator(null);
         map.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         map.setTextColor(new TextView(act).getTextColors());   // the colour of the panel's other rows

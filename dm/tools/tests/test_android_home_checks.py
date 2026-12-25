@@ -16,7 +16,7 @@ TEST = REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/HomeChecksJvmTe
 # The code that decides PackCheck.code, besides the files RewriteKey.judge hashes: {file: methods}
 JUDGES = {'RewriteKey.java': ('buildRows', 'strip', 'keys', 'part'), 'PackCheck.java': ('codeNow', 'uiStamp', 'uiStampOf', 'variantModules'),
           'VariantState.java': ('noneSuffix', 'suffix', 'current')}
-CHECKED = ('1', 'fd595324a7e0e363')   # RewriteKey.CHECK and the digest of that code
+CHECKED = ('1', '123fb3ad89ea051b')   # RewriteKey.CHECK and the digest of that code
 
 
 def method(src, name):
@@ -44,7 +44,7 @@ class HomeChecks(unittest.TestCase):
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
     def test_judge_and_line(self):
         with tempfile.TemporaryDirectory(prefix='homechecks_') as td:
-            subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', td, str(SRC / 'RewriteKey.java'), str(SRC / 'CheckLine.java'), str(TEST)], check=True)
+            subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', td, str(SRC / 'RewriteKey.java'), str(SRC / 'CheckLine.java'), str(SRC / 'HomeChecks.java'), str(TEST)], check=True)
             r = subprocess.run(['java', '-cp', td, 'dev.nxnative.android.HomeChecksJvmTest'], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.startswith('ok '), r.stdout)
@@ -68,12 +68,25 @@ class HomeChecks(unittest.TestCase):
         self.assertIn('Verdict.stamp(id.toString(), judge)', code)
         self.assertNotIn('Verdict.stamp(id.toString(), apk)', code)
 
+    def test_launch_does_not_announce_an_addition(self):
+        main = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+        self.assertIn('addWithPack(dir, id, pack, null, !run)', main)
+        guard = main.index('if (!announce || games.size() <= before) return true;')
+        self.assertLess(guard, main.index('R.string.home_added_name'))
+        launch = main[main.index('private void launchGame(Game card, String runSave'):]
+        self.assertIn('addedToast.cancel()', launch)
+
     def test_home_has_no_thread_per_card(self):
         main = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
         body = re.search(r'private void check\(Game card.*?\n    \}\n', main, re.S).group(0)
         self.assertNotIn('nx-pack-check', body)   # (the thread each card had)
         self.assertIn('Background.STATE.add(ti', body)
-        self.assertIn('Background.CODE.add(ti', body)
+        self.assertIn('Background.CODE.add(entry', body)
+        self.assertIn('PackCheck.code(this, pack,', body)
+        self.assertNotIn('Pack.read(', body)
+        self.assertIn('homeChecks.find(card.gameDir) != entry', body)
+        self.assertIn('st.setClickable(false)', main)
+        self.assertIn('R.string.home_rescan_games', main)
 
 
 if __name__ == '__main__':

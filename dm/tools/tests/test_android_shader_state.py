@@ -70,8 +70,8 @@ class Wiring(unittest.TestCase):
         checked = od[od.index('void checked(Found f'):od.index('void askUpdate(')]
         self.assertIn('ShaderState.need(onLayer, older, code, shaders)', checked)
         self.assertNotIn('Pack.libraryOf(pd) == null) {', checked, 'the old rule: code only only for a covered pack with no library')
-        self.assertIn('if (start) { adopt(r, pd, true, false); return; }', checked)
-        self.assertIn('askUpdate(r, pd, why, count, builds);', checked)
+        self.assertIn('if (start) { adopt(f, pd, true, false); return; }', checked)
+        self.assertIn('askUpdate(f, pd, why, count, builds);', checked)
         self.assertIn('if (card && need == ShaderState.Need.CODE_AND_SHADERS) return;', checked)
         self.assertIn('if (card && s.equals("paused") && "user".equals(j.reason())) return;', checked)
         self.assertIn('if (!Pack.deltaAutomatic(packDir, titleId) || !autoTried.add(dump.getPath())) return;', od)

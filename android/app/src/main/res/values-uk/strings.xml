@@ -64,7 +64,6 @@
     <string name="game_mouse_window_ms">Час перетягування %1$d мс</string>
     <string name="game_n_ms">%1$d мс</string>
     <string name="common_open_settings">Відкрити налаштування</string>
-    <string name="common_open_the_in_game_panel">Відкриття внутрішньоігрової панелі геймпадом</string>
     <string name="common_play">Грати</string>
     <string name="game_build_while_playing">Компілювати під час гри</string>
     <string name="common_prepare">Налаштувати</string>
@@ -106,7 +105,6 @@
     <string name="home_forget_the_job_or_delete">Забути завдання або видалити його файли</string>
     <string name="home_from_a_backup_the_current">З резервної копії; поточне збереження спершу буде скопійовано</string>
     <string name="home_game_files">Файли гри</string>
-    <string name="home_game_resolution">Роздільна здатність гри</string>
     <string name="home_import_save">Імпортувати збереження</string>
     <string name="home_keep_both">Залишити обидва</string>
     <string name="home_lossless_dll_installed">Lossless.dll встановлено</string>
@@ -160,8 +158,21 @@
     <string name="settings_built_without_lsfg">" Зібрано без LSFG."</string>
     <string name="settings_can_this_phone_run_your">Чи зможе цей телефон запускати ваші ігри?</string>
     <string name="settings_checking_for_updates">Перевірка оновлень…</string>
-    <string name="settings_controller_in_game_panel">Геймпад: внутрішньоігрова панель</string>
     <string name="settings_each_game_s_page_can">Сторінка кожної гри може перевизначати ці параметри.</string>
+    <string name="settings_every_game">Для всіх ігор</string>
+    <string name="settings_app">Додаток</string>
+    <string name="settings_touchscreen">Сенсорний екран</string>
+    <string name="settings_in_game_panel">Внутрішньоігрова панель</string>
+    <string name="settings_free_up_space">Звільнити місце</string>
+    <string name="settings_sound_built_in">Вбудований</string>
+    <string name="settings_games_in_app">Ігри в цьому додатку</string>
+    <string name="settings_each_game_s_page_can_most">Сторінка кожної гри може перевизначати більшість із цих параметрів.</string>
+    <string name="settings_help_resolution">Розмір, у якому ігри малюють зображення, з наступного запуску. «Авто» підлаштовується під екран.</string>
+    <string name="settings_help_upscaler">Як зображення гри збільшується до розміру екрана. Кожен варіант каже, наскільки він чіткий і швидкий.</string>
+    <string name="settings_help_screen_fit">Для екрана іншої форми, ніж зображення гри: зберегти форму з чорними смугами або розтягнути на весь екран.</string>
+    <string name="settings_help_picture_size">Показує менше зображення з чорним навколо. Гра рендерить у тій самій роздільності.</string>
+    <string name="settings_help_frame_rate_cap">Найбільша кількість кадрів за секунду, з якою працює гра. Нижче обмеження менше гріє телефон.</string>
+    <string name="settings_help_open_panel">Як геймпад відкриває внутрішньоігрову панель. Дотиком: проведіть від правого краю або натисніть «Назад».</string>
     <string name="settings_frame_generation">Генерація кадрів</string>
     <string name="settings_games_start_with_this_user">Ігри запускаються з цим користувачем</string>
     <string name="settings_graphics_self_test">Самоперевірка графіки</string>
@@ -227,7 +238,7 @@
     <string name="settings_to_install_the_update_allow">Щоб встановити оновлення, дозвольте Banana Native встановлювати додатки («Встановлення невідомих додатків»), а потім поверніться.</string>
     <string name="settings_ui_sounds">Звуки інтерфейсу</string>
     <string name="settings_update">Оновити</string>
-    <string name="settings_volume_note">Усі ігри та звуки інтерфейсу; кожна гра може перевизначити це.</string>
+    <string name="settings_volume_note">Ігри та звуки додатка</string>
     <string name="settings_what_s_new">Що нового</string>
     <string name="settings_while_home_shows_a_game">Поки на головному екрані гра налаштовується або оновлюється</string>
     <string name="settings_update_shaders_automatically">Оновлювати шейдери автоматично</string>
@@ -252,7 +263,7 @@
     <string name="game_gpu_report_on">Додаткове журналювання може сповільнити гру</string>
     <string name="game_classic_render_passes">Класичні проходи рендерингу</string>
     <string name="game_clear">Очистити</string>
-    <string name="game_controller_panel">Відкрити меню гри</string>
+    <string name="game_controller_panel">Відкрити внутрішньоігрову панель</string>
     <string name="game_could_not_save_link_play">Не вдалося зберегти налаштування Link Play.</string>
     <string name="game_details">Деталі</string>
     <string name="game_don_t_show_this_again">Більше не показувати</string>
@@ -262,7 +273,7 @@
     <string name="game_edit_the_controls_layout">Змінити розташування елементів керування…</string>
     <string name="game_enter_text">Введіть текст</string>
     <string name="game_extra_environment">Додаткові змінні оточення</string>
-    <string name="game_for_this_game_only_default">Ці параметри діють лише для цієї гри. «За замовчуванням» бере значення з Налаштувань додатка.</string>
+    <string name="game_for_this_game_only_default">Ці параметри діють лише для цієї гри. Те, що не позначено «Змінено», має типове значення.</string>
     <string name="game_frame_generation_lossless_scaling_yo">Генерація кадрів (Lossless Scaling, ваш власний Lossless.dll)</string>
     <string name="game_frame_generation_lsfg">Генерація кадрів (LSFG)</string>
     <string name="game_fg_native">Native FG</string>
@@ -319,7 +330,7 @@
     <string name="settings_building_shaders_label">Лічильник шейдерів</string>
     <string name="settings_building_shaders_label_note">Коли гра збирає відсутні шейдери під час гри, угорі екрана показується невеликий напівпрозорий лічильник. Якщо збірка чекає на охолодження телефона чи вищий заряд батареї, про це повідомляється завжди. Приховування напису не зупиняє збірку.</string>
     <string name="settings_startup_log">Показувати лог запуску</string>
-    <string name="settings_startup_log_note">Показувати лог завантаження на чорному екрані, доки гра не намалює перший кадр. Збої все одно показуються, а лог завжди зберігається на диск.</string>
+    <string name="settings_startup_log_note">Лог завантаження на чорному екрані до першого кадру гри. Збої показуються завжди.</string>
     <string-array name="arr_layer_label">
         <item>Вимкнено</item>
         <item>Лише число</item>
@@ -354,15 +365,15 @@
     <string name="game_position_this_screen">Позиція (цей екран)</string>
     <string name="game_press_l_r">Натисніть L + R</string>
     <string name="game_ram_saver">Економія ОЗП</string>
-    <string name="game_ram_saver_strong">Економія ОЗП: сильна</string>
-    <string name="game_ram_saver_strong_off">Те саме, що й економія ОЗП</string>
-    <string name="game_ram_saver_strong_on">Ще менше ОЗП: пропускаються два найдрібніші рівні текстур (текстура зберігає одну шістнадцяту), кеш текстур — одна шоста ОЗП, один фоновий конвеєр за раз. Включає економію ОЗП; генерація кадрів автоматично не вмикається</string>
+    <string name="game_ram_saver_strong">Сильна</string>
+    <string name="game_ram_saver_help">Увімкнено: дані текстур зберігаються у файлі (потрібні вільні ГБ), а текстури зблизька трохи м\'якші.\nСильна: текстури також втрачають два найдетальніші рівні — для гри, якій усе ще бракує пам\'яті.</string>
     <string name="game_recommended_for_this_phone">Рекомендовано для цього телефона</string>
     <string name="game_remove_picked">Видалити обране…</string>
     <string name="game_remove_ticked">Видалити позначене</string>
     <string name="game_removing">Видалення…</string>
     <string name="game_repeated_meshes_drawn_as_one">Повторювані 3D-сітки малюються за один виклик</string>
     <string name="game_reset">Скинути</string>
+    <string name="game_reset_message">Ці параметри повернуться до типових значень: %1$s.\n\nПризначення кнопок, Розширені перемикачі та Додаткові змінні оточення залишаться без змін.</string>
     <string name="game_reset_the_controls">Скинути керування</string>
     <string name="game_reset_to_defaults">Скинути до стандартних</string>
     <string name="game_rumble_the_game_s_vibration">Вібрація (ігрова віддача)</string>
@@ -383,17 +394,13 @@
     <string name="game_stop_the_game_2">Зупинити гру?</string>
     <string name="game_switch_2_edition">Switch 2 Edition</string>
     <string name="game_target_frame_rate">Цільова частота кадрів</string>
-    <string name="game_texture_data_in_a_file">Дані текстур у файлі: потрібні вільні ГБ</string>
-    <string name="game_texture_data_in_compressed_ram">Дані текстур у стисненій ОЗП</string>
     <string name="game_the_game_ends_unsaved_progress">Прогрес, не збережений у грі, буде втрачено.</string>
     <string name="game_the_game_s_own">Власна частота гри</string>
-    <string name="game_the_game_will_follow_global">Гра використовуватиме глобальні налаштування. Додаткові змінні оточення залишаться.</string>
     <string name="game_the_settings_you_changed_for">Змінені вами параметри цієї гри, для яких є рекомендація під цей телефон, знову приймуть її. Інші ваші налаштування залишаться.</string>
     <string name="game_this_game_picks_its_own">Ця гра сама визначає частоту кадрів</string>
     <string name="game_use_recommended">Застосувати рекомендовані</string>
     <string name="game_use_the_same_internet_setting">Використовуйте той самий параметр мережі, що й хост на ПК. Якщо увімкнено, потрібен код кімнати.</string>
     <string name="game_vibrate_on_press">Вібрація при натисканні</string>
-    <string name="game_what_the_game_s_gpu">Що вимірюють мітки часу GPU гри: «За сегментами» дає динамічній роздільній здатності бачити реальний час GPU</string>
     <string name="game_window">Вікно</string>
     <string name="game_with_the_device_save">, зі збереженням на пристрої</string>
     <string name="game_xbox_button_labels">Розкладка кнопок</string>
@@ -489,7 +496,6 @@
     <string name="home_unsupported_game_version">Непідтримувана версія гри</string>
     <string name="home_the_pack_cannot_start_this">Конфігурація цієї гри не може її запустити</string>
     <string name="home_n_nprepare_again_rewrites_the">"\n\n«Оновити» створить код гри заново з ваших файлів гри (кілька хвилин; шейдери збережуться)."</string>
-    <string name="home_overlay">Оверлей</string>
     <string name="home_frame_generation">Генерація кадрів</string>
     <string name="home_no_log_yet">Логу ще немає.</string>
     <string name="home_no_log_of_this_game">Логу цієї гри ще немає.</string>
@@ -531,7 +537,7 @@
     <string name="prepare_delete_the_prepared_pack">Видалити конфігурацію гри?</string>
     <string name="prepare_delete_working_files_2">Видалити робочі файли?</string>
     <string name="prepare_delete">Видалити</string>
-    <string name="settings_about_games">Ігри в цьому додатку:%1$s\n\nНа основі nxnative від seedds. LSFG з Eden (GPL-3.0).</string>
+    <string name="settings_credits">На основі nxnative від seedds. LSFG з Eden (GPL-3.0).</string>
     <string name="home_the_save_at">Збереження: %1$s</string>
     <string name="home_copied_into_the_app">Скопійовано в додаток: %1$s</string>
     <string name="home_game_now_uses">%1$s тепер використовує %2$s.</string>
@@ -822,7 +828,7 @@
     <string name="game_all_grass_and_foliage">Уся трава та листя</string>
     <string name="game_less_grass_and_foliage_less">Менше трави й листя, менше навантаження на GPU</string>
     <string name="game_needs_prepare_again_patches_the">Потрібне оновлення гри (Файли та конфігурація › Оновити)</string>
-    <string name="common_search_every_switch_each_starts">Пошук усіх перемикачів; кожен починається з «Авто»</string>
+    <string name="common_every_switch_by_area">Усі перемикачі за розділами</string>
     <string name="game_needs_prepare_again_makes_this">Потрібне оновлення: цей розмір 3D-сцени створюється з ваших файлів гри (Файли та конфігурація › Оновити)</string>
     <string name="settings_your_sound">Ваш звук</string>
     <string name="home_release_app_only">" · лише для релізної версії додатка"</string>
@@ -1044,6 +1050,10 @@
     <string name="game_automatic">Автоматично</string>
     <string name="game_advanced_u00b7_window">Розширені · Вікно</string>
     <string name="game_the_game_s_own_2">власне для гри</string>
+    <string name="second_screen">Другий екран</string>
+    <string name="second_screen_always">Завжди</string>
+    <string name="second_screen_any">Будь-який екран</string>
+    <string name="second_screen_note">Автоматичний режим затемнює другий вбудований екран, коли бракує пам’яті. Режим «Завжди» робить це від початку гри. Зміни діятимуть із наступного запуску.</string>
     <string name="game_auto">Авто</string>
     <string name="game_memory_the_game_s_and">Пам\'ять: гри та телефона</string>
     <string name="game_build_tag">Тег збірки</string>
@@ -1110,7 +1120,6 @@
     <string name="game_needs_prepare_again_tail">" · потрібне оновлення"</string>
     <string name="game_drs_between">Від %1$s до 100%% вікна</string>
     <string name="game_low_performance_here">" (низька продуктивність тут)"</string>
-    <string name="game_as_in_settings">За замовчуванням (%1$s)</string>
     <string name="game_default_settings_value">За замовчуванням (Налаштування: %1$s)</string>
     <string name="game_game_default_dot">Стандартно для гри · %1$s</string>
     <string name="game_recommended_value">Рекомендовано (%1$s)</string>
@@ -1188,7 +1197,6 @@
     <string name="err_game_has_no_romfs">%1$s не містить %2$s із RomFS (конфігурація призначена для версії %3$s).</string>
     <string name="err_no_romfs_in">Немає RomFS у %1$s (пошук виконувався в %2$s, romfs/ та updates/&lt;version&gt;/romfs).</string>
     <string name="game_put_dll_in_documents">. Помістіть його в Documents/Emulation/bios або Switch2 чи оберіть вручну.</string>
-    <string name="game_by_touch_swipe_or_back">. Дотиком: проведіть від правого краю або натисніть «Назад»</string>
     <string name="prepare_copying_progress">Копіювання %1$s: %2$s із %3$s ГіБ (%4$d %%)\n%5$s\n\nНе закривайте додаток. Копія зберігається у власному сховищі додатка, тому доступ до всіх файлів не потрібен.</string>
     <string name="game_turnip_slow_note">На драйверах Turnip ця гра працює повільно (низька продуктивність). Драйвер Qualcomm, наприклад 891.14, або системний працюють швидше.</string>
     <string name="game_aspect_variant_waits">Нативне %1$s з’явиться разом з оновленням коду.</string>
@@ -1442,6 +1450,11 @@
     <string name="game_mod_shaders_preparing_note">Шейдери ввімкнених модів збираються перед запуском гри.</string>
     <string name="game_mod_shaders_play_without">Грати без шейдерів модів</string>
     <string name="game_mod_shaders_unavailable">Не вдалося зібрати шейдери модів. Гра запуститься з наявними шейдерами.</string>
+    <string name="game_mod_code_title">Виконувані моди</string>
+    <string name="game_mod_code_run">Запустити моди</string>
+    <string name="game_mod_code_warning">Запускайте лише довірені моди. Вони мають доступ до даних гри та збережень.</string>
+    <string name="game_mod_code_failed">Не вдалося підготувати моди. Перевірте версію гри або вимкніть ці моди.</string>
+    <string name="game_mod_code_preparing">Підготовка модів…</string>
     <string name="game_mods_note">Файли заміни, що накладаються поверх даних гри під час наступного запуску (текстові моди, текстури або переклади). Ваші файли гри не змінюються. Моди можуть додавати шейдери, які збираються під час запуску гри.</string>
     <string name="game_mods_title">Моди · %1$s</string>
     <string name="game_mods_import">Імпортувати мод (.zip)…</string>
@@ -1596,14 +1609,12 @@
     <string name="home_remove_from_list_text">Прибирає гру з головного екрана. Нічого не видаляється.</string>
     <string name="start_loading">Завантаження гри</string>
     <string name="start_loading_note">Проведіть від правого краю, щоб відкрити меню гри.</string>
-    <string name="start_shaders">Завантаження шейдерів</string>
-    <string name="start_shaders_note">Потрібно лише після зміни гри або драйвера GPU. «Пропустити» запускає гру зараз, але спершу можливі мікрофризи.</string>
+    <string name="start_shaders">Підготовка шейдерів і конвеєрів</string>
+    <string name="start_shaders_note">Пропустіть, щоб грати зараз. Підготовка триватиме у фоновому режимі, тому гра може пригальмовувати.</string>
     <string name="start_skip">Пропустити</string>
     <string name="game_overlay_simple">Коротко: лише частота кадрів і температура</string>
     <string name="game_overlay_simple_value">Увімкнено, коротко</string>
     <string name="settings_group_general">Загальне</string>
-    <string name="settings_group_defaults">Типові параметри ігор</string>
-    <string name="settings_group_controllers">Геймпади</string>
     <string name="settings_group_playing">Під час гри</string>
     <string name="settings_group_updates">Оновлення додатка</string>
     <string name="settings_group_help">Довідка та відомості</string>
@@ -1664,6 +1675,7 @@
     <string name="work_refused_text">Android не дозволив запуск у фоні. Натисніть «Продовжити», щоб іти далі.</string>
     <string name="work_apk_text">Додаток оновлено, і він збирає шейдери по-новому. Натисніть «Продовжити», щоб зібрати їх знову.</string>
     <string name="work_back">На головний екран</string>
+    <string name="home_rescan_games">Повторно сканувати ігри</string>
     <string name="home_games">Ігри</string>
     <string name="home_sort">Сортувати ігри</string>
     <string name="home_sort_recent">Нещодавно зіграні</string>
@@ -1674,4 +1686,12 @@
     <string name="home_show_progress">Показати прогрес</string>
     <string name="home_empty_text">Додайте файли гри, створені з вашої власної консолі.</string>
     <string name="hint_more_hold">Більше (утримуйте)</string>
+    <string name="home_pipeline_export">Експортувати конвеєри</string>
+    <string name="home_pipeline_detail">Зберегти список або поділитися ним із проєктом</string>
+    <string name="home_pipeline_content">Кількість викликів малювання — %1$d. Включено ідентифікатори гри, збірки та шейдерів, налаштування графіки й час. Без файлів гри, журналів і особистих даних. Додайте текстовий файл до звернення в репозиторії.</string>
+    <string name="home_pipeline_save">Зберегти файл</string>
+    <string name="home_pipeline_share">Поділитися файлом</string>
+    <string name="home_pipeline_empty">Даних ще немає. Пограйте з увімкненим навчанням конвеєрів і повторіть спробу.</string>
+    <string name="home_pipeline_error">Не вдалося експортувати конвеєри.</string>
+    <string name="home_pipeline_saved">Список збережено.</string>
 </resources>

@@ -12,14 +12,14 @@ int g_nmod;
 static void (*callbacks[OBS_MAX])(uint64_t *, int);
 void gate_obs_set(int id, void (*fn)(uint64_t *, int)) { assert(id > 0 && id < OBS_MAX); callbacks[id] = fn; }
 
-static void setup(int which, double *A, int *on) {   // 0 unset, 1 16:9, 2 other build, 3 21:9, 4 42:19, 5 4:3, 6 1:1
+static void setup(int which, double *A, int *on) {   // 0 unset, 1 16:9, 2 other build, 3 21:9, 4 42:19, 5 4:3, 6 1:1, 7 19.5:9
     g_nmod = 1;
     strcpy(g_mod[0].name, "main");
     strcpy(g_mod[0].build_id, which == 2 ? "0000" : XC3_MAIN_300);
     if (which == 0) unsetenv("DM_VK_PICTURE_ASPECT");
     else setenv("DM_VK_PICTURE_ASPECT",
-                which == 1 ? "16:9" : which == 4 ? "42:19" : which == 5 ? "4:3" : which == 6 ? "1:1" : "21:9", 1);
-    *A = which == 4 ? 42.0 / 19 : which == 5 ? 4.0 / 3 : which == 6 ? 1.0 : 21.0 / 9;
+                which == 1 ? "16:9" : which == 4 ? "42:19" : which == 5 ? "4:3" : which == 6 ? "1:1" : which == 7 ? "13:6" : "21:9", 1);
+    *A = which == 4 ? 42.0 / 19 : which == 5 ? 4.0 / 3 : which == 6 ? 1.0 : which == 7 ? 13.0 / 6 : 21.0 / 9;
     *on = which >= 3;
 }
 
@@ -82,6 +82,26 @@ static void ui_case(int which) {
     float vp[4];
     uint64_t r[100];
     const float q = on ? ws_squeeze(A) : 1.0f;
+
+    // Rounding the extent before computing the margin used to shift these binds by one pixel.
+    if (which == 3 || which == 6 || which == 7) {
+        float w = which == 3 ? 2304 : which == 6 ? 2880 : 1920;
+        float h = w * 9 / 16;
+        float layout[4] = {0, 0, w, h}, bound[4] = {0, 0, w, h};
+        memset(r, 0, sizeof r);
+        r[0] = (uintptr_t)layout;
+        *sreg(r, 0) = w; *sreg(r, 1) = h;
+        callbacks[OBS_XC3_WIDE](r, 5 << 5);
+        layout[2] = *sreg(r, 0); layout[3] = *sreg(r, 1);
+        memset(lr, 0, sizeof lr);
+        r[0] = (uintptr_t)lr;
+        callbacks[OBS_XC3_WIDE](r, 9 << 5);
+        r[0] = (uintptr_t)bound;
+        callbacks[OBS_XC3_WIDE](r, 8 << 5);
+        int axis = which == 6;
+        assert(layout[axis] == (which == 3 ? 274 : which == 6 ? 354 : 172));
+        for (int i = 0; i < 4; i++) assert(layout[i] == bound[i]);
+    }
 
     // Kind 4: both screen-target pass slots (sub 0 display FB 2560x1440, sub 1 scene color+depth FB 1920x1080), full and sub-viewport
     const float sizes[2][2] = {{2560.0f, 1440.0f}, {1920.0f, 1080.0f}};
@@ -153,10 +173,10 @@ static void ui_case(int which) {
     callbacks[OBS_XC3_WIDE](r, 8 << 5);
     if (!on) assert(vp[0] == 0.0f && vp[1] == 0.0f && vp[2] == 2560.0f && vp[3] == 1440.0f);
     else if (A > K169) {
-        float nw = floorf(2560.0f * q + 0.5f), nx = floorf((2560.0f - nw) * 0.5f + 0.5f);
+        float nw = floorf(2560.0f * q + 0.5f), nx = floorf(1280.0f * (1.0f - q) + 0.5f);
         assert(vp[0] == nx && vp[1] == 0.0f && vp[2] == nw && vp[3] == 1440.0f);
     } else {
-        float nh = floorf(1440.0f * q + 0.5f), ny = floorf((1440.0f - nh) * 0.5f + 0.5f);
+        float nh = floorf(1440.0f * q + 0.5f), ny = floorf(720.0f * (1.0f - q) + 0.5f);
         assert(vp[0] == 0.0f && vp[1] == ny && vp[2] == 2560.0f && vp[3] == nh);
     }
     callbacks[OBS_XC3_WIDE](r, 7 << 5);   // exit clears thread-local flag
@@ -228,12 +248,12 @@ static void ui_case(int which) {
 }
 
 int main(void) {
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 8; i++) {
         pid_t c = fork(); assert(c >= 0);
         if (!c) { cam_case(i); ui_case(i); _exit(0); }
         int st; assert(waitpid(c, &st, 0) == c);
         if (!WIFEXITED(st) || WEXITSTATUS(st)) { fprintf(stderr, "xc3 wide case %d failed\n", i); return 1; }
     }
-    puts("xc3 wide: 7 shape cases (opt-in, build, 21:9, 42:19, 4:3, 1:1) of cameras, 2D viewports and target binds passed");
+    puts("xc3 wide: 8 shape cases (opt-in, build, 21:9, 42:19, 4:3, 1:1, 19.5:9) of cameras, 2D viewports and target binds passed");
     return 0;
 }

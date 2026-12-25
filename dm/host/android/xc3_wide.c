@@ -81,6 +81,12 @@ static void obj_fovy(uint64_t *r) {
     *s0 = vertplus_rad(fov, a);
 }
 
+// Round the origin once, before the squeezed extent loses its fractional part.
+// A target bind is a full-screen layout with zero offset.
+static float ui_origin(float screen, float offset, float q) {
+    return floorf(screen * (1.0f - q) * 0.5f + offset * q + 0.5f);
+}
+
 // Kinds 4 & 5: ml::LayoutRenderer SetViewport (stp s0, s1, [sp, #0x10] before bl #0xfbbaa0; x0 = sp+8 = {x, y, w, h})
 static void ui_viewport(uint64_t *r, int has_lr) {
     double a = aspect();
@@ -107,8 +113,7 @@ static void ui_viewport(uint64_t *r, int has_lr) {
     float vx = ws_rdf(vp), vy = ws_rdf(vp + 4);
     float q = ws_squeeze(a);
     if (a > K169) {
-        float margin = sw * (1.0f - q) * 0.5f;
-        float nx = floorf(margin + vx * q + 0.5f);
+        float nx = ui_origin(sw, vx, q);
         float nw = floorf(vw * q + 0.5f);
         ws_wrf(vp, nx);
         *s0 = nw;
@@ -116,8 +121,7 @@ static void ui_viewport(uint64_t *r, int has_lr) {
             LOG("xc3 wide: 2D UI viewport (%.0f,%.0f %.0fx%.0f) -> (%.0f,%.0f %.0fx%.0f) centered in middle 16:9",
                 vx, vy, vw, vh, nx, vy, nw, vh);
     } else {
-        float margin = sh * (1.0f - q) * 0.5f;
-        float ny = floorf(margin + vy * q + 0.5f);
+        float ny = ui_origin(sh, vy, q);
         float nh = floorf(vh * q + 0.5f);
         ws_wrf(vp + 4, ny);
         *s1 = nh;
@@ -165,14 +169,14 @@ static void set_vp_in_bind(uint64_t *r) {
     float q = ws_squeeze(a);
     if (a > K169) {
         float nw = floorf(vw * q + 0.5f);
-        float nx = floorf((vw - nw) * 0.5f + 0.5f);
+        float nx = ui_origin(vw, 0.0f, q);
         ws_wrf(vp, nx);
         ws_wrf(vp + 8, nw);
         if (atomic_fetch_add_explicit(&g_bind_logged, 1, memory_order_relaxed) == 0)
             LOG("xc3 wide: bindTarget UI viewport (%.0fx%.0f) -> (%.0f,0 %.0fx%.0f) centered in middle 16:9", vw, vh, nx, nw, vh);
     } else {
         float nh = floorf(vh * q + 0.5f);
-        float ny = floorf((vh - nh) * 0.5f + 0.5f);
+        float ny = ui_origin(vh, 0.0f, q);
         ws_wrf(vp + 4, ny);
         ws_wrf(vp + 12, nh);
         if (atomic_fetch_add_explicit(&g_bind_logged, 1, memory_order_relaxed) == 0)

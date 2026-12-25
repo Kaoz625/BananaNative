@@ -424,6 +424,8 @@ def header_one(g):
     lap = g.get('low_ram_app_pool_mb', '0')   # the total GetInfo reports, MiB, below the profile's app_pool, which stays the pool (hle_svc.c reported_total; DM_APP_POOL_MB overrides)
     if not lap.isdigit() or int(lap) and not 1024 <= int(lap) < g.int('app_pool') >> 20:
         sys.exit(f"{g.id}: low_ram_app_pool_mb must be 0 (not set) or 1024 MiB to below the profile's app_pool ({g.int('app_pool') >> 20} MiB): {lap}")
+    lts = g.get('low_ram_tex_soft', 'off')
+    if lts not in ('on', 'off'): sys.exit(f'{g.id}: low_ram_tex_soft must be on or off: {lts}')
     lan = g.get('low_ram_addr_noplace', 'off')   # a pool placed by parts not placed whole for the pool's own address, only the parts its uses touch (vka_mem.c mtl_addr_noplace; DM_VK_ADDR_NOPLACE overrides)
     if lan not in ('on', 'off'): sys.exit(f'{g.id}: low_ram_addr_noplace must be on or off: {lan}')
     xgs = g.get('xfb_gs', 'off')   # transform feedback captured from a geometry shader, with NVN2 control-section layouts (vka_tf.c; DM_VK_XFB_GS overrides): on / off
@@ -850,6 +852,7 @@ def header_one(g):
          f'#define DM_GAME_AV1_DAV1D {int(av1 == "dav1d")}',
          f'#define DM_GAME_PLACE_COALESCE_PCT {int(pcp) if pcp else -1}',
          *([f'#define DM_GAME_PLACE_PART_MB {int(ppm)}'] if g.get('place_part_mb', '') else []),   # without the key no line (vka_mem.c: 0, not set)
+         *([f'#define DM_GAME_LOW_RAM_TEX_SOFT {int(lts == "on")}'] if g.get('low_ram_tex_soft', '') else []),
          *([f'#define DM_GAME_LOW_RAM_ADDR_NOPLACE {int(lan == "on")}'] if g.get('low_ram_addr_noplace', '') else []),   # without the key no line (vka_mem.c, vka_tex.c: off)
          f'#define DM_GAME_LOW_RAM_PLACE_PART_MB {int(lpp)}', f'#define DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB {int(lic)}', f'#define DM_GAME_LOW_RAM_APP_POOL_MB {int(lap)}',
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',
@@ -887,9 +890,25 @@ COMPUTE_SEED = 'vk_prewarm_compute.tsv'
 RECIPE_MODULE = 'typedef struct { const char *name, *id; } dm_recipe_module_t;'
 
 
-def graphics_seed(g):
-    # Two little-endian shader keys followed by the sample count and coverage bit.
-    # Byte strings keep the catalog small and avoid hundreds of thousands of C initializers.
+def static_graphics(g):
+    """Bounded first-launch library candidates for a game without a graphics capture."""
+    # The pair tables cannot specify a complete draw. Try single-sample shader
+    # parts only. The host checks both stages against the active shader library.
+    seen = set()
+    for name in ('pso_pairs.tsv', 'shader_pairs.tsv'):
+        table = g.table(name)
+        if not table.is_file(): continue
+        with table.open(encoding='utf-8') as f:
+            for line in f:
+                if line.startswith('#'): continue
+                pair = tuple(line.split()[:2])
+                if len(pair) != 2 or pair in seen or not all(re.fullmatch('[0-9a-f]{16}', k) and int(k, 16) for k in pair): continue
+                seen.add(pair)
+                yield (*pair, '1', '0')
+                if len(seen) == 32: return
+
+
+def graphics_costs(g):
     costs = {}
     measured = g.table('vk_graphics_costs.tsv')
     if measured.is_file():
@@ -897,6 +916,11 @@ def graphics_seed(g):
             if line and not line.startswith('#'):
                 vs, fs, ms = line.split()
                 costs[vs, fs] = float(ms)
+    return costs
+
+
+def graphics_seed(g):
+    costs = graphics_costs(g)
     p = g.table('vk_prewarm_graphics.tsv')
     rows = []
     if p.is_file():
@@ -906,9 +930,14 @@ def graphics_seed(g):
             if not re.fullmatch(r'[0-9a-f]{16}\t[0-9a-f]{16}\t[1248]\t[01]\t[1-9][0-9]*', line):
                 raise ValueError(f'{p}:{i}: invalid graphics library candidate')
             vs, fs, samples, coverage, _ = line.split()
-            data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
-            rows.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
-    ordered = [row for _, row in sorted(rows, key=lambda pair: -pair[0])] if costs else [row for _, row in rows]
+            rows.append((vs, fs, samples, coverage))
+    if not rows:
+        rows.extend(static_graphics(g))
+    encoded = []
+    for vs, fs, samples, coverage in rows:
+        data = bytes.fromhex(vs)[::-1] + bytes.fromhex(fs)[::-1] + bytes([int(samples) | int(coverage) << 4])
+        encoded.append((costs.get((vs, fs), 0), '"' + ''.join('\\x%02x' % b for b in data) + '"'))
+    ordered = [row for _, row in sorted(encoded, key=lambda pair: -pair[0])] if costs else [row for _, row in encoded]
     return ['static const unsigned char dm_vk_graphics[] =', *(ordered or ['""']), ';',
             f'static const size_t dm_vk_graphics_count = {len(rows)};']
 
@@ -954,9 +983,9 @@ def seed_header(g, *, catalog=False):   # vk_prewarm_seed.h: the seed's bytes an
     if recipes.is_file():
         sys.path.insert(0, str(HERE.parent / 'tools'))
         import vk_prewarm
-        modules, data = vk_prewarm.recipe_list(g, recipes)
+        modules, data = vk_prewarm.recipe_list(g, recipes, pair_costs=graphics_costs(g))
         if not catalog:
-            L += [RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
+            L += [vk_prewarm.recipe_checks(), RECIPE_MODULE, '#define DM_VK_BUILD_RECIPES 1',
                   '#define dm_vk_recipe_module_count (sizeof dm_vk_recipe_modules / sizeof dm_vk_recipe_modules[0])',
                   '#define dm_vk_recipes_len (sizeof dm_vk_recipes)']
         L += ['// Build-specific Vulkan recipes. See the profile table and android/NOTICE.md for provenance.',

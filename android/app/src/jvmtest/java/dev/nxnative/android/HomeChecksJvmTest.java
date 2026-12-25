@@ -1,5 +1,8 @@
 package dev.nxnative.android;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +22,55 @@ public final class HomeChecksJvmTest {
     private static String judge(Map<String, byte[]> t) throws Exception { return RewriteKey.judge(t, new String[] {"patch_nso.py"}, GAME); }
 
     public static void main(String[] a) throws Exception {
+        File root = Files.createTempDirectory("home-checks").toFile();
+        File game = new File(root, "game.nup"), pack = new File(root, "pack");
+        File manifest = new File(pack, "pack.tsv"), shaders = new File(pack, "shaders/v-1/dmsh_vk.lib");
+        try {
+            check(shaders.getParentFile().mkdirs(), "test pack");
+            Files.write(game.toPath(), new byte[] {1});
+            long[] start = HomeChecks.stamp(game, pack, "1", false);
+            check(Arrays.equals(start, HomeChecks.stamp(game, pack, "1", false)), "unchanged on resume");
+            check(!Arrays.equals(start, HomeChecks.stamp(game, pack, "1", true)), "missing save folder");
+            for (File file : new File[] {game, manifest, shaders}) {
+                Files.write(file.toPath(), new byte[] {2, 3});
+                long[] after = HomeChecks.stamp(game, pack, "1", false);
+                check(!Arrays.equals(start, after), "replacement detected: " + file);
+                start = after;
+            }
+        } finally {
+            for (File f : new File[] {shaders, shaders.getParentFile(), shaders.getParentFile().getParentFile(), manifest, game, pack, root})
+                Files.deleteIfExists(f.toPath());
+        }
+        HomeChecks<String> cache = new HomeChecks<>();
+        List<String> inputs = java.util.Arrays.asList("pack", null);
+        HomeChecks.Entry<String> first = cache.get("game", "id", inputs);
+        List<String> seen = new ArrayList<>();
+        first.bind(seen::add, u -> seen.add("stale"));
+        HomeChecks.Entry<String> next = cache.get("game", "id", inputs);
+        check(next == first, "reorder reuses an in-flight check");
+        next.bind(v -> seen.add("new " + v), u -> seen.add("old code"));
+        first.publish("ready");
+        next.bind(seen::add, u -> seen.add("code " + u));
+        first.finish(true);
+        check(seen.equals(List.of("new ready", "ready", "code true")), "only latest tile receives each stage");
+        check(cache.get("game", "id", List.of("other")) != first, "changed pack replaces both stages");
+        cache.clear();
+        for (int round = 0; round < 4; round++) {
+            if (round == 2) cache.invalidate("id5");
+            if (round == 3) cache.clear();
+            int started = 0;
+            for (int k = 0; k < 33; k++) {
+                int i = round == 1 ? 32 - k : k;
+                HomeChecks.Entry<String> e = cache.get("game" + i, "id" + i, inputs);
+                if (!e.complete()) { started++; e.publish("ready"); e.finish(false); }
+                seen.clear();
+                e.bind(seen::add, u -> seen.add("code " + u));
+                check(seen.equals(List.of("ready", "code false")), "cached actions available");
+            }
+            check(started == new int[] {33, 0, 1, 33}[round], "checks started in round " + round + ": " + started);
+        }
+        cache.retain(java.util.Set.of("game2"));
+        check(cache.find("game1") == null && cache.find("game2") != null, "removed games evicted");
         String base = judge(tools());
         Map<String, byte[]> t = tools();
         t.put("dm/games/02/game.tsv", new byte[] {1});
