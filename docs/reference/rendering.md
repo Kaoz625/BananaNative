@@ -1046,12 +1046,12 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** On Turnip with `VK_EXT_image_compression_control`, request `VK_IMAGE_COMPRESSION_DISABLED_EXT` at image creation for storage images that allow both views. Keep the format list chained so the views remain valid. The check runs again when a texture gains storage usage. Other images keep the driver's compression choice.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game).
 
-### One clip distance in a mesh vertex block
+### Clip distances in a mesh vertex block
 
 - **Symptom:** The Android compute mesh converter rejects a module with `per-vertex built-in 3`.
-- **Cause:** The vertex block contains a one-element `ClipDistance` array. The arena only carried position, point size and generic locations.
-- **Fix:** Keep one extra word at the end of each affected vertex. Lower both stores to the whole array and stores to element zero. The generated vertex shader reads that word and exports `ClipDistance[0]` in the same block as `Position` and optional `PointSize`. Separate outputs passed validation but failed to clip on the tested Qualcomm driver. The driver cause remains open. Check `shaderClipDistance` only for layouts that use it. Other array lengths and dynamic subscripts remain unsupported.
-- **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game).
+- **Cause:** The vertex block contains a `ClipDistance` array. The arena only carried position, point size and generic locations.
+- **Fix:** Append one word per clip distance (up to eight) to the vertex. Lower whole arrays and constant element stores, including the translator’s explicit zeroes for unused planes. The generated vertex shader exports the array in the same block as `Position` and optional `PointSize`. Separate outputs passed validation but failed to clip on the tested Qualcomm driver. The driver cause remains open. Check `shaderClipDistance` and the device clip limits for affected layouts. Dynamic subscripts remain unsupported.
+- **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game) and [The Duskbloods Network Test](../../dm/games/0400D1D02399A000/README.md#found-on-this-game).
 
 ### Mesh draws through compute: white streaks where a depth prepass and an EQUAL pass meet
 
