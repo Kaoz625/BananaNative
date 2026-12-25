@@ -727,6 +727,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - AudioOut can accept buffers it cannot later return. → [Bound in-flight AudioOut buffers and start release workers on demand](../reference/audio.md#bound-in-flight-audioout-buffers-and-start-release-workers-on-demand)
 - An empty stream waits indefinitely for permission to write its first block. → [OutputStream startup event](../reference/audio.md#outputstream-startup-event)
 - Audio repeatedly falls silent even with a small reported burst. → [Short AAudio callbacks drain a normal mixer period](../reference/audio.md#short-aaudio-callbacks-drain-a-normal-mixer-period)
+- The volume buttons move the main slider but the game stays audible at zero. More presses at the end of the range can change the sound. → [Game volume follows the other screen on AYN Thor](../reference/audio.md#game-volume-follows-the-other-screen-on-ayn-thor)
 
 ## Frame rate
 
