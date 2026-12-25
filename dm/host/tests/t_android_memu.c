@@ -18,15 +18,18 @@
 static int g_fail;
 #define CHECK(c, ...) do { if (!(c)) { g_fail++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 static int g_val;
-static int validate(const uint32_t *w, size_t n, const char *tag) {
+static int validate_env(const uint32_t *w, size_t n, const char *tag, const char *env) {
     if (!g_val) return 1;
     char path[256]; snprintf(path, sizeof path, "/tmp/t_memu_%d.spv", (int)getpid());
     FILE *f = fopen(path, "wb"); if (!f) return 0; fwrite(w, 4, n, f); fclose(f);
-    char cmd[400]; snprintf(cmd, sizeof cmd, "spirv-val --target-env vulkan1.3 %s", path);
+    char cmd[400]; snprintf(cmd, sizeof cmd, "spirv-val --target-env %s %s", env, path);
     int r = system(cmd);
     if (r) { char keep[300]; snprintf(keep, sizeof keep, "/tmp/t_memu_fail_%s.spv", tag); rename(path, keep); printf("  spirv-val failed on %s (kept as %s)\n", tag, keep); }
     else remove(path);
     return r == 0;
+}
+static int validate(const uint32_t *w, size_t n, const char *tag) {
+    return validate_env(w, n, tag, "vulkan1.3");
 }
 static int count_op(const uint32_t *w, size_t n, uint32_t op) { int k = 0; for (size_t i = 5; i < n; i += w[i] >> 16) { if (!(w[i] >> 16)) break; k += (w[i] & 0xffff) == op; } return k; }
 static int count_dec(const uint32_t *w, size_t n, uint32_t dec) { int k = 0; for (size_t i = 5; i < n; i += w[i] >> 16) { if (!(w[i] >> 16)) break; k += (w[i] & 0xffff) == 71 && (w[i] >> 16) >= 3 && w[i + 2] == dec; } return k; }
@@ -128,10 +131,104 @@ static void t_feeds(void) {
     CHECK(vka_memu_fs_input_locs(MEMU_MESH_TRI, sizeof MEMU_MESH_TRI / 4, &in) && in == 0, "a mesh module has no user inputs");
 }
 
+// Extend the existing triangle and point fixtures with one ClipDistance member. Use their
+// Position store's vertex index, so the test does not depend on instruction offsets or IDs.
+enum clip_case { CLIP_ELEMENT, CLIP_ARRAY, CLIP_TWO, CLIP_INTEGER, CLIP_DYNAMIC, CLIP_UNUSED, CLIP_CULL };
+static size_t add_clip(uint32_t *dst, const uint32_t *w, size_t n, enum clip_case how, int expanded) {
+    uint32_t block = 0, member = 0, f32 = 0, u32 = 0, pf = 0, value = 0, c[3] = {0};
+    for (size_t i = 5; i < n; i += w[i] >> 16) {
+        const uint32_t *x = w + i;
+        switch (x[0] & 65535) {
+        case 72: if (x[3] == 11 && x[4] == 0) block = x[1]; break;  // Position
+        case 21: if (x[2] == 32 && !x[3]) u32 = x[1]; break;
+        case 22: if (x[2] == 32) f32 = x[1]; break;
+        case 30: if (x[1] == block) member = (x[0] >> 16) - 2; break;
+        case 32: if (x[2] == 3 && x[3] == f32) pf = x[1]; break;
+        case 43:
+            if (x[1] == u32 && x[3] <= 2) c[x[3]] = x[2];
+            if (x[1] == f32 && x[3] == 0x3f800000) value = x[2];
+            break;
+        }
+    }
+    if (!block || !member || member > 2 || !pf || !value || !c[0] || !c[1] || !c[2]) return 0;
+    uint32_t arr = w[3], pa = arr + 1, ptr = arr + 2, composite = arr + 3;
+    memcpy(dst, w, 20); dst[3] = arr + 4; size_t p = 5; int added = 0;
+#define CLIP_INS(op, ...) do { const uint32_t a[] = {__VA_ARGS__}; dst[p++] = ((1 + sizeof a / 4) << 16) | (op); memcpy(dst + p, a, sizeof a); p += sizeof a / 4; } while (0)
+    CLIP_INS(17, 32);   // OpCapability ClipDistance
+    for (size_t i = 5; i < n; i += w[i] >> 16) {
+        const uint32_t *x = w + i; uint32_t op = x[0] & 65535, len = x[0] >> 16;
+        if (op == 71 && x[1] == block && x[2] == 2) CLIP_INS(72, block, member, 11, how == CLIP_CULL ? 4 : 3);
+        if (op == 30 && x[1] == block) {
+            CLIP_INS(28, arr, how == CLIP_INTEGER ? u32 : f32, how == CLIP_TWO ? c[2] : c[1]);
+            CLIP_INS(32, pa, 3, arr);
+            dst[p++] = x[0] + (1u << 16); memcpy(dst + p, x + 1, (len - 1) * 4); p += len - 1; dst[p++] = arr;
+            continue;
+        }
+        // For expanded triangles, give location 2 to the primitive. Match the primitive count
+        // to the fixture's 64 vertices so that both arrays and OpSetMeshOutputsEXT agree.
+        if (expanded && op == 71 && len == 4 && x[2] == 30 && x[3] == 2) CLIP_INS(71, x[1], 5271);
+        memcpy(dst + p, x, len * 4);
+        if (expanded && len == 4 && ((op == 16 && x[2] == 5270) || (op == 43 && x[1] == u32 && x[3] == 126)))
+            dst[p + 3] = 64;
+        p += len;
+        if (!added && op == 65 && len == 6 && x[5] == c[0]) {  // first access to Position
+            added = 1;
+            if (how == CLIP_ARRAY) {
+                CLIP_INS(80, arr, composite, value);
+                CLIP_INS(65, pa, ptr, x[3], x[4], c[member]);
+                CLIP_INS(62, ptr, composite);
+            } else if (how != CLIP_UNUSED) {
+                CLIP_INS(65, pf, ptr, x[3], x[4], c[member], how == CLIP_DYNAMIC ? x[4] : c[0]);
+                CLIP_INS(62, ptr, value);
+            }
+        }
+    }
+#undef CLIP_INS
+    return added ? p : 0;
+}
+static void t_clip(const uint32_t *in, size_t nw, int points, int expanded) {
+    char err[256]; vka_memu_layout L; size_t cn = 0, vn = 0, bn = 0;
+    uint32_t *w = malloc((nw + 48) * 4), *base = vka_memu_cs(in, nw, &bn, err, sizeof err);
+    CHECK(w && base, "unmodified fixture converts");
+    if (!w || !base) { free(w); free(base); return; }
+    for (int test = CLIP_ELEMENT; test <= CLIP_CULL; test++) {
+        size_t n = add_clip(w, in, nw, (enum clip_case)test, expanded);
+        CHECK(n, "clip fixture generation"); if (!n) break;
+        uint32_t *cs = vka_memu_cs(w, n, &cn, err, sizeof err);
+        if (test >= CLIP_TWO) {
+            CHECK(!cs && err[0], "unsupported clip form %d refused", test);
+            free(cs); continue;
+        }
+        CHECK(cs && count_op(cs, cn, 62) == count_op(base, bn, 62) + 1, "one extra arena store (%s)", err);
+        // spirv-val 2025.1 rejects even the original point fixture's CullPrimitiveEXT array under Vulkan.
+        // Check that input in its assembly environment. All generated shaders must pass Vulkan 1.3.
+        CHECK(validate_env(w, n, "clip_in", points ? "spv1.4" : "vulkan1.3"), "clip mesh input valid");
+        CHECK(cs && validate(cs, cn, "clip_cs"), "clip compute shader valid");
+        free(cs);
+        if (!vka_memu_layout_of(w, n, &L, err, sizeof err)) { CHECK(0, "clip layout (%s)", err); continue; }
+        uint32_t rec[32] = {0}; vka_memu_rec_mesh(&L, rec);
+        CHECK(L.clip_distance && L.indexed == !(points || expanded) && L.vw == (points ? 6u : expanded ? 9u : 13u), "one word after vertex attributes");
+        CHECK(rec[VKA_MEMU_R_VSTRIDE] == (points ? 32 * (6 + 6) : expanded ? 64 * (9 + 7) : 64 * 13), "clip vertex stride");
+        uint32_t *vs = vka_memu_vs(&L, &vn, err, sizeof err); int cap = 0, clip = 0;
+        for (size_t i = 5; vs && i < vn && vs[i] >> 16; i += vs[i] >> 16) {
+            uint32_t op = vs[i] & 65535;
+            if (op == 17 && vs[i+1] == 32) cap++;
+            if (op == 71 && vs[i] >> 16 == 4 && vs[i+2] == 11 && vs[i+3] == 3) clip++;
+        }
+        CHECK(vs && cap == 1 && clip == 1, "vertex clip output (%s)", err);
+        CHECK(vs && validate(vs, vn, "clip_vs"), "clip vertex shader valid");
+        free(vs);
+    }
+    free(base); free(w);
+}
+
 int main(void) {
     g_val = system("spirv-val --version >/dev/null 2>&1") == 0;
     t_order();
     t_feeds();
+    t_clip(MEMU_MESH_TRI, sizeof MEMU_MESH_TRI / 4, 0, 0);
+    t_clip(MEMU_MESH_TRI, sizeof MEMU_MESH_TRI / 4, 0, 1);
+    t_clip(MEMU_MESH_PTS, sizeof MEMU_MESH_PTS / 4, 1, 0);
     char err[256]; vka_memu_layout L; size_t on;
     // The layouts
     CHECK(vka_memu_layout_of(MEMU_MESH_TRI, sizeof MEMU_MESH_TRI / 4, &L, err, sizeof err), "triangle mesh layout (%s)", err);

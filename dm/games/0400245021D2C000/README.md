@@ -101,6 +101,7 @@ The v131072 Thor scan found 133,154 shaders in the [pak and IoStore container](s
 - Texture and sampler words in either order: the G-buffer bound as dummies, a black picture.
 - Buffer textures behind handles in uniform buffers, and rows of finalized descriptors: flat-coloured objects, and a new Metal texture per bind.
 - A deferred write under a false guard: the white-out from bloom.
+- [One clip distance in a mesh vertex block](../../../docs/reference/rendering.md#one-clip-distance-in-a-mesh-vertex-block) (#522). Offline conversion of update 131072 exposed the missing built-in. The original converter rejected all 33 samples. On a Galaxy S25 the patched converter passed Vulkan 1.3 validation for all 5,041 compute and vertex shader pairs and reproduced the same output index as the prototype. In-game coverage remains open.
 - Ampere forms with a handle in a register, and SURED's other operations.
 - [TXD through a uniform register kept no handle](../../../docs/reference/shaders.md#txd-through-a-uniform-register-kept-no-handle): reads deleted in 14,079 shaders the playtests have not reached.
 - [Layer entry points with the point size passed by reference](../../../docs/reference/shaders.md#layer-entry-points-with-the-point-size-passed-by-reference): 38 vertex shaders without them.
