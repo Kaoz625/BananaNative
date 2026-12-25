@@ -49,6 +49,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_dkb_wide
 	$(B)/t_mkw_wide
 	$(B)/t_xc3_wide
+	$(B)/t_xc2_wide
 	$(B)/t_mtf_glyph
 	$(B)/t_mtf_size
 	$(B)/t_mtf_speed
@@ -977,6 +978,10 @@ $(B)/t_mkw_wide: t_mkw_wide.c ../android/mkw_wide.c ../android/wide_shape.h ../h
 run: $(B)/t_xc3_wide
 $(B)/t_xc3_wide: t_xc3_wide.c ../android/xc3_wide.c ../android/wide_shape.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_xc3_wide.c -lm -pthread
+
+run: $(B)/t_xc2_wide
+$(B)/t_xc2_wide: t_xc2_wide.c ../android/xc2_wide.c ../android/wide_shape.h ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_xc2_wide.c -lm -pthread
 
 run: $(B)/t_mtf_glyph
 $(B)/t_mtf_glyph: t_mtf_glyph.c ../android/mtf_glyph.c ../hle.h ../dm.h $(GAME_H) | $(B)

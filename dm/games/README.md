@@ -359,6 +359,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Xenoblade Chronicles X: Definitive Edition](0100453019AA8000/README.md) | `0100453019AA8000` | 1.0.1, 1.0.2 | 19.3.2 | Monolith's engine | NVN |
 | [Xenoblade Chronicles: Definitive Edition](0100FF500E34A000/README.md) | `0100FF500E34A000` | 1.1.2 | 9.3.1 | Monolith's engine | NVN |
 | [Xenoblade Chronicles 2](0100E95004038000/README.md) | `0100E95004038000` | 2.1.0 | 3.5.0 | Monolith's engine | NVN |
+| [Xenoblade Chronicles 2 - Nintendo Switch 2 Edition](0400E95004038001/README.md) | `0400E95004038001` | v1114112 (program 1) | 21.4.4 (Ounce) | Monolith's engine | NVN2 |
 | [Xenoblade Chronicles 3](010074F013262000/README.md) | `010074F013262000` | 2.2.1 | 12.3.9 | Monolith's engine | NVN |
 | [Xenoblade Chronicles 3 - Nintendo Switch 2 Edition](040074F013262001/README.md) | `040074F013262001` | v786432 3.0.0 (program 1) | 21.4.4 (Ounce) | Monolith's engine | NVN2 |
 | [Xenoblade Chronicles X: Definitive Edition, Switch 2 Edition](0400453019AA8001/README.md) | `0400453019AA8001` | 2.0.0 (Switch 2; plays on Android) | 20.5.14 (Ounce) | Monolith's engine | NVN2 |
