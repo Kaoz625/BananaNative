@@ -84,12 +84,18 @@ def _smo_find_string_refs(module, str_addr):
     return hits
 
 
-def _smo_writes_zero(words, idx, rt):
+def _smo_writes_zero(words, idx, rt, *, byte=False):
     if rt == 31:
         return True
     if idx > 0:
         prev = words[idx - 1]
-        if prev in (0x52800000 | rt, 0xd2800000 | rt, 0x2a1f03e0 | rt, 0xaa1f03e0 | rt):
+        # MOVZ can set a nonzero register but leave the low byte clear.
+        # STRB only writes that byte. A scene pointer uses the full value.
+        if (prev & 0x7f80001f) == (0x52800000 | rt):
+            imm = (prev >> 5) & 0xffff
+            shift = 16 * ((prev >> 21) & 3)
+            return ((imm << shift) & (0xff if byte else 0xffffffffffffffff)) == 0
+        if prev in (0x2a1f03e0 | rt, 0xaa1f03e0 | rt):
             return True
     return False
 
@@ -159,7 +165,7 @@ def _smo_extract_init_system_done_off(module, tgt):
         if (words[k] & 0xffc003e0) == (0x39000000 | (this_reg << 5))
         and ((words[k] >> 10) & 0xfff) == done_off
     ]
-    if not done_stores or any(_smo_writes_zero(words, k, rt) for k, rt in done_stores):
+    if not done_stores or any(_smo_writes_zero(words, k, rt, byte=True) for k, rt in done_stores):
         return None
     return done_off
 

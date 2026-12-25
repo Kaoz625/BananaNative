@@ -724,7 +724,7 @@ class RewriteKey(unittest.TestCase):
             drop_done_store=False,
             done_store_base=19,
             done_store_reg=8,
-            done_store_val_zero=False,
+            done_value=1,
             done_skip_save_this=False,
             done_bl_before_store=False,
             bad_is_done=False,
@@ -733,6 +733,7 @@ class RewriteKey(unittest.TestCase):
             scene_store_reg=20,
             scene_store_val_zero=False,
             clear_scene_after=False,
+            paired_scene=False,
         ):
             scene_off = seq_off + 8
             is_first_fn = 0x800
@@ -760,7 +761,7 @@ class RewriteKey(unittest.TestCase):
                     0xd65f03c0,
                 ]
             )
-            done_val_insn = 0x52800008 if done_store_val_zero else 0x52800028  # mov w8, #0 / #1
+            done_val_insn = 0x52800008 | (done_value << 5)  # movz w8, #done_value
             done_store_insn = (
                 0xd503201f
                 if drop_done_store
@@ -809,7 +810,9 @@ class RewriteKey(unittest.TestCase):
                 nso_asm.BL(exe_start_fn + 4, is_first_fn),
                 0,  # +8: tbz w0, #0, check_60f
                 (0xd2800000 | scene_store_reg) if scene_store_val_zero else 0xd503201f,  # +12: body
-                (0xd503201f if drop_scene_store else nso_asm.STRX(scene_store_reg, this_reg, scene_off // 8)),
+                (0xd503201f if drop_scene_store else
+                 0xa9000009 | ((seq_off // 8) << 15) | (scene_store_reg << 10) | (this_reg << 5)
+                 if paired_scene else nso_asm.STRX(scene_store_reg, this_reg, scene_off // 8)),
                 *(
                     [nso_asm.STRX(31, this_reg, scene_off // 8)]
                     if clear_scene_after
@@ -942,6 +945,8 @@ class RewriteKey(unittest.TestCase):
         # Positive 3: shrink-wrapped leaf body storing done byte directly through x0 before any call.
         mod3, exe3, _, _, _, _ = build(done_skip_save_this=True, done_store_base=0)
         self.assertEqual(locate(mod3)[0], exe3)
+        paired, exe4, _, _, _, _ = build(paired_scene=True)
+        self.assertEqual(locate(paired)[0], exe4)
 
         # Fail-closed cases.
         for label, bad_mod in (
@@ -952,8 +957,10 @@ class RewriteKey(unittest.TestCase):
             ('done_store_wrong_object_non_shrink', build(shrink_wrapped_init=False, done_store_base=20)[0]),
             ('done_store_cleared_wzr', build(done_store_reg=31)[0]),
             ('done_store_cleared_wzr_wrong_object', build(done_store_base=20, done_store_reg=31)[0]),
-            ('done_store_cleared_wzr_non_shrink', build(shrink_wrapped_init=False, done_store_base=20, done_store_reg=31)[0]),
-            ('done_store_cleared_mov_zero', build(done_store_val_zero=True)[0]),
+            ('done_store_cleared_wzr_non_shrink', build(shrink_wrapped_init=False, done_store_reg=31)[0]),
+            ('done_store_cleared_mov_zero', build(done_value=0)[0]),
+            ('done_store_truncated_to_zero', build(done_value=256)[0]),
+            ('null_scene_in_pair', build(paired_scene=True, scene_store_reg=31)[0]),
             ('done_store_x0_after_call', build(done_skip_save_this=True, done_bl_before_store=True, done_store_base=0)[0]),
             ('mismatched_is_done', build(bad_is_done=True)[0]),
             ('missing_start_call', build(drop_start_after_create=True)[0]),
