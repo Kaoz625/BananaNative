@@ -487,6 +487,13 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## Input
 
+### Phone gyroscope timestamps after sleep
+
+- **Symptom:** Motion controls stop responding after the phone wakes.
+- **Cause:** The sensor clock can lag behind the host by more than the 300 ms stale sample limit.
+- **Fix:** Estimate persistent clock lag from the newest samples in recent batches. Shift the batch together, allowing 20 ms for delivery. This works around platform clock drift.
+- **Found on:** AYN Thor in [Peanuts Native issue 3256](https://github.com/igawa6/peanuts-native/issues/3256).
+
 ### Player 1 settings wait for device enumeration
 
 - **Symptom:** Opening the picker can stall the launcher and its controller list can disagree with startup order.
