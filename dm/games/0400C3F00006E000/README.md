@@ -427,6 +427,7 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 - [Learning which graphics pipelines a scene needs](../../../docs/reference/rendering.md#learning-which-graphics-pipelines-a-scene-needs).
 
 - [The frame step follows a movie's picture rate](../../../docs/reference/frame-rate.md#the-frame-step-follows-a-movies-picture-rate) during the course introduction.
+- [Slow motion while a 60 Hz clip plays beside the scene](../../../docs/reference/frame-rate.md#slow-motion-while-a-60-hz-clip-plays-beside-the-scene) in the first scenes after boot at a 30 fps cap (1.9.0, 2026-12-25; unit test, phone check open).
 
 - [Mesh output runs out of storage within a submission](../../../docs/reference/rendering.md#mesh-output-runs-out-of-storage-within-a-submission). Issue #1164 logged 128.1–128.7 MiB requests against a 128 MiB limit, including after the batch limit fell to 16 draws. The connection to the flicker remains open.
 
