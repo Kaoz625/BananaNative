@@ -374,6 +374,14 @@ Resolved (2026-12-26, 1.9.0 on Adreno 740; the same cut for 1.8.0 checked by dis
 - The cut is part of the rewritten module: a pack made before it keeps the flicker until the game is prepared again.
 - [Issue #1164](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1164) (1.8.0, haze over cliffs changing for one frame) fits this cause; not confirmed on that device.
 
+## Fog rectangles on the system driver (Android)
+
+Resolved (2026-12-26, 1.9.0 on Adreno 740, Qualcomm V@0676). Rectangles in the colour of the fog covered the scene on a grid of tiles, from a few blocks at the start line of Mario Bros. Circuit to most of the road elsewhere. The pattern changed from frame to frame. The HUD was clean, and Turnip does not show it. The cause is the driver's [depth copy interpolation](../../../docs/reference/rendering.md#depth-copy-interpolation-on-older-qualcomm-drivers-android).
+
+- The pass: agl's half resolution depth, a depth-only screen triangle into 640x360 from the 1280x720 depth, vertex `97c9b39cd1b2ef6b`, pixel `27e0acde07ad5dd7` (the pixel shader of Donkey Kong Bananza's copy). With its draws skipped (`DM_VK_SKIP_FS`) the pattern froze: no pixel of the sampled region changed by more than 20 levels between shots, against 8 to 12 % before. Clear, barrier, render area and LRZ switches changed the pattern and never removed it.
+- The vertex shader is not Bananza's. It compares the sizes of two textures and, when the target is smaller, moves the coordinate by -0.01 source texels. At half size each pixel centre falls on the corner of four texels, so the offset decides which one nearest sampling reads. The profile's `vk_depth_copy` row has `down` for it.
+- With the row: no rectangles in the introduction, the countdown, at the start line and in 21 s of driving.
+
 ## Aspect ratio (Android; 1.8.0)
 
 Current (2026-11-13, branch `mkw-wide`). Game settings > Aspect ratio lists 21:9, 4:3, 10:9 and 1:1 (`aspect` rows of `game.tsv`; Screen shape appears with them) and sets `DM_VK_PICTURE_ASPECT`: the present fits the game's 16:9 frame into that shape. Five observation gates on main `d00e4f399e411d0613aa8d26b1c02fef` (`patches.py` `OBS`, host `dm/host/android/mkw_wide.c`, shared parts in `wide_shape.h`) make the 3D cameras and the 2D layer follow it; 16:9 and any other main build run no callback.
@@ -447,6 +455,7 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 - [Learning which graphics pipelines a scene needs](../../../docs/reference/rendering.md#learning-which-graphics-pipelines-a-scene-needs).
 
 - [The frame step follows a movie's picture rate](../../../docs/reference/frame-rate.md#the-frame-step-follows-a-movies-picture-rate) during the course introduction.
+- [Depth copy interpolation on older Qualcomm drivers](../../../docs/reference/rendering.md#depth-copy-interpolation-on-older-qualcomm-drivers-android): fog coloured rectangles over the scene ([Fog rectangles on the system driver](#fog-rectangles-on-the-system-driver-android); resolved by `vk_depth_copy`, 2026-12-26).
 - [Two first tasks of a parallel draw job lose their order](../../../docs/reference/threads.md#two-first-tasks-of-a-parallel-draw-job-lose-their-order): the distant haze flickered ([Haze flicker](#haze-flicker-android); resolved by a cut, 2026-12-26).
 - [Slow motion while a 60 Hz clip plays beside the scene](../../../docs/reference/frame-rate.md#slow-motion-while-a-60-hz-clip-plays-beside-the-scene) in the first scenes after boot at a 30 fps cap (1.9.0, 2026-12-25; checked on the phone in Crown City, whose clip loops for the whole race: 600 updates in 467 to 512 frames over 10 s, fewer only in the two windows with pipeline stalls).
 

@@ -1820,7 +1820,8 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             case VKA_R_SUPPORT:
                 if (depth_copy) {
                     VkViewport vp = draw_viewport(d);
-                    float rect[4] = {vp.x, vp.y + vp.height, vp.width, -vp.height};
+                    // the rectangle, then the downsampling vertex shader's own offset in source texels (depth_copy.frag; vk_depth_copy's `down`)
+                    float nudge = DM_GAME_DEPTH_COPY_DOWN ? -0.01f : 0.0f, rect[8] = {vp.x, vp.y + vp.height, vp.width, -vp.height, nudge, nudge, 0, 0};
                     vka_span s;
                     if (!vka_scratch(VKA_SUPPORT_SIZE, V.ub_align, &s)) return 0;
                     memcpy(s.ptr, g_support.ptr, VKA_SUPPORT_SIZE);

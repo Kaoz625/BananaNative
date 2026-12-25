@@ -32,7 +32,8 @@ class DepthCopy(unittest.TestCase):
     def test_shader_pair(self):
         pair = 'vk_depth_copy\t0123456789abcdef\tfedcba9876543210\n'
         self.assertEqual(header(pair), (0, ''))
-        for rows in (pair + pair, pair.replace('0123456789abcdef', '123'),
+        self.assertEqual(header(pair.replace('\n', '\tdown\n')), (0, ''))
+        for rows in (pair + pair, pair.replace('\n', '\tup\n'), pair.replace('\n', '\tdown\tdown\n'), pair.replace('0123456789abcdef', '123'),
                      pair.replace('fedcba9876543210', 'invalid'), 'vk_depth_copy\t0123456789abcdef\n'):
             rc, out = header(rows)
             self.assertNotEqual(rc, 0)

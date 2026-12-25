@@ -514,10 +514,11 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 ### Depth copy interpolation on older Qualcomm drivers (Android)
 
-- **Symptom:** a full-screen depth copy writes a grid of near and far values over smooth sky. Lights tested against it disappear in square patches.
+- **Symptom:** a full-screen depth copy writes a grid of near and far values over smooth sky. Lights tested against it disappear in square patches. Or rectangles in the colour of the fog cover the scene, because the fog takes the wrong blocks for sky.
 - **Cause:** on Qualcomm 512.676 the texture coordinates reaching the fragment shader of a depth-only pass can vary discontinuously between tiles. Even a diagnostic shader writing a linear function of the interpolated coordinates directly to depth produced the pattern. The source depth was smooth. Copying the vertices to dedicated scratch space, moving clears outside the pass, direct texel fetches and alternative interpolation qualifiers retained the grid. The underlying driver defect is open.
-- **Fix:** a driver workaround for a verified screen triangle. The `vk_depth_copy` profile row identifies a vertex shader mapping the viewport to the unit square and a fragment shader copying one depth sample. On older Qualcomm drivers `vka_shader.c` checks the descriptor layout and loads `depth_copy.frag`. For the matching depth-only pair `vka_draw.c` supplies the viewport origin and signed extent. The shader computes the same coordinates from the pixel center, keeping the sampler, depth test and original viewport. Other pairings use their interpolated coordinates.
-- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on Adreno 740.
+- **Fix:** a driver workaround for a verified screen triangle. The `vk_depth_copy` profile row identifies a vertex shader mapping the viewport to the unit square and a fragment shader copying one depth sample. On older Qualcomm drivers `vka_shader.c` checks the descriptor layout and loads `depth_copy.frag`. For the matching depth-only pair `vka_draw.c` supplies the viewport origin and signed extent. The shader computes the same coordinates from the pixel center, keeping the sampler, depth test and original viewport. The row's `down` is for a vertex shader that also moves the coordinates by -0.01 source texels when the target is smaller than the source; the replacement then does the same. Other pairings use their interpolated coordinates.
+- **Check:** drop the draws of the suspected pixel shader with `DM_VK_SKIP_FS`. The target keeps its last content, so the pattern stays on screen but stops changing.
+- **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#fog-rectangles-on-the-system-driver-android) on Adreno 740.
 
 ### The same texture attached at two colour slots
 
