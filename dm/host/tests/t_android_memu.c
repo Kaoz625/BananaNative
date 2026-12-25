@@ -186,6 +186,35 @@ static size_t add_clip(uint32_t *dst, const uint32_t *w, size_t n, enum clip_cas
 #undef CLIP_INS
     return added ? p : 0;
 }
+// A single output block for Position (invariant), optional PointSize, ClipDistance.
+// Check the structure even on hosts without spirv-val.
+static int clip_vs_block(const uint32_t *v, size_t n, int points) {
+    uint32_t st = 0, out_ptr = 0, member = points ? 2 : 1;
+    int cap = 0, block = 0, invariant = 0, pos = 0, size = 0, clip = 0, vars = 0;
+    for (size_t i = 5; i < n; i += v[i] >> 16) {
+        const uint32_t *x = v + i; uint32_t len = x[0] >> 16, op = x[0] & 65535;
+        if (!len || len > n - i) return 0;
+        if (op == 17 && len == 2 && x[1] == 32) cap++;
+        if (op == 71 && len == 4 && x[2] == 11 && (x[3] == 0 || x[3] == 1 || x[3] == 3)) return 0;
+        if (op == 72 && len == 5 && x[3] == 11) {
+            if (st && st != x[1]) return 0;
+            st = x[1];
+            if (x[2] == 0 && x[4] == 0) pos++;
+            else if (points && x[2] == 1 && x[4] == 1) size++;
+            else if (x[2] == member && x[4] == 3) clip++;
+            else return 0;
+        }
+    }
+    if (!st || cap != 1 || pos != 1 || size != points || clip != 1) return 0;
+    for (size_t i = 5; i < n; i += v[i] >> 16) {
+        const uint32_t *x = v + i; uint32_t len = x[0] >> 16, op = x[0] & 65535;
+        if (op == 71 && len == 3 && x[1] == st && x[2] == 2) block++;
+        if (op == 72 && len == 4 && x[1] == st && x[2] == 0 && x[3] == 18) invariant++;
+        if (op == 32 && len == 4 && x[2] == 3 && x[3] == st) out_ptr = x[1];
+        if (op == 59 && len >= 4 && out_ptr && x[1] == out_ptr && x[3] == 3) vars++;
+    }
+    return block == 1 && invariant == 1 && vars == 1;
+}
 static void t_clip(const uint32_t *in, size_t nw, int points, int expanded) {
     char err[256]; vka_memu_layout L; size_t cn = 0, vn = 0, bn = 0;
     uint32_t *w = malloc((nw + 48) * 4), *base = vka_memu_cs(in, nw, &bn, err, sizeof err);
@@ -209,13 +238,8 @@ static void t_clip(const uint32_t *in, size_t nw, int points, int expanded) {
         uint32_t rec[32] = {0}; vka_memu_rec_mesh(&L, rec);
         CHECK(L.clip_distance && L.indexed == !(points || expanded) && L.vw == (points ? 6u : expanded ? 9u : 13u), "one word after vertex attributes");
         CHECK(rec[VKA_MEMU_R_VSTRIDE] == (points ? 32 * (6 + 6) : expanded ? 64 * (9 + 7) : 64 * 13), "clip vertex stride");
-        uint32_t *vs = vka_memu_vs(&L, &vn, err, sizeof err); int cap = 0, clip = 0;
-        for (size_t i = 5; vs && i < vn && vs[i] >> 16; i += vs[i] >> 16) {
-            uint32_t op = vs[i] & 65535;
-            if (op == 17 && vs[i+1] == 32) cap++;
-            if (op == 71 && vs[i] >> 16 == 4 && vs[i+2] == 11 && vs[i+3] == 3) clip++;
-        }
-        CHECK(vs && cap == 1 && clip == 1, "vertex clip output (%s)", err);
+        uint32_t *vs = vka_memu_vs(&L, &vn, err, sizeof err);
+        CHECK(vs && clip_vs_block(vs, vn, points), "vertex clip output block (%s)", err);
         CHECK(vs && validate(vs, vn, "clip_vs"), "clip vertex shader valid");
         free(vs);
     }

@@ -627,13 +627,23 @@ uint32_t *vka_memu_vs(const vka_memu_layout *L, size_t *out_nw, char *err, size_
     INS(&A, OpDecorate, arena, DecDescriptorSet, 0); INS(&A, OpDecorate, arena, DecBinding, VKA_MEMU_ARENA_BINDING);
     uint32_t vid = gvar(&B, ptr(&B, SCInput, t_i32), SCInput); INS(&A, OpDecorate, vid, DecBuiltIn, BIVertexIndex);
     uint32_t p_out_v4 = ptr(&B, SCOutput, B.t_v4f), p_out_f = ptr(&B, SCOutput, B.t_f32);
-    uint32_t pos = gvar(&B, p_out_v4, SCOutput); INS(&A, OpDecorate, pos, DecBuiltIn, BIPosition); INS(&A, OpDecorate, pos, DecInvariant);
-    uint32_t psz = 0; if (L->points) { psz = gvar(&B, p_out_f, SCOutput); INS(&A, OpDecorate, psz, DecBuiltIn, BIPointSize); }
-    uint32_t clip_out = 0;
+    uint32_t pos = 0, psz = 0, per_vertex = 0, clip_member = L->points ? 2 : 1;
     if (L->clip_distance) {
+        // Match a GLSL gl_PerVertex output block. Keep all built-ins together,
+        // with no buffer offsets or strides on this shader interface.
         uint32_t arr = ty(&B, OpTypeArray, B.t_f32, cu(&B, 1), 0, 2);
-        clip_out = gvar(&B, ptr(&B, SCOutput, arr), SCOutput);
-        INS(&A, OpDecorate, clip_out, DecBuiltIn, BIClipDistance);
+        uint32_t st = B.next++;
+        if (L->points) INS(&B.T, OpTypeStruct, st, B.t_v4f, B.t_f32, arr);
+        else INS(&B.T, OpTypeStruct, st, B.t_v4f, arr);
+        INS(&A, OpDecorate, st, DecBlock);
+        INS(&A, OpMemberDecorate, st, 0, DecBuiltIn, BIPosition);
+        INS(&A, OpMemberDecorate, st, 0, DecInvariant);
+        if (L->points) INS(&A, OpMemberDecorate, st, 1, DecBuiltIn, BIPointSize);
+        INS(&A, OpMemberDecorate, st, clip_member, DecBuiltIn, BIClipDistance);
+        per_vertex = gvar(&B, ptr(&B, SCOutput, st), SCOutput);
+    } else {
+        pos = gvar(&B, p_out_v4, SCOutput); INS(&A, OpDecorate, pos, DecBuiltIn, BIPosition); INS(&A, OpDecorate, pos, DecInvariant);
+        if (L->points) { psz = gvar(&B, p_out_f, SCOutput); INS(&A, OpDecorate, psz, DecBuiltIn, BIPointSize); }
     }
     uint32_t vo[32], po[32];
     for (int k = 0; k < L->nvloc; k++) { vo[k] = gvar(&B, p_out_v4, SCOutput); INS(&A, OpDecorate, vo[k], DecLocation, L->vloc[k]); }
@@ -664,12 +674,16 @@ uint32_t *vka_memu_vs(const vka_memu_layout *L, size_t *out_nw, char *err, size_
         pc_[0] = sel(&f, B.t_f32, culled, f2, pc_[0]); pc_[1] = sel(&f, B.t_f32, culled, f2, pc_[1]);
         pc_[2] = sel(&f, B.t_f32, culled, fh, pc_[2]); pc_[3] = sel(&f, B.t_f32, culled, f1, pc_[3]);
     }
+    if (per_vertex) {
+        pos = chain1(&f, p_out_v4, per_vertex, c0);
+        if (L->points) psz = chain1(&f, p_out_f, per_vertex, cu(&B, 1));
+    }
     { uint32_t v = B.next++; INS(&F, OpCompositeConstruct, B.t_v4f, v, pc_[0], pc_[1], pc_[2], pc_[3]); INS(&F, OpStore, pos, v); }
     if (psz) INS(&F, OpStore, psz, L->point_size ? FWORD(op2(&f, OpIAdd, B.t_u32, vb, cu(&B, 4))) : f1);
-    if (clip_out) {
+    if (per_vertex) {
         uint32_t address = op2(&f, OpIAdd, B.t_u32, vb, cu(&B, L->vw - 1));
         uint32_t distance = FWORD(address);
-        uint32_t dest = chain1(&f, p_out_f, clip_out, c0);
+        uint32_t dest = chain2(&f, p_out_f, per_vertex, cu(&B, clip_member), c0);
         INS(&F, OpStore, dest, distance);
     }
     for (int k = 0; k < L->nvloc + L->nploc; k++) {
@@ -683,10 +697,11 @@ uint32_t *vka_memu_vs(const vka_memu_layout *L, size_t *out_nw, char *err, size_
     // The module: SPIR-V 1.3 (the interface lists the inputs and outputs only)
     uint32_t hdr[5] = {0x07230203, 0x00010300, 0, 0, 0}; sb_raw(&O, hdr, 5);
     INS(&O, OpCapability, CapShader);
-    if (clip_out) INS(&O, OpCapability, CapClipDistance);
+    if (per_vertex) INS(&O, OpCapability, CapClipDistance);
     INS(&O, OpMemoryModel, 0, 1);
-    { uint32_t ifc[72]; uint32_t ni = 0; ifc[ni++] = vid; ifc[ni++] = pos; if (psz) ifc[ni++] = psz;
-      if (clip_out) ifc[ni++] = clip_out;
+    { uint32_t ifc[72]; uint32_t ni = 0; ifc[ni++] = vid;
+      if (per_vertex) ifc[ni++] = per_vertex;
+      else { ifc[ni++] = pos; if (psz) ifc[ni++] = psz; }
       for (int k = 0; k < L->nvloc; k++) ifc[ni++] = vo[k]; for (int k = 0; k < L->nploc; k++) ifc[ni++] = po[k];
       uint32_t pre[2] = {EMVertex, main_}; sb_str_ins(&O, OpEntryPoint, pre, 2, "main", ifc, ni); }
     sb_raw(&O, A.w, A.n); sb_raw(&O, B.T.w, B.T.n); sb_raw(&O, F.w, F.n);
