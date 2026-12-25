@@ -1050,7 +1050,7 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 - **Symptom:** The Android compute mesh converter rejects a module with `per-vertex built-in 3`.
 - **Cause:** The vertex block contains a one-element `ClipDistance` array. The arena only carried position, point size and generic locations.
-- **Fix:** Keep one extra word at the end of each affected vertex. Lower both stores to the whole array and stores to element zero. The generated vertex shader reads that word and exports `ClipDistance[0]`. Check `shaderClipDistance` only for layouts that use it. Other array lengths and dynamic subscripts remain unsupported.
+- **Fix:** Keep one extra word at the end of each affected vertex. Lower both stores to the whole array and stores to element zero. The generated vertex shader reads that word and exports `ClipDistance[0]` in the same block as `Position` and optional `PointSize`. Separate outputs passed validation but failed to clip on the tested Qualcomm driver. The driver cause remains open. Check `shaderClipDistance` only for layouts that use it. Other array lengths and dynamic subscripts remain unsupported.
 - **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game).
 
 ### Mesh draws through compute: white streaks where a depth prepass and an EQUAL pass meet

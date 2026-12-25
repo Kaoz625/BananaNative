@@ -376,7 +376,8 @@ uint32_t *vka_memu_cs(const uint32_t *w, size_t nw, size_t *out_nw, char *err, s
     for (size_t i = 5; i < m.first_fn;) {
         uint32_t op = m.w[i] & 0xffff, len = m.w[i] >> 16; const uint32_t *x = m.w + i;
         i += len;
-        if (op == OpCapability && x[1] == CapMeshShading) continue;
+        // The compute stage stores the distance as an arena word. Only the vertex stage clips.
+        if (op == OpCapability && (x[1] == CapMeshShading || (L.clip_distance && x[1] == CapClipDistance))) continue;
         if (op == OpExtension && !strcmp((const char *)(x + 1), "SPV_EXT_mesh_shader")) continue;
         if (op == OpEntryPoint) {
             size_t sw = strlen((const char *)(x + 3)) / 4 + 1;

@@ -133,7 +133,7 @@ static void t_feeds(void) {
 
 // Extend the existing triangle and point fixtures with one ClipDistance member. Use their
 // Position store's vertex index, so the test does not depend on instruction offsets or IDs.
-enum clip_case { CLIP_ELEMENT, CLIP_ARRAY, CLIP_TWO, CLIP_INTEGER, CLIP_DYNAMIC, CLIP_UNUSED, CLIP_CULL };
+enum clip_case { CLIP_ELEMENT, CLIP_ARRAY, CLIP_TWO, CLIP_INTEGER, CLIP_DYNAMIC, CLIP_NONZERO, CLIP_UNUSED, CLIP_CULL };
 static size_t add_clip(uint32_t *dst, const uint32_t *w, size_t n, enum clip_case how, int expanded) {
     uint32_t block = 0, member = 0, f32 = 0, u32 = 0, pf = 0, value = 0, c[3] = {0};
     for (size_t i = 5; i < n; i += w[i] >> 16) {
@@ -178,7 +178,7 @@ static size_t add_clip(uint32_t *dst, const uint32_t *w, size_t n, enum clip_cas
                 CLIP_INS(65, pa, ptr, x[3], x[4], c[member]);
                 CLIP_INS(62, ptr, composite);
             } else if (how != CLIP_UNUSED) {
-                CLIP_INS(65, pf, ptr, x[3], x[4], c[member], how == CLIP_DYNAMIC ? x[4] : c[0]);
+                CLIP_INS(65, pf, ptr, x[3], x[4], c[member], how == CLIP_DYNAMIC ? x[4] : how == CLIP_NONZERO ? c[1] : c[0]);
                 CLIP_INS(62, ptr, value);
             }
         }
@@ -229,6 +229,7 @@ static void t_clip(const uint32_t *in, size_t nw, int points, int expanded) {
             free(cs); continue;
         }
         CHECK(cs && count_op(cs, cn, 62) == count_op(base, bn, 62) + 1, "one extra arena store (%s)", err);
+        CHECK(cs && count_op(cs, cn, 17) == count_op(base, bn, 17), "no extra compute capabilities");
         // spirv-val 2025.1 rejects even the original point fixture's CullPrimitiveEXT array under Vulkan.
         // Check that input in its assembly environment. All generated shaders must pass Vulkan 1.3.
         CHECK(validate_env(w, n, "clip_in", points ? "spv1.4" : "vulkan1.3"), "clip mesh input valid");
