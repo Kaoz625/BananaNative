@@ -291,6 +291,7 @@ static void cpu_video_port(void) {
     static mdec_t d;
     d.type = MD_TYPE_AVC; d.mode = MD_MODE_CPU; d.started = 1;
     d.nout = MD_NOUT_VIDEO; d.nout_cli = MD_NOUT_VIDEO_CPU;
+    pthread_mutex_init(&d.dmu, NULL);
     pthread_mutex_init(&d.mu, NULL);
     void *self[2] = {NULL, &d};
     int i, left; int64_t pts; uint32_t flags;
@@ -305,7 +306,7 @@ static void cpu_video_port(void) {
     assert(!h_movie_RelOut(self, 0) && !d.out[4].used && d.out[7].used);
     assert(!h_movie_RelOut(self, 0) && d.ncli == 1);
     assert(!h_movie_AcqOut(self, &i, &pts, &flags, &left) && i == 0 && pts == 102 && !left);
-    assert(md_out_slot_locked(&d, i, 1) == 10);
+    assert(md_out_slot_locked(&d, i) == 10);
     uint8_t frame[6] = {23, 24, 25, 26, 127, 128}, dst[6] = {0};
     native_buffer buf = {dst, sizeof dst};
     d.w = d.h = 2; d.out[10].pic = 1; d.out[10].frm = frame;
@@ -313,7 +314,18 @@ static void cpu_video_port(void) {
     assert(!h_movie_GetOut(self, i, &buf) && !memcmp(frame, dst, sizeof dst));
     d.has_out_pts = 1; d.last_out_pts = pts;
     assert(md_eos_pts(&d, 0) == 102 && md_eos_pts(&d, 123) == 123);
+    // A flush returns both public indices. Keep the last picture readable until
+    // this index is rebound, even if the pump has already started a new loop.
+    assert(!h_movie_Flush(self) && !d.ncli && !d.has_out_pts);
+    assert(d.out[10].used && !d.out[10].cli);
+    memset(dst, 0, sizeof dst);
+    assert(!h_movie_GetOut(self, 0, &buf) && !memcmp(frame, dst, sizeof dst));
+    d.out[3].used = 1; d.outq[d.noutq++] = 3;
+    assert(!h_movie_AcqOut(self, &i, &pts, &flags, &left) && i == 0);
+    assert(!d.out[10].used && d.out[3].used && md_out_slot_locked(&d, i) == 3);
     assert(!h_movie_RelOut(self, 0) && !h_movie_RelOut(self, 1) && !d.ncli);
+    assert(!d.out[3].used && !d.out[7].used);
+    pthread_mutex_destroy(&d.dmu);
     md_defer_drop(&d);
     pthread_mutex_destroy(&d.mu);
 }
