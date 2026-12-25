@@ -696,6 +696,12 @@ public final class LauncherJvmTest {
         write(new File(a, "x/x.bin"), "x");
         SaveStore.Manifest want = SaveStore.scan(a);
         write(SaveStore.marker(s, 1), a.getAbsolutePath());
+        File unreadable = new File(a.getPath()) {
+            private static final long serialVersionUID = 1L;
+            @Override public File[] listFiles() { return null; }
+        };
+        try { SaveStore.stagedFiles(unreadable); check(false, "unreadable staging directory is not empty"); }
+        catch (IOException expected) { n++; }
         check(SaveStore.recover(s), "recover finds the marker");
         check(SaveStore.scan(s).diff(want) == null && !SaveStore.pending(s) && !a.exists(), "the swap was finished");
         check(!SaveStore.recover(s), "nothing left to recover");

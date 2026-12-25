@@ -572,24 +572,35 @@ final class SaveStore {
         try (FileChannel c = FileChannel.open(d.toPath(), java.nio.file.StandardOpenOption.READ)) { c.force(true); } catch (IOException | RuntimeException e) { /* not every filesystem takes it */ }
     }
 
+    // Recovery may discard the staged tree only after a complete, successful listing.
+    static boolean stagedFiles(File d) throws IOException {
+        File[] entries = d.listFiles();
+        if (entries == null) throw new IOException("cannot list staged save " + d);
+        for (File f : entries)
+            if (!Files.isDirectory(f.toPath(), LinkOption.NOFOLLOW_LINKS) || stagedFiles(f)) return true;
+        return false;
+    }
+
     private static boolean recoverPart(File b) throws IOException {
         boolean did = false;
         File old = new File(b.getPath() + ".old");   // the host's earlier three-directory-rename scheme (b -> b.old, a -> b), as plat_swap_recover handles it
         if (Files.exists(old.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-            if (!Files.exists(b.toPath(), LinkOption.NOFOLLOW_LINKS)) { if (!old.renameTo(b)) throw new IOException("cannot move " + old + " back to " + b); }
-            else deleteTree(old);
+            if (Files.notExists(b.toPath(), LinkOption.NOFOLLOW_LINKS)) { if (!old.renameTo(b)) throw new IOException("cannot move " + old + " back to " + b); }
+            else if (Files.exists(b.toPath(), LinkOption.NOFOLLOW_LINKS)) deleteTree(old);
+            else throw new IOException("cannot inspect save " + b);
             did = true;
         }
         for (int k = 2; k >= 1; k--) {
             File m = marker(b, k);
-            if (!m.isFile()) continue;
+            if (Files.notExists(m.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
+            if (!m.isFile()) throw new IOException("cannot read save marker " + m);
             String a = new String(Files.readAllBytes(m.toPath()), StandardCharsets.UTF_8).trim();
             if (a.isEmpty()) { m.delete(); did = true; continue; }   // written but empty: that stage had not started; the other marker may hold the swap
             File af = new File(a);
             if (!markerOk(af, b)) throw new IOException(m + " names " + a + ", not " + b.getName() + ".new / .re / .restore: the save is left as it is; move that marker away to use the save");
             // stage 1 deletes from b whatever a lacks: with a gone it would empty b, so it is never run then
             if (k == 1 && !af.isDirectory()) throw new IOException(m + " names " + a + ", which is gone: the save is left as it is; move that marker away to use the save");
-            if (k == 1 && !hasFiles(af) && hasFiles(b)) {   // a .pend1 left by an older recovery after its stage 2 emptied a: the swap was done, b is the new version
+            if (k == 1 && !stagedFiles(af) && !Files.notExists(b.toPath(), LinkOption.NOFOLLOW_LINKS) && stagedFiles(b)) {   // a .pend1 left by an older recovery after its stage 2 emptied a: the swap was done, b is the new version
                 if (!m.delete()) throw new IOException("cannot remove " + m);
                 dirSync(b);
                 deleteTree(af);

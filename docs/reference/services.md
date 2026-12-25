@@ -168,6 +168,13 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## File system and save data
 
+### Mount roots and interrupted save swaps
+
+- **Symptom:** A game cannot write again after clearing its save, or recovery discards a pending commit after a storage error.
+- **Cause:** Recursive deletion removed the mount directory. Recovery treated failed reads as empty markers or empty staging trees.
+- **Fix:** Keep mounted roots in place and reject renames of those roots. Stop recovery on read errors so the next attempt can use the original journal and staged data.
+- **Found on:** Synthetic save mounts and injected I/O errors in the native and launcher tests.
+
 ### Directory handle allocation failure
 
 - **Symptom:** the host crashes in `h_fs_OpenDirectory` when its folder-backed directory handle allocation fails.
