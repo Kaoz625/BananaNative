@@ -1920,7 +1920,7 @@ static int empty_dir(const char *p) {
     DIR *d = opendir(p); if (!d) return -1;
     struct dirent *e; char c[1024]; int rc = 0;
     while ((e = dir_next(d))) {
-        snprintf(c, sizeof c, "%s/%s", p, e->d_name);
+        if (snprintf(c, sizeof c, "%s/%s", p, e->d_name) >= (int)sizeof c) { errno = ENAMETOOLONG; break; }
         if ((rc = rm_entry(c))) break;   // keep the first failure, before readdir can clear errno
     }
     int err = errno; closedir(d);

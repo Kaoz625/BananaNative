@@ -198,6 +198,7 @@ class LauncherJvm(unittest.TestCase):
 class RecoveryErrors(unittest.TestCase):
     def test_unreadable_journal_and_staging_tree(self):
         for call, definition in (
+            ('metadata', '#define lstat(p,s) (strstr(p, ".restore/") ? (errno = EIO, -1) : lstat(p,s))'),
             ('read', '#define read(fd,p,n) (errno = EIO, -1)'),
             ('readdir', '#define readdir(d) (errno = EIO, (struct dirent *)0)'),
         ):
@@ -211,6 +212,7 @@ class RecoveryErrors(unittest.TestCase):
                 self.assertEqual(tree(d / 'case'), before)
 
 
+@unittest.skipUnless(shutil.which('cc'), 'no C compiler')
 class Delta(unittest.TestCase):
     def test_stage_and_publish(self):
         # Exercise the actual Android staging and publication functions on a temporary filesystem.
