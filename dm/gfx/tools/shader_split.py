@@ -1079,6 +1079,7 @@ def idrk_entries(d, o=0, end=None):
         yield o + esz - csz, o + esz, unpack_from('<I', d, o + 0x2c)[0], unpack_from('<Q', d, o + 0x18)[0]
         o += esz
 
+INFLATE_BATCH = 32   # at most 512 KiB inflated per batch (16 KiB per chunk)
 INFLATE_WINDOW = 8 << 20   # chunk_runs: stored bytes read at once
 INFLATE_J = min(4, os.cpu_count() or 1)   # threads that inflate one large container (zlib and LZ4 release the GIL); past four the phone gains nothing
 
@@ -1087,16 +1088,23 @@ def chunk_runs(d, a, b, head):
     Pokopia's .fdata has 550,749 chunks; two reads each took a tenth of its split). head: the bytes before a chunk's stream, which start with its stored length (u16 with
     head 10, else u32); a zero length ends the entry"""
     fmt, need = '<H' if head == 10 else '<I', 0
+    if b > len(d): raise zlib.error('truncated IDRK entry')
     while a + 4 <= b:
-        buf = memoryview(d[a:max(min(b, a + INFLATE_WINDOW), a + need)])
-        last, at, need, run = a + len(buf) >= len(d), 0, 0, []
+        buf = memoryview(d[a:min(b, a + max(INFLATE_WINDOW, need))])
+        at, need, run = 0, 0, []
         while a + at + 4 <= b:
-            if at + head > len(buf) and not last: need = head; break
+            if at + 4 > len(buf): need = 4; break
             n = struct.unpack_from(fmt, buf, at)[0]
-            if not n: yield run; return
-            if at + head + n > len(buf) and not last: need = head + n; break
+            if not n:
+                if run: yield run
+                return
+            if a + at + head + n > b: raise zlib.error('truncated IDRK chunk')
+            if at + head + n > len(buf): need = head + n; break
             run.append(buf[at + head:at + head + n]); at += head + n
-        yield run
+            if len(run) == INFLATE_BATCH:
+                yield run
+                run = []
+        if run: yield run
         a += at
 
 def idrk_data(d, a, b, flags, head=None, sink=None):
@@ -1111,11 +1119,17 @@ def idrk_data(d, a, b, flags, head=None, sink=None):
     if lz4b:
         import lz4.block
         undo = lambda c: lz4.block.decompress(c, uncompressed_size=0x4000)
-    else: undo = zlib.decompress
+    else:
+        def undo(c):
+            dec = zlib.decompressobj()
+            data = dec.decompress(c, 0x4001)
+            if len(data) > 0x4000 or not dec.eof: raise zlib.error('oversized or truncated IDRK chunk')
+            return data
     if head:
         if a + 4 > b: return b''
         cs = unpack_from('<H' if new else '<I', d, a)[0]; a += 10 if new else 4
         if not cs: return b''
+        if a + cs > b: raise zlib.error('truncated IDRK chunk')
         return undo(d[a:a + cs])[:head] if lz4b else zlib.decompressobj().decompress(d[a:a + min(cs, 1024)], head)
     out = []
     put = sink.write if sink is not None else out.append
@@ -1125,8 +1139,13 @@ def idrk_data(d, a, b, flags, head=None, sink=None):
         for run in runs: put(part(run))
     else:
         with cf.ThreadPoolExecutor(INFLATE_J) as ex:
+            # A compressed window can expand to gigabytes. Limit both the write
+            # size and the number of completed writes waiting for a slow sink.
+            pending = collections.deque()
             for run in runs:
-                for r in ex.map(part, [run[i:i + 32] for i in range(0, len(run), 32)]): put(r)
+                pending.append(ex.submit(part, run))
+                if len(pending) >= 2 * INFLATE_J: put(pending.popleft().result())
+            while pending: put(pending.popleft().result())
     return None if sink is not None else b''.join(out)
 
 IDRK_PART = 48 << 20   # idrk_jobs: stored bytes a range
@@ -5696,7 +5715,8 @@ def scan_file_in(args):
         for nm, m in bea_members(open(path, 'rb').read(), '/' + rel): scan_blob(m, f'/{rel}/{nm}', found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:8] == GFPAK:   # a Game Freak archive (gfpak_members): each entry scanned as a file of its own (the shaders are BNSH entries)
-        for nm, m in gfpak_members(open(path, 'rb').read(), '/' + rel): scan_blob(m, f'/{rel}{nm}', found)
+        with open(path, 'rb') as f: members = gfpak_members(f.read(), '/' + rel)
+        for nm, m in members: scan_blob(m, f'/{rel}{nm}', found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == b'SRYK':
         import vbf
@@ -5937,12 +5957,27 @@ def scan_batch_spilled(jobs, scan=None):
         _remove(path); raise
     return 'f', path
 
+def discard_spill(path):
+    try: os.unlink(path)
+    except FileNotFoundError: pass   # the app cache may already have evicted it
+    except OSError as e: print(f'[RED] split could not remove a temporary result: {e}', flush=True)
+
+def discard_pending(pending):
+    """Release unconsumed results even when a worker finishes after the caller stops."""
+    def discard(f):
+        if f.cancelled() or f.exception() is not None: return
+        kind, data = f.result()
+        if kind == 'f': discard_spill(data)
+    for f in pending:
+        f.add_done_callback(discard)
+        f.cancel()
+
 def unspill(v):   # scan_batch_spilled's value → scan_batch's result; a file is deleted once read. Read with ResultUnpickler: only the types a scan result holds
     kind, x = v
     if kind == 'f':
         try:
             with open(x, 'rb') as f: return ResultUnpickler(f).load()
-        finally: _remove(x)
+        finally: discard_spill(x)
     return ResultUnpickler(__import__('io').BytesIO(x)).load()
 
 
@@ -5975,15 +6010,19 @@ class Interpreters:
     interpreter: the split's results never depend on what a worker interpreter lacks"""
     def __init__(self, n, common, trees, zdicts):
         self.n, self.init, self.interps, self.threads, self.waiting, self.sent, self.stop, self.collector = n, (common, trees, zdicts), [], [], {}, 0, None, None
+        self.lock, self.started, self.ended = threading.Lock(), False, False
         _pool_init(common, trees, zdicts)
     def __enter__(self): return self
     def __exit__(self, *exc): self.close()
 
     def start(self):
+        self.started = True   # even a stop before the collector starts must release the pipe and interpreters
         try:
             from concurrent import interpreters as ci
             self.jobs, self.results, self.large, self.stop = (ci.create_queue() for _ in range(4))
             self.large.put(1)
+            # rescue() can be reading a whole file while workers scan the next batch.
+            _pool_init(*self.init, Token(self.large))
             global _OODLE_TURN
             _OODLE_TURN = os.pipe(); os.write(_OODLE_TURN[1], b'x')
             env, argv, path = json.dumps(dict(os.environ)), json.dumps(sys.argv), json.dumps([os.path.dirname(os.path.abspath(__file__)), *sys.path])
@@ -5993,8 +6032,11 @@ class Interpreters:
                 it.exec(WORKER)   # one at a time: the environment is the process's
             self.threads = [threading.Thread(target=self.serve, args=(it,)) for it in self.interps]
             for t in self.threads: t.start()
-        except Exception as e: print(f'[RED] split workers did not start ({type(e).__name__}: {e}): one interpreter only', flush=True)
-        self.collector = threading.Thread(target=self.collect); self.collector.start()
+            self.collector = threading.Thread(target=self.collect); self.collector.start()
+        except Exception as e:
+            self.close()
+            self.ended = True
+            print(f'[RED] split workers did not start ({type(e).__name__}: {e}): one interpreter only', flush=True)
 
     def serve(self, it):
         try: it.exec('import shader_split; shader_split.serve(init, jobs, results, large, stop, turn)')
@@ -6015,18 +6057,20 @@ class Interpreters:
                     continue
                 if v[2]: print(v[2], end='', flush=True)
                 f, jobs = self.waiting.pop(n)
-                f.set_result(v[:2] if kind == 'done' else self.nothing(jobs))
+                if f.set_running_or_notify_cancel():
+                    f.set_result(v[:2] if kind == 'done' else self.nothing(jobs))
+                elif kind == 'done' and v[0] == 'f': discard_spill(v[1])
         with self.lock:
-            for f, jobs in self.waiting.values(): f.set_result(self.nothing(jobs))
+            for f, jobs in self.waiting.values():
+                if f.set_running_or_notify_cancel(): f.set_result(self.nothing(jobs))
             self.waiting, self.ended = {}, True
 
-    lock, ended = threading.Lock(), False
     @staticmethod
     def nothing(jobs): return 'b', pickle.dumps([None] * jobs)
 
     def submit(self, fn, todo):
         assert fn is scan_batch_spilled
-        if self.collector is None: self.start()
+        if not self.started and not self.ended: self.start()
         f = cf.Future()
         with self.lock:
             if self.ended: f.set_result(self.nothing(len(todo))); return f
@@ -6035,14 +6079,15 @@ class Interpreters:
         return f
 
     def close(self):
-        if self.collector is None: return
+        if not self.started: return
         if self.threads: self.stop.put(1)
-        for t in self.threads + [self.collector]:
+        for t in self.threads + ([self.collector] if self.collector else []):
             while t.is_alive(): t.join(0.1)
         for it in self.interps:
             try: it.close()
             except Exception as e: print(f'[RED] split worker interpreter not closed: {type(e).__name__}: {e}', flush=True)
-        self.interps, self.threads, self.collector, self.ended = [], [], None, False
+        _pool_init(*self.init)
+        self.interps, self.threads, self.collector, self.started, self.ended = [], [], None, False, False
         global _OODLE_TURN
         if _OODLE_TURN:
             for fd in _OODLE_TURN: os.close(fd)
@@ -6462,11 +6507,17 @@ def pooled_results(ex, jobs, total, start=0, chunk=1, cache=None, reuse=None, wo
             finished, _ = cf.wait(pending, timeout=0.5, return_when=cf.FIRST_COMPLETED)
             for future in finished:
                 index, partial, missing, entries, todo = pending.pop(future); v = future.result()
-                held[index] = len(v[1]) if v[0] == 'b' else os.path.getsize(v[1])
-                ready[index] = finish(index, partial, missing, entries, rescue(todo, unspill(v)))
+                size = len(v[1]) if v[0] == 'b' else os.path.getsize(v[1])
+                scanned = unspill(v)
+                # The worker's bytes omit reused entries and parent retries.
+                if len(missing) != len(partial) or any(r is None for r in scanned):
+                    size = max(size, HOLD // width)
+                held[index] = size
+                ready[index] = finish(index, partial, missing, entries, rescue(todo, scanned))
                 AT = (done, total)
             if not finished and said != done: progress(0)   # the count that the last line, less than half a second before it, left out
     finally:
+        discard_pending(pending)
         AT = None
         cache.loaded = (None, {})
         cache.flush()

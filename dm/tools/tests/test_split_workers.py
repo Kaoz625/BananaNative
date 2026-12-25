@@ -65,13 +65,37 @@ class Workers(unittest.TestCase):
         with mock.patch.object(ss, 'WORKER', 'raise RuntimeError("no workers here")'): got, out = self.run_pool(ss.Interpreters(2, None, {}, {}))
         self.compare(got); self.assertIn('did not start', out)
 
+    def test_interrupt_before_collector_start_releases_resources(self):
+        with mock.patch.object(interpreters, 'create', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            with ss.Interpreters(2, None, {}, {}) as ex: ex.start()
+        self.assertIsNone(ss._OODLE_TURN)
+        self.assertIsNone(ss.LARGE_LOCK)
+
+    def test_collector_that_cannot_start_falls_back_to_the_parent(self):
+        start = threading.Thread.start
+        ex = ss.Interpreters(2, None, {}, {})
+        def limited(thread):
+            if thread is ex.collector: raise RuntimeError('no more threads')
+            return start(thread)
+        with mock.patch.object(threading.Thread, 'start', limited): got, _ = self.run_pool(ex)
+        self.compare(got)
+        self.assertIsNone(ss._OODLE_TURN)
+        self.assertIsNone(ss.LARGE_LOCK)
+
     def test_workers_that_end_leave_the_scan_to_this_interpreter(self):
         with mock.patch.object(ss, 'WORKER', ss.WORKER + '    sys.modules["shader_split"] = None\n'): got, out = self.run_pool(ss.Interpreters(2, None, {}, {}))
         self.compare(got); self.assertEqual(out.count('a split worker ended'), 2, out)
 
     def test_a_batch_a_worker_fails_on_is_scanned_here(self):
-        os.environ['TMPDIR'] = str(self.tmp / 'missing')   # a spilled result has no folder to go to
-        with mock.patch.dict(os.environ, DM_SPLIT_SPILL='1'): got, _ = self.run_pool(ss.Interpreters(2, None, {}, {}))
+        # tempfile silently chooses another directory if TMPDIR is missing.
+        worker = ss.WORKER + """    import tempfile
+    def full(*args, **kwargs): raise OSError('no room for a spilled result')
+    tempfile.mkstemp = full
+"""
+        with mock.patch.object(ss, 'WORKER', worker), mock.patch.dict(os.environ, DM_SPLIT_SPILL='1'), \
+                mock.patch.object(ss, 'scan_file', wraps=ss.scan_file) as here:
+            got, _ = self.run_pool(ss.Interpreters(2, None, {}, {}))
+            self.assertEqual(here.call_count, len(self.jobs))
         self.compare(got)
 
     def test_a_stop_ends_the_workers(self):
@@ -81,6 +105,42 @@ class Workers(unittest.TestCase):
                 if i == 5: raise KeyboardInterrupt
         self.assertLess(time.monotonic() - t, 30)
         self.assertEqual((len(interpreters.list_all()), ex.threads), (1, []))
+
+    def test_parent_retry_uses_the_workers_large_file_token(self):
+        with ss.Interpreters(2, None, {}, {}) as ex:
+            ex.start()
+            def whole(*args, **kwargs):
+                return ex.large.empty()
+            with mock.patch.object(ss, 'LARGE_FILE', 1), mock.patch.object(ss, 'scan_whole', whole):
+                self.assertEqual(ss.rescue([self.jobs[1]], [None]), [True])
+            self.assertFalse(ex.large.empty())
+        self.assertIsNone(ss.LARGE_LOCK)
+
+    def test_cancelled_and_unconsumed_spills_are_removed(self):
+        errors = []
+        with mock.patch.dict(os.environ, TMPDIR=str(self.tmp), DM_SPLIT_SPILL='0'), \
+                mock.patch.object(threading, 'excepthook', errors.append), ss.Interpreters(2, None, {}, {}) as ex:
+            # Stop the collector until both cancellation and delivery are exercised.
+            start = threading.Event()
+            collect = ex.collect
+            def delayed():
+                start.wait(5)
+                collect()
+            ex.collect = delayed
+            try:
+                first, cancelled, last = [ex.submit(ss.scan_batch_spilled, [j]) for j in self.jobs[:3]]
+                self.assertTrue(cancelled.cancel())
+            finally: start.set()
+            self.assertEqual(first.result(timeout=10)[0], 'f')
+            ss.discard_pending([first, last])
+        self.assertEqual(errors, [])
+        self.assertEqual(list(self.tmp.glob('dm_split_*.pkl')), [])
+
+    def test_stop_with_spilled_results(self):
+        with mock.patch.dict(os.environ, TMPDIR=str(self.tmp), DM_SPLIT_SPILL='0'), ss.Interpreters(2, None, {}, {}) as ex:
+            with contextlib.closing(ss.pooled_results(ex, self.jobs, len(self.jobs), workers=2)) as results:
+                next(results)
+        self.assertEqual(list(self.tmp.glob('dm_split_*.pkl')), [])
 
     def test_one_decoder_stream_serves_every_worker(self):
         """The app gives the split one socket to the game's decoder (DM_OODLE_ANDROID_FD): the workers and this interpreter take turns on it, a whole request and its answer each"""

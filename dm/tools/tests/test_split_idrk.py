@@ -77,6 +77,28 @@ class IdrkChunks(unittest.TestCase):
             with self.assertRaises((zlib.error, struct.error)):
                 ss.idrk_data(ArchiveReader(io.BytesIO(bytes(broken))), 0, len(data), 0x100000)
 
+    def test_compressible_chunks_are_spooled_in_bounded_writes(self):
+        raw = bytes(0x4000)
+        z = zlib.compress(raw)
+        chunk = struct.pack('<I', len(z)) + z
+        for workers in (1, 4):
+            writes = []
+            class Sink:
+                def write(self, data): writes.append(len(data))
+            # Force the threaded path with a stored window containing many small chunks.
+            data = chunk * 256 + bytes(1 << 20)
+            with mock.patch.object(ss, 'INFLATE_J', workers):
+                ss.idrk_data(data, 0, len(data), 0x100000, sink=Sink())
+            self.assertEqual(sum(writes), len(raw) * 256)
+            self.assertLessEqual(max(writes), 512 << 10)
+
+    def test_chunk_cannot_read_the_next_entry_or_exceed_the_format_limit(self):
+        for size in (0x4000, 0x4001):
+            z = zlib.compress(bytes(size))
+            data = struct.pack('<I', len(z)) + z
+            with self.assertRaises(zlib.error):
+                ss.idrk_data(data, 0, len(data) - int(size == 0x4000), 0x100000)
+
     def test_a_cut_entry_is_an_error(self):
         data, _ = entry(random.Random(9), False, zlib.compress, 5)
         cut = ArchiveReader(io.BytesIO(data[:-3]))
