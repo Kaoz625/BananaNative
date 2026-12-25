@@ -827,6 +827,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 ## Vertex input and draws
 
+### Direct quad strip assembly
+
+- **Symptom:** A quad strip can interpolate across the wrong diagonal or use a different first vertex for flat attributes.
+- **Cause:** A Vulkan triangle strip splits a pair of rows along B-C. NVN quad strips need A-D.
+- **Fix:** Emit A-B-D and A-D-C for direct arrays and indexed draws. Restart markers begin fresh pairs. Indirect draws still use the strip approximation pending GPU conversion.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) Hero’s Path in [nxnative](https://github.com/seedds/nxnative/commit/aa25ab15).
+
 ### Primitive restart left enabled for Vulkan list draws
 
 - **Symptom:** An indexed triangle-list draw logs `[RED] vk: primitive restart index … is not the all-ones index Vulkan restarts at` when a game leaves the restart state enabled.
