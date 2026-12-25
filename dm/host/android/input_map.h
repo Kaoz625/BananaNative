@@ -95,4 +95,4 @@ int nxin_shake_feed(nxin_shake *s, const float acc_g[3], uint64_t t_ns);
 // and HAL) and cannot be set right here, so the host corrects for it
 enum { NXIN_SENSOR_WINDOW_NS = 500000000, NXIN_SENSOR_LAG_OK_NS = 20000000 };
 typedef struct { uint64_t t0; int64_t cur, prev; int have_cur, have_prev; } nxin_sensor_skew;
-int64_t nxin_sensor_skew_feed(nxin_sensor_skew *s, uint64_t now_ns, int64_t lag_ns);
+int64_t nxin_sensor_skew_feed(nxin_sensor_skew *s, uint64_t boottime_ns, int64_t lag_ns);

@@ -225,8 +225,11 @@ static void t_sensor_skew(void) {
     // a sleep after prompt reads: the window before it does not hide the new lag
     { nxin_sensor_skew k = {0}; uint64_t now = 5000 * s;
       for (int i = 0; i < 300; i++, now += 5 * ms) nxin_sensor_skew_feed(&k, now, (int64_t)(2 * ms));
-      now += 27 * 60 * s;
-      int64_t add = nxin_sensor_skew_feed(&k, now, 5 * (int64_t)s);
+      uint64_t boot = now + 27 * 60 * s;   // only BOOTTIME advances during suspend
+      int64_t sample = (int64_t)boot - 5 * (int64_t)s;
+      int64_t add = nxin_sensor_skew_feed(&k, boot, (int64_t)boot - sample);
+      int64_t host_sample = sample + ((int64_t)now - (int64_t)boot) + add;
+      CHECK(host_sample == (int64_t)now - NXIN_SENSOR_LAG_OK_NS, "first batch uses host time after suspend");
       CHECK(add == 5 * (int64_t)s - NXIN_SENSOR_LAG_OK_NS, "the first read after a sleep: %lld ns", (long long)add); }
     // a read of several samples: one shift for all, their spacing kept
     { nxin_sensor_skew k = {0}; uint64_t now = 6000 * s; int64_t t[4], add = 0;

@@ -489,16 +489,19 @@ static void *motion_thread(void *arg) {
           // A sensor event carries the time it was measured (CLOCK_BOOTTIME); off moves it onto the host clock, so events that waited for this thread keep their real
           // spacing: stamped on arrival, events read together were turning counted as none
           struct timespec bt; clock_gettime(CLOCK_BOOTTIME, &bt);
-          uint64_t now = now_ns(); int64_t off = (int64_t)now - ((int64_t)bt.tv_sec * 1000000000ll + bt.tv_nsec);
+          // BOOTTIME includes suspend. The host's MONOTONIC clock stops while asleep,
+          // so it cannot tell the lag estimator when to discard pre-sleep samples.
+          uint64_t now = now_ns(), boot = (uint64_t)bt.tv_sec * 1000000000ull + bt.tv_nsec;
+          int64_t off = (int64_t)now - (int64_t)boot;
           // The sensor's clock behind CLOCK_BOOTTIME (after deep sleep, GitHub issue #3256): the read's gyroscope samples move later by what their clock lags beyond delivery
           int64_t newest = INT64_MIN;
-          for (ssize_t i = 0; i < n; i++) if (ev[i].type == ASENSOR_TYPE_GYROSCOPE && ev[i].timestamp + off > newest) newest = ev[i].timestamp + off;
+          for (ssize_t i = 0; i < n; i++) if (ev[i].type == ASENSOR_TYPE_GYROSCOPE && ev[i].timestamp > newest) newest = ev[i].timestamp;
           if (newest != INT64_MIN) {
-              int64_t was = skew_add; skew_add = nxin_sensor_skew_feed(&skew, now, (int64_t)now - newest);
+              int64_t was = skew_add; skew_add = nxin_sensor_skew_feed(&skew, boot, (int64_t)boot - newest);
               if ((skew_add > 0) != (was > 0) && skew_logs < 20) {
                   skew_logs++;
                   if (skew_add > 0) LOG("input: phone gyroscope: its samples are stamped %.0f ms behind the host clock (the sensor's clock fell behind, as across a deep sleep): their times move %.0f ms later, their spacing kept",
-                                        (double)((int64_t)now - newest) / 1e6, (double)skew_add / 1e6);
+                                        (double)((int64_t)boot - newest) / 1e6, (double)skew_add / 1e6);
                   else LOG("input: phone gyroscope: its sensor's clock has caught up with the host clock: the samples' own times again");
               }
           }
