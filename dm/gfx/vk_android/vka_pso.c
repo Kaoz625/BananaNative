@@ -120,6 +120,9 @@ static int layout_slow(vka_shader *const sh[VKA_NSTAGE], int compute, vka_layout
             if (s->memu == 1) { k.b[k.n].binding = VKA_MEMU_REC_BINDING; k.b[k.n].desc = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; k.b[k.n].count = 1; k.b[k.n].stages = (uint16_t)stage_bit(s->e->stage); ndesc++; k.n++;
                                 k.pc |= (uint32_t)stage_bit(s->e->stage); }
         }
+        if (s->tb_mask && k.n < MAXB) {   // the elements its texel buffer views start early by (vka_spv_tbuf_skip)
+            k.b[k.n].binding = VKA_TB_SKIP_BINDING(s->e->stage); k.b[k.n].desc = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; k.b[k.n].count = 1; k.b[k.n].stages = (uint16_t)stage_bit(s->e->stage); ndesc++; k.n++;
+        }
         if (s->gs_fx > 0 && k.n < MAXB) {   // the claim words of a geometry shader that writes memory (vka_spv_gs_claim)
             k.b[k.n].binding = VKA_GS_CLAIM_BINDING; k.b[k.n].desc = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; k.b[k.n].count = 1; k.b[k.n].stages = (uint16_t)stage_bit(s->e->stage); ndesc++; k.n++;
         }
@@ -3001,7 +3004,7 @@ static VkPipeline cs_request(vka_shader *cs, const vka_layout *lay, uint64_t uma
 }
 VkPipeline vka_cs_pipeline(vka_shader *cs, const vka_layout *lay) { return cs_request(cs, lay, 0, 0, 0); }
 VkPipeline vka_cs_pipeline_frame(vka_shader *cs, const vka_layout *lay) { return cs_request(cs, lay, 0, 0, 1); }
-VkPipeline vka_cs_pipeline_img(vka_shader *cs, const vka_layout *lay, uint64_t umask, uint64_t smask) { return cs_request(cs, lay, umask, smask, 1); }
+VkPipeline vka_cs_pipeline_img(vka_shader *cs, const vka_layout *lay, uint64_t umask, uint64_t smask, int may_skip) { return cs_request(cs, lay, umask, smask, may_skip); }
 
 enum { TRIM_BATCH = 128, TRIM_AGES = 32 };
 static size_t trim_target(size_t live, int limit, const size_t *aged, unsigned min_age, unsigned *cutoff) {

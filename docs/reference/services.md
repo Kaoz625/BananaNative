@@ -168,6 +168,13 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## File system and save data
 
+### Mount roots and interrupted save swaps
+
+- **Symptom:** A game cannot write again after clearing its save, or recovery discards a pending commit after a storage error.
+- **Cause:** Recursive deletion removed the mount directory. Recovery treated failed reads as empty markers or empty staging trees.
+- **Fix:** Keep mounted roots in place and reject renames of those roots. Stop recovery on read errors so the next attempt can use the original journal and staged data.
+- **Found on:** Synthetic save mounts and injected I/O errors in the native and launcher tests.
+
 ### Directory handle allocation failure
 
 - **Symptom:** the host crashes in `h_fs_OpenDirectory` when its folder-backed directory handle allocation fails.
@@ -479,6 +486,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** Taiko no Tatsujin: Rhythm Festival (`0100BCA0135A0000`, update 7.0.0; no profile in the repository yet; JKSV dumps of cache storages 1 and 2, with the Music Pass songs in the second: its plugin keeps a use count per index and mounts the next index after unmounting the one held, `main+0x152262c`), upstream nxnative ([PR #3217](https://github.com/seedds/nxnative/pull/3217)). Not run on Android.
 
 ## Input
+
+### Phone gyroscope timestamps after sleep
+
+- **Symptom:** Motion controls stop responding after the phone wakes.
+- **Cause:** The sensor clock can lag behind the host by more than the 300 ms stale sample limit.
+- **Fix:** Estimate persistent clock lag from the newest samples in recent batches. Shift the batch together, allowing 20 ms for delivery. This works around platform clock drift.
+- **Found on:** AYN Thor in [Peanuts Native issue 3256](https://github.com/igawa6/peanuts-native/issues/3256).
 
 ### Player 1 settings wait for device enumeration
 
