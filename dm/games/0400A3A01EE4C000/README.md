@@ -145,6 +145,8 @@ The v720896 full scan found 131,505 shader keys. All [13 absent keys](shader_opt
 
 ## Found on this game
 
+- [A small block-linear target's storage is not in placed memory](../../../docs/reference/rendering.md#a-small-block-linear-targets-storage-is-not-in-placed-memory-android) (3.0.0, resolved 2026-12-25).
+
 - [NUP update omits main.npdm](../../../docs/reference/packing.md#nup-update-omits-mainnpdm) (3.0.0 preparation report, open pending confirmation).
 
 - [Final assembly restarts during Android memory pressure](../../../docs/reference/packing.md#final-assembly-restarts-during-android-memory-pressure) (3.0.0).
