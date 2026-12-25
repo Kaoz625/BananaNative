@@ -3004,7 +3004,7 @@ static VkPipeline cs_request(vka_shader *cs, const vka_layout *lay, uint64_t uma
 }
 VkPipeline vka_cs_pipeline(vka_shader *cs, const vka_layout *lay) { return cs_request(cs, lay, 0, 0, 0); }
 VkPipeline vka_cs_pipeline_frame(vka_shader *cs, const vka_layout *lay) { return cs_request(cs, lay, 0, 0, 1); }
-VkPipeline vka_cs_pipeline_img(vka_shader *cs, const vka_layout *lay, uint64_t umask, uint64_t smask) { return cs_request(cs, lay, umask, smask, 1); }
+VkPipeline vka_cs_pipeline_img(vka_shader *cs, const vka_layout *lay, uint64_t umask, uint64_t smask, int may_skip) { return cs_request(cs, lay, umask, smask, may_skip); }
 
 enum { TRIM_BATCH = 128, TRIM_AGES = 32 };
 static size_t trim_target(size_t live, int limit, const size_t *aged, unsigned min_age, unsigned *cutoff) {
