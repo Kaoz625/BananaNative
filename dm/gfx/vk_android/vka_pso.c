@@ -2251,7 +2251,7 @@ static void pw_start(void) {
         if (!g_covered) g_pair_limit = 0;
     }
     if (!g_pw_load_n) nt = 1;   // shader-only preparation has one worker
-    if (nt > VKPG_CAP_MAX) nt = VKPG_CAP_MAX;
+    if (nt > 4) nt = 4;
     heavy_load();   // the shaders earlier runs found long on this driver (build_end)
     g_pw_order = g_pw_load_n && !g_repeat_keys && VKA_ENV("DM_VK_PREWARM_ORDER", 1) != 0;
     g_pw_heavy_lanes = VKA_ENV("DM_VK_PREWARM_HEAVY_LANES", 1);
