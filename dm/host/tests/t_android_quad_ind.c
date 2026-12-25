@@ -122,6 +122,9 @@ static void check_convert_host(void) {
 static void quad_strip(void) {
     uint32_t out[24];
     CHECK(!vka_quad_strip_capacity(3) && !vka_quad_strip_capacity(UINT32_MAX));
+    uint32_t max_pairs = UINT32_MAX / 6 + 1;
+    CHECK(vka_quad_strip_capacity(2 * max_pairs + 1) == UINT32_MAX - 3);
+    CHECK(!vka_quad_strip_capacity(2 * (max_pairs + 1)));
     CHECK(vka_quad_strip_capacity(7) == 12);
     CHECK(vka_quad_strip(out, NULL, 5, 7, 0, 0) == 12);
     const uint32_t direct[] = {5,6,8, 5,8,7, 7,8,10, 7,10,9};
