@@ -2601,12 +2601,19 @@ void dm_bcat_prepare_local_gifts(module_t *m) {
 }
 #endif
 
-#if PLAT_ANDROID
+#if PLAT_ANDROID || defined(DM_TEST_DUO_ROM)
 // Resolve the game's actual RomFS mount (the SDK lets the game choose its name).
 // Opening through the same file service preserves overlays and compressed containers.
 size_t dm_duo_rom(const char *path, uint64_t offset, void *out, size_t count) {
     char dir[1024], guest[4200] = "";
     const char *root = envdir("DM_ROMFS", "romfs", dir, sizeof dir);
+    // Multi-program editions can mount their base game's assets separately.
+    // Only match a configured, currently mounted read-only program directory.
+    if (path && !strncmp(path, "program0:/", 10)) {
+        root = getenv("DM_ROMFS_PROGRAM_0");
+        if (!root || !*root) return 0;
+        path += 10;
+    }
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < g_nmnt; ++i) {
         mount_t *m = &g_mnt[i];

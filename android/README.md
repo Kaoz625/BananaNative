@@ -210,6 +210,8 @@ An imported native module targets a specific game build. For related editions, s
 
 An enabled companion opens the other built-in panel automatically. Explicit `DM_SECOND_SCREEN=2` also permits an external display. The secondary activity forwards a Surface and panel touches over the existing binding, keeping controller focus and game audio on the original screen. The game process serializes sampling, asset decoding, actions and drawing on a dedicated worker and tears down the instance when the surface goes away. The renderer uses Android text, a subset of Switch texture formats and the package’s default message language. Single-screen layouts, guest calls and manifest memory writes are unsupported.
 
+For multi-program editions, `host.rom` accepts `program0:/` to read the original program’s mounted RomFS. The call returns zero until that read-only mount exists. Unprefixed paths use the active program.
+
 #### Portable panels
 
 Switch 2 companion packages, build instructions and game-specific readers live in [BananaNative-Companions](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions). Import the resulting `.dsmod.zip` from the game's settings. A native package runs code on the phone and must match the game build. Only install packages you trust.
