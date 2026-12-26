@@ -1716,4 +1716,11 @@
     <string name="home_pipeline_empty">لا توجد بيانات بعد. العب مع تفعيل تعلّم مسارات الرسم ثم حاول مرة أخرى.</string>
     <string name="home_pipeline_error">تعذّر تصدير المسارات.</string>
     <string name="home_pipeline_saved">تم حفظ القائمة.</string>
+    <string name="duo_title">المرافقون</string>
+    <string name="duo_note">استخدم الشاشة الثانية. استورد الملف الأصلي Eden Duo .dsmod.zip (%1$s). تعمل الوحدات الأصلية بأذونات التطبيق ويمكنها تعديل ذاكرة اللعبة. تُطبّق التغييرات عند التشغيل التالي.</string>
+    <string name="duo_install">استيراد ZIP</string>
+    <string name="duo_error">تحقق من اللعبة وإصدار المرافق.</string>
+    <string name="duo_build">إصدار اللعبة هذا غير مدعوم.</string>
+    <string name="duo_installed">تم تثبيت المرافق</string>
+    <string name="duo_failed">تعذر بدء المرافق. راجع سجل اللعبة.</string>
 </resources>

@@ -2600,3 +2600,36 @@ void dm_bcat_prepare_local_gifts(module_t *m) {
     LOG("BCAT: local Mystery Gift is available");
 }
 #endif
+
+#if PLAT_ANDROID
+// Resolve the game's actual RomFS mount (the SDK lets the game choose its name).
+// Opening through the same file service preserves overlays and compressed containers.
+size_t dm_duo_rom(const char *path, uint64_t offset, void *out, size_t count) {
+    char dir[1024], guest[4200] = "";
+    const char *root = envdir("DM_ROMFS", "romfs", dir, sizeof dir);
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_nmnt; ++i) {
+        mount_t *m = &g_mnt[i];
+        if (m->ro && !m->released && !strcmp(m->dir, root)) {
+            snprintf(guest, sizeof guest, "%s:/", m->name);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    if (!path) return !!*guest;
+    if (!strncmp(path, "romfs:", 6)) path += 6;
+    while (*path == '/') ++path;
+    if (!*guest || !*path || strpbrk(path, ":\\") || strstr(path, "..") || strlen(path) > 4096 || count > (64u << 20)) return 0;
+    strlcat(guest, path, sizeof guest);
+    uint64_t h;
+    if (h_fs_OpenFile(&h, guest, MODE_READ)) return 0;
+    int64_t size;
+    size_t got = 0;
+    if (!h_fs_GetFileSize(&size, h) && size >= 0) {
+        if (!out) got = size;
+        else if (offset < size && h_fs_ReadFile(&got, h, offset, out, count)) got = 0;
+    }
+    h_fs_CloseFile(h);
+    return got;
+}
+#endif

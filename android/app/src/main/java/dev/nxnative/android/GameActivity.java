@@ -98,8 +98,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Display display = getDisplay();
             if (motionDisplays != null && display != null && display.getDisplayId() == id) syncMotionRotation(display);
         }
-        @Override public void onDisplayAdded(int id) { syncDisplay(); }
-        @Override public void onDisplayRemoved(int id) { syncDisplay(); }
+        @Override public void onDisplayAdded(int id) { syncDisplay(); if (started && onScreen) updateSecondScreen(); }
+        @Override public void onDisplayRemoved(int id) {
+            syncDisplay();
+            SecondScreenActivity.removed(id);
+            if (started && onScreen) updateSecondScreen();
+        }
     };
     private PadMotion padMotion;   // a gamepad's own gyroscope and accelerometer as its player's six-axis sensor (PadMotion), the phone's own sensors stay the host's
     private volatile Rumble rumble;   // the game's vibration on the controller's or the phone's vibrator
@@ -1843,6 +1847,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
     private void hostSetup() {
+        if (secondScreenMode != SecondScreenPolicy.ANY && DuoUi.enabled(this, titleId()))
+            secondScreenMode = SecondScreenPolicy.BUILT_IN;
         if (lsfgFollow == null) lsfgFollow = Lsfg.follow(this, ui, titleId());   // the screen's refresh set higher or lower while the game runs: frame generation's choices follow
         updateSecondScreen();
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);

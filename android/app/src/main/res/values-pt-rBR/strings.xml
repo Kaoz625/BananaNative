@@ -1683,4 +1683,11 @@
     <string name="home_pipeline_empty">Nenhum dado. Jogue com o aprendizado de pipelines ativado e tente de novo.</string>
     <string name="home_pipeline_error">Falha ao exportar pipelines.</string>
     <string name="home_pipeline_saved">Lista salva.</string>
+    <string name="duo_title">Complementos</string>
+    <string name="duo_note">Use a segunda tela. Importe o arquivo original Eden Duo .dsmod.zip (%1$s). Os módulos nativos têm as permissões do app e podem alterar a memória do jogo. As mudanças valem na próxima inicialização.</string>
+    <string name="duo_install">Importar ZIP</string>
+    <string name="duo_error">Confira o jogo e a versão do complemento.</string>
+    <string name="duo_build">Esta versão do jogo não é compatível.</string>
+    <string name="duo_installed">Complemento instalado</string>
+    <string name="duo_failed">Falha ao iniciar o complemento. Veja o registro do jogo.</string>
 </resources>

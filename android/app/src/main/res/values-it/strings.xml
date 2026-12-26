@@ -1683,4 +1683,11 @@
     <string name="home_pipeline_empty">Nessun dato. Gioca con l’apprendimento delle pipeline attivo e riprova.</string>
     <string name="home_pipeline_error">Impossibile esportare le pipeline.</string>
     <string name="home_pipeline_saved">Elenco salvato.</string>
+    <string name="duo_title">Companion</string>
+    <string name="duo_note">Usa il secondo schermo. Importa il file originale Eden Duo .dsmod.zip (%1$s). I moduli nativi hanno i permessi dell’app e possono modificare la memoria del gioco. Le modifiche si applicano al prossimo avvio.</string>
+    <string name="duo_install">Importa ZIP</string>
+    <string name="duo_error">Controlla il gioco e la versione del companion.</string>
+    <string name="duo_build">Questa versione del gioco non è supportata.</string>
+    <string name="duo_installed">Companion installato</string>
+    <string name="duo_failed">Avvio del companion non riuscito. Consulta il registro del gioco.</string>
 </resources>

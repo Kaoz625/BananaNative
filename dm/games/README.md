@@ -535,6 +535,10 @@ One row per profile; the notes are each profile's `README.md`.
 
 `online_hosts` supplies the profile's comma-separated host list for the in-host online stand-in. Prepare copies the profile's `online_http.tsv` to the pack and the launcher activates both together. `bcat_seed <RomFS path>=<directory/file>` copies a delivery-cache file from the game's own RomFS into the pack. At launch it fills missing files in the local delivery cache under its existing lock. Imported files take precedence.
 
+## Second-screen companions
+
+An optional `companion.tsv` supplies one tab-separated row with the base title ID, companion version, SHA-256 of the entire upstream ZIP and comma-separated uppercase main build IDs (32 hex digits). This authorizes native code. Review the release, its required capabilities and its exact builds before changing a pin. See [Android companions](../../android/README.md#eden-duo-companions).
+
 ## Mod conversions
 
 Optional `mod_ports/*.tsv` files describe [data conversions](../../docs/reference/packing.md#a-mod-targets-another-game-build). Use `match` paths and optional `crc` rows to identify one mod, `build` for the target main ID and `native` for a main ID that accepts the input unchanged. The launcher bundles recipes only for selected profiles. See `ModPort.java` for the file, archive, texture and text operations.

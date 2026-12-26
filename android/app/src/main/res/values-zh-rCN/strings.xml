@@ -1661,4 +1661,11 @@
     <string name="home_pipeline_empty">尚无记录。请开启管线学习并运行游戏后重试。</string>
     <string name="home_pipeline_error">无法导出管线。</string>
     <string name="home_pipeline_saved">已保存管线列表。</string>
+    <string name="duo_title">伴侣</string>
+    <string name="duo_note">使用第二块屏幕。请导入原版 Eden Duo .dsmod.zip (%1$s) 文件。原生模块拥有应用权限，能修改游戏内存。更改将在下次启动时生效。</string>
+    <string name="duo_install">导入 ZIP</string>
+    <string name="duo_error">请检查游戏和伴侣版本。</string>
+    <string name="duo_build">不支持此游戏版本。</string>
+    <string name="duo_installed">伴侣已安装</string>
+    <string name="duo_failed">伴侣启动失败。请查看游戏日志。</string>
 </resources>

@@ -1672,4 +1672,11 @@
     <string name="home_pipeline_empty">Noch keine Aufzeichnung. Spiele mit aktiviertem Pipeline-Lernen und versuche es erneut.</string>
     <string name="home_pipeline_error">Pipelines konnten nicht exportiert werden.</string>
     <string name="home_pipeline_saved">Pipeline-Liste gespeichert.</string>
+    <string name="duo_title">Begleiter</string>
+    <string name="duo_note">Auf dem zweiten Bildschirm anzeigen. Originaldatei Eden Duo .dsmod.zip (%1$s) importieren. Native Module haben die Rechte der App und können den Spielspeicher ändern. Änderungen gelten ab dem nächsten Start.</string>
+    <string name="duo_install">ZIP importieren</string>
+    <string name="duo_error">Datei nicht verwendbar. Spiel und Begleiterversion prüfen.</string>
+    <string name="duo_build">Dieser Spielbuild wird nicht unterstützt.</string>
+    <string name="duo_installed">Begleiter installiert</string>
+    <string name="duo_failed">Start fehlgeschlagen. Spielprotokoll prüfen.</string>
 </resources>

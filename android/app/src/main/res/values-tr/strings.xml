@@ -1672,4 +1672,11 @@
     <string name="home_pipeline_empty">Henüz kayıt yok. İşlem hattı öğrenmesi açıkken oyna ve yeniden dene.</string>
     <string name="home_pipeline_error">İşlem hatları dışa aktarılamadı.</string>
     <string name="home_pipeline_saved">Liste kaydedildi.</string>
+    <string name="duo_title">Yardımcılar</string>
+    <string name="duo_note">İkinci ekranı kullanın. Özgün Eden Duo .dsmod.zip (%1$s) dosyasını içe aktarın. Yerel modüller uygulamanın izinlerine sahiptir ve oyun belleğini değiştirebilir. Değişiklikler sonraki açılışta uygulanır.</string>
+    <string name="duo_install">ZIP’i içe aktar</string>
+    <string name="duo_error">Oyunu ve yardımcı sürümünü kontrol edin.</string>
+    <string name="duo_build">Bu oyun sürümü desteklenmiyor.</string>
+    <string name="duo_installed">Yardımcı yüklendi</string>
+    <string name="duo_failed">Yardımcı başlatılamadı. Oyun günlüğünü kontrol edin.</string>
 </resources>

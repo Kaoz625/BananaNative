@@ -1776,4 +1776,11 @@
     <string name="home_pipeline_empty">No recorded draws yet. Play this game with pipeline learning enabled, then try again.</string>
     <string name="home_pipeline_error">Could not export pipelines.</string>
     <string name="home_pipeline_saved">Pipeline list saved.</string>
+    <string name="duo_title">Companions</string>
+    <string name="duo_note">Use the second screen for an Eden Duo companion. Import the original %1$s .dsmod.zip. Native modules run with this app’s permissions and can change game memory. Changes take effect next launch.</string>
+    <string name="duo_install">Import ZIP</string>
+    <string name="duo_error">Could not use that file. Check the game and the supported companion release.</string>
+    <string name="duo_build">The companion does not support this game build.</string>
+    <string name="duo_installed">Companion installed</string>
+    <string name="duo_failed">The companion could not start. Check the game log.</string>
 </resources>

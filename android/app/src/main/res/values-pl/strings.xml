@@ -1694,4 +1694,11 @@
     <string name="home_pipeline_empty">Brak danych. Zagraj z włączonym uczeniem potoków i spróbuj ponownie.</string>
     <string name="home_pipeline_error">Nie udało się wyeksportować potoków.</string>
     <string name="home_pipeline_saved">Zapisano listę.</string>
+    <string name="duo_title">Dodatki na drugi ekran</string>
+    <string name="duo_note">Użyj drugiego ekranu. Zaimportuj oryginalny plik Eden Duo .dsmod.zip (%1$s). Moduły natywne mają uprawnienia aplikacji i mogą zmieniać pamięć gry. Zmiany zaczną obowiązywać przy następnym uruchomieniu.</string>
+    <string name="duo_install">Importuj ZIP</string>
+    <string name="duo_error">Sprawdź grę i wersję dodatku.</string>
+    <string name="duo_build">Ta wersja gry nie jest obsługiwana.</string>
+    <string name="duo_installed">Zainstalowano dodatek</string>
+    <string name="duo_failed">Nie udało się uruchomić dodatku. Sprawdź dziennik gry.</string>
 </resources>

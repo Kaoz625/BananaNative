@@ -2848,6 +2848,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == DuoUi.PICK) {
+            if (result == RESULT_OK && data != null) DuoUi.result(this, settingsGame, this::gameSettingsAgain, data.getData());
+            return;
+        }
         if (request == SAVE_PIPELINES) {
             String id = pipelineGame;
             pipelineGame = null;

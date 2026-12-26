@@ -55,6 +55,15 @@ Every game has a **Cheats** row: import a cheat file for it. A game with cheats 
 - **What to expect:** some events start, not all (the game checks more than we answer). It shows only on the game's page, not in the in-game panel. Applies at the next start.
 - **Default:** off.
 
+### Companions
+
+On a dual-screen handheld, select the game, then open **Options → Game → More → Companions → Import ZIP**. Pick the original [Eden Duo companion](https://github.com/igawa6/eden-duo-companions) for your game. Read the native code warning before importing. The companion starts on the second built-in display the next time you play. Return to this menu to turn it off or remove it.
+
+- [Mario Kart 8 Deluxe companion 1.0.3](https://github.com/igawa6/eden-duo-companions/releases/tag/mario-kart-8-deluxe-1.0.3) supports game builds 4.0.0 and 4.0.1. Tap the map to switch to the horn. Hold the map to change the theme.
+- [Link’s Awakening companion 1.0.1](https://github.com/igawa6/eden-duo-companions/releases/tag/links-awakening-1.0.1) is experimental. The map and inventory reader still need device testing. Equipping gear and changing map pins are unavailable.
+
+These are the only accepted releases. Leave the ZIP intact. The game still runs without a second display.
+
 ### Mods (experimental)
 - **What it does:** imports a mod (a .zip of replacement files) and lays it over the game's data at the start. See [Mods](Mods).
 - **Default:** none installed.
