@@ -188,6 +188,10 @@ static int layout_slow(vka_shader *const sh[VKA_NSTAGE], int compute, vka_layout
 static uint64_t g_pc_lib;   // the library this run's cache file is stamped with (0: none known; no stamp written)
 static vka_pck_stamp g_pck;   // the shaders the file was read with that this library has the same, and the stale estimate (the stamp's; written again with this run's)
 static uint64_t pck_hash_of(void *ctx, uint64_t key) { (void)ctx; return vka_shader_content(key); }
+// Submissions and ray queries can precede the first pipeline's pc_open barrier. Until the
+// opener publishes the cache and its bookkeeping, these callers must not read either.
+static _Atomic int g_pc_ready;
+static int pc_ready(void) { return atomic_load_explicit(&g_pc_ready, memory_order_acquire); }
 static VkPipelineCache g_pc; static char g_pc_path[1024], g_pw_path[1100], g_pw_dir[1100]; static uint64_t g_made, g_saved_at, g_save_ns; static double g_create_ms;
 static vka_pcf_disk g_pc_disk = {.path = g_pc_path};   // the cache file and stamp on disk (vka_pcfile.h; protected by g_save_mu after pc_open_once)
 // DM_VK_PCACHE_SKIP_UNCHANGED (restart; default 1): a save whose blob is the file already on disk (vkpg_pcache_unchanged) is not written. 0: every
@@ -197,7 +201,7 @@ static int pc_skip_on(void) { return VKA_ENV("DM_VK_PCACHE_SKIP_UNCHANGED", 1) !
 // Use the game's pipeline cache for the ray-query kernels too. As with ordinary
 // compute pipelines, hold the stats lock only while publishing the counters.
 VkResult vka_rt_compile(const VkComputePipelineCreateInfo *info, VkPipeline *out) {
-    VkResult r = vk.vkCreateComputePipelines(V.dev, g_pc, 1, info, NULL, out);
+    VkResult r = vk.vkCreateComputePipelines(V.dev, pc_ready() ? g_pc : VK_NULL_HANDLE, 1, info, NULL, out);
     if (!r) {
         pthread_mutex_lock(&g_mu);
         g_made++;
@@ -309,6 +313,7 @@ static void pc_open_once(void) {
     pw_load(!r && n && same_library);
     pthread_t th;
     if (!pthread_create(&th, NULL, saver_main, NULL)) { pthread_detach(th); g_sv_up = 1; }
+    atomic_store_explicit(&g_pc_ready, 1, memory_order_release);
     pw_start();
 }
 static void pc_open(void) { static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, pc_open_once); }   // (the prewarm threads it starts call it too: they wait for it)
@@ -534,7 +539,7 @@ static void *saver_main(void *a) {
 // caller's thread. force 2 (a pipeline that took over 1 s): due DM_VK_PCACHE_SAVE_SLOW_S (default 3) after the last save, on the saver thread; when requested during the
 // debounce window, the saver thread waits for the remainder of the window and then saves instead of dropping the request
 void vka_pso_save(int force) {
-    if (!g_pc) return;
+    if (!pc_ready() || !g_pc) return;
     uint64_t t = now_ns();
     if (force != 1) {
         if (!atomic_load_explicit(&g_rank_dirty, memory_order_relaxed) && __atomic_load_n(&g_made, __ATOMIC_RELAXED) == __atomic_load_n(&g_saved_at, __ATOMIC_RELAXED)) return;
@@ -3192,6 +3197,7 @@ static void trim_libraries(int limit, uint64_t epoch) {
 }
 
 void vka_pso_trim(void) {
+    if (!pc_ready()) return;
     static uint64_t previous;
     uint64_t frame = V.qcom_old ? vka_exec_frame() : vka_frame();
     static uint64_t checked, keys, last_growth;
