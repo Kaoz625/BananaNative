@@ -152,6 +152,24 @@ class IdrkRanges(unittest.TestCase):
             self.assertEqual([len(c.args[0]) for c in batches.call_args_list], [1] * len(jobs))
             self.assertEqual(got[1:-1], [ss.scan_file(j) for j in jobs[1:-1]])
 
+    def test_read_error_discards_partial_ranges_and_keeps_other_files(self):
+        read = ArchiveReader.read
+        for error in (OSError, ss.nup.Error):
+            def fail_late(reader, offset, size):
+                if offset >= self.at[9]: raise error('archive read failed')
+                return read(reader, offset, size)
+            with self.subTest(error=error), mock.patch.object(ArchiveReader, 'read', fail_late):
+                self.assertEqual(self.jobs(700), self.files)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    results = ss.scan_batch(self.files)
+                self.assertEqual(results[1][3][0], 'unreadable')
+                self.assertIn('archive read failed', results[1][3][1])
+                self.assertEqual(results[2][3], {})
+
+    def test_file_missing_at_planning_stays_a_scan_job(self):
+        self.file.unlink()
+        self.assertEqual(self.jobs(700), self.files)
+
     def test_small_other_and_damaged_files_stay_whole(self):
         self.assertEqual(self.jobs(1 << 20), self.files)
         self.other.write_bytes(bytes(5000)); self.assertEqual(self.jobs(1)[0], self.files[0])

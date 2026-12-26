@@ -1157,15 +1157,17 @@ def idrk_jobs(files):
     out = []
     for f in files:
         jobs = []
-        if os.path.getsize(f[0]) > 2 * IDRK_PART:
-            with archive_reader(f[0]) if not sequential_archive(f[0]) else nullcontext(b'') as d:
-                if d[:8] in (IDRK, PDRK):
-                    try:
+        try:
+            if os.path.getsize(f[0]) > 2 * IDRK_PART and not sequential_archive(f[0]):
+                with archive_reader(f[0]) as d:
+                    if d[:8] in (IDRK, PDRK):
                         lo = 0
                         for a, b, _, _ in idrk_entries(d):
                             if b - lo >= IDRK_PART: jobs.append((*f, ('IDRK', lo, b))); lo = b
                         if lo < len(d): jobs.append((*f, ('IDRK', lo, len(d))))
-                    except (SystemExit, struct.error): jobs = []
+        except (OSError, ValueError, struct.error, SystemExit):
+            # Planning is optional. Discard even complete ranges so scan_file can report the whole file once.
+            jobs = []
         out += jobs or [f]
     return out
 
