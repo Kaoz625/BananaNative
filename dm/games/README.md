@@ -78,6 +78,8 @@ One row per profile; the notes are each profile's `README.md`.
 | [BALL x PIT](010086A022444000/README.md) | `010086A022444000` | 1.293 | 20.5.19 | Unity 6000.0.62f1 IL2CPP | NVN |
 | [Balatro](0100CD801CE5E000/README.md) | `0100CD801CE5E000` | 1.1.3 | 18.3.2 | LÖVE 11.4 (love-nx, LuaJIT, SDL) | OpenGL |
 | [Bastion](010038600B27E000/README.md) | `010038600B27E000` | 1.0.0 (base) | 5.4.0 | Supergiant Games' engine on MonoGame 3.0 | NVN |
+| [Batman: Arkham Asylum](0100E870163CA000/README.md) | `0100E870163CA000` | 1.0.0 (provisional) | 14.3.0 | Unreal Engine 3 | NVN |
+| [Batman: Arkham City](01003F00163CE000/README.md) | `01003F00163CE000` | 1.0.1 (provisional) | 14.3.0 | Unreal Engine 3 | NVN |
 | [Batman: Arkham Knight](0100ACD0163D0000/README.md) | `0100ACD0163D0000` | 1.0.5 | 14.3.0 | Unreal Engine 3 (Rocksteady), Wwise | NVN |
 | [Battle Brothers](0100C5000F294000/README.md) | `0100C5000F294000` | 1.14.0 | 13.3.2 | Overhype Studios' engine (Squirrel 3, NoesisGUI) | NVN |
 | [Bayonetta](010076F0049A2000/README.md) | `010076F0049A2000` | 1.1 | 3.6.0 | PlatinumGames' engine (Wii U form) | NVN |
@@ -287,6 +289,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [South Park: The Stick of Truth](010095300B6A4000/README.md) | `010095300B6A4000` | 1.01 | 4.5.0 | Obsidian's Onyx engine, Bink | NVN |
 | [Space Marshals 2](0100BDA014578000/README.md) | `0100BDA014578000` | 1.0.0 (provisional) | 12.3.3 | Pixelbite's BITE engine | OpenGL |
 | [Space Marshals 3](0100FC10159EC000/README.md) | `0100FC10159EC000` | 1.0.0 (provisional) | 13.3.5 | Pixelbite's BITE engine | Vulkan |
+| [Spiritfarer](0100BD400DC52000/README.md) | `0100BD400DC52000` | 1.14 (provisional) | 13 | Unity IL2CPP | NVN |
 | [Splatoon Raiders](0400380020056000/README.md) | `0400380020056000` | v65536 (Switch 2) | 21.4.4 (Ounce) | Nintendo EPD (sead / agl / gsys) | NVN2 |
 | [SpongeBob SquarePants: Titans of the Tide](0100A0902789A000/README.md) | `0100A0902789A000` | 1.4.0 (base) | 20.5.6 | Unreal Engine 4, IoStore | NVN |
 | [SPY×ANYA: Operation Memories](010089B01AB44000/README.md) | `010089B01AB44000` | 1.0.1 | 14.3.1 | Unity 2020.3.43f1 IL2CPP, CRIWARE, FMOD | NVN |
@@ -358,6 +361,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Viewfinder](0100F9D023176000/README.md) | `0100F9D023176000` | 1.0.0 (base) | 19.3.9 | Unity 2022.3.61f1 IL2CPP, FMOD | NVN |
 | [WarioWare: Get It Together!](0100563010E0C000/README.md) | `0100563010E0C000` | 1.0.0 | 10.4.1 | NintendoWare Bezel Engine 1.50 | NVN
 | [Well Dweller](0100217023F6C000/README.md) | `0100217023F6C000` | 1.0.0 | 22.2.0 | GameMaker Studio 2 (its runner) | OpenGL |
+| [Woodo](01001B90277BE000/README.md) | `01001B90277BE000` | 1.1 (provisional) | 20.5.28 | Unity IL2CPP | NVN |
 | [Wreckfest](0100DC0012E48000/README.md) | `0100DC0012E48000` | 1.0.2 (provisional) | 12.3.9 | Bugbear's ROMU engine, Wwise | NVN |
 | [Xenoblade Chronicles X: Definitive Edition](0100453019AA8000/README.md) | `0100453019AA8000` | 1.0.1, 1.0.2 | 19.3.2 | Monolith's engine | NVN |
 | [Xenoblade Chronicles: Definitive Edition](0100FF500E34A000/README.md) | `0100FF500E34A000` | 1.1.2 | 9.3.1 | Monolith's engine | NVN |
