@@ -212,10 +212,15 @@ An enabled companion opens the other built-in panel automatically. Explicit `DM_
 
 #### Portable panels
 
-From the repository root, build a standalone Mario Kart World panel or use a related Switch 1 archive to order the counters for Wonder.
+For the [Mario Kart World 1.9.0 race board](../dm/games/0400C3F00006E000/README.md#second-screen), run the following command from the repository root with the Android NDK directory in `ANDROID_NDK_HOME`. The NDK builds the profile’s ARM64 module from source, including the repository’s Zstandard decompressor and NVN texture addressing. The package contains native code. Artwork comes from the mounted game at runtime.
 
 ```sh
-python3 scripts/make_companion.py 0400C3F00006E000
+python3 scripts/make_companion.py 0400C3F00006E000 --ndk "$ANDROID_NDK_HOME"
+```
+
+Omit `--ndk` for the older data-only panel that displays regions of the game surface. To use a related Switch 1 archive to order the counters for Wonder, run
+
+```sh
 python3 scripts/make_companion.py 040015100B514001 --source wonder.dsmod.zip
 ```
 

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Build a portable second-screen panel from a game profile. No game files needed."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
+import subprocess
+import tempfile
 import zipfile
 
 GAMES = Path(__file__).resolve().parents[1] / "dm/games"
@@ -133,33 +137,68 @@ def panel(spec, source):
     return dict(canvas_w=1240, canvas_h=1080, background="#101723", actions=actions, pages=pages)
 
 
-def build(title, out, source=None):
+def native_panel(profile, ndk):
+    """Compile the checked-in profile reader with the Android NDK."""
+    plan = runpy.run_path(str(profile / "companion.py"))
+    compilers = list(ndk.glob("toolchains/llvm/prebuilt/*/bin/aarch64-linux-android31-clang"))
+    if len(compilers) != 1:
+        raise ValueError("Expected an Android NDK with one ARM64 clang toolchain")
+    with tempfile.TemporaryDirectory() as work:
+        lib = Path(work) / "reader.so"
+        zstd = GAMES.parent / "third_party/zstd/zstddeclib.c"
+        obj = Path(work) / "zstd.o"
+        subprocess.run([compilers[0], "-c", "-O2", "-fPIC", "-fvisibility=hidden",
+                        zstd, "-o", obj], check=True)
+        texture = Path(work) / "texture.o"
+        subprocess.run([compilers[0], "-c", "-O2", "-fPIC", "-fvisibility=hidden", "-ffunction-sections",
+                        GAMES.parent / "gfx/tex/nvn_deswizzle.c", "-o", texture], check=True)
+        subprocess.run([compilers[0], "-shared", "-fPIC", "-O2", "-Wall", "-Werror",
+                        "-Wl,-z,max-page-size=16384", "-I", GAMES.parent / "host/android", "-Wl,--gc-sections",
+                        profile / plan["SOURCE"], obj, texture, "-lm", "-lEGL", "-lGLESv3",
+                        "-o", lib], check=True)
+        return plan["panel"](), plan["BUILD"], lib.read_bytes()
+
+
+def build(title, out, source=None, ndk=None):
     if not re.fullmatch("[0-9A-F]{16}", title):
         raise ValueError("Expected a title ID")
     profile = GAMES / title
     spec = json.loads((profile / "panel.json").read_text())
-    if source and not (spec.get("fields") or spec.get("reuse")):
-        raise ValueError("No source bindings for this edition. Omit --source to build the standalone panel.")
-    original = read_source(source, spec.get("source")) if source else None
     base = dict(format=1, title_id=title, name=spec["name"], version="1.0.0")
-    manifest = dict(base, **panel(spec, original))
+    if ndk:
+        if source:
+            raise ValueError("A native panel uses its own profile")
+        layout, build_id, binary = native_panel(profile, ndk)
+        path = f"modules/android-arm64-v8a/{title}.so"
+        library = dict(path=path, sha256=hashlib.sha256(binary).hexdigest())
+        module = dict(abi=1, build_ids=[build_id[:16]], libraries={"android-arm64-v8a": library})
+        base.update(version="1.1.0", module=module, requires_module=True)
+    else:
+        if source and not (spec.get("fields") or spec.get("reuse")):
+            raise ValueError("No source bindings for this edition. Omit --source to build the standalone panel.")
+        original = read_source(source, spec.get("source")) if source else None
+        layout = panel(spec, original)
     with zipfile.ZipFile(out, "x", zipfile.ZIP_DEFLATED) as z:
         z.writestr("package.json", json.dumps(dict(base, type="dual-screen-mod")))
-        z.writestr("dualscreen/manifest.json", json.dumps(manifest))
+        z.writestr("dualscreen/manifest.json", json.dumps(dict(base, **layout)))
+        if ndk:
+            z.writestr("dualscreen/" + path, binary)
+            z.write(GAMES.parent / "third_party/zstd/LICENSE", "LICENSE-zstd.txt")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("title", help="Target title ID")
     parser.add_argument("--source", type=Path, help="Optional companion from the related edition")
+    parser.add_argument("--ndk", type=Path, help="Build the native companion using this Android NDK directory")
     parser.add_argument("--out", type=Path, help="Destination .dsmod.zip")
     args = parser.parse_args()
     out = args.out or Path(args.title + ".dsmod.zip")
     try:
         if out.exists():
             raise ValueError(f"Destination already exists: {out}")
-        build(args.title, out, args.source)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, zipfile.BadZipFile) as e:
+        build(args.title, out, args.source, args.ndk)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as e:
         parser.error(str(e))
     print(out)
 

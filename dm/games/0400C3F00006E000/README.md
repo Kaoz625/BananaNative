@@ -437,7 +437,11 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 
 ## Second screen
 
-Current. On 1.9.0, Mario Bros. Circuit showed the track, live markers, position, items, coins and lap in single-player races on both the system driver and Turnip. Checked the full picture toggle and held rear view. The layout assumes the single-player HUD. See [portable panels](../../../android/README.md#portable-panels).
+Current. The [native race board](../../../android/README.md#portable-panels) targets the 1.9.0 main build only. In single-player Grand Prix, slot zero is the player. The game loads the race singleton at main + 0x37e24d0. Its group list leads to the count at +0xc0 (0x9eefd0). The component lookup at 0xe2c690 uses the table at +0x1d8, then +8 and a slot index. Reads at 0x1ec2f4 and 0xa808dc use the X/Z coordinates at +0x9c and +0xa4 and zero-based rank at +0xdc. The starting order stays fixed through overtakes in the separate player records at main + 0x37e4f70, +0xf8, +8. The reader accepts a full permutation of 24 ranks and discards samples taken across an update.
+
+The loading background and logo come from the mounted NowLoading and DemoTitleLogo layouts. The map chooses a nearby Race course from the preload positions in the general parameter archive, transforms the world coordinates through the stage and minimap camera and reads the corresponding layout texture. Use the [Switch 2 GOB order](../../../dm/gfx/tex/nvn_deswizzle.h) for both the BC1 background and ASTC maps. The ASTC decode uses a private GLES context on the panel worker. The board traces the leader if the map is missing or a kart leaves its bounds.
+
+Device coverage is Mario Bros. Circuit. Open issues include connecting routes or variants with nearby starts, driver names, other modes and later game builds. The earlier portable panel uses HUD crops and controller buttons.
 
 ## Found on this game
 

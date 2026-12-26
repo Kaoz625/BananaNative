@@ -61,6 +61,7 @@ On a dual-screen handheld, select the game, then open **Options → Game → Mor
 
 For Switch 2, import a ZIP built for that edition. Portable panels magnify parts of the live game picture. Tap a tile or the top-right button to switch views. Drag in Focus to pan. Buttons send controller input, so they also affect the main screen. If a menu hides the HUD, use Full View until play resumes.
 
+- **Mario Kart World 1.9.0** with the native race board 1.1.0 supports 24-kart single-player races. Tap **Standings** for the full field or **Race map** to return. Your kart is yellow and the leader is red. The map can use a trace of the leader’s path when the circuit is unknown. Kart numbers identify racers for the duration of a race.
 - [Mario Kart 8 Deluxe companion 1.0.3](https://github.com/igawa6/eden-duo-companions/releases/tag/mario-kart-8-deluxe-1.0.3) supports game builds 4.0.0 and 4.0.1. Tap the map to switch to the horn. Hold the map to change the theme.
 - [Link’s Awakening companion 1.0.1](https://github.com/igawa6/eden-duo-companions/releases/tag/links-awakening-1.0.1) is experimental. The map and inventory reader still need device testing. Equipping gear and changing map pins are unavailable.
 

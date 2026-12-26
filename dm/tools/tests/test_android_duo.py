@@ -52,6 +52,24 @@ class Companions(unittest.TestCase):
                             x, y, right, bottom = widget["src_rect"]
                             self.assertTrue(0 <= x < right <= 1 and 0 <= y < bottom <= 1)
 
+    @unittest.skipUnless(shutil.which('cc'), 'C compiler required')
+    def test_native_panels(self):
+        for profile in (ROOT / 'dm/games').glob('*/companion.py'):
+            plan = runpy.run_path(str(profile))
+            self.assertIn(plan['BUILD'].lower(), (profile.parent / 'game.tsv').read_text())
+            layout = plan['panel']()
+            self.assertEqual({a['kind'] for a in layout['actions'].values()}, {'page'})
+            for page in layout['pages']:
+                for widget in page['widgets']:
+                    self.assertNotEqual(widget['type'], 'game_view')
+                    if 'on_tap' in widget:
+                        self.assertIn(widget['on_tap'], layout['actions'])
+            with tempfile.TemporaryDirectory() as work:
+                exe = Path(work) / 'reader'
+                subprocess.run(['cc', '-std=gnu11', '-Wall', '-Werror', '-I', ROOT / 'dm/host/android',
+                                profile.parent / ('test_' + plan['SOURCE']), '-lm', '-o', exe], check=True)
+                subprocess.run([exe], check=True)
+
     def test_source(self):
         with tempfile.TemporaryDirectory() as work:
             src = Path(work) / "source.zip"
