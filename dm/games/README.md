@@ -75,7 +75,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Atelier Sophie: The Alchemist of the Mysterious Book DX](0100D8701421C000/README.md) | `0100D8701421C000` | 1.0.3 (provisional) | 10.6.0 | Gust's engine on Koei Tecmo's KTGL | NVN |
 | [Baba Is You](01002CD00A51C000/README.md) | `01002CD00A51C000` | 1.0.12 | 19.3.3 | Multimedia Fusion 2 game on MP2 Games' runtime (Lua) | NVN |
 | [Back to the Dawn](040055202608A000/README.md) | `040055202608A000` | V2.0.0.33-RC (provisional) | 20.5.21 (Ounce) | Unity 6000.0.61f1 IL2CPP, FMOD | NVN2 |
-| [BALL x PIT](010086A022444000/README.md) | `010086A022444000` | 1.293 | 20.5.19 | Unity 6000.0.62f1 IL2CPP | NVN |
+| [BALL x PIT](010086A022444000/README.md) | `010086A022444000` | 1.293, 1.308 (provisional) | 20.5.19 | Unity 6000.0.62f1 IL2CPP | NVN |
 | [Balatro](0100CD801CE5E000/README.md) | `0100CD801CE5E000` | 1.1.3 | 18.3.2 | LÖVE 11.4 (love-nx, LuaJIT, SDL) | OpenGL |
 | [Bastion](010038600B27E000/README.md) | `010038600B27E000` | 1.0.0 (base) | 5.4.0 | Supergiant Games' engine on MonoGame 3.0 | NVN |
 | [Batman: Arkham Knight](0100ACD0163D0000/README.md) | `0100ACD0163D0000` | 1.0.5 | 14.3.0 | Unreal Engine 3 (Rocksteady), Wwise | NVN |
@@ -155,7 +155,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Hogwarts Legacy](0100F7E00C70E000/README.md) | `0100F7E00C70E000` | 1.0.5 | 17.5.4 | Unreal Engine 4.27.2, Wwise | NVN |
 | [Hogwarts Legacy (Nintendo Switch 2)](04009570209F8000/README.md) | `04009570209F8000` | v0 (Switch 2, Mac opening verified) | 20.5.7 (Ounce) | Unreal Engine 4.27.2, Wwise, Bink 2 | NVN2 |
 | [Hollow Knight](0100633007D48000/README.md) | `0100633007D48000` | 1.5.12620 | 20.5.21 | Unity 6000.0.61f1 IL2CPP, FMOD | NVN |
-| [Hollow Knight: Silksong](010013C00E930000/README.md) | `010013C00E930000` | 1.0.30000 | 20.5.8 | Unity 6000.0.50f1 IL2CPP | NVN |
+| [Hollow Knight: Silksong](010013C00E930000/README.md) | `010013C00E930000` | 1.0.30000, 1.1.33182 (provisional) | 20.5.8, 20.5.21 | Unity 6000.0.50f1 IL2CPP | NVN |
 | [Hollow Knight: Silksong – Nintendo Switch 2 Edition](040013C00E930000/README.md) | `040013C00E930000` | 1.0.30000 (Mac opening tested) | 20.5.14 (Ounce) | Unity 6000.0.50f1 IL2CPP, FMOD | NVN2 |
 | [Hyrule Warriors: Age of Calamity](01002B00111A2000/README.md) | `01002B00111A2000` | 1.3.0 | 9.6.0 | Koei Tecmo's KTGL | NVN |
 | [Hyrule Warriors: Age of Imprisonment](04003F40232DE000/README.md) | `04003F40232DE000` | v196608 (Switch 2) | 20.5.15 (Ounce) | Koei Tecmo's KTGL | NVN2 |
@@ -223,7 +223,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [One Piece Pirate Warriors 4](01008FE00E2F6000/README.md) | `01008FE00E2F6000` | 1.0.0, 1.8.7 | 8.3.2 | Unknown | NVN |
 | [Orbitals](040032B023CA4000/README.md) | `040032B023CA4000` | 1.1.2.0 (Switch 2) | 21.4.2 (Ounce) | Unreal Engine 5.6.1, Wwise, Bink 2 | NVN2 |
 | [Ori and the Will of the Wisps](01008DD013200000/README.md) | `01008DD013200000` | 1.2.1 | 9.4.0 | Unity 2018.4.24f1 IL2CPP, Wwise | NVN |
-| [Outer Wilds](01003DC0144B6000/README.md) | `01003DC0144B6000` | 1.1.15.1027 | 14.3.0 | Unity 2019.4.40f1 IL2CPP, FMOD | NVN |
+| [Outer Wilds](01003DC0144B6000/README.md) | `01003DC0144B6000` | 1.1.15.1027, 1.1.14 (provisional) | 14.3.0 | Unity 2019.4.40f1 IL2CPP, FMOD | NVN |
 | [Overcooked! 2 - Nintendo Switch 2 Edition](04006FD0080B2001/README.md) | `04006FD0080B2001` | 1.0.19 (Switch 2) | 20.5.14 (Ounce) | Unity IL2CPP, FMOD | NVN2 |
 | [Overcooked! All You Can Eat](0100F28011892000/README.md) | `0100F28011892000` | 1.0.12 | 10.4.1 | Unity 2019.4.11f1 IL2CPP, FMOD | NVN |
 | [Paper Mario: The Origami King](0100A3900C3E2000/README.md) | `0100A3900C3E2000` | 1.0.1 | 8.3.1 | Intelligent Systems' engine on NintendoWare | NVN |
@@ -244,7 +244,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [PICROSS S8](01002CE017D26000/README.md) | `01002CE017D26000` | 1.0.0 | 13.3.2 | Unity 2019.4.35f1 IL2CPP | NVN |
 | [PICROSS S9](010021A0197BA000/README.md) | `010021A0197BA000` | 1.0.0 | 14.3.0 | Unity 2019.4.40f1 IL2CPP | NVN |
 | [PICROSS S GENESIS & Master System edition](010089701567A000/README.md) | `010089701567A000` | 1.1.0 | 10.4.1 | Unity 2019.4.8f1 IL2CPP | NVN |
-| [Pikmin 4](0100B7C00933A000/README.md) | `0100B7C00933A000` | 1.1.1 | 10.4.8 | Unreal Engine 4.26.2 | NVN |
+| [Pikmin 4](0100B7C00933A000/README.md) | `0100B7C00933A000` | 1.1.1, 2.0.0 (provisional) | 10.4.8 | Unreal Engine 4.26.2 | NVN |
 | [Pinball FX](0100DA70186D4000/README.md) | `0100DA70186D4000` | 1.7.0.0 (provisional) | 14.3.0 | Unreal Engine 4.27.2, PhysX 3.4.0 | NVN |
 | [Pokémon Brilliant Diamond](0100000011D90000/README.md) | `0100000011D90000` | 1.3.0 | 11.4.3 | Unity 2019.4.27f1 IL2CPP | NVN |
 | [Pokémon Legends: Arceus](01001F5010DFA000/README.md) | `01001F5010DFA000` | 1.1.1 | 11.4.0 | Game Freak's engine (between Sword's and Trinity) | NVN |
@@ -381,6 +381,7 @@ One row per profile; the notes are each profile's `README.md`.
 | `android_builds <ver> …` | Optional list of registered `build` versions for the Android launcher's dump check. Without this row the launcher accepts all registered versions. |
 | `package` | The version the profile's tables, prewarm list and notes were made on. The NSP script packs the newest version in the folder (`-p` / `PACKAGE` picks another) |
 | `shader_versions` | Versions whose union the shader tables are (base game first). A registered version is built from the profile as it is only when it is in `shader_versions` or `shader_covers` and all of `shader_versions` are in the folder; otherwise from a derived profile, with tables from the packed version alone |
+| `shader_scan` | A registered version and optionally its distinct key count, one row per version. Use for a build outside the bundled shader tables whose main ID is unique. Android scans the full dump, rejects empty or unreadable results and mismatched counts, and uses the resulting map, facts and pairs together. Incompatible with a selected shader set. |
 | `shader_covers` | Optional, whitespace-separated registered `build` versions not in `shader_versions` whose shaders have been verified to be covered by the committed tables (upstream: Hades II `v655360`, FIFA 23 `v196608`; no profile here uses it yet). Omitting a registered build from both keys makes the NSP script derive that build's own shader tables even when `shader_versions` is present (Super Mario Bros. Wonder `v65536`) |
 | `modules` | Code modules rewritten and loaded, in load order. `rtld` is replaced by the host |
 | `romfs_program_file` | Sole private file when an NX edition duplicates the base tree. See [duplicate program trees](../../docs/reference/packing.md#duplicate-program-trees-in-an-nx-archive). |
