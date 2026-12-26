@@ -151,8 +151,7 @@ JNIEXPORT jboolean JNICALL JNI(open)(JNIEnv *e, jobject self, jlong title, jstri
     module = get ? get(1, DUO_ABI) : NULL;
     if (!duo_accept(module, &host, hex)) goto fail;
     ext = images ? images(1, DUO_EXT) : NULL;
-    if (!ext || ext->header.version != 1 || ext->header.size != sizeof *ext || ext->header.hash != DUO_EXT ||
-            !ext->configure || !ext->action || !ext->image) goto fail;
+    if ((!ext && (module->required & DUO_IMAGES)) || (ext && (ext->header.version != 1 || ext->header.size != sizeof *ext || ext->header.hash != DUO_EXT))) goto fail;
     publish = (*e)->GetMethodID(e, (*e)->GetObjectClass(e, self), "publish", "(Ljava/lang/String;DLjava/lang/String;)V");
     if (!publish) goto fail;
     const char *json = (*e)->GetStringUTFChars(e, config, NULL);
@@ -161,7 +160,7 @@ JNIEXPORT jboolean JNICALL JNI(open)(JNIEnv *e, jobject self, jlong title, jstri
     (*e)->ReleaseStringUTFChars(e, config, json);
     if (!instance) goto fail;
     static const duo_services services = { .header = {1, sizeof services, DUO_EXT} };
-    ext->configure(instance, &services);
+    if (ext && ext->configure) ext->configure(instance, &services);
     if (writes) {
         const duo_writer *w = writes(1, DUO_WRITE);
         static const duo_writes api = {{1, sizeof api, DUO_WRITE}, NULL, batch};
@@ -185,7 +184,7 @@ JNIEXPORT void JNICALL JNI(sample)(JNIEnv *e, jobject self) {
     receiver = NULL;
 }
 JNIEXPORT jboolean JNICALL JNI(action)(JNIEnv *e, jclass cls, jstring name, jlong arg) {
-    if (!instance) return 0;
+    if (!instance || !ext || !ext->action) return 0;
     const char *s = (*e)->GetStringUTFChars(e, name, NULL);
     if (!s) return 0;
     int ok = ext->action(instance, s, arg);
@@ -207,7 +206,7 @@ static void pixels(void *dst, uint32_t w, uint32_t h, const uint8_t *rgba, size_
     *(jintArray *)dst = result;
 }
 JNIEXPORT jintArray JNICALL JNI(image)(JNIEnv *e, jclass cls, jstring key) {
-    if (!instance) return NULL;
+    if (!instance || !ext || !ext->image) return NULL;
     env = e;
     jintArray result = NULL;
     const char *s = (*e)->GetStringUTFChars(e, key, NULL);

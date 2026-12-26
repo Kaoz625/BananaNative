@@ -1217,7 +1217,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
 }
 
 #if PLAT_ANDROID
-// A single-byte conditional store is the only batch operation offered to the pinned module.
+// A single-byte conditional store is the only batch operation offered to companion modules.
 int dm_duo_exchange(uint64_t a, uint8_t expected, uint8_t value) {
     pthread_mutex_lock(&g_map_lock);
     int ok = dm_guest_heap_readable(a, 1);

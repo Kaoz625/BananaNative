@@ -76,6 +76,7 @@ final class DuoCanvas {
         for (int i = 0; i < source.length(); ++i) {
             JSONObject w = source.getJSONObject(i);
             int count = w.optInt("repeat", 1), columns = w.optInt("repeat_cols", 1);
+            if (count < 0 || columns <= 0 || count > 16384 - widgets.size()) throw new JSONException("Widget count");
             if (count == 1) { widgets.add(w); continue; }
             String template = w.toString();
             for (int k = 0; k < count; ++k) {
@@ -138,6 +139,7 @@ final class DuoCanvas {
         wide = alt != null && c.getWidth() > 1.24f * c.getHeight();
         int width = wide ? alt.optInt("w") : manifest.optInt("canvas_w");
         int height = wide ? alt.optInt("h") : manifest.optInt("canvas_h");
+        if (width <= 0 || height <= 0) { width = c.getWidth(); height = c.getHeight(); }
         scale = Math.min((float)c.getWidth()/width, (float)c.getHeight()/height);
         left = (c.getWidth()-width*scale)/2;
         top = (c.getHeight()-height*scale)/2;
@@ -237,7 +239,9 @@ final class DuoCanvas {
                     if (hidden) continue;
                 }
                 boolean dynamic = item.has("kind");
-                for (int k = 0; k < item.optInt("count", 1); ++k) {
+                int count = item.optInt("count", 1);
+                if (count < 0 || count > 16384) throw new IllegalArgumentException("Marker count");
+                for (int k = 0; k < count; ++k) {
                     String index = Integer.toString(k), icon = item.optString("i");
                     float ix, iy;
                     if (dynamic) {

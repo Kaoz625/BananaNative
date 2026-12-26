@@ -64,40 +64,15 @@ final class DuoRuntime {
         });
     }
 
-    private static String text(DuoPackage p, String path) throws IOException {
-        byte[] bytes = p.entries.get(path);
-        if (bytes == null) throw new IOException(path);
-        return new String(bytes, StandardCharsets.UTF_8);
-    }
-
     private void start(String build) throws Exception {
         DuoPackage p;
-        try (InputStream in = new FileInputStream(DuoUi.file(app, title))) { p = new DuoPackage(in, title, DuoUi.profile(app, title)); }
-        if (!p.matches(build)) throw new IOException("Unknown build " + build);
-        String key = build.substring(0, 16).toUpperCase(Locale.ROOT);
-        String json = text(p, "dualscreen/" + key + ".json");
+        try (InputStream in = new FileInputStream(DuoUi.file(app, title))) { p = new DuoPackage(in, title); }
+        String json = p.data(build);
+        if (json == null) throw new IOException("Unknown build " + build);
         JSONObject data = new JSONObject(json);
-        manifest = new JSONObject(text(p, "dualscreen/manifest.json"));
-        JSONObject pkg = new JSONObject(text(p, "package.json"));
-        for (JSONObject info : new JSONObject[]{pkg, manifest}) {
-            if (info.getInt("format") != 1 || !title.equals(info.getString("title_id"))
-                    || info.optInt("min_runtime") > 13 || info.optBoolean("requires_module") != (p.module() != null)
-                    || (p.module() != null && info.getJSONObject("module").getInt("abi") != 1))
-                throw new IOException("Unsupported package");
-        }
-        if (!pkg.getString("type").equals("dual-screen-mod") || !p.version.equals(pkg.getString("version")))
-            throw new IOException("Package metadata");
-        if (p.module() != null) {
-            JSONObject mod = pkg.getJSONObject("module");
-            String digest = mod.getJSONObject("libraries").getJSONObject("android-arm64-v8a").getString("sha256");
-            if (!digest.equals(DuoPackage.hash(p.module()))) throw new IOException("Module checksum");
-            JSONArray allowed = mod.getJSONArray("build_ids");
-            boolean found = false;
-            for (int i = 0; i < allowed.length(); i++) found |= key.equals(allowed.getString(i));
-            if (!found) throw new IOException("Unknown module build");
-        }
-        JSONObject flags = manifest.getJSONObject("flags");
-        for (Iterator<String> it = flags.keys(); it.hasNext();) {
+        manifest = new JSONObject(new String(p.entries.get("dualscreen/manifest.json"), StandardCharsets.UTF_8));
+        JSONObject flags = manifest.optJSONObject("flags");
+        if (flags != null) for (Iterator<String> it = flags.keys(); it.hasNext();) {
             String name = it.next();
             values.put("@flag:" + name, flags.getDouble(name));
         }
@@ -126,10 +101,10 @@ final class DuoRuntime {
                     stream.write(p.module());
                 }
             }
-            if (!open(Long.parseLong(title, 16), lib == null ? null : lib.getPath(), json))
+            if (!open(Long.parseUnsignedLong(title, 16), lib == null ? null : lib.getPath(), json))
                 throw new IOException("Module ABI, capabilities or build");
             ready = true;
-            Native.note("companion: " + title + " " + p.version + " main " + key);
+            Native.note("companion: " + title + " " + p.version + " main " + build);
         } finally { if (lib != null) lib.delete(); }
     }
 
@@ -224,6 +199,7 @@ final class DuoRuntime {
         int count = p.optInt("count", 1);
         String type = p.optString("type");
         int bytes = type.endsWith("64") ? 8 : type.endsWith("32") ? 4 : type.endsWith("16") ? 2 : 1;
+        if (count < 0 || count > 16384) throw new IllegalArgumentException("Point count");
         for (int index = 0; index < count; ++index) {
             long a = offset(path.opt(0));
             boolean relative = true;
@@ -281,6 +257,7 @@ final class DuoRuntime {
         }
         JSONObject eq = d.optJSONObject("any_eq");
         if (eq != null) {
+            if (eq.optInt("count") > 16384) throw new IllegalArgumentException("Comparison count");
             int matches = 0;
             for (int i = 0; i < eq.optInt("count"); ++i)
                 if (num(eq.optString("array") + i) == eq.optDouble("value")) ++matches;
@@ -304,7 +281,8 @@ final class DuoRuntime {
         });
     }
     void perform(String id, int payload) {
-        JSONObject a = manifest.optJSONObject("actions").optJSONObject(id);
+        JSONObject actions = manifest.optJSONObject("actions");
+        JSONObject a = actions == null ? null : actions.optJSONObject(id);
         if (a == null || (a.has("enabled_bind") && num(a.opt("enabled_bind")) == 0)) return;
         String flag = "@flag:" + a.optString("flag");
         switch (a.optString("kind")) {

@@ -10,16 +10,6 @@ import java.io.*;
 final class DuoUi {
     static final int PICK = 3071;
 
-    static String profile(Context c, String id) {
-        if (id == null || !id.matches("[0-9A-F]{16}")) return "";
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                c.getAssets().open("games/" + id + "/companion.tsv"), java.nio.charset.StandardCharsets.UTF_8))) {
-            String line = r.readLine();
-            if (line != null && line.startsWith(id + "\t") && line.split("\t").length == 4) return line;
-        } catch (IOException ignored) { }
-        return "";
-    }
-
     static File file(Context c, String id) {
         return new File(c.getFilesDir(), "companions/" + id + ".zip");
     }
@@ -30,7 +20,7 @@ final class DuoUi {
     }
 
     private static boolean compatible(Game g, DuoPackage p) throws IOException {
-        return g.packDir != null && p.matches(BuildCheck.builds(Pack.read(new File(g.packDir))).get("main"));
+        return g.packDir != null && p.data(BuildCheck.builds(Pack.read(new File(g.packDir))).get("main")) != null;
     }
 
     static Ui.Setting row(MainActivity a, Game g, Runnable again) {
@@ -39,18 +29,30 @@ final class DuoUi {
     }
 
     private static void show(MainActivity a, Game g, Runnable again) {
+        File f = file(a, g.titleId);
+        if (!f.isFile()) { dialog(a, g, again, null, false); return; }
+        new Thread(() -> {
+            String version = "";
+            boolean supported = false;
+            try (InputStream in = new FileInputStream(f)) {
+                DuoPackage p = new DuoPackage(in, g.titleId);
+                version = p.version;
+                supported = compatible(g, p);
+            } catch (IOException | RuntimeException ignored) { }
+            String installed = version;
+            boolean usable = supported;
+            a.runOnUiThread(() -> {
+                if (!a.isFinishing() && !a.isDestroyed()) dialog(a, g, again, installed, usable);
+            });
+        }, "Duo check").start();
+    }
+
+    private static void dialog(MainActivity a, Game g, Runnable again, String version, boolean compatible) {
         File f = file(a, g.titleId), off = new File(f + ".off");
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(R.string.duo_title);
-        String pin = profile(a, g.titleId);
-        if (pin.isEmpty()) { toast(a, R.string.duo_error); return; }
-        String message = Tx.s(R.string.duo_note, g.name + " " + pin.split("\t")[1]);
-        if (f.isFile()) {
-            boolean compatible = false;
-            try (InputStream in = new FileInputStream(f)) {
-                DuoPackage p = new DuoPackage(in, g.titleId, profile(a, g.titleId));
-                message = Tx.s(R.string.duo_installed) + " · " + p.version + "\n\n" + message;
-                compatible = compatible(g, p);
-            } catch (IOException ignored) { }
+        String message = Tx.s(R.string.duo_note, g.name);
+        if (version != null) {
+            message = Tx.s(R.string.duo_installed) + " · " + version + "\n\n" + message;
             if (!compatible) message += "\n" + Tx.s(R.string.duo_build);
             if (compatible || !off.exists()) b.setNeutralButton(off.exists() ? R.string.game_on : R.string.game_off, (d, i) -> {
                 try {
@@ -74,22 +76,40 @@ final class DuoUi {
     static void result(MainActivity a, Game g, Runnable again, Uri uri) {
         if (uri == null || g == null) return;
         new Thread(() -> {
-            int status;
             try (InputStream in = a.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException();
-                DuoPackage p = new DuoPackage(in, g.titleId, profile(a, g.titleId));
-                if (!compatible(g, p)) status = R.string.duo_build;
-                else {
-                    p.install(file(a, g.titleId));
-                    status = R.string.duo_installed;
-                }
-            } catch (IOException | RuntimeException e) { status = R.string.duo_error; }
-            int result = status;
-            a.runOnUiThread(() -> {
-                if (a.isFinishing() || a.isDestroyed()) return;
-                toast(a, result);
-                again.run();
-            });
+                DuoPackage p = new DuoPackage(in, g.titleId);
+                if (!compatible(g, p)) { done(a, again, R.string.duo_build); return; }
+                if (p.module() == null) { install(a, g, again, p); return; }
+                // Confirm the exact bytes that will be installed. Never reopen the provider URI.
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    new AlertDialog.Builder(a).setTitle(R.string.duo_title)
+                            .setMessage(Tx.s(R.string.duo_native, g.name, p.version))
+                            .setNegativeButton(R.string.common_cancel, null)
+                            .setPositiveButton(R.string.duo_install, (d, i) ->
+                                    installAsync(a, g, again, p)).show();
+                });
+            } catch (IOException | RuntimeException e) { done(a, again, R.string.duo_error); }
         }, "Duo import").start();
+    }
+
+    private static void installAsync(MainActivity a, Game g, Runnable again, DuoPackage p) {
+        new Thread(() -> install(a, g, again, p), "Duo install").start();
+    }
+
+    private static void install(MainActivity a, Game g, Runnable again, DuoPackage p) {
+        try {
+            p.install(file(a, g.titleId));
+            done(a, again, R.string.duo_installed);
+        } catch (IOException | RuntimeException e) { done(a, again, R.string.duo_error); }
+    }
+
+    private static void done(MainActivity a, Runnable again, int result) {
+        a.runOnUiThread(() -> {
+            if (a.isFinishing() || a.isDestroyed()) return;
+            toast(a, result);
+            again.run();
+        });
     }
 }

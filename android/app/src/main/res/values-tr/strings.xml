@@ -1673,7 +1673,8 @@
     <string name="home_pipeline_error">İşlem hatları dışa aktarılamadı.</string>
     <string name="home_pipeline_saved">Liste kaydedildi.</string>
     <string name="duo_title">Yardımcılar</string>
-    <string name="duo_note">İkinci ekranı kullanın. Özgün Eden Duo .dsmod.zip (%1$s) dosyasını içe aktarın. Yerel modüller uygulamanın izinlerine sahiptir ve oyun belleğini değiştirebilir. Değişiklikler sonraki açılışta uygulanır.</string>
+    <string name="duo_note">İkinci ekranı kullanın. Eden Duo .dsmod.zip (%1$s) dosyasını içe aktarın. Yerel modüller uygulamanın izinlerine sahiptir ve oyun belleğini değiştirebilir. Değişiklikler sonraki açılışta uygulanır.</string>
+    <string name="duo_native">%1$s yardımcısı (v%2$s) uygulamanın izinleriyle yerel kod çalıştırır. Dosyalarınızı ve kayıtlarınızı okuyabilir veya değiştirebilir. Yalnızca kaynağa güveniyorsanız içe aktarın.</string>
     <string name="duo_install">ZIP’i içe aktar</string>
     <string name="duo_error">Oyunu ve yardımcı sürümünü kontrol edin.</string>
     <string name="duo_build">Bu oyun sürümü desteklenmiyor.</string>

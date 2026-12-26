@@ -1717,7 +1717,8 @@
     <string name="home_pipeline_error">تعذّر تصدير المسارات.</string>
     <string name="home_pipeline_saved">تم حفظ القائمة.</string>
     <string name="duo_title">المرافقون</string>
-    <string name="duo_note">استخدم الشاشة الثانية. استورد الملف الأصلي Eden Duo .dsmod.zip (%1$s). تعمل الوحدات الأصلية بأذونات التطبيق ويمكنها تعديل ذاكرة اللعبة. تُطبّق التغييرات عند التشغيل التالي.</string>
+    <string name="duo_note">استخدم الشاشة الثانية. استورد الملف Eden Duo .dsmod.zip (%1$s). تعمل الوحدات الأصلية بأذونات التطبيق ويمكنها تعديل ذاكرة اللعبة. تُطبّق التغييرات عند التشغيل التالي.</string>
+    <string name="duo_native">يشغّل مرافق %1$s (الإصدار %2$s) تعليمات برمجية أصلية بأذونات التطبيق. يمكنه قراءة ملفاتك ومحفوظاتك أو تغييرها. لا تستورده إلا إذا كنت تثق بالمصدر.</string>
     <string name="duo_install">استيراد ZIP</string>
     <string name="duo_error">تحقق من اللعبة وإصدار المرافق.</string>
     <string name="duo_build">إصدار اللعبة هذا غير مدعوم.</string>

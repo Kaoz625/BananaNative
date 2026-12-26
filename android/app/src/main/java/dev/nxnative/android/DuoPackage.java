@@ -2,17 +2,18 @@ package dev.nxnative.android;
 
 import java.io.*;
 import java.security.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.*;
 
-/** The signed APK pins whole upstream archives, including their manifests and build tables.
- * A checksum supplied by an add-on alone cannot authorize code execution. No ZIP paths reach disk. */
+/** Validate the same archive at import and launch. The module digest checks integrity only.
+ * ZIP paths stay in memory. Only the selected library is ever handed to the native loader. */
 final class DuoPackage {
     final Map<String, byte[]> entries = new HashMap<>();
     final byte[] archive;
     final String version;
     final String title;
-    private final Set<String> builds;
+    private final Set<String> builds = new HashSet<>();
 
     static String hash(byte[] bytes) throws IOException {
         try {
@@ -33,34 +34,96 @@ final class DuoPackage {
         return out.toByteArray();
     }
 
-    DuoPackage(InputStream in, String id, String profile) throws IOException {
-        String[] fields = profile.split("\t");
-        if (fields.length != 4 || !fields[0].equals(id)) throw new IOException();
+    private static Map<?, ?> object(Object value) throws IOException {
+        if (!(value instanceof Map)) throw new IOException("Expected object");
+        return (Map<?, ?>) value;
+    }
+
+    private Map<?, ?> json(String path) throws IOException {
+        byte[] bytes = entries.get(path);
+        if (bytes == null || bytes.length > 4 << 20) throw new IOException(path);
+        try { return object(Json.parse(new String(bytes, StandardCharsets.UTF_8))); }
+        catch (IllegalArgumentException e) { throw new IOException(path, e); }
+    }
+
+    private static void header(Map<?, ?> m) throws IOException {
+        if (!Long.valueOf(1).equals(m.get("format"))) throw new IOException("Package format");
+        if (m.containsKey("min_runtime")) {
+            String min = String.valueOf(m.get("min_runtime"));
+            if (!min.matches("[0-9]{1,9}") || Integer.parseInt(min) > 13) throw new IOException("Runtime version");
+        }
+    }
+
+    DuoPackage(InputStream in, String id) throws IOException {
+        if (id == null || !id.matches("[0-9A-F]{16}")) throw new IOException("Title");
         title = id;
-        version = fields[1];
-        builds = new HashSet<>(Arrays.asList(fields[3].split(",")));
         archive = read(in, 8 << 20);
-        if (!hash(archive).equals(fields[2])) throw new IOException();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
             int remaining = 32 << 20;
             for (ZipEntry e; (e = zip.getNextEntry()) != null;) {
                 String path = e.getName();
                 if (path.startsWith("/") || path.contains("..") || path.contains("\\")
-                        || entries.containsKey(path) || entries.size() >= 64) throw new IOException();
+                        || entries.containsKey(path) || entries.size() >= 10000) throw new IOException();
                 byte[] data = read(zip, remaining);
                 entries.put(path, data);
                 remaining -= data.length;
             }
         }
-        if (!entries.containsKey("package.json") || !entries.containsKey("dualscreen/manifest.json")) throw new IOException();
+        Map<?, ?> pkg = json("package.json"), manifest = json("dualscreen/manifest.json");
+        header(pkg);
+        header(manifest);
+        version = Json.str(pkg, "version");
+        if (!"dual-screen-mod".equals(pkg.get("type")) || !id.equals(pkg.get("title_id"))
+                || (manifest.containsKey("title_id") && !id.equals(manifest.get("title_id")))
+                || version == null || version.length() > 256 || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+([-+][A-Za-z0-9.+-]+)?")
+                || !(manifest.get("pages") instanceof List) || ((List<?>)manifest.get("pages")).isEmpty())
+            throw new IOException("Package metadata");
+        Set<String> pages = new HashSet<>();
+        for (Object value : (List<?>)manifest.get("pages")) {
+            Map<?, ?> page = object(value);
+            String name = Json.str(page, "id");
+            if (name == null || name.isEmpty() || !pages.add(name) || !(page.get("widgets") instanceof List))
+                throw new IOException("Page layout");
+        }
+        if (!Objects.equals(pkg.get("module"), manifest.get("module"))) throw new IOException("Module declarations");
+        if (manifest.get("module") == null) {
+            if (module() != null || Json.bool(manifest, "requires_module") || Json.bool(pkg, "requires_module"))
+                throw new IOException("Missing module declaration");
+            return;
+        }
+        Map<?, ?> mod = object(manifest.get("module"));
+        if (!id.equals(manifest.get("title_id")) || !Long.valueOf(1).equals(mod.get("abi")) || module() == null)
+            throw new IOException("Android module");
+        Map<?, ?> lib = object(object(mod.get("libraries")).get("android-arm64-v8a"));
+        if (!("modules/android-arm64-v8a/" + title + ".so").equals(lib.get("path"))
+                || !hash(module()).equals(lib.get("sha256"))) throw new IOException("Module checksum or path");
+        if (!(mod.get("build_ids") instanceof List)) throw new IOException("Module builds");
+        List<?> ids = (List<?>)mod.get("build_ids");
+        if (ids.isEmpty() || ids.size() > 256) throw new IOException("Module builds");
+        for (Object value : ids) {
+            if (!(value instanceof String) || !((String)value).matches("(?i)[0-9a-f]{16}([0-9a-f]{48})?"))
+                throw new IOException("Module build");
+            builds.add(((String)value).toUpperCase(Locale.ROOT));
+        }
     }
 
     byte[] module() { return entries.get("dualscreen/modules/android-arm64-v8a/" + title + ".so"); }
 
-    boolean matches(String build) {
-        if (build == null || build.length() != 32 || !builds.contains(build.toUpperCase(Locale.ROOT))) return false;
-        String key = build.substring(0, 16).toUpperCase(Locale.ROOT);
-        return entries.containsKey("dualscreen/" + key + ".json");
+    // The host knows 16 bytes of the NSO ID. Never guess the missing half of a 32-byte requirement.
+    String data(String build) throws IOException {
+        if (build == null || !build.matches("(?i)[0-9a-f]{32}([0-9a-f]{32})?")) return null;
+        String full = build.toUpperCase(Locale.ROOT), key = full.substring(0, 16);
+        if (!builds.isEmpty() && !builds.contains(key) && !builds.contains(full)) return null;
+        for (String name : new String[]{key, key.toLowerCase(Locale.ROOT), "data"}) {
+            String path = "dualscreen/" + name + ".json";
+            if (entries.containsKey(path)) {
+                json(path);
+                return new String(entries.get(path), StandardCharsets.UTF_8);
+            }
+        }
+        for (String path : entries.keySet())
+            if (path.matches("dualscreen/[A-Fa-f0-9]{16}\\.json")) return null;
+        return "{}";
     }
 
     void install(File file) throws IOException {

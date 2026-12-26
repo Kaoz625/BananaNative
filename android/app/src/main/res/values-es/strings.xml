@@ -1684,7 +1684,8 @@
     <string name="home_pipeline_error">No se pudieron exportar los pipelines.</string>
     <string name="home_pipeline_saved">Lista guardada.</string>
     <string name="duo_title">Complementos de segunda pantalla</string>
-    <string name="duo_note">Usa la segunda pantalla. Importa el archivo original Eden Duo .dsmod.zip (%1$s). Los módulos nativos tienen los permisos de la aplicación y pueden modificar la memoria del juego. Los cambios se aplican al reiniciar el juego.</string>
+    <string name="duo_note">Usa la segunda pantalla. Importa el archivo Eden Duo .dsmod.zip (%1$s). Los módulos nativos tienen los permisos de la aplicación y pueden modificar la memoria del juego. Los cambios se aplican al reiniciar el juego.</string>
+    <string name="duo_native">Este complemento de %1$s (v%2$s) ejecuta código nativo con los permisos de la aplicación. Puede leer o modificar archivos y partidas. Impórtalo solo si confías en la fuente.</string>
     <string name="duo_install">Importar ZIP</string>
     <string name="duo_error">Comprueba el juego y la versión del complemento.</string>
     <string name="duo_build">Esta versión del juego no es compatible.</string>
