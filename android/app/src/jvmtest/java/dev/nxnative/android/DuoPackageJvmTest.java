@@ -41,6 +41,9 @@ public final class DuoPackageJvmTest {
     }
 
     public static void main(String[] args) throws IOException {
+        assert DuoButtons.mask("L") == 64 && DuoButtons.mask("X") == 4;
+        assert DuoButtons.mask("Minus") == 2048 && DuoButtons.mask("DUp") == 8192;
+        assert DuoButtons.mask("unknown") == 0;
         byte[] zip = zip("", FILE, "{}");
         DuoPackage pkg = parse(zip);
         assert pkg.version.equals("7.2.1-beta");

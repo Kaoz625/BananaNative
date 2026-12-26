@@ -59,6 +59,8 @@ Every game has a **Cheats** row: import a cheat file for it. A game with cheats 
 
 On a dual-screen handheld, select the game, then open **Options → Game → More → Companions → Import ZIP**. Choose a compatible `.dsmod.zip` for the installed game build. You can use [Eden Duo releases](https://github.com/igawa6/eden-duo-companions) or custom companions. If the package includes native code, confirm the import only if you trust the source. It can read or change your files and saves. The companion starts on the second built-in display the next time you play. Return to this menu to turn it off or remove it.
 
+For Switch 2, import a ZIP built for that edition. Portable panels magnify parts of the live game picture. Tap a tile or the top-right button to switch views. Drag in Focus to pan. Buttons send controller input, so they also affect the main screen. If a menu hides the HUD, use Full View until play resumes.
+
 - [Mario Kart 8 Deluxe companion 1.0.3](https://github.com/igawa6/eden-duo-companions/releases/tag/mario-kart-8-deluxe-1.0.3) supports game builds 4.0.0 and 4.0.1. Tap the map to switch to the horn. Hold the map to change the theme.
 - [Link’s Awakening companion 1.0.1](https://github.com/igawa6/eden-duo-companions/releases/tag/links-awakening-1.0.1) is experimental. The map and inventory reader still need device testing. Equipping gear and changing map pins are unavailable.
 

@@ -1,0 +1,7 @@
+{
+  "name": "Xenoblade Chronicles X",
+  "source": "0100453019AA8000",
+  "accent": "#77e7ff",
+  "buttons": [["+", "Plus"], ["−", "Minus"], ["X   Menu", "X"], ["B   Back", "B"]],
+  "focus": [960, 0, 960, 540]
+}

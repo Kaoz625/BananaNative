@@ -45,6 +45,15 @@ final class DuoRuntime {
     private boolean failed;
     private DuoCanvas renderer;
     private int release;
+    private boolean holding;
+    private DuoFrame picture;
+    Bitmap frameBitmap() { return picture == null ? null : picture.bitmap(); }
+    void lift() {
+        if (holding) {
+            holding = false;
+            if (release == 0) button(0);
+        }
+    }
     private long nextDraw;
 
     DuoRuntime(Context app, String title, Surface surface, Messenger feedback) {
@@ -121,7 +130,7 @@ final class DuoRuntime {
                 if (id == null) { worker.postDelayed(frame, 150); return; }
                 start(id);
             }
-            if (release > 0 && --release == 0) button(0);
+            if (release > 0 && --release == 0 && !holding) button(0);
             sample();
             for (Map.Entry<String, JSONObject> e : points.entrySet()) point(e.getKey(), e.getValue());
             for (JSONObject d : derived) set(d.optString("name"), evaluate(d));
@@ -137,6 +146,10 @@ final class DuoRuntime {
                 change(next);
             }
             // The module's button timing runs at 60 Hz. Keep presentation and snapshot work separate.
+            if (renderer.live()) {
+                if (picture == null) picture = new DuoFrame(worker, () -> dirty = true);
+                picture.request(before);
+            }
             if (before >= nextDraw && (dirty || renderer.pending())) {
                 nextDraw = before + 32;
                 dirty = false;
@@ -280,10 +293,13 @@ final class DuoRuntime {
             finally { copy.recycle(); }
         });
     }
-    void perform(String id, int payload) {
+    void perform(String id, int payload) { perform(id, payload, false); }
+
+    void perform(String id, int payload, boolean down) {
         JSONObject actions = manifest.optJSONObject("actions");
         JSONObject a = actions == null ? null : actions.optJSONObject(id);
         if (a == null || (a.has("enabled_bind") && num(a.opt("enabled_bind")) == 0)) return;
+        if (down && !"button".equals(a.optString("kind"))) return;
         String flag = "@flag:" + a.optString("flag");
         switch (a.optString("kind")) {
             case "page": change(a.optString("page")); break;
@@ -292,9 +308,12 @@ final class DuoRuntime {
             case "view_reset": renderer.reset(); break;
             case "module": if (!action(a.optString("action"), a.optLong("argument"))) return; break;
             case "button":
-                if (!"L".equals(a.optString("button"))) return;
-                button(1L << 6);
-                release = Math.max(1, a.optInt("frames"));
+                long mask = DuoButtons.mask(a.optString("button"));
+                if (mask == 0) return;
+                holding = down;
+                button(mask);
+                if (a.has("show_page")) change(a.optString("show_page"));
+                release = Math.max(1, Math.min(600, a.optInt("frames", 5)));
                 break;
             default: return;
         }

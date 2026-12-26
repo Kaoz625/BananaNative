@@ -435,7 +435,13 @@ Resolved archive selection on Android 1.9.0. [14 Added Hidden Tracks](https://ga
 
 Current test on the AYN Thor. The two imports produced seven and 47 files respectively. The system driver and Turnip R4 opened the converted archive and size table from the overlay. The system driver showed patchy textures in the menu. Extra course selection and a full race on those tracks remain open. The Windows plugin is outside the data conversion.
 
+## Second screen
+
+Current. On 1.9.0, Mario Bros. Circuit showed the track, live markers, position, items, coins and lap in single-player races on both the system driver and Turnip. Checked the full picture toggle and held rear view. The layout assumes the single-player HUD. See [portable panels](../../../android/README.md#portable-panels).
+
 ## Found on this game
+
+- [Switch 1 companion rejects the Switch 2 edition](../../../docs/reference/packing.md#switch-1-companion-rejects-the-switch-2-edition)
 
 - [Game volume follows the other screen on AYN Thor](../../../docs/reference/audio.md#game-volume-follows-the-other-screen-on-ayn-thor) (resolved).
 - [Parallel pipeline preparation before play](../../../docs/reference/rendering.md#prewarm-keys-made-beside-the-game-reached-its-first-3d-frame-unfinished-android) (1.9.0).

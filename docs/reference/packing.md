@@ -835,6 +835,16 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** The launcher selects a bundled profile recipe by path and optional input CRC. It maps files or changes selected members in a copy of the active dump's archives. For compressed archives it preserves unrelated resource sizes and collision records, and accounts for archive growth. Converted trees live under `.bn-layers/main=<build ID>`. Both shader preparation and game startup select only the active build. No mod code runs.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
 
+### Switch 1 companion rejects the Switch 2 edition
+
+- **Symptom:** A companion for the original game fails the title or build check on the related edition.
+
+- **Cause:** Identical labels can come from different native readers and memory layouts. Replacing the title ID leaves those dependencies in place.
+
+- **Fix:** Keep the package checks. Use [portable panels](../../android/README.md#portable-panels) to map visible fields to the target picture and reuse selected controller actions. Hidden data still needs a reader for that build.
+
+- **Found on:** [Wonder](../../dm/games/040015100B514001/README.md#second-screen) and [Odyssey](../../dm/games/0400000000010000/README.md#second-screen).
+
 ### Companion text sits below the centre of its row
 
 - **Symptom:** Ranking numbers cross the bottom of their rows. The last number clips and the loading caption and item button text sit too low.

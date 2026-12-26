@@ -20,3 +20,11 @@ Version 1.4.3 uses SDK 20.5.22 for Switch 2 and NVN2. It has its own code, graph
 ## Open
 
 - The prologue on the Qualcomm driver showed a grid of rectangular artifacts with the on-demand shader layer. Its cause and behavior with the full Vulkan library are unverified.
+
+## Second screen
+
+Current. On 1.4.3 in the opening cave, checked panning, Full View and the + menu on Turnip with an existing shader library. Map access comes later in the game. See [portable panels](../../../android/README.md#portable-panels).
+
+## Found on this game
+
+- [Switch 1 companion rejects the Switch 2 edition](../../../docs/reference/packing.md#switch-1-companion-rejects-the-switch-2-edition)

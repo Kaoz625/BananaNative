@@ -1,0 +1,7 @@
+{
+  "name": "Tears of the Kingdom",
+  "source": "0100F2C0115B6000",
+  "accent": "#6dedbf",
+  "buttons": [["−   Map", "Minus"], ["+   Pouch", "Plus"], ["↑   Materials", "DUp"], ["L   Ability", "L"]],
+  "focus": [960, 540, 960, 540]
+}

@@ -206,7 +206,22 @@ Every supported game accepts user-selected packages without a release allowlist.
 
 Native modules require explicit confirmation. Both manifests must agree on ABI 1, the build list, Android ARM64 library path and SHA-256. The digest checks file integrity. The player decides whether to trust the author. The host knows 32 hex digits of the main build ID, so a module requiring a full 64-digit match cannot be verified. At launch the game process loads the checked library from a private read-only temporary file and checks the module interface, title, capabilities and build. Native code runs with app permissions and can access saves or crash the game. Keep backups.
 
+An imported native module targets a specific game build. For related editions, see [Portable panels](#portable-panels).
+
 An enabled companion opens the other built-in panel automatically. Explicit `DM_SECOND_SCREEN=2` also permits an external display. The secondary activity forwards a Surface and panel touches over the existing binding, keeping controller focus and game audio on the original screen. The game process serializes sampling, asset decoding, actions and drawing on a dedicated worker and tears down the instance when the surface goes away. The renderer uses Android text, a subset of Switch texture formats and the package’s default message language. Single-screen layouts, guest calls and manifest memory writes are unsupported.
+
+#### Portable panels
+
+From the repository root, build a standalone Mario Kart World panel or use a related Switch 1 archive to order the counters for Wonder.
+
+```sh
+python3 scripts/make_companion.py 0400C3F00006E000
+python3 scripts/make_companion.py 040015100B514001 --source wonder.dsmod.zip
+```
+
+Import the resulting `<title ID>.dsmod.zip` in Banana Native. Every [profile](../dm/games/README.md) with a `panel.json` works without a source ZIP. Only Wonder (1.0.3 companion) and Odyssey (1.0.1 companion) currently map source fields. The optional importer reads the two JSON manifests, verifies the source title and page, orders known fields by their positions and preserves the duration of explicitly mapped unconditional button taps. It leaves out native libraries, addresses, assets and module actions. It cannot infer the location of hidden state or retarget a binary.
+
+The Banana Native `game_view` widget uses a normalized `src_rect` of left, top, right and bottom within the centred 16:9 picture. Visible tiles share one PixelCopy of the game surface up to ten times per second. Set `pan` to allow dragging. Use `on_press` for held buttons or `on_tap` for timed presses. A button can set `show_page` to change the panel at the same time. The game controls what appears in each crop. Menus, multiplayer and alternate HUD layouts can move or hide counters.
 
 ### Programs of one game
 

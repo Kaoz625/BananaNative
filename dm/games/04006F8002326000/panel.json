@@ -1,0 +1,7 @@
+{
+  "name": "New Horizons",
+  "source": "01006F8002326000",
+  "accent": "#86edcf",
+  "buttons": [["ZL   Phone", "ZL"], ["X   Pockets", "X"], ["A   Select", "A"], ["B   Back", "B"]],
+  "focus": [960, 540, 960, 540]
+}

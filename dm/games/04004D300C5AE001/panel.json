@@ -1,0 +1,7 @@
+{
+  "name": "Forgotten Land",
+  "source": "01004D300C5AE000",
+  "accent": "#ffa5c8",
+  "buttons": [["+   Pause", "Plus"], ["A   Jump", "A"], ["B   Attack", "B"], ["L   Guard", "L"]],
+  "focus": [0, 0, 960, 540]
+}

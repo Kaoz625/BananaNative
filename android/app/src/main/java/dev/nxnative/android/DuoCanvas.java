@@ -64,6 +64,18 @@ final class DuoCanvas {
         return b;
     }
 
+    private boolean live, pressed;
+    private JSONObject drag;
+    private final Map<JSONObject, RectF> regions = new IdentityHashMap<>();
+
+    private RectF region(JSONObject widget) {
+        return regions.computeIfAbsent(widget, w -> {
+            JSONArray a = w.optJSONArray("src_rect");
+            return new RectF((float)a.optDouble(0), (float)a.optDouble(1), (float)a.optDouble(2), (float)a.optDouble(3));
+        });
+    }
+    boolean live() { return live; }
+
     boolean pending() { return more; }
 
     // Resolve template names once when entering a page, before testing visibility. A repeat
@@ -72,6 +84,8 @@ final class DuoCanvas {
     private final List<JSONObject> widgets = new ArrayList<>();
     private void expand(JSONObject page) throws JSONException {
         widgets.clear();
+        regions.clear();
+        drag = null;
         JSONArray source = page.getJSONArray("widgets");
         for (int i = 0; i < source.length(); ++i) {
             JSONObject w = source.getJSONObject(i);
@@ -100,12 +114,13 @@ final class DuoCanvas {
         if (page != current) expand(page);
         art.prepareMessages(manifest);
         visible.clear();
-        more = false;
+        more = live = false;
         budget = 5;
         mapWidget = null;
         for (JSONObject w : widgets) {
             if (!shown(w)) continue;
             visible.add(w);
+            if ("game_view".equals(w.optString("type"))) live = true;
             if ("image".equals(w.optString("type"))) load(source(w));
             if ("map".equals(w.optString("type"))) {
                 mapWidget = w;
@@ -158,12 +173,15 @@ final class DuoCanvas {
             paint.setColor(fg);
             switch (w.optString("type")) {
                 case "map": drawMap(c, w, r); break;
-                case "image":
-                    Bitmap b = images.get(source(w));
+                case "game_view": case "image":
+                    Bitmap b = "game_view".equals(w.optString("type")) ? state.frameBitmap() : images.get(source(w));
                     if (b == null) break;
                     JSONArray uv = w.optJSONArray("src_rect");
-                    if (uv != null) crop.set((int)(uv.optDouble(0)*b.getWidth()), (int)(uv.optDouble(1)*b.getHeight()),
-                            (int)(uv.optDouble(2)*b.getWidth()), (int)(uv.optDouble(3)*b.getHeight()));
+                    if (uv != null) {
+                        RectF src = region(w);
+                        crop.set(Math.round(src.left*b.getWidth()), Math.round(src.top*b.getHeight()),
+                                Math.round(src.right*b.getWidth()), Math.round(src.bottom*b.getHeight()));
+                    }
                     if (fg != Color.WHITE) paint.setColorFilter(filters.computeIfAbsent(fg, k -> new LightingColorFilter(k, 0)));
                     c.save();
                     c.scale(w.optBoolean("flip_x") ? -1 : 1, w.optBoolean("flip_y") ? -1 : 1, r.centerX(), r.centerY());
@@ -295,6 +313,14 @@ final class DuoCanvas {
     void touch(MotionEvent e) {
         if (scale == 0) return;
         float x = (e.getX()-left)/scale, y = (e.getY()-top)/scale;
+        if (pressed) {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL
+                    || e.getActionMasked() == MotionEvent.ACTION_POINTER_UP || e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                pressed = false;
+                state.lift();
+            }
+            if (e.getActionMasked() != MotionEvent.ACTION_DOWN) return;
+        }
         // The panel may have been replaced between down and up.
         if (!touching && e.getActionMasked() != MotionEvent.ACTION_DOWN) return;
         switch (e.getActionMasked()) {
@@ -303,12 +329,36 @@ final class DuoCanvas {
                 break;
             case MotionEvent.ACTION_DOWN:
                 touching = true;
+                drag = null;
+                for (int i = visible.size()-1; i >= 0; --i) {
+                    JSONObject w = visible.get(i);
+                    if (!box(w).contains(x, y)) continue;
+                    if ("game_view".equals(w.optString("type")) && w.optBoolean("pan") && w.has("src_rect")) {
+                        drag = w;
+                        break;
+                    }
+                    if (!w.has("on_press")) continue;
+                    pressed = true;
+                    touching = false;
+                    state.perform(w.optString("on_press"), w.optInt("payload"), true);
+                    return;
+                }
                 lastX = downX = x;
                 lastY = downY = y;
                 moving = false;
                 distance = 0;
                 break;
             case MotionEvent.ACTION_MOVE:
+                if (drag != null) {
+                    if (!moving && Math.hypot(x-downX,y-downY) <= 10) return;
+                    moving = true;
+                    RectF r = box(drag), src = region(drag);
+                    float dx = (lastX-x)*src.width()/r.width(), dy = (lastY-y)*src.height()/r.height();
+                    src.offset(Math.max(-src.left, Math.min(1-src.right, dx)), Math.max(-src.top, Math.min(1-src.bottom, dy)));
+                    lastX = x;
+                    lastY = y;
+                    return;
+                }
                 if (mapWidget == null || !mapWidget.optBoolean("pan_zoom") || !mapRect.contains(downX,downY)) return;
                 if (e.getPointerCount() == 2) {
                     float d = (float)Math.hypot(e.getX(1)-e.getX(), e.getY(1)-e.getY());
