@@ -18,7 +18,7 @@ final class DuoCanvas {
     private final Set<String> missing = new HashSet<>();
     private final DuoArt art = new DuoArt();
     private final List<JSONObject> visible = new ArrayList<>();
-    private final RectF rect = new RectF(), mapRect = new RectF();
+    private final RectF rect = new RectF(), mapRect = new RectF(), mapBounds = new RectF();
     private final Rect crop = new Rect(), ink = new Rect();
     private float scale, left, top, downX, downY, lastX, lastY, distance;
     private float zoom = 1, panX, panY;
@@ -124,11 +124,15 @@ final class DuoCanvas {
             if ("image".equals(w.optString("type"))) load(source(w));
             if ("map".equals(w.optString("type"))) {
                 mapWidget = w;
-                load(area(w).optString("image"));
+                load(mapImage(area(w)));
                 load(w.optString("marker_src"));
                 load(manifest.optJSONObject("map").optString("atlas"));
             }
         }
+    }
+
+    private String mapImage(JSONObject area) {
+        return area.has("image_bind") ? state.string(area.optString("image_bind")) : area.optString("image");
     }
 
     private JSONObject area(JSONObject w) {
@@ -238,8 +242,9 @@ final class DuoCanvas {
         c.save();
         c.clipRect(r);
         paint.setColor(Color.WHITE);
-        Bitmap map = images.get(a.optString("image"));
-        if (map != null) c.drawBitmap(map, null, new RectF(x+x0*unit, y-(y0+dy)*unit, x+(x0+dx)*unit, y-y0*unit), paint);
+        Bitmap map = images.get(mapImage(a));
+        mapBounds.set(x+x0*unit, y-(y0+dy)*unit, x+(x0+dx)*unit, y-y0*unit);
+        if (map != null) c.drawBitmap(map, null, mapBounds, paint);
         JSONObject mapSpec = manifest.optJSONObject("map");
         Bitmap atlas = images.get(mapSpec.optString("atlas"));
         for (String layer : new String[]{"icons", "labels", "dynamic_markers"}) {
@@ -247,7 +252,8 @@ final class DuoCanvas {
             for (int i = 0; items != null && i < items.length(); i++) {
                 JSONObject item = items.optJSONObject(i);
                 if (item.has("show_bind") && state.num(item.opt("show_bind")) == 0) continue;
-                JSONObject group = w.optJSONObject("groups").optJSONObject(item.optString("group"));
+                JSONObject groups = w.optJSONObject("groups");
+                JSONObject group = groups == null ? null : groups.optJSONObject(item.optString("group"));
                 if (group != null) {
                     if (zoom < group.optDouble("min_zoom", 0)) continue;
                     JSONArray hide = group.optJSONArray("hide_in");
@@ -382,7 +388,18 @@ final class DuoCanvas {
                     JSONObject w = visible.get(i);
                     if (!box(w).contains(x,y)) continue;
                     String key = w.has("on_hold") && e.getEventTime()-e.getDownTime() >= w.optInt("hold_ms", 500) ? "on_hold" : "on_tap";
-                    if (w.has(key)) { state.perform(w.optString(key), w.optInt("payload")); return; }
+                    if (w.has(key)) {
+                        int payload = w.optInt("payload");
+                        if (w == mapWidget && w.optBoolean("map_payload")) {
+                            if (!mapBounds.contains(x, y)) return;
+                            // Top-left origin in the image, independent of pan, zoom and display size.
+                            int u = Math.round(65535 * (x-mapBounds.left) / mapBounds.width());
+                            int v = Math.round(65535 * (y-mapBounds.top) / mapBounds.height());
+                            payload = (u << 16) | v;
+                        }
+                        state.perform(w.optString(key), payload);
+                        return;
+                    }
                     if (w.has("select_group")) {
                         String group = w.optString("select_group");
                         int id = w.optInt("payload");

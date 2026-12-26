@@ -212,21 +212,11 @@ An enabled companion opens the other built-in panel automatically. Explicit `DM_
 
 #### Portable panels
 
-For the [Mario Kart World 1.9.0 race board](../dm/games/0400C3F00006E000/README.md#second-screen), run the following command from the repository root with the Android NDK directory in `ANDROID_NDK_HOME`. The NDK builds the profile’s ARM64 module from source, including the repository’s Zstandard decompressor and NVN texture addressing. The package contains native code. Artwork comes from the mounted game at runtime.
-
-```sh
-python3 scripts/make_companion.py 0400C3F00006E000 --ndk "$ANDROID_NDK_HOME"
-```
-
-Omit `--ndk` for the older data-only panel that displays regions of the game surface. To use a related Switch 1 archive to order the counters for Wonder, run
-
-```sh
-python3 scripts/make_companion.py 040015100B514001 --source wonder.dsmod.zip
-```
-
-Import the resulting `<title ID>.dsmod.zip` in Banana Native. Every [profile](../dm/games/README.md) with a `panel.json` works without a source ZIP. Only Wonder (1.0.3 companion) and Odyssey (1.0.1 companion) currently map source fields. The optional importer reads the two JSON manifests, verifies the source title and page, orders known fields by their positions and preserves the duration of explicitly mapped unconditional button taps. It leaves out native libraries, addresses, assets and module actions. It cannot infer the location of hidden state or retarget a binary.
+Switch 2 companion packages, build instructions and game-specific readers live in [BananaNative-Companions](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions). Import the resulting `.dsmod.zip` from the game's settings. A native package runs code on the phone and must match the game build. Only install packages you trust.
 
 The Banana Native `game_view` widget uses a normalized `src_rect` of left, top, right and bottom within the centred 16:9 picture. Visible tiles share one PixelCopy of the game surface up to ten times per second. Set `pan` to allow dragging. Use `on_press` for held buttons or `on_tap` for timed presses. A button can set `show_page` to change the panel at the same time. The game controls what appears in each crop. Menus, multiplayer and alternate HUD layouts can move or hide counters.
+
+For dynamic maps, an area can supply `image_bind` to select an image key as the terrain changes. Use a new key for each revision. A map widget with `map_payload: true` sends the tapped image coordinates to its module action after accounting for pan and zoom. The upper and lower 16 bits hold X and Y respectively, each from 0 to 65535 with the origin at the top left. An explicit action `argument` overrides the widget payload. Successful module actions can set `view_reset` and `show_page` to recenter and navigate.
 
 ### Programs of one game
 

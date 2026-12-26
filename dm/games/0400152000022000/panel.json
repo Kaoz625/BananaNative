@@ -1,7 +1,0 @@
-{
-  "name": "Mario Kart 8 Deluxe",
-  "source": "0100152000022000",
-  "accent": "#ffcf48",
-  "buttons": [["L   Use item", "L"], ["X   Rear view", "X"], ["R   Drift", "R"]],
-  "focus": [960, 540, 960, 540]
-}

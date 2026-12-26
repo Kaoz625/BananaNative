@@ -306,7 +306,11 @@ final class DuoRuntime {
             case "flag": set(flag, num(flag) == 0 ? 1 : 0); break;
             case "set_value": set(flag, a.optInt("value", payload)); break;
             case "view_reset": renderer.reset(); break;
-            case "module": if (!action(a.optString("action"), a.optLong("argument"))) return; break;
+            case "module":
+                if (!action(a.optString("action"), a.optLong("argument", payload))) return;
+                if (a.optBoolean("view_reset")) renderer.reset();
+                if (a.has("show_page")) change(a.optString("show_page"));
+                break;
             case "button":
                 long mask = DuoButtons.mask(a.optString("button"));
                 if (mask == 0) return;
