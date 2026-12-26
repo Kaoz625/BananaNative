@@ -1004,7 +1004,13 @@ def write_if_changed(out, text):   # written only when it changes: make runs thi
     out = Path(out); out.parent.mkdir(parents=True, exist_ok=True)
     data = text.encode('utf-8')
     if not (out.exists() and out.read_bytes() == data):
-        tmp = out.with_name(out.name + '.tmp'); tmp.write_bytes(data); tmp.replace(out)
+        # Host and graphics tests can generate the same header concurrently.
+        # Each writer owns its staging file until the atomic rename.
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=out.parent) as stage:
+            tmp = Path(stage) / out.name
+            tmp.write_bytes(data)
+            tmp.replace(out)
 
 
 if __name__ == '__main__':
