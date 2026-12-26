@@ -2403,7 +2403,7 @@ static void as_queue(gval *g, size_t len, vka_shader *const sh[VKA_NSTAGE], cons
 }
 // DM_VK_PSO_WAIT_MS (live; default 200; 0 = no wait: every missing graphics pipeline is queued and its draws skipped, as before): with DM_VK_PSO_ASYNC, a draw whose
 // outputs later passes or frames depend on (vkpg_draw_waits: shader memory writes, rasterizer discard, depth/stencil writes, multiple colour targets, small offscreen
-// targets, opaque colour writes) waits up to this long for its pipeline before it is skipped. On a fresh pipeline cache, skipping the lit opaque geometry in Ocarina of
+// targets, opaque colour writes, layers without a depth test) waits up to this long for its pipeline before it is skipped. On a fresh pipeline cache, skipping the lit opaque geometry in Ocarina of
 // Time's main pass left the full-screen sky and fog exposed as a white veil for ~20-30 s while ~200 graphics pipelines drained through the background threads (50-185 ms
 // each on Qualcomm's compiler, plus a few 1.4-2.2 s ones). Up to gate_slots() waited compiles may be in flight at once (one on Turnip or with RAM saver Strong, up to 4
 // elsewhere), so a multi-second compile that times out and finishes in the background does not keep the normal 50-185 ms ones after it from waiting. Logged once per

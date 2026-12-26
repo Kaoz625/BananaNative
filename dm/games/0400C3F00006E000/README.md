@@ -456,6 +456,7 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 
 - [The frame step follows a movie's picture rate](../../../docs/reference/frame-rate.md#the-frame-step-follows-a-movies-picture-rate) during the course introduction.
 - [Depth copy interpolation on older Qualcomm drivers](../../../docs/reference/rendering.md#depth-copy-interpolation-on-older-qualcomm-drivers-android): fog coloured rectangles over the scene ([Fog rectangles on the system driver](#fog-rectangles-on-the-system-driver-android); resolved by `vk_depth_copy`, 2026-12-26).
+- [A 2D layer skipped for a background pipeline is missing from a copied picture](../../../docs/reference/rendering.md#a-2d-layer-skipped-for-a-background-pipeline-is-missing-from-a-copied-picture-android): the route map before a Grand Prix had the "Start Grand Prix?" menu where the sea belongs, on a start without the picture's pipelines (resolved).
 - [Two first tasks of a parallel draw job lose their order](../../../docs/reference/threads.md#two-first-tasks-of-a-parallel-draw-job-lose-their-order): the distant haze flickered ([Haze flicker](#haze-flicker-android); resolved by a cut, 2026-12-26).
 - [Slow motion while a 60 Hz clip plays beside the scene](../../../docs/reference/frame-rate.md#slow-motion-while-a-60-hz-clip-plays-beside-the-scene) in the first scenes after boot at a 30 fps cap (1.9.0, 2026-12-25; checked on the phone in Crown City, whose clip loops for the whole race: 600 updates in 467 to 512 frames over 10 s, fewer only in the two windows with pipeline stalls).
 
