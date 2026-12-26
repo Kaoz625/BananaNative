@@ -126,6 +126,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [DRAGON QUEST III HD-2D Remake](01003E601E324000/README.md) | `01003E601E324000` | 1.1.2 | 16.2.6 | Unreal Engine 4.27 | NVN |
 | [DRAGON QUEST VII Reimagined](0100A9D01C446000/README.md) | `0100A9D01C446000` | 1.2.0 | 19.3.1 | Unreal Engine 4.27 | NVN |
 | [DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition](01006C300E9F0000/README.md) | `01006C300E9F0000` | 1.0.4 | 7.3.2 | Unreal Engine 4.18 | NVN |
+| [DreadOut](01000B202041A000/README.md) | `01000B202041A000` | 1.0.3 (provisional) | 17.5.6 | Unity IL2CPP | NVN |
 | [EA SPORTS FC 27](0100C49025D3E000/README.md) | `0100C49025D3E000` | 1.8d.310c, 1.8d.6523, 1.8d.f570 | 22.2.0 | Frostbite 2025.1.2 (its NVN renderer in an NRO) | NVN |
 | [ELDEN RING Tarnished Edition](0400F5802371E000/README.md) | `0400F5802371E000` | v0 (1.0.1, Switch 2) | 19.3.9 (Ounce) | FromSoftware's engine, Havok, Wwise, Bink 2 | NVN2 |
 | [Eternal Palace Sakura](0100BC402704C000/README.md) | `0100BC402704C000` | 1.0.1 (provisional) | 21.4.7 | Unity 6000.0.75f1 IL2CPP, Wwise | NVN |
@@ -150,7 +151,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [GOD EATER™ 3](01001C700873E000/README.md) | `01001C700873E000` | 2.5.1 (provisional) | 6.4.2 | Marvelous / Shift engine, CRIWARE, NintendoSDK_movie | NVN |
 | [Good Job!](0100B0500FE4E000/README.md) | `0100B0500FE4E000` | 1.0.0 (base) | 9.3.1 | Unity 2018.4.14f1 IL2CPP, FMOD | NVN |
 | [Hades](0100535012974000/README.md) | `0100535012974000` | 1.0.38233 | 9.3.0 | Supergiant Games' engine (The Forge) | Vulkan |
-| [Hades II](0100A00019DE0000/README.md) | `0100A00019DE0000` | base game | 19.3.9 | Supergiant Games' engine | NVN |
+| [Hades II](0100A00019DE0000/README.md) | `0100A00019DE0000` | base game, 1.0.141667 (provisional) | 19.3.9, 20.5.15 | Supergiant Games' engine | NVN |
 | [Hades II – Nintendo Switch 2 Edition](0400A00019DE0000/README.md) | `0400A00019DE0000` | 1.0.132876 (provisional) | 20.5.15 (Ounce) | Supergiant Games' engine, FMOD | NVN2 |
 | [Hogwarts Legacy](0100F7E00C70E000/README.md) | `0100F7E00C70E000` | 1.0.5 | 17.5.4 | Unreal Engine 4.27.2, Wwise | NVN |
 | [Hogwarts Legacy (Nintendo Switch 2)](04009570209F8000/README.md) | `04009570209F8000` | v0 (Switch 2, Mac opening verified) | 20.5.7 (Ounce) | Unreal Engine 4.27.2, Wwise, Bink 2 | NVN2 |
@@ -203,6 +204,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [MONSTER HUNTER STORIES 3: TWISTED REFLECTION](0400D1E0237CC000/README.md) | `0400D1E0237CC000` | 1.1.10 (provisional) | 20.5.15 (Ounce) | Capcom's RE Engine, Havok, Wwise | NVN2 |
 | [Monster Sanctuary](0100A0F00DA68000/README.md) | `0100A0F00DA68000` | 2.1.0 (provisional) | 9.4.1 | Unity 2018.4.23f1 IL2CPP, FMOD | NVN |
 | [Monster Train 2](010051701FB46000/README.md) | `010051701FB46000` | 1.1.1 | 18.3.5 | Unity 2022.3.54f1 IL2CPP | NVN |
+| [Moomin: Midsummer Madness](010009E0263CA000/README.md) | `010009E0263CA000` | 1.0.4 (provisional) | 21.4.4 | Unity IL2CPP | NVN |
 | [MOUSE: P.I. For Hire](040094B02455C000/README.md) | `040094B02455C000` | 1.2.2 (provisional) | 21.4.7 (Ounce) | Unity 6000.3.13f1 IL2CPP, Wwise | NVN2 |
 | [Moving Out](0100C4C00E73E000/README.md) | `0100C4C00E73E000` | 1.0.6 (provisional) | 9.4.1 | Unity 2018.4.21f1 IL2CPP, FMOD | NVN |
 | [Moving Out 2](010065D018172000/README.md) | `010065D018172000` | 1.3.315 (provisional) | 14.3.1 | Unity 2021.3.16f1 IL2CPP, FMOD | NVN |
@@ -278,6 +280,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack](0100ED7012DB2000/README.md) | `0100ED7012DB2000` | 1.0.10 | 10.4.1 | Koei Tecmo's KTGL | NVN |
 | [Sea of Stars](01008C0016544000/README.md) | `01008C0016544000` | 2.0.59001, 1.0.45861, 3.0.60151 | 16.2.0 | Unity 2021.3.25f1 IL2CPP | NVN |
 | [SHIN MEGAMI TENSEI V: Vengeance](010069C01AB82000/README.md) | `010069C01AB82000` | 1.0.3 | 15.3.2 | Unreal Engine 4.27 | NVN |
+| [Sifu](01007B5017A12000/README.md) | `01007B5017A12000` | 0.1 (provisional) | 13.3.2 | Unreal Engine 4.26.2 | NVN |
 | [Silver Pines](0100D5B026844000/README.md) | `0100D5B026844000` | 1.0.0 (base) | 21.4.7 | Unity 6000.3.15f1 IL2CPP | NVN |
 | [Sonic Frontiers Definitive Edition](0400921025B32000/README.md) | `0400921025B32000` | v65536 (Switch 2) | 21.4.1 (Ounce) | Hedgehog Engine 2, CRIWARE | NVN2 |
 | [Sonic Superstars](01008F701C074000/README.md) | `01008F701C074000` | 1.1.8 | 16.2.0 | Unity 2021.3.25f1 IL2CPP, CRIWARE, FMOD | NVN |
@@ -381,6 +384,7 @@ One row per profile; the notes are each profile's `README.md`.
 | `android_builds <ver> …` | Optional list of registered `build` versions for the Android launcher's dump check. Without this row the launcher accepts all registered versions. |
 | `package` | The version the profile's tables, prewarm list and notes were made on. The NSP script packs the newest version in the folder (`-p` / `PACKAGE` picks another) |
 | `shader_versions` | Versions whose union the shader tables are (base game first). A registered version is built from the profile as it is only when it is in `shader_versions` or `shader_covers` and all of `shader_versions` are in the folder; otherwise from a derived profile, with tables from the packed version alone |
+| `shader_scan` | A registered version and optionally its distinct key count, one row per version. Use for a build outside the bundled shader tables whose main ID is unique. Android scans the full dump, rejects empty or unreadable results and mismatched counts, and uses the resulting map, facts and pairs together. Incompatible with a selected shader set. |
 | `shader_covers` | Optional, whitespace-separated registered `build` versions not in `shader_versions` whose shaders have been verified to be covered by the committed tables (upstream: Hades II `v655360`, FIFA 23 `v196608`; no profile here uses it yet). Omitting a registered build from both keys makes the NSP script derive that build's own shader tables even when `shader_versions` is present (Super Mario Bros. Wonder `v65536`) |
 | `modules` | Code modules rewritten and loaded, in load order. `rtld` is replaced by the host |
 | `romfs_program_file` | Sole private file when an NX edition duplicates the base tree. See [duplicate program trees](../../docs/reference/packing.md#duplicate-program-trees-in-an-nx-archive). |
