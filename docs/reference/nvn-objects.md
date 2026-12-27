@@ -412,7 +412,7 @@ Games read this count as a position in their own command memory and size their h
 
 - **Symptom:** A queue waiting on another queue starts gating its own GPU producer after two releases. The scheduler test reproduces this with a wrapping counter.
 - **Cause:** Fence completion made a replayed signal look like a CPU store. Compaction could also discard its record before the consumer polled.
-- **Fix:** Classify the sample that satisfies the wait. Keep the last discarded producer value with each parked event wait until it resumes. A different value after completion can still teach a CPU gate. `test_producer_completion` checks both paths with and without compaction.
+- **Fix:** Classify the sample that satisfies the wait. A signal replayed while a wait is parked on its word leaves its value with that wait (`qs_event_replayed`), so completion and compaction cannot hide it. Only such a signal counts as the producer: one that completed before the park had already failed the wait, and the same value later is a CPU store. `test_producer_completion` and `test_stale_producer` check both with and without compaction.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game), reported menu hitch. Device confirmation remains open.
 
 ### GPU event and sync waits order work across queues on the Vulkan replay
