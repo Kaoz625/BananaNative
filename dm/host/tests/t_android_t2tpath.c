@@ -28,6 +28,21 @@ int main(void) {
     CHECK(t2t_path(0, COLOR, DEPTH, 0, 0, 1) == T2T_NONE, "a copy between a colour and a depth format was blitted");
     CHECK(t2t_path(0, COLOR, COLOR, 1, 0, 1) == T2T_NONE, "a scaled compressed copy was blitted");
     CHECK(t2t_path(0, DEPTH, DEPTH, 0, 1, 0) == T2T_NONE, "a scaled multisampled depth copy was drawn");
+    // The scratch images of converting copies. pick: as sconv_image_not, the slot's image made (a new handle) when there is none that serves
+    enum { CAP = 8 }; t2t_scratch e[CAP]; int n = 0; uint64_t h_ = 0, use = 0; uint32_t w, h; int at, how;
+#define PICK(f, W, H, not) (w = (W), h = (H), how = t2t_scratch_slot(e, n, CAP, (f), &w, &h, (not), &at), how == T2T_SC_HAVE ? (void)(e[at].use = ++use) : (void)(n += how == T2T_SC_NEW, e[at] = (t2t_scratch){++h_, ++use, (f), w, h}))
+    PICK(1, 1000, 500, 0); CHECK(how == T2T_SC_NEW && at == 0 && w == 1024 && h == 512, "the first image: slot %d, %ux%u", at, w, h);
+    PICK(1, 1000, 500, 0); CHECK(how == T2T_SC_HAVE && at == 0, "the same size again");
+    PICK(1, 640, 360, 0); CHECK(how == T2T_SC_HAVE && at == 0 && e[0].w == 1024, "a smaller one uses it");
+    uint64_t t1 = e[at].img; PICK(1, 640, 360, t1); CHECK(how == T2T_SC_NEW && e[at].img != t1, "a source and a destination of one format share an image");
+    PICK(1, 1024, 512, t1); CHECK(how == T2T_SC_REPLACE && at == 1 && e[0].img == t1, "the image the copy uses already was taken");
+    n = 0; for (uint32_t s = 100; s <= 1080; s += 7) PICK(1, s * 16 / 9, s, 0);
+    CHECK(n == 1 && e[0].w >= 1920 && e[0].h >= 1077, "a climbing resolution keeps one slot (%d slots, %ux%u)", n, e[0].w, e[0].h);
+    PICK(1, 64, 2000, 0); CHECK(n == 1 && w >= 1920 && h >= 2000, "it grows in one direction and keeps the other (%ux%u)", w, h);
+    for (int f = 2; f <= CAP; f++) PICK(f, 64, 64, 0);
+    CHECK(n == CAP, "one slot a format"); PICK(1, 64, 64, 0);   // (format 2 is now the one used longest ago)
+    PICK(99, 64, 64, 0); CHECK(how == T2T_SC_REPLACE && n == CAP && at == 1 && e[0].f == 1, "full: slot %d went, not the one used longest ago", at);
+    PICK(98, 64, 64, e[2].img); CHECK(how == T2T_SC_REPLACE && at == 3, "full: the image the copy uses already stays (slot %d went)", at);
     printf("%s: %s\n", __FILE__, fails ? "FAILED" : "ok");
     return fails != 0;
 }

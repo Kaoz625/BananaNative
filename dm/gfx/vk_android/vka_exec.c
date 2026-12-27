@@ -1649,18 +1649,22 @@ static int copy_t2t_blocks(vka_img *s, vka_img *d, const VkImageCopy *r) {
     return 1;
 }
 
-// Scratch images of a real sRGB format for copy_t2t's sRGB <-> linear conversions: one per format and size class, transfer use only, kept for the process (a 1080p one is
-// 8 MiB; at most SCONV_N, then the conversion is left out and the plain blit runs). Every transfer op is ordered after the one before by the replay's barriers, so one image
-// serves every copy. copy_t2t's copies between textures whose images have another format (below) use them too, hence 8
+// Scratch images of a real sRGB format for copy_t2t's sRGB <-> linear conversions, and of the textures' formats for copies between textures whose images have another one
+// (below): transfer use only, at most SCONV_N (which image goes when one more is asked for: vka_t2tpath.h t2t_scratch_slot; a 1080p one is 8 MiB). Every transfer op is
+// ordered after the one before by the replay's barriers, so one image serves every copy
 enum { SCONV_N = 8 };
-static struct { VkImage img; VkDeviceMemory dm; VkFormat f; uint32_t w, h; } g_sconv[SCONV_N]; static int g_sconv_n;
+static t2t_scratch g_sconv[SCONV_N]; static VkDeviceMemory g_sconv_dm[SCONV_N]; static int g_sconv_n; static uint64_t g_sconv_use;
+typedef struct { VkImage img; VkDeviceMemory dm; } sconv_old;
+static void sconv_free(void *arg) { sconv_old *o = arg; vk.vkDestroyImage(V.dev, o->img, NULL); vk.vkFreeMemory(V.dev, o->dm, NULL); free(o); }
 // not: an image the caller already uses in this copy (a source and a destination scratch of one format must be two images: a blit cannot read and write one)
 static VkImage sconv_image_not(VkFormat f, uint32_t w, uint32_t h, VkImage not) {
-    for (int i = 0; i < g_sconv_n; i++) if (g_sconv[i].f == f && g_sconv[i].w >= w && g_sconv[i].h >= h && g_sconv[i].img != not) return g_sconv[i].img;
-    if (g_sconv_n == SCONV_N) { VRED_ONCE("sRGB conversion copy: no scratch image left for VkFormat %d (%ux%u): copied without the sRGB step", f, w, h); return VK_NULL_HANDLE; }
+    int at = 0, how = t2t_scratch_slot(g_sconv, g_sconv_n, SCONV_N, (int)f, &w, &h, (uint64_t)(uintptr_t)not, &at);
+    if (how == T2T_SC_HAVE) { g_sconv[at].use = ++g_sconv_use; return (VkImage)(uintptr_t)g_sconv[at].img; }
     VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, f, &fp);
     if ((fp.optimalTilingFeatures & (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) != (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
-        VRED_ONCE("sRGB conversion copy: VkFormat %d is no blit source and destination on this device: copied without the sRGB step", f); return VK_NULL_HANDLE; }
+        VRED_ONCE("converting copy: VkFormat %d is no blit source and destination on this device: copied without its scratch image", f); return VK_NULL_HANDLE; }
+    sconv_old *old = NULL;
+    if (how == T2T_SC_REPLACE && !(old = malloc(sizeof *old))) { VRED_ONCE("converting copy: no memory to replace a scratch image: copied without one"); return VK_NULL_HANDLE; }
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = f, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VkImage img = VK_NULL_HANDLE; VkDeviceMemory dm = VK_NULL_HANDLE;
@@ -1670,10 +1674,12 @@ static VkImage sconv_image_not(VkFormat f, uint32_t w, uint32_t h, VkImage not) 
     if (!r && ai.memoryTypeIndex == UINT32_MAX) r = VK_ERROR_OUT_OF_DEVICE_MEMORY;
     if (!r) r = vk.vkAllocateMemory(V.dev, &ai, NULL, &dm);
     if (!r) r = vk.vkBindImageMemory(V.dev, img, dm, 0);
-    if (r) { VRED_ONCE("sRGB conversion copy: scratch image VkFormat %d %ux%u not made (%d): copied without the sRGB step", f, w, h, r); if (img) vk.vkDestroyImage(V.dev, img, NULL); if (dm) vk.vkFreeMemory(V.dev, dm, NULL); return VK_NULL_HANDLE; }
+    if (r) { VRED_ONCE("converting copy: scratch image VkFormat %d %ux%u not made (%d): copied without it", f, w, h, r); free(old); if (img) vk.vkDestroyImage(V.dev, img, NULL); if (dm) vk.vkFreeMemory(V.dev, dm, NULL); return VK_NULL_HANDLE; }
     vka_img_barrier(g_cb, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
-    g_sconv[g_sconv_n++] = (typeof(g_sconv[0])){img, dm, f, w, h};
-    VLOG("sRGB conversion copy: scratch image VkFormat %d %ux%u (%.1f MiB)", f, w, h, mr.size / 1048576.0);
+    if (old) { *old = (sconv_old){(VkImage)(uintptr_t)g_sconv[at].img, g_sconv_dm[at]}; vka_after(vka_fence_last() + 1, sconv_free, old); }   // (after the submission being recorded, which may hold copies through it)
+    else g_sconv_n = at + 1;
+    g_sconv[at] = (t2t_scratch){(uint64_t)(uintptr_t)img, ++g_sconv_use, (int)f, w, h}; g_sconv_dm[at] = dm;
+    static _Atomic int n; int c = atomic_fetch_add(&n, 1); if (c < 16 || !(c & 255)) VLOG("converting copy: scratch image VkFormat %d %ux%u (%.1f MiB%s)", f, w, h, mr.size / 1048576.0, old ? ", in place of another" : "");
     return img;
 }
 static VkImage sconv_image(VkFormat f, uint32_t w, uint32_t h) { return sconv_image_not(f, w, h, VK_NULL_HANDLE); }
@@ -1787,7 +1793,7 @@ static void copy_t2t(const p_copy_t2t *c) {
         // window came out too dark without it
         // A linear and an sRGB alias share the same VkFormat. Even when fs and fd
         // are both clear, the texture names determine the transfer function.
-        VkImage sct = tsf.srgb != tdf.srgb && sa == VK_IMAGE_ASPECT_COLOR_BIT && !s3 && !d3 && nz == 1 ?
+        VkImage sct = !fs && !fd && tsf.srgb != tdf.srgb && sa == VK_IMAGE_ASPECT_COLOR_BIT && !s3 && !d3 && nz == 1 ?
                     (tdf.srgb ? sconv_image(tdf.view, (uint32_t)c->dr.width, (uint32_t)c->dr.height) : sconv_image(tsf.view, (uint32_t)c->sr.width, (uint32_t)c->sr.height)) : VK_NULL_HANDLE;
         VkImageSubresourceLayers ts = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         if (sct && tdf.srgb) {
@@ -1803,7 +1809,15 @@ static void copy_t2t(const p_copy_t2t *c) {
             int tx0 = x0 - c->sr.xoffset, tx1 = x1 - c->sr.xoffset, ty0 = y0 - c->sr.yoffset, ty1 = y1 - c->sr.yoffset;   // the (mirrored) source rectangle, moved to the scratch's origin
             VkImageBlit b = {ts, {{tx0, ty0, 0}, {tx1, ty1, 1}}, ds, {{c->dr.xoffset, c->dr.yoffset, 0}, {c->dr.xoffset + c->dr.width, c->dr.yoffset + c->dr.height, 1}}};
             vk.vkCmdBlitImage(g_cb, sct, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, fl);
-        } else vk.vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, fl);
+        } else {
+            if (fs || fd) {   // no scratch image, or several layers: between the images as they are, so their formats must take the blit (the checks above asked about the textures')
+                VkFormatProperties ip, op; vk.vkGetPhysicalDeviceFormatProperties(V.pd, s->f.vk, &ip); vk.vkGetPhysicalDeviceFormatProperties(V.pd, d->f.vk, &op);
+                if (s->f.kind != d->f.kind || !(ip.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) || !(op.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
+                    VRED_ONCE("texture copy %#x → %#x: no scratch image for it, and no blit between its images (VkFormat %d → %d): not done", c->src->d.format, c->dst->d.format, s->f.vk, d->f.vk); return; }
+                if (!(ip.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) fl = VK_FILTER_NEAREST;
+            }
+            vk.vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, fl);
+        }
         vka_fgui_t2t(s, d, c->sr.xoffset, c->sr.yoffset, c->dr.xoffset, c->dr.yoffset, c->dr.width, c->dr.height, c->flags, fl == VK_FILTER_LINEAR ? "blit linear" : "blit nearest");
     }
 done:

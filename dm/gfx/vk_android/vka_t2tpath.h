@@ -29,4 +29,25 @@ static inline int t2t_path(int exact, int skind, int dkind, int compressed, int 
     if (!blit_dst) return dkind == 3 ? T2T_DEPTH_DRAW : T2T_NONE;
     return T2T_BLIT;
 }
+
+// The scratch images of converting copies (vka_exec.c sconv_image_not): the slot for a w x h image of format f that is not image not (0: none; the copy uses that one
+// already). *w, *h: the size asked for in, the size to make out. T2T_SC_HAVE: slot *at holds one large enough; T2T_SC_NEW: *at is free; T2T_SC_REPLACE: the image in *at
+// goes once the GPU is done with it and a new one takes its place. A format's image grows to the largest width and height asked for (in steps of 64), so a source whose
+// size climbs (dynamic resolution) keeps one slot, and with every slot taken by other formats the one used longest ago goes: a conversion is never left out for room
+typedef struct { uint64_t img, use; int f; uint32_t w, h; } t2t_scratch;
+enum { T2T_SC_HAVE, T2T_SC_NEW, T2T_SC_REPLACE };
+static inline int t2t_scratch_slot(const t2t_scratch *e, int n, int cap, int f, uint32_t *w, uint32_t *h, uint64_t not, int *at) {
+    int same = -1, old = -1;
+    for (int i = 0; i < n; i++) {
+        if (not && e[i].img == not) continue;
+        if (e[i].f == f && e[i].w >= *w && e[i].h >= *h) { *at = i; *w = e[i].w; *h = e[i].h; return T2T_SC_HAVE; }
+        if (e[i].f == f && same < 0) same = i;
+        if (old < 0 || e[i].use < e[old].use) old = i;
+    }
+    if (same >= 0) { if (e[same].w > *w) *w = e[same].w; if (e[same].h > *h) *h = e[same].h; }
+    *w = (*w + 63) & ~63u; *h = (*h + 63) & ~63u;
+    if (same < 0 && n < cap) { *at = n; return T2T_SC_NEW; }
+    *at = same >= 0 ? same : old;
+    return T2T_SC_REPLACE;
+}
 #endif
