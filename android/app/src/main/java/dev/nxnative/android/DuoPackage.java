@@ -7,7 +7,8 @@ import java.util.*;
 import java.util.zip.*;
 
 /** Validate the same archive at import and launch. The module digest checks integrity only.
- * ZIP paths stay in memory. Only the selected library is ever handed to the native loader. */
+ * ZIP paths stay in memory. Only the selected library is ever handed to the native loader.
+ * An archive can serve several editions of a game: its root is one package, and editions/&lt;title ID&gt;/ holds a complete one for another title. */
 final class DuoPackage {
     final Map<String, byte[]> entries = new HashMap<>();
     final byte[] archive;
@@ -68,6 +69,12 @@ final class DuoPackage {
                 entries.put(path, data);
                 remaining -= data.length;
             }
+        }
+        String part = "editions/" + id + "/";
+        if (entries.containsKey(part + "package.json")) {
+            Map<String, byte[]> all = new HashMap<>(entries);
+            entries.clear();
+            all.forEach((path, data) -> { if (path.startsWith(part)) entries.put(path.substring(part.length()), data); });
         }
         Map<?, ?> pkg = json("package.json"), manifest = json("dualscreen/manifest.json");
         header(pkg);

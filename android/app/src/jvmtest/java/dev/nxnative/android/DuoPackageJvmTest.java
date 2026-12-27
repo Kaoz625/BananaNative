@@ -70,6 +70,7 @@ public final class DuoPackageJvmTest {
         File dest = new File(args[0], "companions/game.zip");
         pkg.install(dest);
         assert java.util.Arrays.equals(zip, Files.readAllBytes(dest.toPath()));
+        editions();
         reject(zip, "0100000000001235");
         reject(new byte[0], TITLE);
         for (String bad : new String[]{"/absolute", "../parent", "x\\y"}) reject(zip("", bad, "{}"), TITLE);
@@ -79,5 +80,42 @@ public final class DuoPackageJvmTest {
                 assert new DuoPackage(in, args[1]).data(args[3]) != null;
             }
         }
+    }
+
+    private static final String FIRST = "0100000000005670", SECOND = "0400000000005671";
+
+    private static String meta(String id, String version, String module) {
+        return "{\"format\":1,\"title_id\":\"" + id + "\",\"type\":\"dual-screen-mod\",\"version\":\"" + version
+                + "\",\"pages\":[{\"id\":\"map\",\"widgets\":[]}]" + module + "}";
+    }
+
+    /** One archive with the second edition at its root and the first in a folder */
+    private static byte[] both(String version, String module, String... pairs) throws IOException {
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(data)) {
+            for (String name : new String[]{"package.json", "dualscreen/manifest.json"}) {
+                add(zip, name, meta(SECOND, version, module));
+                add(zip, "editions/" + FIRST + "/" + name, meta(FIRST, version, ""));
+            }
+            for (int i = 0; i < pairs.length; i += 2) add(zip, pairs[i], pairs[i+1]);
+        }
+        return data.toByteArray();
+    }
+
+    private static DuoPackage open(byte[] bytes, String id) throws IOException {
+        return new DuoPackage(new ByteArrayInputStream(bytes), id);
+    }
+
+    private static void editions() throws IOException {
+        String path = "modules/android-arm64-v8a/" + SECOND + ".so";
+        String module = ",\"module\":{\"abi\":1,\"build_ids\":[\"" + BUILD + "\"],\"libraries\":{\"android-arm64-v8a\":{\"path\":\""
+                + path + "\",\"sha256\":\"" + DuoPackage.hash(new byte[]{65}) + "\"}}}";
+        byte[] zip = both("1.0.0", module, "dualscreen/" + path, "A");
+        DuoPackage first = open(zip, FIRST), second = open(zip, SECOND);
+        assert first.module() == null && second.module()[0] == 65;
+        assert !first.entries.containsKey("editions/" + FIRST + "/package.json");
+        assert first.data("0".repeat(32)) != null && second.data("0".repeat(32)) == null;
+        reject(zip, "0100000000005671");
+        reject(both("1.0.0", module, "dualscreen/" + path, "B"), SECOND);
     }
 }

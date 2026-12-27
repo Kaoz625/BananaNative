@@ -73,9 +73,11 @@ final class DuoUi {
 
     private static void toast(Context c, int id) { Toast.makeText(c, id, Toast.LENGTH_LONG).show(); }
 
-    static void result(MainActivity a, Game g, Runnable again, Uri uri) {
-        if (uri == null || g == null) return;
+    /** The picked file for a card. It goes to the edition that Play starts, which is the one the settings page showed. */
+    static void result(MainActivity a, Game card, Runnable again, Uri uri) {
+        if (uri == null || card == null) return;
         new Thread(() -> {
+            Game g = Edition.forSettings(a, card);
             try (InputStream in = a.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException();
                 DuoPackage p = new DuoPackage(in, g.titleId);

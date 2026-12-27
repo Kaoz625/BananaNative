@@ -57,7 +57,7 @@ Every game has a **Cheats** row: import a cheat file for it. A game with cheats 
 
 ### Companions
 
-On a dual-screen handheld, select the game, then open **Options → Game → More → Companions → Import ZIP**. Choose a compatible `.dsmod.zip` for the installed game build. You can use [Eden Duo releases](https://github.com/igawa6/eden-duo-companions) or custom companions. If the package includes native code, confirm the import only if you trust the source. It can read or change your files and saves. The companion starts on the second built-in display the next time you play. Return to this menu to turn it off or remove it.
+On a dual-screen handheld, select the game, then open **Options → Game → More → Companions → Import ZIP**. Choose a compatible `.dsmod.zip` for the installed game build. You can use [Eden Duo releases](https://github.com/igawa6/eden-duo-companions) or custom companions. If the package includes native code, confirm the import only if you trust the source. It can read or change your files and saves. The companion starts on the second built-in display the next time you play. Return to this menu to turn it off or remove it. A ZIP can hold a companion for both the Switch 2 Edition and the original game. If you play both, import it once with the **Switch 2 Edition** switch on and once with it off.
 
 For Switch 2, import a ZIP built for that edition. Portable panels magnify parts of the live game picture. Tap a tile or the top-right button to switch views. Drag in Focus to pan. Buttons send controller input, so they also affect the main screen. If a menu hides the HUD, use Full View until play resumes.
 

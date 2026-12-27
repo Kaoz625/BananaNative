@@ -204,6 +204,8 @@ See [Companions](../wiki/Settings-Game.md#companions) for installation. The Andr
 
 Every supported game accepts user-selected packages without a release allowlist. Import and launch check package format 1, title, minimum runtime (up to 13), pages and the installed main build. The reader tries the build’s first 16 hex digits in upper and lower case, then shared data. A package without a data file can use the manifest alone. The in-memory reader limits archives to 8 MiB compressed, 32 MiB expanded, 10,000 entries and 4 MiB per JSON document.
 
+One archive can serve several editions of a game. The package at the root is for its own `title_id`. A complete package in `editions/<title ID>/`, with its own `package.json` and `dualscreen` folder, serves that title instead. Each edition imports the archive for itself and passes the same checks. Apps without this support read the root package only.
+
 Native modules require explicit confirmation. Both manifests must agree on ABI 1, the build list, Android ARM64 library path and SHA-256. The digest checks file integrity. The player decides whether to trust the author. The host knows 32 hex digits of the main build ID, so a module requiring a full 64-digit match cannot be verified. At launch the game process loads the checked library from a private read-only temporary file and checks the module interface, title, capabilities and build. Native code runs with app permissions and can access saves or crash the game. Keep backups.
 
 An imported native module targets a specific game build. For related editions, see [Portable panels](#portable-panels).
