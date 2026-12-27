@@ -503,6 +503,23 @@ static int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h) {   // calle
     return 1;
 }
 
+// ---------- Slices of a 3D texture ----------
+// A 3D texture may be read or written one depth slice at a time through NVN's own TextureView with its target overridden to 2D (view_of). A 2D view of a 3D image in a
+// descriptor needs VK_EXT_image_2d_view_of_3d (sampler2DViewOf3D / image2DViewOf3D, as the device reports them) and an image made with 2D_VIEW_COMPATIBLE. A driver may lay
+// such an image out, or compress it, differently, and nearly every volume is only ever read whole, so an image gets the flag when the game asks for a slice of it: its
+// serial is learned, and the image is made again once with its content (img_slice_upgrade), as a texture first bound as a shader image is. Later images of that serial have
+// it from the start. A volume no slice is asked of is made as it always was. DM_VK_SLICE_VIEW=0 (live): no slice views ("no view of shape"), as without the extension
+enum { NSLICE = 256 };
+static uint64_t g_slice[NSLICE]; static unsigned g_nslice;   // under g_vlmu; a ring: a serial it dropped is learned again at its next slice
+static _Atomic int g_slice_reg;   // a texture ID was registered with a 2D view of a 3D texture (without one the draws ask nothing: vka_tex_id_slice_pending)
+static int slice_known(uint64_t serial) {
+    pthread_mutex_lock(&g_vlmu);
+    int r = 0; for (unsigned i = 0; i < NSLICE && i < g_nslice && !r; i++) r = g_slice[i] == serial;
+    pthread_mutex_unlock(&g_vlmu);
+    return r;
+}
+static void slice_learn(uint64_t serial) { if (slice_known(serial)) return; pthread_mutex_lock(&g_vlmu); g_slice[g_nslice++ % NSLICE] = serial; pthread_mutex_unlock(&g_vlmu); }
+
 static VkImageViewType view_type(int target, uint32_t layers) {
     switch (target) {
     case NVN_TEXTURE_TARGET_1D: return VK_IMAGE_VIEW_TYPE_2D; case NVN_TEXTURE_TARGET_1D_ARRAY: return VK_IMAGE_VIEW_TYPE_2D_ARRAY;   // one-row 2D images (img_create)
@@ -743,10 +760,8 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     }
     // A 3D texture is drawn into slice by slice (NVN render target views of its slices, or all of them layered): 2D / 2D-array views of slices need this (Vulkan 1.1 maintenance1)
     if (is3d && (u & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) fl |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
-    // A sampled or shader-image 3D texture may be read or written one depth slice at a time through NVN's own TextureView with its target overridden to 2D (view_of): a 2D
-    // view of a 3D image in a descriptor needs VK_EXT_image_2d_view_of_3d (sampler2DViewOf3D / image2DViewOf3D, as the device reports them) and this flag. Without them such
-    // a view is refused ("no view of shape"), as before. Only when the device takes the image with it: the flag never costs the image a usage
-    if (is3d && (((u & VK_IMAGE_USAGE_SAMPLED_BIT) && V.samp2d3d) || ((u & VK_IMAGE_USAGE_STORAGE_BIT) && V.img2d3d))) {
+    // One a slice was asked of ("Slices of a 3D texture"), when the device takes the image with the flag: it never costs the image a usage
+    if (is3d && (((u & VK_IMAGE_USAGE_SAMPLED_BIT) && V.samp2d3d) || ((u & VK_IMAGE_USAGE_STORAGE_BIT) && V.img2d3d)) && slice_known(t->serial)) {
         VkImageFormatProperties ip3;
         if (!vk.vkGetPhysicalDeviceImageFormatProperties(V.pd, f->vk, VK_IMAGE_TYPE_3D, VK_IMAGE_TILING_OPTIMAL, u, fl | VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT, &ip3)) fl |= VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT;
     }
@@ -3598,6 +3613,7 @@ static void dirty(int **list, int *n, int *cap, uint8_t **flag, int nslots, int 
     if (!*list) die("cannot allocate dirty descriptor list");
     (*list)[(*n)++] = id;
 }
+static int slice_reg(const treg_ent *e) { return e->t.d.target == NVN_TEXTURE_TARGET_3D && e->has_v && e->v.set_target && e->v.target == NVN_TEXTURE_TARGET_2D; }   // a 2D view of a 3D texture (Slices of a 3D texture)
 static void treg(int id, const tex_t *t, const view_t *v, int img) {
     if (id <= 0) return;
     pthread_mutex_lock(&g_tmu);
@@ -3605,6 +3621,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     if (!e) { pthread_mutex_unlock(&g_tmu); VRED_ONCE("cannot allocate texture registration %d", id); return; }
     if (t) {
         e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = nvn_pool_live(t->pool, NULL, NULL);
+        if (slice_reg(e)) atomic_store_explicit(&g_slice_reg, 1, memory_order_relaxed);
     } else {
         *e = (treg_ent){0};
     }
@@ -3786,8 +3803,8 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     int img3d = im->d.target == NVN_TEXTURE_TARGET_3D;
     // A 2D view of one depth slice of a 3D image: NVN's TextureView of a 3D texture with its target overridden to 2D, as a compute pass reading or writing a volume one slice
     // at a time does (an 8x8x8 3D texture read through such a view was refused, "no view of shape", and read as unbound). Only on an image made 2D-view compatible
-    // (img_create_: VK_EXT_image_2d_view_of_3d as the device reports it), one level, the slice as its layer; a 2D-array view of a 3D image stays refused (Vulkan has none in descriptors)
-    if (img3d && vt == VK_IMAGE_VIEW_TYPE_2D && (im->cflags & VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT) && (storage ? V.img2d3d : V.samp2d3d)) {
+    // ("Slices of a 3D texture"), one level, the slice as its layer; a 2D-array view of a 3D image stays refused (Vulkan has none in descriptors)
+    if (img3d && vt == VK_IMAGE_VIEW_TYPE_2D && (im->cflags & VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT) && (storage || e->img ? V.img2d3d : V.samp2d3d) && VKA_ENV("DM_VK_SLICE_VIEW", 1)) {
         uint32_t dl = im->depth >> l0 ? im->depth >> l0 : 1;
         if (s0 >= dl) return VK_NULL_HANDLE;
         a0 = s0; nl = 1;
@@ -3806,6 +3823,49 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
 static int storage_able(const vka_img *im, VkFormat need) {
     return !im->no_storage && !im->rs && VKA_ENV("DM_VK_IMG_UPGRADE", 1) && im->aspect == VK_IMAGE_ASPECT_COLOR_BIT &&
            ((feats(im->f.vk) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) || (need && (feats(need) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)));
+}
+// im takes n's image: im's content copied into it in cb, every serial and view that shares im follows, the old image goes once the submissions that may use it complete (or
+// its holders let it go). n: made for im's texture at im's size. Caller holds g_tmu; no render pass open in cb. → the texture IDs written again
+static int img_swap_copied(vka_img *im, vka_img *n, VkCommandBuffer cb) {
+    vka_img_barrier(cb, n->img, im->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    VkImageCopy c[16]; uint32_t nc = 0;
+    for (uint32_t lv = 0; lv < im->levels && nc < 16; lv++) {
+        VkImageSubresourceLayers sr = {im->aspect, lv, 0, im->layers};
+        c[nc++] = (VkImageCopy){sr, {0, 0, 0}, sr, {0, 0, 0}, {im->w >> lv ? im->w >> lv : 1, im->h >> lv ? im->h >> lv : 1, im->depth >> lv ? im->depth >> lv : 1}};
+    }
+    vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, nc, c);
+    vka_barrier(cb);
+    VkImage oi = im->img; vka_imem od = im->m; void *ov = im->views; uint64_t ob = im->bytes;
+    im->img = n->img; im->m = n->m; im->views = NULL; im->usage = n->usage; im->cflags = n->cflags; im->nvf = n->nvf; memcpy(im->vf, n->vf, sizeof im->vf); im->bytes = n->bytes; im->fl = n->fl;   // (the new image's list whole: its learned formats too, need among them)
+    n->img = oi; n->m = od; n->views = ov; n->bytes = ob; g_img_bytes -= ob;
+    if (im->holds) { n->zold = im->zold; im->zold = n; }
+    else vka_after(vka_fence_last() + 1, img_destroy, n);
+    // Views made of the old image are gone with it: the recording memo (g_tgen) and the registered pool slots that name the image are made again
+    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+    return (int)redirty_ids(im);
+}
+// Texture e's view names a slice of its 3D image im, which was not made for that ("Slices of a 3D texture"); storage: as a shader image
+static int slice_need(const treg_ent *e, const vka_img *im, int storage) {
+    return slice_reg(e) && im->d.target == NVN_TEXTURE_TARGET_3D && !(im->cflags & VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT) && !im->no_slice && !im->par && !im->nkids && !im->rs &&
+           (storage ? V.img2d3d : V.samp2d3d) && VKA_ENV("DM_VK_SLICE_VIEW", 1);
+}
+// im made again as an image that takes 2D views of its slices, its serial learned (slice_learn) by the caller. As img_storage_upgrade: not while a thread outside recording
+// holds it (the next binding tries again). Caller holds g_tmu; no render pass open in cb
+static int img_slice_upgrade(vka_img *im, VkCommandBuffer cb) {
+    if (im->cflags & VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT) return 1;   // (remade with storage use since: that image has it too)
+    if (!cb || im->holds > 1) return 0;
+    tex_t t = {0}; t.serial = im->serial; t.mem = (uint8_t *)im->mem; t.d = im->d; t.L = im->L;
+    if (im->usage & VK_IMAGE_USAGE_STORAGE_BIT) t.d.flags |= NVN_TEXTURE_FLAGS_IMAGE;   // (made with storage use, or upgraded to it)
+    vka_img *n = img_create(&t, &im->f, im->base);
+    if (!n) return 0;
+    if (!(n->cflags & VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT)) {   // the format's image limits refuse the flag at this usage
+        VRED("texture serial %llu %ux%ux%u VkFormat %d: a view of one of its slices, but the driver takes no such view of this format: it reads as unbound", (unsigned long long)im->serial, im->w, im->h, im->depth, im->f.vk);
+        g_img_bytes -= n->bytes; img_destroy(n); im->no_slice = 1; return 0; }
+    int named = img_swap_copied(im, n, cb);
+    static _Atomic int k; if (atomic_fetch_add(&k, 1) < 16)
+        VLOG("3D texture serial %llu %ux%ux%u format %#x (VkFormat %d): a view of one of its slices: remade to take 2D views (content copied, %d texture IDs rewritten)",
+             (unsigned long long)im->serial, im->w, im->h, im->depth, im->d.format, im->f.vk, named);
+    return 1;
 }
 // A texture made without NVN's IMAGE flag and then bound to a shader image slot (nvn_mtl.m image_prepare: the binding is the image intent; some engines register a texture with
 // RegisterTexture and use its handle in an image slot). Its image was made without storage use (img_create), so the shader's writes went nowhere and what read the texture
@@ -3827,22 +3887,7 @@ static int img_storage_upgrade(vka_img *im, VkCommandBuffer cb, VkFormat need) {
     if (!(n->usage & VK_IMAGE_USAGE_STORAGE_BIT)) {   // the format's image limits refuse storage at this shape
         VRED("texture serial %llu %ux%u VkFormat %d: bound as a shader image, but the driver has no storage use for it at this shape: its writes go nowhere", (unsigned long long)im->serial, im->w, im->h, im->f.vk);
         g_img_bytes -= n->bytes; img_destroy(n); im->no_storage = 1; return 0; }
-    vka_img_barrier(cb, n->img, im->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
-    VkImageCopy c[16]; uint32_t nc = 0;
-    for (uint32_t lv = 0; lv < im->levels && nc < 16; lv++) {
-        VkImageSubresourceLayers sr = {im->aspect, lv, 0, im->layers};
-        c[nc++] = (VkImageCopy){sr, {0, 0, 0}, sr, {0, 0, 0}, {im->w >> lv ? im->w >> lv : 1, im->h >> lv ? im->h >> lv : 1, im->depth >> lv ? im->depth >> lv : 1}};
-    }
-    vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, nc, c);
-    vka_barrier(cb);
-    VkImage oi = im->img; vka_imem od = im->m; void *ov = im->views; uint64_t ob = im->bytes;
-    im->img = n->img; im->m = n->m; im->views = NULL; im->usage = n->usage; im->cflags = n->cflags; im->nvf = n->nvf; memcpy(im->vf, n->vf, sizeof im->vf); im->bytes = n->bytes; im->fl = n->fl;   // (the new image's list whole: its learned formats too, need among them)
-    n->img = oi; n->m = od; n->views = ov; n->bytes = ob; g_img_bytes -= ob;
-    if (im->holds) { n->zold = im->zold; im->zold = n; }
-    else vka_after(vka_fence_last() + 1, img_destroy, n);
-    // Views made of the old image are gone with it: the recording memo (g_tgen) and the registered pool slots that name the image are made again
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
-    int named = (int)redirty_ids(im);
+    int named = img_swap_copied(im, n, cb);
     static _Atomic int k; if (atomic_fetch_add(&k, 1) < 16)
         VLOG("texture serial %llu %ux%u format %#x (VkFormat %d) flags %#x: bound as a shader image %s, remade with storage use%s (content copied, %d texture IDs rewritten)",
              (unsigned long long)im->serial, im->w, im->h, im->d.format, im->f.vk, im->d.flags, listed ? "without the image flag" : "through a view in another format", listed ? "" : " and that format in its list", named);
@@ -3912,8 +3957,10 @@ static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, VkWriteDescrip
     }
     // (img_storage_upgrade runs without nvn_pool_use: it copies image to image and never reads the storage)
     int writable = !e->img || vka_tex_own(im, cb);
+    int slice = im && writable && slice_need(e, im, e->img); if (slice) slice_learn(im->serial);   // (learned first: an image remade with storage use takes slices too)
     if (im && e->img && writable && !(im->usage & VK_IMAGE_USAGE_STORAGE_BIT)) { pthread_mutex_lock(&g_tmu); img_storage_upgrade(im, cb, VK_FORMAT_UNDEFINED); pthread_mutex_unlock(&g_tmu); }
     if (im && e->img && writable) { VkFormat need = img_view_learn(e, im); if (need) { pthread_mutex_lock(&g_tmu); img_storage_upgrade(im, cb, need); pthread_mutex_unlock(&g_tmu); } }
+    if (slice) { pthread_mutex_lock(&g_tmu); img_slice_upgrade(im, cb); pthread_mutex_unlock(&g_tmu); }
     VkImageView view = (im && writable && !treg_dead(id, e)) ? view_of(e, im, -1, 0, VK_FORMAT_UNDEFINED) : VK_NULL_HANDLE;
     if (!view) view = g_null_view;
     *serial = view != g_null_view && im ? im->serial : 0;
@@ -4153,8 +4200,10 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     }
     VkFormat need = storage ? img_view_learn_fmt(ovr ? ovr : vf.vk, im) : VK_FORMAT_UNDEFINED;   // (a storage view in a format the image's list lacks: learned, the image remade below)
     if (storage && !vka_tex_own(im, cb)) goto unbound;
+    int slice = vt == VK_IMAGE_VIEW_TYPE_2D && slice_need(&e, im, storage); if (slice) slice_learn(im->serial);   // (as write_tex)
     if (!storage && im->m.size >= big_min()) { pthread_mutex_lock(&g_tmu); im->nsamp++; pthread_mutex_unlock(&g_tmu); }   // (DM_VK_BIGIMG_MB: bound for sampling)
     if (storage && (!(im->usage & VK_IMAGE_USAGE_STORAGE_BIT) || need)) { pthread_mutex_lock(&g_tmu); int ok = img_storage_upgrade(im, cb, need); pthread_mutex_unlock(&g_tmu); if (!ok && !(im->usage & VK_IMAGE_USAGE_STORAGE_BIT)) goto unbound; }
+    if (slice) { pthread_mutex_lock(&g_tmu); img_slice_upgrade(im, cb); pthread_mutex_unlock(&g_tmu); }
     // Bound as a shader image the shader writes (the binding's DMSH_VK_BF_RW, or a host pass's output): the GPU writes it (nvn_mtl.m mtl_tex_gpu_owned: ShaderWrite usage), so
     // its storage is no longer its content. Without this a CPU write near a tracked image's pages re-uploaded stale storage over what a compute pass wrote (DKB's 1x1 R16F
     // texture, re-uploaded in the level). A shader image only read is not a write (vka_wbfollow.h wbf_view_writes: Mario Tennis Fever's glyph cache)
@@ -4341,6 +4390,16 @@ int vka_tex_id_storage_pending(int id) {
     const treg_ent *te = treg_lookup(id);
     smap_ent *e = id > 0 && te->t.serial ? map_get(te->t.serial) : NULL;
     int r = e && e->im && ((!(e->im->usage & VK_IMAGE_USAGE_STORAGE_BIT) && storage_able(e->im, VK_FORMAT_UNDEFINED) && !e->im->holds) || e->im->m.z);   // (a zero-shared image gets memory of its own: outside the pass too)
+    pthread_mutex_unlock(&g_tmu);
+    return r;
+}
+int vka_tex_id_slice_pending(int id, uint8_t dim, int storage) {
+    if (!atomic_load_explicit(&g_slice_reg, memory_order_relaxed) || id <= 0 || dim_view_type(dim) != VK_IMAGE_VIEW_TYPE_2D) return 0;
+    if (!storage && id < (1 << 20) && VKA_ENV("DM_VK_TEX_MEMO", 1) && vm_hit(vm_slot(id, dim), id, dim)) return 0;   // (it has its view)
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *te = treg_lookup(id);
+    smap_ent *e = te->t.serial ? map_get(te->t.serial) : NULL;
+    int r = e && e->im && !e->im->holds && slice_need(te, e->im, storage);
     pthread_mutex_unlock(&g_tmu);
     return r;
 }
