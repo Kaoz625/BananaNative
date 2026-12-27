@@ -5,6 +5,7 @@
 // (two that touch or overlap are one), so it does not matter which segment a range was given back under, nor that segments are joined or given back later
 #ifndef VKA_HOLES_H
 #define VKA_HOLES_H
+#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,4 +91,14 @@ static inline int vkh_release(uint64_t slo, uint64_t shi, uint64_t lo, uint64_t 
     *clo = a; *chi = e;
     return a == slo && e == shi ? 1 : 2;
 }
+// The window of a give-back: the hole is noted under the table's mutex, and the host maps its fresh pages over the range only after that mutex is let go. Whatever maps
+// the range again in between (a join or a compaction, which also end the hole, a placement, a segment's own give-back) would lie under the host's map a moment later: the
+// GPU and the CPU then see different memory there and no hole says so. So the window is opened in the same hold of the mutex that notes the holes, closed once the host's
+// map is over the range, and those paths wait for it. All of it under the table's mutex; one window at a time (hi 0: none)
+typedef struct { uint64_t lo, hi; pthread_cond_t cv; } vkh_win;
+static inline int vkh_win_over(const vkh_win *w, uint64_t lo, uint64_t hi) { return w->hi && w->lo < hi && lo < w->hi; }
+// Until no window over [lo, hi) is open (m held, let go while it waits). 1 = it waited: the table may have changed
+static inline int vkh_win_wait(vkh_win *w, pthread_mutex_t *m, uint64_t lo, uint64_t hi) { int n = 0; while (vkh_win_over(w, lo, hi)) { pthread_cond_wait(&w->cv, m); n = 1; } return n; }
+static inline void vkh_win_open(vkh_win *w, uint64_t lo, uint64_t hi) { w->lo = lo; w->hi = hi; }   // (none is open: the caller waited for that in this hold of the mutex)
+static inline void vkh_win_close(vkh_win *w) { w->lo = w->hi = 0; pthread_cond_broadcast(&w->cv); }
 #endif

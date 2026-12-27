@@ -637,11 +637,21 @@ typedef struct { seg_t *s; int n, cap; } segvec;
 // the table again afterwards. Lock order g_pl, g_rw, g_pendmu
 static struct { uintptr_t lo, hi; } *g_pend; static int g_npend, g_pendcap;
 static pthread_mutex_t g_pendmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_pendcv = PTHREAD_COND_INITIALIZER;
+// A give-back of guest memory between its holes and the host's fresh map (vka_holes.h "The window of a give-back"): opened by vka_mem_release, closed by
+// dm_gfx_guest_released. Under g_pl. Nothing here waits for the GPU or for another lock's holder while it is open, so a wait for it is short
+static vkh_win g_win = {.cv = PTHREAD_COND_INITIALIZER}; static __thread int t_win;   // t_win: this thread opened it
+static int win_wait(uintptr_t lo, uintptr_t hi) {   // caller holds g_pl (and g_rw for writing under DM_VK_MEM_LOCK_WHOLE); 1 = it waited, both let go meanwhile
+    if (!vkh_win_over(&g_win, lo, hi)) return 0;
+    if (lock_whole()) pthread_rwlock_unlock(&g_rw);
+    vkh_win_wait(&g_win, &g_pl, lo, hi);
+    if (lock_whole()) pthread_rwlock_wrlock(&g_rw);
+    return 1;
+}
 static int pend_overlaps(uintptr_t lo, uintptr_t hi) { for (int i = 0; i < g_npend; i++) if (g_pend[i].lo < hi && lo < g_pend[i].hi) return 1; return 0; }   // under g_pendmu
 // Caller holds g_pl (and g_rw for writing under DM_VK_MEM_LOCK_WHOLE); 1 = it waited, with both dropped meanwhile and taken again: the table may have changed
 static int pend_wait(uintptr_t lo, uintptr_t hi) {
     pthread_mutex_lock(&g_pendmu); int busy = pend_overlaps(lo, hi); pthread_mutex_unlock(&g_pendmu);
-    if (!busy) return 0;
+    if (!busy) return win_wait(lo, hi);   // (or guest memory given back there, whose fresh pages the host has yet to map)
     uint64_t t0 = mono_ns();
     if (lock_whole()) pthread_rwlock_unlock(&g_rw);
     pthread_mutex_unlock(&g_pl);
@@ -823,7 +833,9 @@ static void unplace(const seg_t *sp) {
 }
 // The holes of a segment given back end with it (unplace reads them, so they stay until it is done; no placement comes to the range before pend_done)
 static void holes_gone(uintptr_t lo, uintptr_t hi) { if (!atomic_load(&g_nhole)) return; pthread_mutex_lock(&g_pl); holes_cut(lo, hi, 0); pthread_mutex_unlock(&g_pl); }
-static void unplace_all(segvec *v) { for (int i = 0; i < v->n; i++) { unplace(&v->s[i]); holes_gone(v->s[i].lo, v->s[i].hi); pend_done(v->s[i].lo, v->s[i].hi); } free(v->s); *v = (segvec){0}; }
+// (a window over the segment is waited for first: the host's map of a range inside it must not come between unplace's copy and its swap. None opens after that: the
+// segment is pending, and vka_mem_release waits for what is pending over its range before it opens one)
+static void unplace_all(segvec *v) { for (int i = 0; i < v->n; i++) { pthread_mutex_lock(&g_pl); vkh_win_wait(&g_win, &g_pl, v->s[i].lo, v->s[i].hi); pthread_mutex_unlock(&g_pl); unplace(&v->s[i]); holes_gone(v->s[i].lo, v->s[i].hi); pend_done(v->s[i].lo, v->s[i].hi); } free(v->s); *v = (segvec){0}; }
 
 // The segments one pool holds references on (by start)
 typedef struct { uintptr_t *lo; int n, cap; } seglist;
@@ -844,6 +856,7 @@ static int cover(uintptr_t lo, uintptr_t hi, seglist *l) {
     for (uintptr_t a = lo; a < hi;) {
         int k = sg_find(a);
         if (k >= 0 && a < g_sg[k].hi) {
+            if (atomic_load_explicit(&g_nhole, memory_order_relaxed) && win_wait(g_sg[k].lo, g_sg[k].hi)) continue;   // (the table may have changed: this step again)
             // a range given back inside this segment lies in the ask: its CPU pages are the host's, not the GPU's, until the segment's map is made whole
             if (atomic_load_explicit(&g_nhole, memory_order_relaxed) && vkh_over(&g_hole, a, hi < g_sg[k].hi ? hi : g_sg[k].hi) && !compact(g_sg[k].lo, g_sg[k].hi, lock_whole())) {
                 static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("pool memory %#lx+%#lx: a range given back inside placed memory %#lx+%#lx lies in it and could not be placed again (%s): the GPU does not see that range",
@@ -908,34 +921,40 @@ void *vka_mem_mapped(size_t n) {
 // The host gives [lo, hi) back (heap shrink, UnmapPhysicalMemory). Pools live there are a game error: their segments are given back first (logged), then the host's own release runs
 // A segment the range covers only part of stays, with that part noted as a hole ("Ranges given back inside placed memory", above)
 static void lazy_release_note(uintptr_t lo, uintptr_t hi);
-static int giveback_async(void); static void pend_wait_range(uintptr_t lo, uintptr_t hi);   // (asynchronous give-back, at mtl_pool_del)
+static void pend_wait_range(uintptr_t lo, uintptr_t hi);   // (asynchronous give-back, at mtl_pool_del)
 static int pool_over(uintptr_t lo, uintptr_t hi, uintptr_t *mem, uint64_t *size);   // a live pool over [lo, hi) (Pools, below)
 int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     if (!vka_ok() || hi <= lo) return 0;
     segvec v = {0};
     struct { uintptr_t lo, hi, slo, shi; } part[4]; int npart = 0, nholes = 0; uint64_t hbytes = 0;   // the holes this call made (the first 4, for its lines)
-    pthread_mutex_lock(&g_pl); pthread_rwlock_wrlock(&g_rw);
-    int failed = 0, k = sg_find(lo); if (k < 0 || g_sg[k].hi <= lo) k++;
-    while (k < g_nsg && g_sg[k].lo < hi) {
-        // part of the segment: a hole, unless every byte of the segment has been given back by now (then it goes, as one the range covers whole)
-        uint64_t clo, chi;
-        if (vkh_release(g_sg[k].lo, g_sg[k].hi, lo, hi, &clo, &chi) == 2 && release_part() && vkh_add(&g_hole, clo, chi) && !vkh_covers(&g_hole, g_sg[k].lo, g_sg[k].hi)) {
-            if (npart < 4) part[npart++] = (typeof(part[0])){(uintptr_t)clo, (uintptr_t)chi, g_sg[k].lo, g_sg[k].hi};
-            atomic_fetch_add(&g_sg_gen, 1);   // (the lookup caches hold the segment, or its parts between the holes it had)
-            k++; continue;
+    // Passes over the table until one finds nothing left to give back over the range: no segment to detach, and no give-back pending there (another thread's finalize, or
+    // the worker's queue). That last pass notes the holes and opens the window in one hold of g_pl, so nothing maps the range between it and the host's fresh pages. A pool
+    // finalized later waits for the window (unplace_all); one finalized before it is pending by now (ranges become pending only under g_pl) and is waited for here
+    for (;;) {
+        pthread_mutex_lock(&g_pl); vkh_win_wait(&g_win, &g_pl, 0, UINT64_MAX);   // (one give-back at a time)
+        pthread_rwlock_wrlock(&g_rw);
+        npart = 0;
+        int failed = 0, k = sg_find(lo); if (k < 0 || g_sg[k].hi <= lo) k++;
+        while (k < g_nsg && g_sg[k].lo < hi) {
+            // part of the segment: a hole, unless every byte of the segment has been given back by now (then it goes, as one the range covers whole)
+            uint64_t clo, chi;
+            if (vkh_release(g_sg[k].lo, g_sg[k].hi, lo, hi, &clo, &chi) == 2 && release_part() && vkh_add(&g_hole, clo, chi) && !vkh_covers(&g_hole, g_sg[k].lo, g_sg[k].hi)) {
+                if (npart < 4) part[npart++] = (typeof(part[0])){(uintptr_t)clo, (uintptr_t)chi, g_sg[k].lo, g_sg[k].hi};
+                atomic_fetch_add(&g_sg_gen, 1);   // (the lookup caches hold the segment, or its parts between the holes it had)
+                k++; continue;
+            }
+            static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("guest memory %#lx+%#lx is given back under live pool memory %#lx+%#lx: that memory leaves the GPU", (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)g_sg[k].lo, (unsigned long)(g_sg[k].hi - g_sg[k].lo));
+            if (!detach(k, &v)) { failed = 1; break; }
         }
-        static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("guest memory %#lx+%#lx is given back under live pool memory %#lx+%#lx: that memory leaves the GPU", (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)g_sg[k].lo, (unsigned long)(g_sg[k].hi - g_sg[k].lo));
-        if (!detach(k, &v)) { failed = 1; break; }
+        atomic_store(&g_nhole, g_hole.n); nholes = g_hole.n; hbytes = vkh_bytes(&g_hole);
+        pthread_rwlock_unlock(&g_rw);
+        pthread_mutex_lock(&g_pendmu); int busy = pend_overlaps(lo, hi); pthread_mutex_unlock(&g_pendmu);   // (what this pass detached is pending too)
+        if (!failed && !busy) { vkh_win_open(&g_win, lo, hi); t_win = 1; pthread_mutex_unlock(&g_pl); break; }
+        pthread_mutex_unlock(&g_pl);
+        unplace_all(&v);
+        if (failed) return 1;   // the host must not remap a range still in use
+        pend_wait_range(lo, hi);
     }
-    atomic_store(&g_nhole, g_hole.n); nholes = g_hole.n; hbytes = vkh_bytes(&g_hole);
-    pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
-    unplace_all(&v);
-    if (failed) return 1;   // the host must not remap a range still in use
-    // A give-back still queued or running on the worker over the range ends before the host maps fresh pages there. Waited for here, after this call's own pass over
-    // the table under g_pl: ranges become pending only under g_pl (pend_add), so a pool finalized just before that pass is pending by now, and after it no segment is
-    // left in the range for a later finalize to detach. (Waiting before taking g_pl left a gap: a finalize in between detached a segment, this call then found none
-    // and returned while the worker still owned the give-back.)
-    if (giveback_async()) pend_wait_range(lo, hi);
     // the lines of the holes made (outside the table's lock). Under a pool that is still live it is the game's error, as before; with no pool there
     // it is the range of a finalized pool that a joined segment still held
     for (int i = 0; i < npart; i++) {
@@ -1685,6 +1704,7 @@ void vka_mem_join_due(void) {
         pthread_mutex_unlock(&g_pmu);
         uintptr_t jlo = 0, jhi = 0; int k0 = 0, k1 = 0, done = 0, shared = 0, across = 0, alias = 0; uint64_t tj = mono_ns();
         pthread_mutex_lock(&g_pl);
+        vkh_win_wait(&g_win, &g_pl, 0, UINT64_MAX);   // (a join ends the holes in its range and maps it whole: not under a give-back the host has yet to map)
         _Static_assert(sizeof(uintptr_t) == 8 && offsetof(seg_t, lo) == 0 && offsetof(seg_t, hi) == 8, "vkp_join reads a segment's bounds as two uint64_t");
         int c = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.a, q.e, &k0, &k1);
         // Check the actual allocation, including both rounded ends. Never
@@ -1736,6 +1756,7 @@ void vka_mem_join_due(void) {
     }
     if (contiguous_segs_due()) {
         pthread_mutex_lock(&g_pl);
+        vkh_win_wait(&g_win, &g_pl, 0, UINT64_MAX);   // (as above; no window opens while g_pl is held)
         for (int it = 0; it < 32 && g_nsg > 1; it++) {
             int k0 = -1, k1 = -1;
             for (int i = 0; i < g_nsg - 1; i++) {
@@ -1836,6 +1857,7 @@ static int maps_scan(mscan *o, int nseg, uintptr_t glo, uintptr_t ghi, vkmb_hist
 // kept aside first and written into the memory after, zeros where the CPU had no access. rw_held: the caller holds g_rw for writing (cover under
 // DM_VK_MEM_LOCK_WHOLE). 0 as well when the holes' protections could not be read or there is no memory for their bytes (the segment and its holes as they were)
 static int compact(uintptr_t lo, uintptr_t hi, int rw_held) {
+    if (!rw_held) vkh_win_wait(&g_win, &g_pl, lo, hi);   // (rw_held: cover, which has waited in this hold of g_pl)
     int k = sg_find(lo); if (k < 0 || g_sg[k].lo != lo || g_sg[k].hi != hi) return 0;   // given back (or placed again) since the scan
     // An exported alias (vka_fd_alias.h) is the host's own mmap of the memory's fd, and the driver's map of it lives elsewhere: unmap_placed would take that map
     // down and a placed map is not what the alias is (on a driver without placed maps it lands elsewhere and the host stops). The maps thread never picks one
@@ -2377,6 +2399,7 @@ static void fb_gone(uintptr_t lo, uintptr_t hi, int back) {
 // a later map over it, which frees the blocks where it runs (a descriptor kept for it would keep them for the process's life)
 void dm_gfx_guest_released(uintptr_t lo, uintptr_t hi, int ok) {
     (void)lo; (void)hi; (void)ok;
+    if (t_win) { t_win = 0; pthread_mutex_lock(&g_pl); vkh_win_close(&g_win); pthread_mutex_unlock(&g_pl); }   // the host's map is over the range: joins, compactions and placements there go on
     if (!atomic_load_explicit(&g_fbrel_n, memory_order_relaxed)) return;
     pthread_t me = pthread_self();
     pthread_mutex_lock(&g_fbmu);

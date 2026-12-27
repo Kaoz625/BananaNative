@@ -1,9 +1,12 @@
 // Guest memory given back inside a placed segment (dm/gfx/vk_android/vka_holes.h; vka_mem.c "Ranges given back inside placed memory"): the table of holes
 // (ranges joined, cut, looked up), what a give-back means for a segment, the parts of a segment a lookup answers for, and a model of vka_mem_release, the lookups and
 // the placing again (vka_mem.c compact, join, unplace) checked page by page against a plain map of what is placed
+#include <sched.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "../../gfx/vk_android/vka_holes.h"
 
 static int fails;
@@ -81,6 +84,52 @@ static void verify(const char *what, int step) {
 static unsigned g_rng = 12345;
 static unsigned rnd(unsigned n) { g_rng = g_rng * 1103515245u + 12345u; return (g_rng >> 8) % n; }
 
+// The window of a give-back (vkh_win). One thread gives pages back as vka_mem_release and the host do: the hole noted under the mutex, the host's map made after it is let
+// go, then the window closed. Another ends holes as a join or a compaction does: the range placed again. A page is a hole exactly when the host's map is the one on it;
+// without the wait a page is placed again first and the host's map lands on top, with no hole
+enum { WPG = 64, WTURNS = 4000 };
+static pthread_mutex_t w_m = PTHREAD_MUTEX_INITIALIZER; static vkh_win w_w = {.cv = PTHREAD_COND_INITIALIZER}; static vkh_tab w_t;
+static _Atomic int w_host[WPG], w_stop, w_bad, w_waits; static int w_guard;   // w_host: the host's fresh pages are on it (else the placed map); w_guard 0: the joiner does not wait
+static void w_check(void) { if (w_w.hi) return; for (int p = 0; p < WPG; p++) if (vkh_over(&w_t, (uint64_t)p, (uint64_t)p + 1) != atomic_load(&w_host[p])) { atomic_fetch_add(&w_bad, 1); return; } }   // w_m held
+static void *w_join(void *arg) {
+    (void)arg;
+    while (!atomic_load(&w_stop)) {
+        pthread_mutex_lock(&w_m);
+        if (w_guard && vkh_win_wait(&w_w, &w_m, 0, WPG)) atomic_fetch_add(&w_waits, 1);
+        vkh_cut(&w_t, 0, WPG); for (int p = 0; p < WPG; p++) atomic_store(&w_host[p], 0);
+        w_check();
+        pthread_mutex_unlock(&w_m);
+        sched_yield();
+    }
+    return NULL;
+}
+static int window_run(int guard) {   // → the times a page and its hole disagreed
+    w_guard = guard; atomic_store(&w_stop, 0); atomic_store(&w_bad, 0); atomic_store(&w_waits, 0);
+    vkh_cut(&w_t, 0, WPG); for (int p = 0; p < WPG; p++) atomic_store(&w_host[p], 0);
+    pthread_t th; if (pthread_create(&th, NULL, w_join, NULL)) return -1;
+    for (int i = 0; i < WTURNS && (guard || !atomic_load(&w_bad)); i++) {
+        int a = (int)rnd(WPG), e = a + 1 + (int)rnd(8); if (e > WPG) e = WPG;
+        pthread_mutex_lock(&w_m); vkh_win_wait(&w_w, &w_m, 0, UINT64_MAX); vkh_add(&w_t, (uint64_t)a, (uint64_t)e); vkh_win_open(&w_w, (uint64_t)a, (uint64_t)e); pthread_mutex_unlock(&w_m);
+        if (!(i & 7)) usleep(20); else sched_yield();   // (the host has yet to map)
+        for (int p = a; p < e; p++) atomic_store(&w_host[p], 1);
+        pthread_mutex_lock(&w_m); vkh_win_close(&w_w); w_check(); pthread_mutex_unlock(&w_m);
+    }
+    atomic_store(&w_stop, 1); pthread_join(th, NULL);
+    return atomic_load(&w_bad);
+}
+static void test_window(void) {
+    vkh_win w = {.cv = PTHREAD_COND_INITIALIZER};
+    CHECK(!vkh_win_over(&w, 0, UINT64_MAX), "no window is over anything");
+    vkh_win_open(&w, 100, 200);
+    CHECK(vkh_win_over(&w, 150, 160) && vkh_win_over(&w, 0, 101) && vkh_win_over(&w, 199, 300) && !vkh_win_over(&w, 0, 100) && !vkh_win_over(&w, 200, 300), "the ranges a window is over");
+    pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; pthread_mutex_lock(&m);
+    CHECK(!vkh_win_wait(&w, &m, 200, 300), "beside the window: no wait"); vkh_win_close(&w);
+    CHECK(!vkh_win_wait(&w, &m, 0, UINT64_MAX), "closed: no wait"); pthread_mutex_unlock(&m);
+    CHECK(window_run(1) == 0, "a join in the window of a give-back: %d mismatches", atomic_load(&w_bad));
+    CHECK(atomic_load(&w_waits) > 0, "the joiner never met the window: the run shows nothing");
+    CHECK(window_run(0) > 0, "without the wait the run finds no mismatch: it does not reach the window");
+    free(w_t.r); w_t = (vkh_tab){0};
+}
 int main(void) {
     // The table: ranges that overlap or touch are one
     { vkh_tab t = {0};
@@ -149,6 +198,7 @@ int main(void) {
         if (fails > 20) break;
     }
     free(g_h.r);
+    test_window();
     if (fails) { printf("t_android_holes: %d FAILED\n", fails); return 1; }
     printf("t_android_holes: ok\n");
     return 0;
