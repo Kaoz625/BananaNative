@@ -70,6 +70,9 @@ static int memu_dispatch(const vka_dstate *d, int st, vka_shader *cs, const vka_
     vk.vkCmdPushConstants(g_cb, lay->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, VKA_MEMU_PUSH_BYTES, pc);
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     vk.vkCmdDispatchIndirect(g_cb, MB.rec.buf, MB.rec.off + ((VkDeviceSize)idx * VKA_MEMU_REC_WORDS + argw) * 4);
+    // Attribute the indirect dispatch to its guest shader. The GPU supplies the
+    // group count, so reading it here would require a synchronization point.
+    if (vka_gp_active) vka_gp_memu(st == 6 ? GP_TASK : GP_MESH, st == 6 ? MB.e[idx].ts->key : MB.e[idx].ms->key);
     return 1;
 }
 // A helper pass over the batch's records (setup: one invocation each; distribution: one workgroup each)
@@ -94,6 +97,7 @@ static int memu_helper(int dist) {
     uint32_t pc[4] = {0, (uint32_t)MB.o.n, MB.cap, 0};
     vk.vkCmdPushConstants(g_cb, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, pc);
     vk.vkCmdDispatch(g_cb, dist ? (uint32_t)MB.o.n : ((uint32_t)MB.o.n + 63) / 64, 1, 1);
+    if (vka_gp_active) vka_gp_memu(dist ? GP_DISTRIBUTE : GP_SETUP, 0);
     return 1;
 }
 // The barriers between a batch's steps order only its own compute work (the setup, task, distribution and mesh dispatches write the records and the arena; the next step
