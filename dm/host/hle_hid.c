@@ -576,6 +576,7 @@ static void stick_circle(int32_t a[4]) {
 // Joy-Con, and the other way round), and the more deflected stick is that side's stick; the other half reads nothing
 enum { JOY_HOLD_HORIZONTAL = 1 };
 static _Atomic uint32_t g_hold_type;
+static int joy_sideways(void) { return atomic_load_explicit(&g_hold_type, memory_order_relaxed) == JOY_HOLD_HORIZONTAL; }
 
 static uint64_t single_joy_fold(uint32_t style, uint64_t b, int32_t a[4]) {
     static const uint32_t pairs[][2] = {   // {left half, right half}
@@ -583,7 +584,7 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t b, int32_t a[4]) {
         {DM_BTN_LS, DM_BTN_RS}, {DM_BTN_L, DM_BTN_R}, {DM_BTN_ZL, DM_BTN_ZR}, {DM_BTN_MINUS, DM_BTN_PLUS},
     };
     int side = style == STYLE_JOYRIGHT;
-    int horizontal = atomic_load_explicit(&g_hold_type, memory_order_relaxed) == JOY_HOLD_HORIZONTAL;
+    int horizontal = joy_sideways();
     uint64_t f = 0;
     if (horizontal) {
         // Invert the guest's sideways rotation and use the rail buttons for shoulders.
@@ -980,6 +981,20 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
 // The handle names the left Joy-Con of a pair: a JoyDual handle's device 0 while the npad is shown as a pair
 static int six_left(uint32_t h) { return (h & 0xff) == (uint32_t)__builtin_ctz(STYLE_JOYDUAL) && (h >> 16 & 0xff) == 0 && style_of(h >> 8 & 0xff) & STYLE_JOYDUAL; }
 static int six_connected(uint32_t h) { return (h & 0xff) < 32 && (style_of(h >> 8 & 0xff) >> (h & 0xff) & 1); }
+// A whole controller's motion comes in its own frame, as its stick does; the game turns a sideways Joy-Con's motion itself, so it gets the upright Joy-Con's (single_joy_fold's
+// turn). R turns on both sides: the state a sensor in that Joy-Con would have, level at the identity too. Every other handle's motion stays as it comes
+static void joy_upright(uint32_t style, float *x, float *y) { float was = *x; if (style == STYLE_JOYRIGHT) { *x = -*y; *y = was; } else { *x = *y; *y = -was; } }
+static void six_upright(uint32_t h, motion_state *ms, int n) {
+    uint32_t style = style_of(h >> 8 & 0xff);
+    if (!single_joy(style) || !joy_sideways()) return;
+    for (; n > 0; n--, ms++) {
+        joy_upright(style, &ms->acc[0], &ms->acc[1]);
+        joy_upright(style, &ms->gyro[0], &ms->gyro[1]);
+        joy_upright(style, &ms->angle[0], &ms->angle[1]);
+        for (int i = 0; i < 3; i++) joy_upright(style, &ms->R[i][0], &ms->R[i][1]);
+        for (int i = 0; i < 3; i++) joy_upright(style, &ms->R[0][i], &ms->R[1][i]);
+    }
+}
 static int six_states(SixAxisState *out, int n, uint32_t h) {
     if (n <= 0) return 0;
     if (!six_connected(h)) { memset(out, 0, sizeof *out * (size_t)n); return 0; }
@@ -989,6 +1004,7 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
     int left = six_left(h);
     if (motion_live(pl, left, &ms)) {
         enum { HN = 40 }; motion_state hs[HN]; int hn = n > 1 ? motion_live_hist(pl, left, hs, n < HN ? n : HN) : 0;   // each entry the sample of its time (motion_live_hist), not the newest
+        six_upright(h, &ms, 1); six_upright(h, hs, hn);
         for (int i = 0; i < n; i++) six_sample_live(&out[i], samp - i, i < hn ? &hs[i] : hn ? &hs[hn - 1] : &ms, shakes);
         return n;
     }
@@ -1118,6 +1134,7 @@ HLE_FORCE("_ZN2nn3hid17GetNpadImuSamplesEPNS0_13NpadImuSampleEiNS0_13NpadImuHand
     if (k <= 0) return 0;
     int pl = player_of(imu_handle >> 8 & 0xff), shakes = pl == 0;
     motion_state ms; int live = motion_live(pl, six_left(imu_handle), &ms);
+    if (live) six_upright(imu_handle, &ms, 1);
     double fg = live ? IMU_DITHER_SCALE : 1;
     uint32_t device = imu_handle >> 8 & 0xffff;
     NpadImuSample *o = out;

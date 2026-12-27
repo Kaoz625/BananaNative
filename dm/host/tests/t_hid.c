@@ -921,6 +921,49 @@ static void t_sideways_joy(void) {
     CHECK(axes[0] == 9000 && axes[1] == 12000 && !axes[2] && !axes[3], "vertical Joy-Con keeps the original directions");
 }
 
+// Three samples of an upright Joy-Con's motion, level first (a tilted start picks its own heading, motion_update), given as they are (side 0) or as a pad held sideways gives them, its left or right Joy-Con turned into its own frame
+static void joy_motion(uint32_t side, SixAxisState st[3], uint32_t h) {
+    static const float acc[3][3] = {{0, 0, -1}, {0.3f, 0.1f, -0.94f}, {0.5f, -0.2f, -0.84f}}, rot[3][3] = {{0, 0, 0}, {1.5f, -0.7f, 0.9f}, {2.5f, 0.4f, -1.1f}};
+    dm_motion_clear_hid(0);
+    for (int i = 0; i < 3; i++) {
+        float a[3], w[3]; memcpy(a, acc[i], sizeof a); memcpy(w, rot[i], sizeof w);
+        if (side) for (int k = 0; k < 2; k++) {
+            float *v = k ? w : a, x = v[0], y = v[1];
+            v[0] = side == STYLE_JOYRIGHT ? y : -y; v[1] = side == STYLE_JOYRIGHT ? -x : x;   // the Joy-Con's top points right (a right one) or left, its rail away
+        }
+        motion_now += 5000000; dm_motion_set_hid(0, a, w, motion_now);
+    }
+    h_hid_SixStates(st, 3, &h);
+}
+static int joy_motion_same(const SixAxisState *a, const SixAxisState *b) {
+    for (int i = 0; i < 3; i++) {
+        for (int k = 0; k < 3; k++) if (fabsf(a[i].acc[k] - b[i].acc[k]) > 1e-3f || fabsf(a[i].gyro[k] - b[i].gyro[k]) > 1e-3f || fabsf(a[i].angle[k] - b[i].angle[k]) > 1e-3f) return 0;
+        for (int k = 0; k < 9; k++) if (fabsf(a[i].dir[k] - b[i].dir[k]) > 1e-3f) return 0;
+    }
+    return 1;
+}
+static void t_sideways_motion(void) {
+    SixAxisState upright[3], st[3]; uint32_t h, id = 0;
+    NpadImuSample raw; uint8_t imu_buf[64]; h_hid_ImuEnable(imu_buf, sizeof imu_buf);
+    g_mode = 1; dm_pad_players(1); h_hid_SetStyles(0xffffffffu);
+    h_hid_SixHandles(&h, 1, &id, STYLE_FULLKEY); joy_motion(0, upright, h);
+    CHECK(upright[0].acc[0] == 0.5f && upright[0].acc[1] == -0.2f && upright[0].gyro[0] > 0.3f, "the upright motion reaches a full-key controller as it is");
+    static const struct { uint32_t style; dm_pad_style_kind kind; } sides[] = {{STYLE_JOYLEFT, DM_PAD_STYLE_LEFT}, {STYLE_JOYRIGHT, DM_PAD_STYLE_RIGHT}};
+    for (int i = 0; i < 2; i++) {
+        dm_pad_style(0, sides[i].kind); h_hid_SixHandles(&h, 1, &id, sides[i].style);
+        h_hid_HoldType(JOY_HOLD_HORIZONTAL); joy_motion(sides[i].style, st, h);
+        CHECK(joy_motion_same(st, upright), "a sideways single Joy-Con's sensor reads the upright Joy-Con's motion, orientation and history");
+        CHECK(h_hid_ImuSamples(&raw, 1, h) == 1 && fabs(raw.acc[0] / STANDARD_GRAVITY - 0.5) < 1e-3 && fabs(raw.acc[1] / STANDARD_GRAVITY + 0.2) < 1e-3, "and so do its raw IMU samples");
+        h_hid_HoldType(0); joy_motion(0, st, h);
+        CHECK(joy_motion_same(st, upright), "a single Joy-Con held upright: its motion as it comes");
+        dm_pad_style(0, DM_PAD_STYLE_DUAL); h_hid_SixHandles(&h, 1, &id, STYLE_JOYDUAL);
+        h_hid_HoldType(JOY_HOLD_HORIZONTAL); joy_motion(0, st, h);
+        CHECK(joy_motion_same(st, upright), "a pair is never turned, whatever the hold");
+        h_hid_HoldType(0);
+    }
+    h_hid_ImuDisable(); dm_motion_clear_hid(0); dm_pad_style(0, DM_PAD_STYLE_AUTO);
+}
+
 // The touch mouse (DM_TOUCH_MOUSE=1, hle_nmouse.h) against a model of Mewgenics' NN_Mouse::Update (main+0x9e74a0): the standard-mouse handle, 16 states, state 0's x/y minus the
 // game's own pointer as the step, a step equal to the last applied one skipped, the pointer written back every frame, buttons taken when 16 states came back
 typedef struct { int32_t px, py, lx, ly; uint32_t lb; int downs, ups, rdowns, rups, n; int32_t ex, ey; int64_t seq; } nm_game;
@@ -1311,6 +1354,7 @@ int main(void) {
     t_join();
     t_assign();
     t_joy_styles();
+    t_sideways_motion();
     t_nmouse();
     t_nmouse_cfg();
     {
