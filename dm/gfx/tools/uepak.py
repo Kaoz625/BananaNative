@@ -43,10 +43,12 @@
 #        uepak.py finish <work dir> <out dir>                           after the host has run the job: the archives with every shader decoded
 #        uepak.py decode <RomFS> <main NSO> <out dir>                   job and finish in one, without a host (pack_android.py): exit 0 with the archives in <out dir> (or nothing to do), exit 3 when
 #                                                                       the shaders need the game's Oodle (the NSP script's decode_ue_shaders on the Mac)
-import ctypes, json, os, re, struct, sys
+import ctypes, json, os, posixpath, re, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
-from romfs import os, open, ArchiveReader, archive_reader, unpack_from
+from romfs import os, open, sequential_archive, ArchiveReader, archive_reader, unpack_from
 import io
+import errno
+import shutil
 import tempfile
 
 PAK_MAGIC, ARCHIVE_VERSION = 0x5A6F12E1, 2
@@ -206,15 +208,19 @@ class OodleHost:
         try:
             self.p.stdin.write(struct.pack('<QQ', len(comp), n)); self.p.stdin.write(comp); self.p.stdin.flush()
             got = struct.unpack('<Q', self.p.stdout.read(8))[0]
-        except (BrokenPipeError, struct.error): got = None
-        if got != n:
-            self.err.seek(0)
-            raise ValueError(f'the game\'s Oodle in the Mac host failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + self.err.read().decode(errors='replace')[-3000:])
-        self.n += 1
-        return self.p.stdout.read(n)
+            if got == n:
+                decoded = self.p.stdout.read(n)
+                if len(decoded) == n:
+                    self.n += 1
+                    return decoded
+        except (OSError, struct.error):
+            pass   # Windows UCRT can report EINVAL on a closed pipe
+        self.err.seek(0)
+        raise ValueError(f'the game\'s Oodle in the Mac host failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + self.err.read().decode(errors='replace')[-3000:])
     def close(self):
         if self.p.poll() is None:
-            self.p.stdin.close()
+            try: self.p.stdin.close()
+            except OSError: pass
             try: self.p.wait(10)
             except Exception: self.p.kill()
 
@@ -333,6 +339,17 @@ class Keys:
 class Pak:
     def __init__(self, path, key=None):
         self.path, self.key = path, key; self.f = open(path, 'rb')
+        self.streamed = False
+        self.last_payload = None
+        try:
+            self.reader = ArchiveReader(self.f)
+            self._index(path, key)
+            self.streamed = sequential_archive(path)
+        except BaseException:
+            self.f.close()
+            raise
+
+    def _index(self, path, key):
         enc, ioff, isz, self.methods, self.version = footer(self.f)
         if enc and not key: raise ValueError(f'{path}: the index is encrypted and no key was given')
         r = R(self.read_at(ioff, isz, enc), what=f'{path}: the index')
@@ -359,7 +376,21 @@ class Pak:
             for _ in range(d.take('<i')): fn = d.fstr(); self.files[(dn + fn).lstrip('/')] = d.take('<i')
     def read_at(self, off, n, enc):
         if enc and not self.key: raise ValueError(f'{self.path}: {n:#x} encrypted bytes at {off:#x} and no key was given')
-        b = read_range(self.f, off, (n + 15) & ~15 if enc else n, self.path)
+        width = (n + 15) & ~15 if enc else n
+        if n < 0: raise ValueError(f'{self.path}: negative read size')
+        if self.streamed and width:
+            # The index lives at the tail. Count only rewinds between payload
+            # reads, and keep the streaming fallback on a full temp volume.
+            if self.last_payload is not None and off < self.last_payload and off >= 0 and off + width <= len(self.reader):
+                self.streamed = False
+                try:
+                    free = shutil.disk_usage(os.getenv('DM_TEMP') or tempfile.gettempdir()).free
+                    if free >= len(self.reader) + (64 << 20): self.f.fileno()   # nup._Zstd materializes this extent
+                except OSError as exc:
+                    if exc.errno not in (errno.ENOSPC, errno.EDQUOT): raise
+            self.last_payload = off + width
+        try: b = self.reader.read(off, width)
+        except struct.error as exc: raise ValueError(f'{self.path}: {exc}') from exc
         return aes_decrypt(self.key, b)[:n] if enc else b
     def entry(self, path):
         if self.version in LEGACY: return self.files[path]
@@ -549,13 +580,20 @@ class Toc:
         dirs = [r.take('<4I') for _ in range(r.count())]; files = [r.take('<3I') for _ in range(r.count())]
         strs = [r.fstr() for _ in range(r.count())]
         out, none = {}, 0xffffffff; todo = [(0, '')] if dirs else []
+        seen_d, seen_f = set(), set()   # each directory and file is reached once: a list that links back would never end
+        def at(table, i, seen, what):
+            if i >= len(table): raise ValueError(f'{self.path}: the directory index names {what} {i} of {len(table)}')
+            if seen is not None:
+                if i in seen: raise ValueError(f'{self.path}: the directory index reaches {what} {i} twice')
+                seen.add(i)
+            return table[i]
         while todo:
-            d, at = todo.pop(); name, child, sib, f = dirs[d]
-            here = at + strs[name] + '/' if name != none else at
-            if sib != none: todo.append((sib, at))
+            d, base = todo.pop(); name, child, sib, f = at(dirs, d, seen_d, 'directory')
+            here = base + at(strs, name, None, 'string') + '/' if name != none else base
+            if sib != none: todo.append((sib, base))
             if child != none: todo.append((child, here))
-            while f != none: nm, f, chunk = files[f]; out[chunk] = here + strs[nm]
-        return {c: re.sub(r'^(\.\./)+', '', os.path.normpath(mount + v)) for c, v in out.items()}
+            while f != none: nm, f, chunk = at(files, f, seen_f, 'file'); out[chunk] = here + at(strs, nm, None, 'string')
+        return {c: re.sub(r'^(\.\./)+', '', posixpath.normpath(mount + v)) for c, v in out.items()}
     def ucas(self, part):
         if part not in self.files: self.files[part] = open(self.path[:-5] + ('.ucas' if not part else f'_s{part}.ucas'), 'rb')
         return self.files[part]
@@ -885,6 +923,34 @@ def sage_record(s):
     c = k - 4 - ncode
     if c < 4 or struct.unpack_from('<I', s, c - 4)[0] != ncode or k + nctl > len(s): return None
     return bytes(s[:c - 4]).rstrip(b'\0').rsplit(b'\0', 1)[-1].decode('latin1'), s[k:k + nctl], s[c:c + ncode]
+
+LSLG_RT_FREQUENCY = {b'S3': 6, b'S2': 7, b'S1': 8}
+
+def lslg_rt_records(s):
+    """Read the sequential code areas and control sections in an Unreal LSLG ray shader.
+
+    A hit group can contain two modules. Each RT control section ends with 16 bytes after its metadata.
+    """
+    first = s.find(CTL_NVN2)
+    if first < 8: return None
+    end = first + struct.unpack_from('<I', s, first - 4)[0]
+    if end > len(s): return None
+    controls, pos = [], first
+    while pos < end:
+        if end - pos < 0x68 or s[pos:pos + 8] != CTL_NVN2 or s[pos + 0x56] != 8: return None
+        nmeta, pmeta, ncode = struct.unpack_from('<III', s, pos + 0x5c)
+        limit = pos + pmeta + nmeta + 16
+        if pmeta < 0x68 or not nmeta or not ncode or limit > end: return None
+        controls.append((s[pos:limit], ncode))
+        pos = limit
+    total = sum(n for _, n in controls)
+    pos = first - 4 - total
+    if not controls or pos < 4 or struct.unpack_from('<I', s, pos - 4)[0] != total: return None
+    records = []
+    for ctl, ncode in controls:
+        records.append((ctl, s[pos:pos + ncode]))
+        pos += ncode
+    return records
 
 OODLE_BLOCK = re.compile(b'\x8c[\x06\x0a\x0b\x0c]')   # the first bytes of a stream: Kraken, Mermaid, Selkie, Leviathan
 def shader_map_entries(d, proved=None):

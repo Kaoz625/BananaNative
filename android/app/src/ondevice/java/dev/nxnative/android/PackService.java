@@ -182,6 +182,10 @@ public final class PackService extends Service {
             String from = intent.getStringExtra(EXTRA_FROM);
             boolean running = worker != null && worker.isAlive();
             Job j = job;
+            if (finishing(j)) {   // Prepare, then play: the launcher starts the game as soon as the job says done, while its working files are still being deleted
+                stepLog(j, "a game started (from " + (from != null ? from : "an intent without \"from\"") + "): the job is done and only deletes its working files, nothing to pause");
+                return START_NOT_STICKY;
+            }
             stepLog(j, "pausing: game: a game started (from " + (from != null ? from : "an intent without \"from\"") + (running ? "" : ", nothing running") + "); " + readings());
             if (running) {
                 if (j != null && !"done".equals(j.state()) && j.next() >= 0) {
@@ -221,7 +225,7 @@ public final class PackService extends Service {
         }
         if (worker != null) {
             boolean forGame = "game".equals(PackPolicy.reason(batteryPct, charging, thermal, autoReason, heatOverride, Ondevice.gameRunning(this)));
-            if (forGame && !"game".equals(stopReason)) {
+            if (forGame && !"game".equals(stopReason) && !finishing(job)) {
                 Job runningJob = job;
                 stepLog(runningJob, "pausing: game: a game is running; " + readings());
                 if (runningJob != null && !"done".equals(runningJob.state()) && runningJob.next() >= 0) {
@@ -240,6 +244,7 @@ public final class PackService extends Service {
             j.state("paused", "game", null);
             j.reasonDetail(readings(), false);
             save(j, true);
+            Job.remember(this, j.file);   // the next job of the queue too: the launcher resumes the job it remembers when the game ends (maybeResumeAfterGame)
             if (intent != null) startForeground(j);
             stopForeground(STOP_FOREGROUND_DETACH);
             nm.notify(NOTE, note(j));
@@ -353,7 +358,14 @@ public final class PackService extends Service {
         }
     }
 
+    /** The job is done (work() says so before it deletes the working files) and its worker still deletes them: nothing to pause, and a stop now would record it as paused */
+    private boolean finishing(Job j) {
+        Thread w = worker;
+        return j != null && w != null && w.isAlive() && "done".equals(j.state()) && j.next() < 0;
+    }
+
     private void requestStop(String reason) {
+        if (finishing(job) && !"timeout".equals(reason)) return;   // the deletion can take longer than the 20 s below on a memory card; Android's time limit is not ours to extend
         stopReason = reason;
         if ("timeout".equals(reason) || "game".equals(reason)) preserveWaiting = true;
         engine.interrupt();
@@ -364,6 +376,7 @@ public final class PackService extends Service {
         main.postDelayed(() -> {
             if (w != null && w.isAlive() && worker == w) {
                 Job j = job;
+                if (finishing(j) && !"timeout".equals(reason)) return;   // the last step ended as the stop came in
                 stepLog(j, "the tool did not stop within 20 s of the " + reason + " pause: ending the process (the step runs again on Resume)");
                 if (j != null) {
                     if ("game".equals(reason)) {
@@ -547,6 +560,7 @@ public final class PackService extends Service {
             save(j, true);
             int i;
             while ((i = j.next()) >= 0) {
+                if ("pack".equals(Job.STEPS[i]) && !waitForPackMemory(j)) break;
                 if (!waitWhileAuto(j)) break;
                 if (!waitForLayer(j, Job.STEPS[i])) break;
                 if ("game".equals(PackPolicy.reason(batteryPct, charging, thermal, autoReason, heatOverride, Ondevice.gameRunning(this)))) {
@@ -630,6 +644,36 @@ public final class PackService extends Service {
         while (stopReason == null) {
             engine.interrupt();
             if (PackLock.awaitLayerEnd(2000)) { stepLog(j, "the shader build ended: the job goes on"); return stopReason == null; }
+        }
+        return false;
+    }
+
+    // A sticky restart can arrive while Android is still killing processes. Waiting here must
+    // not consume the next attempt. After pressure or an interrupted pack, confirm recovery
+    // across two readings before loading the tools again.
+    private boolean waitForPackMemory(Job j) throws InterruptedException {
+        int starts = j.unfinishedStarts("pack");
+        if (starts >= MAX_STARTS) return true; // report the existing failure immediately
+        android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        boolean confirm = starts != 0, waiting = false;
+        while (stopReason == null) {
+            am.getMemoryInfo(m);
+            boolean ready = PackPolicy.packReady(m.lowMemory, m.availMem, m.threshold, m.totalMem);
+            if (ready && !confirm) {
+                if (waiting) stepLog(j, "final assembly ready, availableMiB=" + (m.availMem >> 20));
+                return true;
+            }
+            confirm = !ready;
+            if (!waiting) {
+                stepLog(j, "final assembly waiting for memory, availableMiB=" + (m.availMem >> 20) + ", interruptedStarts=" + starts);
+                j.stepNote("pack", Tx.s(R.string.prepare_wait_memory));
+                save(j, true);
+                waiting = true;
+            }
+            synchronized (lock) {
+                if (stopReason == null) lock.wait(2000);
+            }
         }
         return false;
     }
@@ -719,7 +763,7 @@ public final class PackService extends Service {
         String keysFrom = ShaderLibs.SELECTED;   // where the shaders step's key list comes from, for its log line
         String absentFile = "";   // the shaders this dump lacks (absent-shaders.tsv), for vk_android_build.py's pair expansion (DMSH_VK_ABSENT_FILE)
         String otherVersionsNote = null;   // the line for a dump that lacks only other listed versions' shaders (ShaderLibs.otherVersionsLine), for the step's log
-        // The tools' arguments: the in-process forms (pack_android.py --in-process: the rewriter in the same Python; shader_split.py with J=1 below: no process pool;
+        // The tools' arguments: the in-process forms (pack_android.py --in-process: the rewriter in the same Python; shader_split.py: worker interpreters, no processes;
         // vk_android_build.py with the translator and the validator as libraries, XLATE / SPIRV_VAL below; the app's process must not fork, ONDEVICE.md "No subprocesses").
         // The split is resumable by RomFS file: its scan results are kept in the app's own storage (Job.splitScan, DM_SPLIT_RESUME, shader_split.py ScanCache) and a rerun scans only the files
         // that have none; it writes its outputs into split/ at its end, which counts as complete only once its marker is written after them (Outputs: no folder is
@@ -748,7 +792,7 @@ public final class PackService extends Service {
                 }
                 // Try anyway: the split need not be the profile's list byte for byte; vk_android_build.py still finds each shader by its key, and with DMSH_VK_REQUIRE_ALL=0 (below)
                 // writes the library without the shaders this build of the game lacks, counted in one [RED] line of shaders.log
-                String bad = j.tryAnyway() ? null : splitMatchesProfile(j, split);
+                String bad = splitMatchesProfile(j, split);
                 if (bad != null) return bad;
                 tool = "dm/gfx/tools/vk_android_build.py";
                 argv = new String[] {"--target", "vulkan", new File(split, "pkg").getPath(), lib.getPath()};
@@ -757,7 +801,7 @@ public final class PackService extends Service {
                 // a split without some of the profile's optional shaders (shader_optional.tsv, splitMatchesProfile): the key list is the map's (or the selection's) other
                 // keys, so vk_android_build.py with DMSH_VK_REQUIRE_ALL=1 neither stops on them nor passes a shader that did not build
                 // (or the shaders only another version in the profile's shader_versions has, ShaderLibs.otherVersionKeys: a dump of one of the versions the tables are the union of)
-                List<String> absent = j.tryAnyway() || engine.simulated() ? null
+                List<String> absent = j.tryAnyway() || engine.simulated() || new File(split, "pkg/scan-version.txt").isFile() ? null
                         : ShaderLibs.absentOptional(new File(PackNative.repo(), "dm/games/" + j.titleId()), new File(split, "shader_map.tsv"), j.version());
                 if (absent != null) {
                     if (selected == null) selected = new java.util.ArrayList<>(new java.util.TreeSet<>(ShaderLibs.mapKeys(new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv"))));
@@ -835,7 +879,8 @@ public final class PackService extends Service {
         PackEngine.setenv("DM_GAME", j.titleId());
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
-        PackEngine.setenv("J", s.equals("split") ? "1" : String.valueOf(workers));   // the split's J is its process pool: 1 = in this process
+        // the split's J: the worker interpreters that scan the game's files (shader_split.py Interpreters, fewer when memory is short), as many as the shaders step's
+        PackEngine.setenv("J", String.valueOf(s.equals("split") ? PackPolicy.workers(CpuCores.shaderWorkers(), thermal) : workers));
         PackEngine.setenv("DM_SPLIT_RESUME", splitScan.getPath());   // the split's kept scan results (only shader_split.py reads it)
         PackEngine.setenv("DM_SPLIT_REUSE", s.equals("split") ? new File(getCacheDir(), "split-reuse/" + j.titleId()).getPath() : "");
         // the dump the split's RomFS is of: a program n > 0 (a Switch 2 Edition's program 1) keeps its shaders in its application's add-ons, which the split then
@@ -957,10 +1002,17 @@ public final class PackService extends Service {
     private String splitMatchesProfile(Job j, File split) {
         if (engine.simulated()) return null;
         File have = new File(split, "shader_map.tsv");
+        boolean empty;
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
-            if (ShaderLibs.sameMap(want, have)) return null;   // row by row: the comment lines are the split tool's wording, which changed (ShaderLibs.tableRows)
-            if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders, or only what another listed version of the game has (the shaders step leaves them out)
+            // Try anyway relaxes the comparison, not the requirement that the split found shaders (pack_android.py empty_split).
+            empty = !ShaderLibs.noShaderStep(j.titleId()) && !ShaderLibs.hasShaderEntry(have);
+            if (!empty) {
+                if (ShaderLibs.scanPackage(want.getParentFile(), split, j.version())) return null;
+                if (!want.isFile() || j.tryAnyway()) return null;
+                if (ShaderLibs.sameMap(want, have)) return null;   // compare rows, ignoring the split tool's header comments
+                if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;
+            }
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
             // the app's own list is missing (work() refuses a game this APK does not include, so this is an app built without the profile's tables) or the split's
             String why = "cannot compare the dump's shaders with the app's list: " + e.getMessage();
@@ -985,6 +1037,13 @@ public final class PackService extends Service {
             return "the phone ran out of memory while finding the shaders in " + mem.replaceFirst(":.*", "") + " (its shaders were left out). Close other apps, then Retry";
         }
         for (String skippedFile : skipped) {
+            String file = PrepareText.damagedContainer(skippedFile);
+            if (file == null) continue;
+            failure = new PrepareText.Failure(Tx.s(R.string.prepare_empty_block, file),
+                    String.join("\n", skipped) + "\n" + log, PrepareText.FIX_NONE);
+            return skippedFile;
+        }
+        for (String skippedFile : skipped) {
             if (skippedFile.contains("Android game decoder unavailable:") || skippedFile.contains("the game's decoder failed on")) {
                 failure = new PrepareText.Failure(Tx.s(R.string.prepare_decoder_failed),
                         skippedFile + "\n" + log, PrepareText.FIX_RETRY);
@@ -996,6 +1055,12 @@ public final class PackService extends Service {
                     + "dump the game again, then tap Retry.", "Not read: " + String.join("\n", skipped) + "\n" + log, PrepareText.FIX_RETRY);
             return "the split could not read " + skipped.size() + (skipped.size() == 1 ? " file" : " files") + " of the dump (" + skipped.get(0)
                     + "), so its shaders are not the ones this app knows for " + j.name() + ". The file may be damaged: dump the game again, then Retry";
+        }
+        if (empty) {
+            String why = "The split found no usable NVN shaders in shader_map.tsv for " + j.name() + ". Check the dump and retry.";
+            failure = new PrepareText.Failure(PrepareText.failedText(Tx.s(R.string.prepare_step_finding_the_shaders), "", false),
+                    why + "\n" + log, PrepareText.FIX_RETRY);
+            return why;
         }
         failure = PrepareText.shadersDiffer(j.name(), Profile.versionName(j.version()), "The split's " + have.getName() + " differs from the app's dm/games/" + j.titleId()
                 + "/shader_map.tsv.\n" + log);

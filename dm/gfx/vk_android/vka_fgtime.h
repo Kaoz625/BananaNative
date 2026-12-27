@@ -39,4 +39,54 @@ static inline uint64_t vkft_next(uint64_t *last, int64_t *frac, uint64_t now, ui
     *last = want;
     return want;
 }
+
+// Generated images have ticket zero. Match feedback by the desired time actually
+// submitted, so delayed reports, dropped frames and the other images of a group
+// cannot teach the controller about the first image. All times are nanoseconds.
+typedef struct {
+    uint64_t pending[16], refresh, last;
+    unsigned cursor, samples, misses, early;
+    int requested, active;
+} vkft_feedback;
+
+static inline void vkft_observe(vkft_feedback *f, uint64_t desired, uint64_t actual, uint64_t earliest) {
+    if (!desired || !actual || !f->refresh) return;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (f->pending[i] != desired) continue;
+        f->pending[i] = 0;
+        // The compositor receives a deadline half a refresh before the intended latch.
+        uint64_t target = desired + f->refresh / 2;
+        if (!f->active) {
+            f->misses += actual > target + f->refresh / 2;
+            if (++f->samples == 8) {
+                f->requested = f->misses >= 3;
+                f->samples = f->misses = 0;
+            }
+        } else {
+            // Recover latency only if the previous refresh was repeatedly feasible.
+            if (earliest && earliest <= desired && desired - earliest >= f->refresh / 2 && actual <= target + f->refresh / 2) {
+                if (++f->early >= 32) f->requested = 0;
+            } else f->early = 0;
+        }
+        return;
+    }
+}
+
+// Apply the offset after vkft_next. Feeding the adjusted time back into the
+// cadence estimate would accumulate delay under load. Change only at group
+// boundaries. Wait for a spare grid interval to retire the offset, allowing
+// for phase jitter between compositor samples.
+static inline uint64_t vkft_adjust(vkft_feedback *f, uint64_t target, uint64_t refresh, int first) {
+    if (f->refresh != refresh || (f->last && target > f->last + 250000000ull))
+        *f = (vkft_feedback){.refresh = refresh};
+    if (first && f->active != f->requested && (f->requested || target > f->last + refresh / 2)) {
+        int next = f->requested;
+        uint64_t previous = f->last;
+        *f = (vkft_feedback){.refresh = refresh, .last = previous, .active = next, .requested = next};
+    }
+    uint64_t adjusted = target + (f->active ? refresh : 0);
+    f->last = adjusted;
+    if (first) f->pending[f->cursor++ % 16] = adjusted - refresh / 2;
+    return adjusted;
+}
 #endif

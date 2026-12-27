@@ -2,6 +2,8 @@
 
 A Switch 2 game: v131072, SDK 22.2.0 built for the Switch 2 (`Ounce`), NVN2 API 231.40. Intelligent Systems' engine on NintendoWare (G3d, Ui2d, Vfx, Atk), PhysX 5.6, a deferred renderer. Modules `main`, `subsdk2` (movies) and `sdk`; `subsdk0` (DLSS) and `subsdk1` (CUDA) are not loaded. **Plays on the Mac**: the opening movie, the dialogue and the first battle map, whose first turn matches published footage, and its battle scenes in the user's playtest. No IPA has been built.
 
+**Android prewarm (v131072, 2026-12-24, open).** Turnip captures supplied 4 additional [draw recipes](vk_prewarm.tsv). The frame-path log recorded a link of at least 16 ms for each pair. Each pair matched only one state in its capture. Startup and gameplay impact remain unmeasured.
+
 ## What it needs
 
 | Setting | Where | Why |
@@ -63,6 +65,9 @@ Keyboard in a window: J K U I are A B X Y, WASD the left stick, Shift + arrows t
 
 ## Found on this game
 
+- [Android builds omit the FSR depth conversion shader](../../../docs/reference/rendering.md#android-builds-omit-the-fsr-depth-conversion-shader) (resolved, 2026-12-21). On AYN Thor with Turnip 27.0 R3, the opening used reversed depth and upscaled 960×540 to 1920×1080 without a flip. A separate diagnostic run with `DM_VK_FSR3_DEPTH=forward` executed the conversion and the FSR passes. This tests the pipeline, not the image quality of a game with forward depth.
+- [Prepare retains Python tool globals between steps](../../../docs/reference/packing.md#prepare-retains-python-tool-globals-between-steps-android). After the full shader build on a Thor, Android reported about 2.3 GiB of swap for the idle packer. How much belonged to Python cycles remains open.
+
 - [The Switch 2's order inside a GOB](../../../docs/reference/nvn-objects.md#the-switch-2s-order-inside-a-gob): its native SDK 22.2.0 driver confirms the owning-device layout flag; its main initializes device flags `0x400` (offline evidence, not a gameplay retest).
 - [Scaled shared memory addresses](../../../docs/reference/shaders.md#scaled-shared-memory-addresses) and IMAD.HI adds a register pair, and IMAD.X its carry: the dark map.
 - Pending clears land before a compute dispatch: battles and scene changes blown white.
@@ -86,6 +91,7 @@ Keyboard in a window: J K U I are A B X Y, WASD the left stick, Shift + arrows t
 - [An update's code beside another release's RomFS](../../../docs/reference/packing.md#an-updates-code-beside-another-releases-romfs-a-null-read-at-the-first-game-frame-forgejo-417): #417, `base/romfs` under 131072's code at the first game frame; the profile's `romfs_check` on `Fs.bin.zst` now refuses another release (likely cause, not proven).
 - [A skipped compute dispatch of work the game does once stays undone](../../../docs/reference/rendering.md#a-skipped-compute-dispatch-of-work-the-game-does-once-stays-undone-android): a black sky in the first dialogue after the opening on a cold start (Thor, Turnip T30), right after a restart.
 - [A code update of a pack with an older library forced the whole shader build](../../../docs/reference/shaders.md#a-code-update-of-a-pack-with-an-older-library-forced-the-whole-shader-build-android): the launcher offered only 16,888 shaders for a code update (resolved, not run on a phone yet).
+- [Pending-write lookups on every uniform-word read in Vulkan replay](../../../docs/reference/rendering.md#pending-write-lookups-on-every-uniform-word-read-in-vulkan-replay-android): 2,235 draws spent 5.2-5.4 us a draw in `sets: walk` scanning `g_gw` under `g_tmu`; the sorted pending-write interval set cuts `sets: walk` to 2.1 us a draw and replay recording from 35-36 ms to 29.8 ms on Adreno 840.
 
 ## Android
 
@@ -122,6 +128,7 @@ NVN2's DLSS is recorded as `OP_DLSS` (`hle_nvn.c`, "NVN2's DLSS"). Vulkan has no
 - **FSR 1** (`DM_VK_DLSS=2`): EASU and RCAS on the tonemapped input. The game jitters every frame (Halton(2,3), ±0.5 input pixels), which a spatial upscaler shows as crawling edges, so EASU's sampling moves with the frame's jitter (`DM_VK_DLSS_UNJITTER`, default 1); this cuts still-edge crawl by 15-30 %, not to zero. 1.30 ms on the Pad 3. RCAS strength `DM_VK_DLSS_SHARP` (0..100, default 15).
 - **Bilinear** (`DM_VK_DLSS=1`): a blit. 0.08 ms.
 - **FSR 3.1** (`DM_VK_DLSS=4`, `vka_fsr3.c`): recommended for this game (the profile's `recommend any upscaler=fsr3` row). Against GSR 2 (c2), per #151: it keeps finer detail (the planks and railing in Dagsion, the same scene), and it has about 30-40 % less unexplained flicker in camera pans and dashes; still-edge flicker equals GSR 2's at the default sharpness 0.5. The cost is more GPU time: about 2 ms on Turnip, and about 34 against 26 ms on an older stock driver (#151); about 3 ms on the Pad 3's stock 512.800. It runs on Turnip and on Qualcomm's own driver (the Pad 3 on Turnip Gen8 V39 and on the stock 512.800; the Thor on Turnip T30), switches live from the in-game panel, and with frame generation on its frames are clean wherever GSR 2's are (the Thor on T30, 30 to 60 fps; the Pad 3 on the stock driver).
+- **GSR 2 black after dialogue scenes (fixed in the tree, 2026-12-12):** returning from dialogue close-ups to the exploration field left the whole 3D picture black (UI and minimap intact) on GSR 2 only, until the game restarted; Bilinear, FSR 1 and FSR 3.1 of the same frames were correct. Cause: one NaN texel in a dialogue frame poisoned GSR 2's history permanently ([the reference](../../../docs/reference/rendering.md#gsr-2s-history-stayed-black-after-one-nan-texel-android)). The 0.3.54 host on the phone predates the fix; FSR 3.1 or Bilinear avoids it there.
 
 The stand-in reads the colour and writes the output by their textures' own formats, sRGB decoded and encoded ([The DLSS stand-in ignored sRGB textures](../../../docs/reference/rendering.md#the-dlss-stand-in-ignored-srgb-textures-android), found on Star Fox). Every mode drew this game right before that change, which with sRGB on either side could not have been, so its colour and output are not sRGB and its picture stays as it was (the new `DLSS stand-in: colour NVN format` log line will show it).
 

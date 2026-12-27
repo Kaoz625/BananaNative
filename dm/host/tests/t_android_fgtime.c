@@ -65,7 +65,35 @@ static void gaps_str(const result *r, char *s, size_t n) {
     for (int g = 0; g < 8; g++) if (r->gaps[g] && o < n) o += (size_t)snprintf(s + o, n - o, " %d:%d", g, r->gaps[g]);
 }
 
+static void feedback_test(void) {
+    const uint64_t r = 8333333;
+    vkft_feedback f = {0};
+    uint64_t start = t0;
+    for (int group = 0; group < 48; ++group, start += 4 * r) {
+        uint64_t first = vkft_adjust(&f, start, r, 1);
+        CHECK(first == start + (group >= 8 && group < 40 ? r : 0), "adaptive offset at group %d", group);
+        uint64_t sent_time = first - r / 2;
+        vkft_observe(&f, sent_time + 2 * r, first + 8 * r, 0);   // unrelated image
+        vkft_observe(&f, sent_time, group < 8 ? first + r : first, start);
+        vkft_observe(&f, sent_time, first + 5 * r, 0);   // duplicate
+        CHECK(vkft_adjust(&f, start + 2 * r, r, 0) == first + 2 * r, "within-group spacing %d", group);
+    }
+    f.requested = 1;
+    CHECK(vkft_adjust(&f, start, r, 1) == start + r, "one refresh of headroom");
+    f.requested = 0;
+    CHECK(vkft_adjust(&f, start + r - 1, r, 1) == start + 2*r - 1, "defer recovery without accumulating phase jitter");
+    CHECK(vkft_adjust(&f, start + 3*r, r, 1) == start + 3*r, "recover in a spare interval");
+    CHECK(vkft_adjust(&f, start + 4*r, 2*r, 1) == start + 4*r, "refresh change resets the lead");
+    for (int i = 0; i < 80; ++i) {
+        uint64_t t = start + (8 + 4*i)*r;
+        uint64_t w = vkft_adjust(&f, t, 2*r, 1);
+        vkft_observe(&f, w-r, w + (i % 5 == 0 ? 2*r : 0), 0);
+        CHECK(w == t, "isolated misses do not add latency");
+    }
+}
+
 int main(int argc, char **argv) {
+    feedback_test();
     int verbose = argc > 1 && !strcmp(argv[1], "-v");
     static const struct { double fps, hz; } cases[] = {{60, 60}, {60, 90}, {60, 120}, {60, 144}, {30, 60}, {30, 90}, {40, 120}, {60, 165}};
     static const struct { int64_t jn, jv; double err; const char *name; } jits[] = {
