@@ -16,6 +16,7 @@ class Companions(unittest.TestCase):
             subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', work,
                             APP / 'main/java/dev/nxnative/android/Json.java',
                             APP / 'main/java/dev/nxnative/android/DuoButtons.java',
+                            APP / 'main/java/dev/nxnative/android/DuoLayout.java',
                             APP / 'main/java/dev/nxnative/android/DuoPackage.java',
                             APP / 'jvmtest/java/dev/nxnative/android/DuoPackageJvmTest.java'], check=True)
             subprocess.run(['java', '-ea', '-cp', work, 'dev.nxnative.android.DuoPackageJvmTest', work], check=True)

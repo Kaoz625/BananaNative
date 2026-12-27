@@ -10,7 +10,8 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** One serial worker for all generations of the other display. No module calls on the game thread. */
+/** One serial worker for the other display. No module calls on the game thread. The session outlives its surfaces:
+ * a module can learn something only once, such as the course from a race's starting grid. */
 final class DuoRuntime {
     private static final Handler worker;
     static {
@@ -30,8 +31,10 @@ final class DuoRuntime {
 
     private final Context app;
     private final String title;
-    private final Surface surface;
-    private final Messenger feedback;
+    private final long installed;
+    private Surface surface;   // worker thread, with the size
+    private int width, height;
+    private volatile Messenger feedback;
     private final Map<String, Double> values = new HashMap<>();
     private final Map<String, String> strings = new HashMap<>();
     private final Map<String, JSONObject> pages = new LinkedHashMap<>();
@@ -48,6 +51,7 @@ final class DuoRuntime {
     private boolean holding;
     private DuoFrame picture;
     Bitmap frameBitmap() { return picture == null ? null : picture.bitmap(); }
+    RectF frameArea() { return picture.area(); }
     void lift() {
         if (holding) {
             holding = false;
@@ -56,12 +60,45 @@ final class DuoRuntime {
     }
     private long nextDraw;
 
-    DuoRuntime(Context app, String title, Surface surface, Messenger feedback) {
+    DuoRuntime(Context app, String title) {
         this.app = app;
         this.title = title;
-        this.surface = surface;
-        this.feedback = feedback;
-        worker.post(frame);
+        installed = DuoUi.file(app, title).lastModified();
+    }
+
+    /** Whether this session can go on: same game, and the package was not replaced meanwhile */
+    boolean suits(String title) { return !closed && title.equals(this.title) && installed == DuoUi.file(app, title).lastModified(); }
+
+    /** Continue on a new or resized surface, or without one (null) until the next. */
+    void show(Surface next, int w, int h, Messenger panel) {
+        feedback = panel;
+        worker.post(() -> {
+            if (surface != null && surface != next) surface.release();
+            surface = next;
+            if (closed) { drop(); return; }
+            lift();
+            if (next == null) return;
+            boolean moved = w != width || h != height;
+            width = w;
+            height = h;
+            failed = false;
+            dirty = true;
+            nextDraw = 0;
+            try { if (ready && moved) arrange(); } catch (JSONException | RuntimeException e) { fail(e); }
+            worker.removeCallbacks(frame);
+            worker.post(frame);
+        });
+    }
+
+    /** The game left the screen: nothing is drawn or read until the next show(). */
+    void park() {
+        show(null, 0, 0, null);
+        worker.post(() -> worker.removeCallbacks(frame));
+    }
+
+    private void drop() {
+        if (surface != null) surface.release();
+        surface = null;
     }
 
     void close() {
@@ -69,7 +106,8 @@ final class DuoRuntime {
         worker.removeCallbacks(frame);
         worker.post(() -> {
             if (ready) stop();
-            surface.release();
+            ready = false;
+            drop();
         });
     }
 
@@ -80,10 +118,12 @@ final class DuoRuntime {
         if (json == null) throw new IOException("Unknown build " + build);
         JSONObject data = new JSONObject(json);
         manifest = new JSONObject(new String(p.entries.get("dualscreen/manifest.json"), StandardCharsets.UTF_8));
+        points.clear();
+        derived.clear();
         JSONObject flags = manifest.optJSONObject("flags");
         if (flags != null) for (Iterator<String> it = flags.keys(); it.hasNext();) {
             String name = it.next();
-            values.put("@flag:" + name, flags.getDouble(name));
+            values.putIfAbsent("@flag:" + name, flags.getDouble(name));
         }
         JSONObject sources = data.optJSONObject("points");
         if (sources != null) for (Iterator<String> it = sources.keys(); it.hasNext();) {
@@ -94,13 +134,7 @@ final class DuoRuntime {
             JSONArray a = source.optJSONArray("derived");
             if (a != null) for (int i = 0; i < a.length(); i++) derived.add(a.getJSONObject(i));
         }
-        JSONArray list = manifest.getJSONArray("pages");
-        for (int i = 0; i < list.length(); i++) {
-            JSONObject item = list.getJSONObject(i);
-            pages.put(item.getString("id"), item);
-        }
-        page = list.getJSONObject(0);
-        renderer = new DuoCanvas(this, manifest);
+        arrange();
         File lib = null;
         try {
             if (p.module() != null) {
@@ -117,13 +151,41 @@ final class DuoRuntime {
         } finally { if (lib != null) lib.delete(); }
     }
 
+    /** Lay the pages out for this surface. The open page, marks and module values stay. */
+    private void arrange() throws JSONException {
+        JSONObject layout = layout();
+        JSONArray list = layout.getJSONArray("pages");
+        String open = page == null ? "" : page.optString("id");
+        pages.clear();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.getJSONObject(i);
+            pages.put(item.getString("id"), item);
+        }
+        page = pages.getOrDefault(open, list.getJSONObject(0));
+        values.keySet().removeIf(k -> k.startsWith("view_custom:"));
+        renderer = new DuoCanvas(this, manifest, layout, app.getSharedPreferences("duo_views_" + title, Context.MODE_PRIVATE));
+    }
+
+    /** The manifest's own canvas and pages, or the entry of its layouts whose shape is nearest to this screen */
+    private JSONObject layout() throws JSONException {
+        JSONArray more = manifest.optJSONArray("layouts");
+        if (more == null) return manifest;
+        int[] canvases = new int[2 + 2*more.length()];
+        for (int i = 0; i <= more.length(); ++i) {
+            JSONObject one = i == 0 ? manifest : more.getJSONObject(i-1);
+            canvases[2*i] = one.optInt("canvas_w");
+            canvases[2*i + 1] = one.optInt("canvas_h");
+        }
+        int best = DuoLayout.nearest(canvases, width, height);
+        Native.note("companion: screen " + width + "x" + height + ", layout " + canvases[2*best] + "x" + canvases[2*best + 1]);
+        return best == 0 ? manifest : more.getJSONObject(best-1);
+    }
+
     private void run() {
         if (closed || failed) return;
-        if (!surface.isValid()) {
-            if (ready) { stop(); ready = false; }
-            return;
-        }
-        long before = SystemClock.uptimeMillis();
+        boolean visible = surface != null && surface.isValid();
+        if (!visible && !ready) return;
+        long now = SystemClock.uptimeMillis();
         try {
             if (!ready) {
                 String id = build();
@@ -146,12 +208,12 @@ final class DuoRuntime {
                 change(next);
             }
             // The module's button timing runs at 60 Hz. Keep presentation and snapshot work separate.
-            if (renderer.live()) {
+            if (visible && renderer.live()) {
                 if (picture == null) picture = new DuoFrame(worker, () -> dirty = true);
-                picture.request(before);
+                picture.request(now, renderer.wanted());
             }
-            if (before >= nextDraw && (dirty || renderer.pending())) {
-                nextDraw = before + 32;
+            if (visible && now >= nextDraw && (dirty || renderer.pending())) {
+                nextDraw = now + 32;
                 dirty = false;
                 renderer.prepare(page);
                 if (!closed && surface.isValid()) {
@@ -159,7 +221,7 @@ final class DuoRuntime {
                     try { renderer.draw(c, page); } finally { surface.unlockCanvasAndPost(c); }
                 }
             }
-            if (!closed) worker.postAtTime(frame, Math.max(before + 17, SystemClock.uptimeMillis() + 1));
+            if (!closed) worker.postAtTime(frame, Math.max(now + (visible ? 17 : 100), SystemClock.uptimeMillis() + 1));
         } catch (Exception | LinkageError | OutOfMemoryError e) {
             fail(e);
         }

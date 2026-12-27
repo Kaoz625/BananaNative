@@ -40,7 +40,32 @@ public final class DuoPackageJvmTest {
         } catch (IOException expected) { }
     }
 
+    private static void near(float[] got, double... want) {
+        for (int i = 0; i < want.length; ++i) assert Math.abs(got[i] - want[i]) < 1e-4 : java.util.Arrays.toString(got);
+    }
+
+    private static void layouts() throws IOException {
+        // A square default, wide and tall
+        int[] sizes = {1240, 1080, 1920, 1080, 810, 1440};
+        assert DuoLayout.nearest(sizes, 1240, 1080) == 0 && DuoLayout.nearest(sizes, 1080, 1080) == 0;
+        assert DuoLayout.nearest(sizes, 3840, 2160) == 1 && DuoLayout.nearest(sizes, 5120, 1440) == 1;
+        assert DuoLayout.nearest(sizes, 1080, 2400) == 2 && DuoLayout.nearest(sizes, 0, 0) == 0;
+        assert DuoLayout.nearest(new int[]{0, 0, 1920, 1080}, 100, 100) == 1;
+        near(DuoLayout.hud(0, 0, 1, 1, 16f/9), 0, 0, 1, 1);
+        near(DuoLayout.hud(.1f, .2f, .5f, .5f, 16f/9), .1, .2, .6, .7);
+        near(DuoLayout.hud(0, 0, 1, 1, 21f/9), 5./42, 0, 37./42, 1);   // 21:9: bars at the sides
+        near(DuoLayout.hud(0, 0, 1, 1, 4f/3), 0, .125, 1, .875);
+        String page = "\"pages\":[{\"id\":\"map\",\"widgets\":[]}]", size = "\"canvas_w\":1920,\"canvas_h\":1080,";
+        parse(zip(",\"layouts\":[{" + size + page + "}]"));
+        reject(zip(",\"layouts\":[{" + page + "}]"), TITLE);
+        reject(zip(",\"layouts\":[{" + size.replace("1080", "0") + page + "}]"), TITLE);
+        reject(zip(",\"layouts\":[{" + size + page.replace("map", "other") + "}]"), TITLE);
+        reject(zip(",\"layouts\":[{" + size + "\"pages\":[]}]"), TITLE);
+        reject(zip(",\"layouts\":{}"), TITLE);
+    }
+
     public static void main(String[] args) throws IOException {
+        layouts();
         assert DuoButtons.mask("L") == 64 && DuoButtons.mask("X") == 4;
         assert DuoButtons.mask("Minus") == 2048 && DuoButtons.mask("DUp") == 8192;
         assert DuoButtons.mask("unknown") == 0;

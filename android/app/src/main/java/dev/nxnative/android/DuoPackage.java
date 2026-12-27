@@ -55,6 +55,18 @@ final class DuoPackage {
         }
     }
 
+    private static Set<String> pages(Map<?, ?> layout) throws IOException {
+        if (!(layout.get("pages") instanceof List)) throw new IOException("Page layout");
+        Set<String> names = new HashSet<>();
+        for (Object value : (List<?>)layout.get("pages")) {
+            Map<?, ?> page = object(value);
+            String name = Json.str(page, "id");
+            if (name == null || name.isEmpty() || !names.add(name) || !(page.get("widgets") instanceof List))
+                throw new IOException("Page layout");
+        }
+        return names;
+    }
+
     DuoPackage(InputStream in, String id) throws IOException {
         if (id == null || !id.matches("[0-9A-F]{16}")) throw new IOException("Title");
         title = id;
@@ -85,12 +97,19 @@ final class DuoPackage {
                 || version == null || version.length() > 256 || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+([-+][A-Za-z0-9.+-]+)?")
                 || !(manifest.get("pages") instanceof List) || ((List<?>)manifest.get("pages")).isEmpty())
             throw new IOException("Package metadata");
-        Set<String> pages = new HashSet<>();
-        for (Object value : (List<?>)manifest.get("pages")) {
-            Map<?, ?> page = object(value);
-            String name = Json.str(page, "id");
-            if (name == null || name.isEmpty() || !pages.add(name) || !(page.get("widgets") instanceof List))
-                throw new IOException("Page layout");
+        Set<String> pages = pages(manifest);
+        Object layouts = manifest.get("layouts");
+        if (layouts != null) {
+            if (!(layouts instanceof List) || ((List<?>)layouts).size() > 32) throw new IOException("Layouts");
+            for (Object value : (List<?>)layouts) {
+                Map<?, ?> layout = object(value);
+                for (String side : new String[]{"canvas_w", "canvas_h"}) {
+                    Object n = layout.get(side);
+                    if (!(n instanceof Long) || (Long)n < 1 || (Long)n > 16384) throw new IOException("Layout canvas");
+                }
+                // Actions and page rules name pages by ID, whichever layout is shown.
+                if (!pages.equals(pages(layout))) throw new IOException("Layout pages");
+            }
         }
         if (!Objects.equals(pkg.get("module"), manifest.get("module"))) throw new IOException("Module declarations");
         if (manifest.get("module") == null) {

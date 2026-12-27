@@ -9,7 +9,8 @@ import java.util.*;
 /** The panel uses manifest coordinates for both drawing and input. Only the worker touches this state. */
 final class DuoCanvas {
     private final DuoRuntime state;
-    private final JSONObject manifest;
+    private final JSONObject manifest, layout;
+    private final android.content.SharedPreferences saved;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Map<Integer, ColorFilter> filters = new HashMap<>();
     private final LruCache<String, Bitmap> images = new LruCache<String, Bitmap>(64 << 20) {
@@ -22,13 +23,17 @@ final class DuoCanvas {
     private final Rect crop = new Rect(), ink = new Rect();
     private float scale, left, top, downX, downY, lastX, lastY, distance;
     private float zoom = 1, panX, panY;
+    private float spread;
     private boolean wide, moving, more, touching;
     private int budget;
     private JSONObject mapWidget;
 
-    DuoCanvas(DuoRuntime state, JSONObject manifest) {
+    /** layout holds the canvas and the pages: the manifest itself, or the entry of its layouts that suits the screen. saved keeps re-aimed game views. */
+    DuoCanvas(DuoRuntime state, JSONObject manifest, JSONObject layout, android.content.SharedPreferences saved) {
         this.state = state;
         this.manifest = manifest;
+        this.layout = layout;
+        this.saved = saved;
         paint.setTypeface(Typeface.DEFAULT_BOLD);
     }
 
@@ -71,10 +76,53 @@ final class DuoCanvas {
     private RectF region(JSONObject widget) {
         return regions.computeIfAbsent(widget, w -> {
             JSONArray a = w.optJSONArray("src_rect");
-            return new RectF((float)a.optDouble(0), (float)a.optDouble(1), (float)a.optDouble(2), (float)a.optDouble(3));
+            if (a == null) return new RectF(0, 0, 1, 1);
+            RectF r = new RectF((float)a.optDouble(0), (float)a.optDouble(1), (float)a.optDouble(2), (float)a.optDouble(3));
+            if (!w.optBoolean("pan") || !w.has("id")) return r;
+            String[] v = saved.getString(w.optString("id"), "").split(" ");
+            if (v.length != 4) return r;
+            try {
+                RectF s = new RectF(Float.parseFloat(v[0]), Float.parseFloat(v[1]), Float.parseFloat(v[2]), Float.parseFloat(v[3]));
+                if (!(s.left >= 0 && s.top >= 0 && s.right <= 1.001f && s.bottom <= 1.001f && s.width() > .01f && s.height() > .01f)) return r;
+                state.set("view_custom:" + w.optString("id"), 1);
+                return s;
+            } catch (NumberFormatException e) { return r; }
         });
     }
+    private void aim(JSONObject w, RectF src) {
+        src.offset(Math.max(-src.left, Math.min(0, 1-src.right)), Math.max(-src.top, Math.min(0, 1-src.bottom)));
+        if (w.has("id")) state.set("view_custom:" + w.optString("id"), 1);
+    }
+    private void keep(JSONObject w) {
+        RectF r = region(w);
+        if (w.has("id")) saved.edit().putString(w.optString("id"), r.left + " " + r.top + " " + r.right + " " + r.bottom).apply();
+    }
     boolean live() { return live; }
+
+    /** The part of the game picture that the visible game views need */
+    RectF wanted() {
+        RectF all = new RectF();
+        for (JSONObject w : visible) if ("game_view".equals(w.optString("type"))) all.union(region(w));
+        return all;
+    }
+
+    // Captures cover only what the views showed a moment ago. Draw the overlap in its own place.
+    private void drawView(Canvas c, JSONObject w, RectF r) {
+        Bitmap b = state.frameBitmap();
+        if (b == null) return;
+        RectF src = region(w), have = state.frameArea(), part = new RectF(src);
+        if (!part.intersect(have)) return;
+        crop.set(Math.round((part.left-have.left)/have.width()*b.getWidth()), Math.round((part.top-have.top)/have.height()*b.getHeight()),
+                Math.round((part.right-have.left)/have.width()*b.getWidth()), Math.round((part.bottom-have.top)/have.height()*b.getHeight()));
+        c.drawBitmap(b, crop, new RectF(r.left+(part.left-src.left)/src.width()*r.width(), r.top+(part.top-src.top)/src.height()*r.height(),
+                r.left+(part.right-src.left)/src.width()*r.width(), r.top+(part.bottom-src.top)/src.height()*r.height()), paint);
+    }
+
+    private boolean hit(JSONObject w, float x, float y) {
+        JSONArray k = w.optJSONArray("clip");
+        return box(w).contains(x, y) && (k == null || x >= k.optDouble(0) && y >= k.optDouble(1)
+                && x < k.optDouble(0)+k.optDouble(2) && y < k.optDouble(1)+k.optDouble(3));
+    }
 
     boolean pending() { return more; }
 
@@ -155,20 +203,26 @@ final class DuoCanvas {
 
     void draw(Canvas c, JSONObject page) {
         JSONObject alt = manifest.optJSONObject("canvas_wide");
-        wide = alt != null && c.getWidth() > 1.24f * c.getHeight();
-        int width = wide ? alt.optInt("w") : manifest.optInt("canvas_w");
-        int height = wide ? alt.optInt("h") : manifest.optInt("canvas_h");
+        wide = alt != null && layout == manifest && c.getWidth() > 1.24f * c.getHeight();
+        int width = wide ? alt.optInt("w") : layout.optInt("canvas_w");
+        int height = wide ? alt.optInt("h") : layout.optInt("canvas_h");
         if (width <= 0 || height <= 0) { width = c.getWidth(); height = c.getHeight(); }
         scale = Math.min((float)c.getWidth()/width, (float)c.getHeight()/height);
         left = (c.getWidth()-width*scale)/2;
         top = (c.getHeight()-height*scale)/2;
-        c.drawColor(Color.BLACK);
+        // No screen matches a canvas exactly. The background and any cover widget fill what is left.
+        c.drawColor(color(manifest, "background", Color.BLACK));
         c.translate(left, top);
         c.scale(scale, scale);
-        c.clipRect(0, 0, width, height);
-        c.drawColor(color(manifest, "background", Color.BLACK));
         for (JSONObject w : visible) {
+            c.save();
             RectF r = box(w);
+            boolean cover = w.optBoolean("cover");
+            if (cover) r.set(-left/scale, -top/scale, width+left/scale, height+top/scale);
+            else c.clipRect(0, 0, width, height);
+            JSONArray clip = w.optJSONArray("clip");
+            if (clip != null) c.clipRect((float)clip.optDouble(0), (float)clip.optDouble(1),
+                    (float)(clip.optDouble(0)+clip.optDouble(2)), (float)(clip.optDouble(1)+clip.optDouble(3)));
             int bg = color(w, "bg", 0), fg = color(w, "color", Color.WHITE);
             paint.setColorFilter(null);
             paint.setColor(bg);
@@ -177,11 +231,17 @@ final class DuoCanvas {
             paint.setColor(fg);
             switch (w.optString("type")) {
                 case "map": drawMap(c, w, r); break;
-                case "game_view": case "image":
-                    Bitmap b = "game_view".equals(w.optString("type")) ? state.frameBitmap() : images.get(source(w));
+                case "game_view": drawView(c, w, r); break;
+                case "image":
+                    Bitmap b = images.get(source(w));
                     if (b == null) break;
                     JSONArray uv = w.optJSONArray("src_rect");
-                    if (uv != null) {
+                    if (cover) {
+                        float fill = Math.max(r.width()/b.getWidth(), r.height()/b.getHeight());
+                        // cover_y picks the part that stays: 0 keeps the top edge, 1 the bottom one.
+                        float top = r.top + (r.height()-b.getHeight()*fill)*(float)w.optDouble("cover_y", .5);
+                        r.set(r.centerX()-b.getWidth()*fill/2, top, r.centerX()+b.getWidth()*fill/2, top+b.getHeight()*fill);
+                    } else if (uv != null) {
                         RectF src = region(w);
                         crop.set(Math.round(src.left*b.getWidth()), Math.round(src.top*b.getHeight()),
                                 Math.round(src.right*b.getWidth()), Math.round(src.bottom*b.getHeight()));
@@ -189,7 +249,7 @@ final class DuoCanvas {
                     if (fg != Color.WHITE) paint.setColorFilter(filters.computeIfAbsent(fg, k -> new LightingColorFilter(k, 0)));
                     c.save();
                     c.scale(w.optBoolean("flip_x") ? -1 : 1, w.optBoolean("flip_y") ? -1 : 1, r.centerX(), r.centerY());
-                    c.drawBitmap(b, uv == null ? null : crop, r, paint);
+                    c.drawBitmap(b, uv == null || cover ? null : crop, r, paint);
                     c.restore();
                     break;
                 case "value": case "button": case "label":
@@ -209,6 +269,7 @@ final class DuoCanvas {
                     drawLabel(c, text, r, textScale, max, align);
                     break;
             }
+            c.restore();
         }
     }
 
@@ -314,6 +375,11 @@ final class DuoCanvas {
         panX = panY = 0;
         zoom = 1;
         if (mapWidget != null) state.set("view_custom:" + mapWidget.optString("id"), 0);
+        for (JSONObject w : visible) if ("game_view".equals(w.optString("type")) && w.optBoolean("pan") && w.has("id")) {
+            saved.edit().remove(w.optString("id")).apply();
+            regions.remove(w);
+            state.set("view_custom:" + w.optString("id"), 0);
+        }
     }
 
     void touch(MotionEvent e) {
@@ -332,13 +398,15 @@ final class DuoCanvas {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_CANCEL:
                 touching = false;
+                if (drag != null && moving) keep(drag);
                 break;
             case MotionEvent.ACTION_DOWN:
                 touching = true;
                 drag = null;
+                spread = 0;
                 for (int i = visible.size()-1; i >= 0; --i) {
                     JSONObject w = visible.get(i);
-                    if (!box(w).contains(x, y)) continue;
+                    if (!hit(w, x, y)) continue;
                     if ("game_view".equals(w.optString("type")) && w.optBoolean("pan") && w.has("src_rect")) {
                         drag = w;
                         break;
@@ -356,11 +424,26 @@ final class DuoCanvas {
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (drag != null) {
+                    RectF r = box(drag), src = region(drag);
+                    if (e.getPointerCount() >= 2) {   // two fingers change how much of the picture the view shows
+                        float d = (float)Math.hypot(e.getX(1)-e.getX(), e.getY(1)-e.getY());
+                        if (spread > 0 && d > 0) {
+                            float by = Math.max(.05f/Math.min(src.width(), src.height()), Math.min(1/Math.max(src.width(), src.height()), spread/d));
+                            float w2 = src.width()*by/2, h2 = src.height()*by/2, cx = src.centerX(), cy = src.centerY();
+                            src.set(cx-w2, cy-h2, cx+w2, cy+h2);
+                            aim(drag, src);
+                        }
+                        spread = d;
+                        moving = true;
+                        lastX = x;
+                        lastY = y;
+                        return;
+                    }
+                    if (spread > 0) { spread = 0; lastX = x; lastY = y; return; }   // the finger that stays is not where the first one was
                     if (!moving && Math.hypot(x-downX,y-downY) <= 10) return;
                     moving = true;
-                    RectF r = box(drag), src = region(drag);
-                    float dx = (lastX-x)*src.width()/r.width(), dy = (lastY-y)*src.height()/r.height();
-                    src.offset(Math.max(-src.left, Math.min(1-src.right, dx)), Math.max(-src.top, Math.min(1-src.bottom, dy)));
+                    src.offset((lastX-x)*src.width()/r.width(), (lastY-y)*src.height()/r.height());
+                    aim(drag, src);
                     lastX = x;
                     lastY = y;
                     return;
@@ -383,10 +466,11 @@ final class DuoCanvas {
                 break;
             case MotionEvent.ACTION_UP:
                 touching = false;
+                if (drag != null && moving) keep(drag);
                 if (moving || Math.hypot(x-downX,y-downY) > 30) return;
                 for (int i = visible.size()-1; i >= 0; --i) {
                     JSONObject w = visible.get(i);
-                    if (!box(w).contains(x,y)) continue;
+                    if (!hit(w, x, y)) continue;
                     String key = w.has("on_hold") && e.getEventTime()-e.getDownTime() >= w.optInt("hold_ms", 500) ? "on_hold" : "on_tap";
                     if (w.has(key)) {
                         int payload = w.optInt("payload");

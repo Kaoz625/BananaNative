@@ -1665,7 +1665,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         stopFollowingMotionRotation();
         if (lsfgFollow != null) { lsfgFollow.run(); lsfgFollow = null; }
         if (layer != null) { layer.stop(); layer = null; }
-        if (isFinishing()) SecondScreenActivity.close();
+        if (isFinishing()) { SecondScreenActivity.close(); SecondScreenActivity.end(); }
         TextInput.gone(this);
         UserPicker.gone(this);
         CtrlScreen.gone(this);

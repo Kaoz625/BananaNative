@@ -210,7 +210,7 @@ Native modules require explicit confirmation. Both manifests must agree on ABI 1
 
 An imported native module targets a specific game build. For related editions, see [Portable panels](#portable-panels).
 
-An enabled companion opens the other built-in panel automatically. Explicit `DM_SECOND_SCREEN=2` also permits an external display. The secondary activity forwards a Surface and panel touches over the existing binding, keeping controller focus and game audio on the original screen. The game process serializes sampling, asset decoding, actions and drawing on a dedicated worker and tears down the instance when the surface goes away. The renderer uses Android text, a subset of Switch texture formats and the package’s default message language. Single-screen layouts, guest calls and manifest memory writes are unsupported.
+An enabled companion opens the other built-in panel automatically. Explicit `DM_SECOND_SCREEN=2` also permits an external display. The secondary activity forwards a Surface and panel touches over the existing binding, keeping controller focus and game audio on the original screen. The game process serializes sampling, asset decoding, actions and drawing on a dedicated worker. One module instance lasts for the whole game. When the display changes size or its surface goes away, the module keeps running and the pages are laid out for the next surface, with the open page and marks kept. While the game is in the background, the module is not sampled. The renderer uses Android text, a subset of Switch texture formats and the package’s default message language. Single-screen layouts, guest calls and manifest memory writes are unsupported.
 
 Native readers can poll `get_int(ctx, "__ui2d_next", 0)` for recently drawn pane addresses on Mario Kart World 1.9.0. The first call enables collection. A zero ends the batch and captures up to 2,048 draws for the next poll. The queue can drop draws. Readers should validate each pane with `host.read` and expire missing data. Older hosts return the fallback. The host can read resources in committed physical alias pages. It checks the entire range under the memory map lock before copying. Companion writes remain limited to the heap.
 
@@ -220,9 +220,21 @@ For multi-program editions, `host.rom` accepts `program0:/` to read the original
 
 Switch 2 companion packages, build instructions and game-specific readers live in [BananaNative-Companions](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions). Import the resulting `.dsmod.zip` from the game's settings. A native package runs code on the phone and must match the game build. Only install packages you trust.
 
-The Banana Native `game_view` widget uses a normalized `src_rect` of left, top, right and bottom within the centred 16:9 picture. Visible tiles share one PixelCopy of the game surface up to ten times per second. Set `pan` to allow dragging. Use `on_press` for held buttons or `on_tap` for timed presses. A button can set `show_page` to change the panel at the same time. The game controls what appears in each crop. Menus, multiplayer and alternate HUD layouts can move or hide counters.
+The Banana Native `game_view` widget uses a normalized `src_rect` of left, top, right and bottom within the centred 16:9 picture. The crop follows the picture on the main screen, so **Stretch**, **Picture size** and a moved picture need no other values. In a picture of another shape, `src_rect` is relative to its middle 16:9 part, where most games keep their 2D layer. Visible tiles share one PixelCopy of the area they show, at the screen’s resolution and up to ten times per second. Set `pan` to allow dragging, and pinching with two fingers. With an `id` as well, the game remembers the new crop. The value `view_custom:<id>` is then 1, and an action of kind `view_reset` restores the packaged one. Use `on_press` for held buttons or `on_tap` for timed presses. A button can set `show_page` to change the panel at the same time. The game controls what appears in each crop. Menus, multiplayer and alternate HUD layouts can move or hide counters.
 
 For dynamic maps, an area can supply `image_bind` to select an image key as the terrain changes. Use a new key for each revision. A map widget with `map_payload: true` sends the tapped image coordinates to its module action after accounting for pan and zoom. The upper and lower 16 bits hold X and Y respectively, each from 0 to 65535 with the origin at the top left. An explicit action `argument` overrides the widget payload. Successful module actions can set `view_reset` and `show_page` to recenter and navigate.
+
+#### Layouts for other screens
+
+A manifest’s `canvas_w`, `canvas_h` and `pages` describe one screen shape. The optional top-level list `layouts` adds more. Each entry has its own `canvas_w`, `canvas_h` and `pages`, with the same page IDs in the same order. The loader picks the canvas whose aspect ratio is nearest to the display, scales it to fit and centres it. Older loaders ignore `layouts` and use the default canvas.
+
+| Widget property | Meaning |
+| --- | --- |
+| `cover: true` | Fill the whole display behind the canvas. An image keeps its shape and is cropped. |
+| `cover_y` | The part of a covering image that stays when its height is cropped: 0 the top, 1 the bottom, 0.5 by default. |
+| `clip: [x, y, w, h]` | Draw and touch the widget only inside this rectangle of the canvas. Use it only inside `layouts`, since older loaders ignore it. |
+
+[`scripts/layouts.py`](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions/src/branch/main/scripts/layouts.py) in the companion repository generates layouts from one description of a page.
 
 ### Programs of one game
 

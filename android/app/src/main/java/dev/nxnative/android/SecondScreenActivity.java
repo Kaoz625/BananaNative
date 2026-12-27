@@ -46,6 +46,7 @@ import java.lang.ref.WeakReference;
  */
 public final class SecondScreenActivity extends Activity {
     private static Session session;   // :game, main thread
+    private static DuoRuntime parked;   // :game, main thread: the companion while the game has no second screen
     private static SecondScreenActivity shown;   // :secondary, main thread
     private Messenger owner;
     private static final int FOCUS = 1, KEY = 2, MOTION = 3, CLOSED = 4, PANEL = 5, TOUCH = 6;
@@ -84,6 +85,7 @@ public final class SecondScreenActivity extends Activity {
             this.display = display;
             title = g.getIntent().getStringExtra("title_id");
             companion = title != null && DuoUi.enabled(g, title);
+            if (!companion) end();
         }
 
         private GameActivity current() {
@@ -108,13 +110,17 @@ public final class SecondScreenActivity extends Activity {
                     }
                     // A previous view may detach after its replacement has started drawing.
                     if (message.obj == null && !message.replyTo.equals(panel)) break;
-                    if (runtime != null) runtime.close();
                     panel = message.obj == null ? null : message.replyTo;
-                    runtime = panel == null ? null : new DuoRuntime(app, title, (Surface) message.obj, panel);
+                    if (runtime == null && panel != null) {
+                        if (parked != null && parked.suits(title)) runtime = parked;
+                        else { end(); runtime = new DuoRuntime(app, title); }
+                        parked = null;
+                    }
+                    if (runtime != null) runtime.show((Surface) message.obj, message.arg1, message.arg2, panel);
                     break;
                 case TOUCH:
                     MotionEvent touch = (MotionEvent) message.obj;
-                    if (runtime != null && panel.equals(message.replyTo)) runtime.touch(touch);
+                    if (runtime != null && panel != null && panel.equals(message.replyTo)) runtime.touch(touch);
                     touch.recycle();
                     break;
                 case FOCUS: g.takeFocus(); break;
@@ -147,8 +153,8 @@ public final class SecondScreenActivity extends Activity {
         }
 
         @Override public void onServiceDisconnected(ComponentName name) {
-            if (runtime != null) runtime.close();
-            runtime = null;
+            panel = null;
+            if (runtime != null) runtime.park();
         }   // Android reconnects a live binding
     }
 
@@ -277,13 +283,20 @@ public final class SecondScreenActivity extends Activity {
         if (session != null && session.display == id) close();
     }
 
+    /** Give the other screen back. The companion waits for the game's return. */
     static void close() {
         Session previous = session;
         session = null;
         if (previous != null) {
-            if (previous.runtime != null) previous.runtime.close();
+            if (previous.runtime != null) (parked = previous.runtime).park();
             previous.app.unbindService(previous);
         }
+    }
+
+    /** The game is over, or its companion was switched off or replaced. */
+    static void end() {
+        if (parked != null) parked.close();
+        parked = null;
     }
 
     @SuppressWarnings("deprecation")
@@ -320,7 +333,7 @@ public final class SecondScreenActivity extends Activity {
         SurfaceView panel = new SurfaceView(this);
         panel.getHolder().addCallback(new SurfaceHolder.Callback() {
             public void surfaceCreated(SurfaceHolder h) { }
-            public void surfaceChanged(SurfaceHolder h, int format, int w, int height) { if (token == feedback) send(PANEL, h.getSurface()); }
+            public void surfaceChanged(SurfaceHolder h, int format, int w, int height) { if (token == feedback) send(PANEL, h.getSurface(), w, height); }
             public void surfaceDestroyed(SurfaceHolder h) { if (token == feedback) send(PANEL, null); }
         });
         panel.setOnTouchListener((v, event) -> token == feedback && send(TOUCH, event));
@@ -353,9 +366,11 @@ public final class SecondScreenActivity extends Activity {
         if (top) send(FOCUS, null);
     }
 
-    private boolean send(int what, Object event) {
+    private boolean send(int what, Object event) { return send(what, event, 0, 0); }
+
+    private boolean send(int what, Object event, int a, int b) {
         if (owner == null || (what != CLOSED && isFinishing())) return false;
-        Message message = Message.obtain(null, what, event);
+        Message message = Message.obtain(null, what, a, b, event);
         if (what == PANEL || what == TOUCH) message.replyTo = feedback;
         try {
             owner.send(message);
