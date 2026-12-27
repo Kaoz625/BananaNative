@@ -1,6 +1,7 @@
 // One game per process. All module entry points run serially on the companion worker.
 #include "../hle.h"
 #include "duo_abi.h"
+#include "duo_panes.h"
 #include <jni.h>
 #include <dlfcn.h>
 #include <ctype.h>
@@ -8,6 +9,7 @@
 extern size_t dm_duo_rom(const char *, uint64_t, void *, size_t);
 extern void dm_duo_button(uint64_t);
 extern int dm_duo_exchange(uint64_t, uint8_t, uint8_t);
+extern int dm_guest_alias_read(uint64_t, void *, size_t);
 extern int dm_guest_heap_readable(uint64_t, size_t);
 
 #define JNI(name) Java_dev_nxnative_android_DuoRuntime_##name
@@ -28,11 +30,11 @@ static int in_main(uint64_t addr, size_t n) {
     return n && n <= host.span && addr >= host.base && addr - host.base <= host.span - n;
 }
 static duo_bool mapped(void *ctx, uint64_t addr, size_t n) {
-    return in_main(addr, n) || dm_guest_heap_readable(addr, n);
+    return in_main(addr, n) || dm_guest_heap_readable(addr, n) || !dm_guest_alias_read(addr, NULL, n);
 }
 static duo_bool read_guest(void *ctx, uint64_t addr, void *out, size_t n) {
     if (!out || !n) return 0;
-    if (!in_main(addr, n)) return !dm_guest_heap_read(addr, out, n);
+    if (!in_main(addr, n)) return !dm_guest_heap_read(addr, out, n) || !dm_guest_alias_read(addr, out, n);
     memcpy(out, (const void *)addr, n);
     return 1;
 }
@@ -65,7 +67,11 @@ static value *lookup(const char *key, int create) {
     }
     return NULL;
 }
+static duo_panes panes = { .lock = PTHREAD_MUTEX_INITIALIZER };
+void dm_duo_pane(uint64_t pane) { duo_panes_offer(&panes, pane); }
+
 static int64_t get_int(void *ctx, const char *key, int64_t fallback) {
+    if (!strcmp(key, "__ui2d_next")) return (int64_t)duo_panes_next(&panes);
     if (!strcmp(key, "__aux_present")) return 1;
     value *v = lookup(key, 0);
     return v ? v->integer : fallback;
@@ -113,6 +119,7 @@ JNIEXPORT jstring JNICALL JNI(build)(JNIEnv *e, jclass cls) {
 JNIEXPORT void JNICALL JNI(stop)(JNIEnv *e, jclass cls) {
     dm_duo_button(0);
     if (instance) module->destroy(instance);
+    duo_panes_stop(&panes);
     if (library) dlclose(library);
     library = instance = NULL;
     module = NULL;

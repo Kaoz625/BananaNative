@@ -210,6 +210,8 @@ An imported native module targets a specific game build. For related editions, s
 
 An enabled companion opens the other built-in panel automatically. Explicit `DM_SECOND_SCREEN=2` also permits an external display. The secondary activity forwards a Surface and panel touches over the existing binding, keeping controller focus and game audio on the original screen. The game process serializes sampling, asset decoding, actions and drawing on a dedicated worker and tears down the instance when the surface goes away. The renderer uses Android text, a subset of Switch texture formats and the package’s default message language. Single-screen layouts, guest calls and manifest memory writes are unsupported.
 
+Native readers can poll `get_int(ctx, "__ui2d_next", 0)` for recently drawn pane addresses on Mario Kart World 1.9.0. The first call enables collection. A zero ends the batch and captures up to 2,048 draws for the next poll. The queue can drop draws. Readers should validate each pane with `host.read` and expire missing data. Older hosts return the fallback. The host can read resources in committed physical alias pages. It checks the entire range under the memory map lock before copying. Companion writes remain limited to the heap.
+
 For multi-program editions, `host.rom` accepts `program0:/` to read the original program’s mounted RomFS. The call returns zero until that read-only mount exists. Unprefixed paths use the active program.
 
 #### Portable panels
