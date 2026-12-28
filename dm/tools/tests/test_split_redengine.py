@@ -38,14 +38,16 @@ def fzlc(data, chunk, compress=True):
     return bytes(head) + b''.join(stored)
 
 
-def nvn2_record(key_size, stage, metadata=b'', attribute=None):
+def nvn2_record(key_size, stage, metadata=b'', attribute=None, ctl_size=0xd8):
     code = bytearray(0x100)
     struct.pack_into('<I', code, 0, {'vs': 0x400, 'ps': 0x1400, 'cs': 0}[stage])
     if attribute is not None: code[0x18 + attribute] = 0x02
-    ctl = bytearray(0xd8)
+    ctl = bytearray(ctl_size)
     struct.pack_into('<4sI', ctl, 0, ss.CTL_MAGIC, 0xc9)
     struct.pack_into('<I16xI', ctl, 0x30, len(ctl), len(code))
-    if stage == 'cs': ctl[0x56] = 5
+    if stage == 'cs':
+        ctl[0x56] = 5
+        if ctl_size >= 0x64: struct.pack_into('<3I', ctl, 0x58, 32, 1, 1)
     header = struct.pack('<8xII28xI', len(code), len(ctl), len(metadata) // 3)
     payload = header + code + ctl + metadata
     return bytes(key_size) + struct.pack('<I', len(payload)) + payload
@@ -132,6 +134,33 @@ class RedEngineCaches(unittest.TestCase):
         (_, keys, _, extra), log = self.scan(switch2_material(payload, raw_delta=1 << 30), 'material.cache')
         self.assertEqual((keys, extra[0]), ({}, 'unreadable'))
         self.assertIn('RDHS record at 0x0: impossible decoded length', log)
+
+    def test_switch2_material_uses_footer_even_without_cache_suffix(self):
+        data = switch2_material(nvn2_record(16, 'vs')[20:])
+        for name in ('shader.CACHE', 'renamed.bin'):
+            with self.subTest(name=name):
+                (_, keys, _, extra), log = self.scan(data, name)
+                self.assertEqual(([v[1] for v in keys.values()], extra, log), (['vs'], {}, ''))
+
+    def test_switch2_static_footer_can_repeat_non_offsets(self):
+        # The last four payload bytes and count look like a repeated 4 GiB index.
+        footer = struct.pack('<I8xQ', 1, 1 << 32) + ss.RDHS_SWITCH2
+        (_, keys, _, extra), log = self.scan(nvn2_record(16, 'ps') + footer, 'static.cache')
+        self.assertEqual(([v[1] for v in keys.values()], extra, log), (['ps'], {}, ''))
+
+    def test_switch2_cache_on_seekable_stream_without_fileno(self):
+        record = nvn2_record(16, 'cs')
+        data = record * 2 + struct.pack('<I16x', 2) + ss.RDHS_SWITCH2
+        found = ss.rdhs_switch2_shaders(ss.ArchiveReader(io.BytesIO(data)), '/static.cache')
+        self.assertEqual(len(found), 2)
+        self.assertEqual(len(ss.uniq_keys(found)), 1)
+
+    def test_switch2_truncated_compute_configuration_is_named(self):
+        # The stage byte is present but the thread group and shared memory are missing.
+        payload = nvn2_record(16, 'cs', ctl_size=0x58)[20:]
+        (_, keys, _, extra), log = self.scan(switch2_material(payload), 'material.cache')
+        self.assertEqual((keys, extra[0]), ({}, 'unreadable'))
+        self.assertIn('RDHS record at 0x0: truncated NVN2 compute configuration', log)
 
     def test_switch2_static_cache_requires_footer_count(self):
         record = nvn2_record(16, 'cs', b'123')

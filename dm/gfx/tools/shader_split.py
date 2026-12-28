@@ -5045,9 +5045,9 @@ def group(label):
     return 'other'
 
 def ps_inputs(code, nvn2=False):
-    """Return generic pixel inputs with a nonzero mask in the SPH input map."""
-    if nvn2: return {i for i, mask in enumerate(code[0x18:0x38]) if mask}
-    return {i for i in range(32) if struct.unpack_from('<I', code, 0x30 + 4 * (6 + (i >> 2)))[0] >> ((i & 3) * 8) & 0xff}
+    """SPH words 6–13 hold one byte per generic input. Only NVN has a 0x30-byte code header."""
+    start = 0x18 if nvn2 else 0x48
+    return {i for i, mask in enumerate(struct.unpack_from('32B', code, start)) if mask}
 
 def pixel_input_cover(shaders, nvn2=()):
     """{pixel key: code} → a deterministic greedy cover of their generic inputs; ties take the smaller key."""
@@ -5057,7 +5057,14 @@ def pixel_input_cover(shaders, nvn2=()):
         k = min(ins, key=lambda k: (-len(ins[k] & left), k)); cover.append(k); left -= ins[k]
     return cover
 
-SINGLE_STAGE = (vc2k.TAG, '#RDHS5@', '#SDC@', '#CPCK', '#NVN@', '#NNDXDHSC', '#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#NXSD@', '#SHDR#', '#NXSH@', '#SCIMITAR:', '#CGSB')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+def stage_input_cover(pixels):
+    """Use each stage's control version for both standalone and BNSH programs."""
+    return pixel_input_cover({k: v[3] for k, v in pixels.items()}, {k for k, v in pixels.items() if nvn2_ctl(v[2])})
+
+SINGLE_STAGE = (vc2k.TAG, '#RDHS5@', '#SDC@', '#CPCK', '#NVN@', '#NNDXDHSC', '#GLSLC@',
+                '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#RAW@', '#TFXO@',
+                '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#NXSD@', '#SHDR#', '#NXSH@', '#SCIMITAR:', '#CGSB')
+# sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -5071,7 +5078,7 @@ def separable_pairs(keys):
     single = [v for v in keys if keys[v][1] == 'vs' and any(s in keys[v][0] for s in SINGLE_STAGE) and '#var' not in keys[v][0]]   # '#var': a GLSLC output of several stages (glslc_program)
     if not single: return set(), []
     pixels = {k: v for k, v in keys.items() if v[1] == 'ps'}
-    cover = pixel_input_cover({k: v[3] for k, v in pixels.items()}, {k for k, v in pixels.items() if nvn2_ctl(v[2])})
+    cover = stage_input_cover(pixels)
     return {(v, p) for v in single for p in cover}, cover
 
 def bnsh_cover_pairs(keys, paired, mesh_pairs):
@@ -5081,9 +5088,9 @@ def bnsh_cover_pairs(keys, paired, mesh_pairs):
     paired_ps.update(ps for _, ps, _ in mesh_pairs if keys.get(ps, (None, None))[1] == 'ps')
     vertices = [key for key, (src, stage, *_) in keys.items()
                 if stage == 'vs' and '#BNSH@' in src and key not in paired_vs]
-    pixels = {key: value[3] for key, value in keys.items()
+    pixels = {key: value for key, value in keys.items()
               if value[1] == 'ps' and '#BNSH@' in value[0] and key not in paired_ps}
-    return {(vs, ps) for ps in pixel_input_cover(pixels) for vs in vertices} if vertices else set()
+    return {(vs, ps) for ps in stage_input_cover(pixels) for vs in vertices} if vertices else set()
 
 
 SMASH_ARC = struct.pack('<Q', 0xABCDEF9876543210)   # smash_arc.MAGIC (scan_file reads only the first bytes, without importing the reader)
@@ -5373,39 +5380,41 @@ RDHS_SWITCH2 = RDHS + struct.pack('<I', 5)
 def rdhs_nvn2_payload(d, payload, end, where):
     code_at = payload + 0x30
     if code_at > end: red(f'{where}: truncated shader descriptor')
-    nk, nc = struct.unpack_from('<II', d, payload + 8)
-    entries, = struct.unpack_from('<I', d, payload + 0x2c)
-    if nc < NVN2_KEY_CTL or nk < 4 or end - code_at != nk + nc + 3 * entries:
+    code_size, ctl_size = unpack_from('<II', d, payload + 8)
+    entries, = unpack_from('<I', d, payload + 0x2c)
+    if ctl_size < NVN2_KEY_CTL or code_size < 4 or end - code_at != code_size + ctl_size + 3 * entries:
         red(f'{where}: inconsistent payload, code, control or metadata lengths')
-    c = code_at + nk
-    code, ctl = d[code_at:c], d[c:c + nc]
-    if not nvn2_ctl(ctl) or struct.unpack_from('<I', ctl, 0x30)[0] != nc:
+    c = code_at + code_size
+    code, ctl = d[code_at:c], d[c:c + ctl_size]
+    if not nvn2_ctl(ctl) or unpack_from('<I', ctl, 0x30)[0] != ctl_size:
         red(f'{where}: invalid NVN2 control section')
     st = nvn2_stage(ctl, code)
     if not st: red(f'{where}: unrecognized NVN2 shader stage')
-    if st in ('vs', 'hs', 'ds', 'gs', 'ps') and nk < 0x80: red(f'{where}: truncated NVN2 graphics header')
+    if st == 'cs' and ctl_size < 0x68: red(f'{where}: truncated NVN2 compute configuration')
+    if st != 'cs' and code_size < 0x80: red(f'{where}: truncated NVN2 graphics header')
     if why := check(where, st, ctl, code): red(f'{where}: {why}')
-    return c, st, ctl, code
+    return st, ctl, code
 
 def rdhs_switch2_shaders(d, label):
     """Version 5 keeps the same NVN2 descriptor in two different record streams. The material cache repeats its index offset in its footer and zlib-compresses each payload.
     The static cache stores payloads as they are and gives the record count in its 28-byte footer."""
     index, = field(d, '<Q', len(d) - 16, label)
-    material = len(d) >= 32 and index == struct.unpack_from('<Q', d, len(d) - 32)[0]
+    # In a static cache the first candidate overlaps the count. Repeated bytes
+    # only name a material index if they point inside the record/index region.
+    material = 0 < index <= len(d) - 32 and index == unpack_from('<Q', d, len(d) - 32)[0]
     if material:
-        if not 0 < index <= len(d) - 32: red(f'{label}: invalid material index offset {index:#x}')
         end = index
     else:
         end = len(d) - 28
         count, = field(d, '<I', end, label)
         if count > end // 20: red(f'{label}: invalid static shader count {count}')
-    out, at = [], 0
+    out, at = Shaders(), 0
     while at < end:
         where = f'{label} RDHS record at {at:#x}'
         if material:
             pos = at + 17
             if pos > end: red(f'{where}: truncated material record header')
-            flag, raw, size = struct.unpack_from('<BII', d, at + 8)
+            flag, raw, size = unpack_from('<BII', d, at + 8)
             if flag != 1 or not 0 < size <= end - pos: red(f'{where}: invalid compressed record flag {flag} or length {size}')
             # A DEFLATE match expands to at most 258 bytes and takes at least two bits.
             if not 0x30 + NVN2_KEY_CTL + 4 <= raw <= 1032 * size:
@@ -5415,13 +5424,13 @@ def rdhs_switch2_shaders(d, label):
             except zlib.error as e: red(f'{where}: invalid zlib stream ({e})')
             if not decoder.eof or decoder.unused_data or len(body) != raw:
                 red(f'{where}: zlib stream does not match the declared lengths')
-            _, st, ctl, code = rdhs_nvn2_payload(body, 0, raw, where)
+            st, ctl, code = rdhs_nvn2_payload(body, 0, raw, where)
         else:
             pos = at + 20
             if pos > end: red(f'{where}: truncated static record header')
-            size, = struct.unpack_from('<I', d, at + 16)
+            size, = unpack_from('<I', d, at + 16)
             if size > end - pos: red(f'{where}: payload runs past the static footer')
-            _, st, ctl, code = rdhs_nvn2_payload(d, pos, pos + size, where)
+            st, ctl, code = rdhs_nvn2_payload(d, pos, pos + size, where)
         out.append((f'{label}#RDHS5@{at:#x}', st, ctl, code))
         at = pos + size
     if not material and len(out) != count: red(f'{label}: read {len(out)} static shaders, expected {count}')
@@ -5746,31 +5755,26 @@ def scan_file_in(args):
     if head[:4] == RFRM:   # a Retro Studios form or pack (rfrm_shaders)
         with archive_reader(path) as d: found += rfrm_shaders(d, '/' + rel)
         return rel, uniq_keys(found), var_pairs(found), trees
-    if (ext == '.bundle' and head[:8] == b'POTATO70'
-            or ext == '.cache' and head[:4] in (b'CC3W', b'CS3W')
-            or ext == '.w3speech' and head[:4] == b'CSPW'):
-        return rel, {}, set(), trees
-    if ext == '.cache':
-        with open(path, 'rb') as f:
-            size = f.seek(0, 2)
-            f.seek(max(0, size - 8))
-            footer = f.read()
-            if footer[-8:-4] == b'HCXT':   # texture cache, up to 22 GiB
-                return rel, {}, set(), trees
-            if footer == RDHS_SWITCH2:
-                with mapped_blob(f) as d:
-                    found = rdhs_switch2_shaders(d, '/' + rel)
-                return rel, uniq_keys(found), set(), trees
-    # PEANUTS(upstream-candidate) begin: REDengine 3 caches (nxnative a4c82979)
-    if head[:4] == FZLC:   # REDengine 3's static shader cache (fzlc_shaders)
+    # PEANUTS(upstream-candidate) begin: REDengine 3 caches (nxnative a4c82979, 99417aacf)
+    if head[:4] == FZLC:
         found += fzlc_shaders(path, '/' + rel)
         return rel, uniq_keys(found), var_pairs(found), trees
-    if head[8:9] == b'\x01' or os.path.basename(rel) == 'shadernx.cache':   # require the footer even under the engine's filename, which also lets us diagnose a damaged first flag
+    suffix = ext.lower()
+    if (suffix == '.bundle' and head[:8] == b'POTATO70'
+            or suffix == '.cache' and head[:4] in (b'CC3W', b'CS3W')
+            or suffix == '.w3speech' and head[:4] == b'CSPW'):
+        return rel, {}, set(), trees
+    # Probe once. A renamed material cache still has its flag at +8. Static
+    # caches have no flag, so check the footer of every .cache before scanning.
+    if suffix == '.cache' or head[8:9] == b'\x01':
         with open(path, 'rb') as f:
-            size = f.seek(0, 2)
-            if size >= 16: f.seek(size - 8)
-            tail = f.read(4) if size >= 16 else b''
-        if tail == RDHS:
+            d = ArchiveReader(f)
+            footer = d[-8:] if len(d) >= 8 else b''
+            if suffix == '.cache' and footer[:4] == b'HCXT':   # texture cache, up to 22 GiB
+                return rel, {}, set(), trees
+            if footer == RDHS_SWITCH2:
+                return rel, uniq_keys(rdhs_switch2_shaders(d, '/' + rel)), set(), trees
+        if footer[:4] == RDHS and len(d) >= 16:
             found += rdhs_shaders(path, '/' + rel)
             return rel, uniq_keys(found), var_pairs(found), trees
     # PEANUTS(upstream-candidate) end
@@ -7112,7 +7116,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             if not x * y * z: red(f'compute shader {key}: control +{at[0]:#x} thread group is 0 ({where})')
             facts[key] = {'local': [x, y, z], 'shared': (sh + 15) // 16 * 16}
         if st in ('ts', 'ms'): facts[key] = mesh_facts(key, st, ctl, code, keys, mesh_pairs)
-    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] for r in rows)),
+    kinds = ' / '.join(k for k, hit in (('REDengine 3 NVN2', any('#RDHS5@' in r[4] for r in rows)), ('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] for r in rows)),
                                         ('Retro Studios SNVN', any('#SNVN@' in r[4] for r in rows)),
                                         ('phx PMAP', any('#PMAP@' in r[4] for r in rows)), ('MSHD', any('#MSHD#' in r[4] for r in rows)), ('GLSLC', any('#GLSLC@' in r[4] for r in rows)), ('RE Engine SDF', any('#SDF#' in r[4] for r in rows)),
                                         ('MT Framework SPK', any('#MTSPK@' in r[4] for r in rows)), ('MonoGame MGFX', any('#MGFX@' in r[4] for r in rows)),

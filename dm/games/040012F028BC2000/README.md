@@ -7,3 +7,7 @@ Upstream's initial test paired the 5.01 executable with a mismatched RomFS. Clea
 ## Validation
 
 The initial Mac run reached the Kaer Morhen tutorial with the mismatched dump and its workarounds. Android Prepare, boot and the Kaer Morhen tutorial still need validation with a clean retail dump on the system and Turnip drivers.
+
+## Found on this game
+
+- [REDengine 3 version 5 shader caches](../../../docs/reference/shaders.md#redengine-3-version-5-shader-caches)

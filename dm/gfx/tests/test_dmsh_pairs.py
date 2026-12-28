@@ -196,6 +196,18 @@ class VariationPairs(unittest.TestCase):
         self.assertEqual(split.bnsh_cover_pairs(keys, {('v1', 'p1')}, {('m1', 'p2', 'mesh')}), set())
         self.assertEqual(split.bnsh_cover_pairs({'v2': keys['v2'], 'p2': p2}, set(), set()), {('v2', 'p2')})
 
+    def test_bnsh_cover_uses_each_pixel_stages_control_version(self):
+        import shader_split as split
+        ctl = split.CTL_MAGIC + bytes([0xc9]) + bytes(split.NVN2_KEY_CTL - 5)
+        ampere = bytearray(0x80)
+        ampere[0x18 + 31] = 1
+        legacy = bytearray(0x80)
+        legacy[0x48] = 1
+        keys = {'v': ('m#BNSH@0', 'vs', b'', b''),
+                'p1': ('m#BNSH@1', 'ps', ctl, bytes(ampere)),
+                'p2': ('m#BNSH@2', 'ps', b'', bytes(legacy))}
+        self.assertEqual(split.bnsh_cover_pairs(keys, set(), set()), {('v', 'p1'), ('v', 'p2')})
+
     def test_geometry_pairs(self):   # a variation with a vertex and a geometry shader: (vertex, geometry, 'geo'), for geo_pairs.tsv and its mesh library
         import shader_split as split
         sh = lambda tag: (bytes([tag]) * 0x40, bytes([tag]) * 0x40)

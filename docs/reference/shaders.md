@@ -33,6 +33,13 @@
 - **Check:** synthetic archive tests cover both compression layers, stored entries, stage pairing and malformed lengths and ranges. Upstream recovered 165 missing keys from the opening scene; Android gameplay is unverified.
 - **Found on:** [Teenage Mutant Ninja Turtles: Splintered Fate](https://github.com/seedds/nxnative/commit/5dbc6f045).
 
+### REDengine 3 version 5 shader caches
+
+- **Symptom:** Prepare misses static shaders or reports a version 3 cache error for a material cache. Separately bound vertex shaders can lose pixel inputs.
+- **Cause:** Both formats end in RDHS version 5. Material records use zlib and repeat the index offset in the footer. Static records are uncompressed and end with a count. NVN2 stores the pixel input map 0x30 bytes earlier than NVN.
+- **Fix:** Check the footer version and index bounds, validate each NVN2 descriptor and use each pixel shader’s control version to locate its input map.
+- **Found on:** [The Witcher 3 — Nintendo Switch 2 Edition](../../dm/games/040012F028BC2000/README.md#found-on-this-game).
+
 ### An unrelated PAK2 archive stops shader discovery
 
 - **Symptom:** Alien: Isolation’s Cathode archives were treated as Splintered Fate shader archives.
