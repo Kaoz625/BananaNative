@@ -641,7 +641,7 @@ The controller must therefore come already turned for the sideways grip, buttons
 
 - **Symptom:** A controller can steer with the stick but loses tilt steering after it rejoins.
 - **Cause:** Android can report a gamepad before its gyroscope and accelerometer appear. PadMotion kept that first empty result for the connection.
-- **Fix:** Check pending controllers again after 100 and 500 ms and when Android reports a device change. Ignore removed controllers and those with both sensors. Stop pending checks when the activity releases the sensors.
+- **Fix:** Check pending controllers again after 100 and 500 ms and when Android reports a device change. Keep a controller pending until both listeners register, removing any partial registration. Cancel its checks on success or removal so a reused device ID cannot inherit them. Pause cancels all checks and resume starts pending controllers again.
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) (1.9.0, Android).
 
 ### Nintendo controllers' pitch and roll inverted (Android)
