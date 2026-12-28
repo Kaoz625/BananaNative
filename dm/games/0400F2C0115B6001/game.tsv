@@ -4,6 +4,10 @@
 title_id	0400F2C0115B6001
 program_id	0400F2C0115B6001
 
+# ---- Game speed ----
+# The game divides 60 by the controller's rate to get its time step (README "Game speed"): at the measured rate it runs at its own speed at any frame rate, not only at 60 and 30.
+fps_decouple	sead
+
 # ---- App ----
 name	The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition
 ipa	ZeldaTearsOfTheKingdomSwitch2Edition.ipa
