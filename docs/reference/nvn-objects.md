@@ -408,6 +408,13 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** a record (`OP_FENCE_SYNC`) fences the sync at replay with the fence value of the submission segment being encoded, so it signals once everything before it has completed (the replay fences the sync with the submission that reaches it).
 - **Found on:** [Pokémon Legends: Z-A](../../dm/games/0100F43008C44000/README.md) (19.3.11; one boot); [Octopath Traveler 0](../../dm/games/01005270232F2000/README.md) (new with Unreal).
 
+### Completed GPU signals can teach a CPU gate
+
+- **Symptom:** A queue waiting on another queue starts gating its own GPU producer after two releases. The scheduler test reproduces this with a wrapping counter.
+- **Cause:** Fence completion made a replayed signal look like a CPU store. Compaction could also discard its record before the consumer polled.
+- **Fix:** Classify the sample that satisfies the wait. A signal replayed while a wait is parked on its word leaves its value with that wait (`qs_event_replayed`), so completion and compaction cannot hide it. Only such a signal counts as the producer: one that completed before the park had already failed the wait, and the same value later is a CPU store. `test_producer_completion` and `test_stale_producer` check both with and without compaction.
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game), reported menu hitch. Device confirmation remains open.
+
 ### GPU event and sync waits order work across queues on the Vulkan replay
 
 - **Symptom:** a pass that reads what another queue's pass writes in the same frame reads last frame's data instead: on Ocarina of Time a pale outline around Link and scene-wide lighting flashes (upstream, on the Mac); on the phone possibly part of its white veil, over-bright picture and white streaks on Link (pending a phone check). No `[RED]` line: the waits were silent no-ops.
@@ -681,7 +688,7 @@ Games read this count as a position in their own command memory and size their h
 - **Check:** `t_readback` clears a packaged texture through a render pass, reads the clear colour back from its storage, checks that resolving it does not upload it again, then copies the storage to another address with `memcpy` and reads the colour from a texture created there; without the readback both reads fail. In the log, `render→texture copy into ser=… read back into the storage when the GPU completes`.
 - **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) on the Mac: meadows lost their grass and went dark within half a minute of loading; with the fix the grass stays through three minutes of standing and walking. Uploads of textures that changed in the pool, same script: 40 before, 449 after, almost all while loading; frame times the same (p50 about 18 ms).
 
-- **Android:** Vulkan copies the rendered mip levels of tracked, single-sample 2D colour textures to staging and packs them back into CPU-accessible, placed pool storage before the submission completes (`vka_tex.c` `vka_tex_writeback` → `tiled_wb_record`, a compute pass, `vka_block_linear_spv.h`). It uses NVN’s mip offsets and block geometry for both GOB orders and preserves padding bytes. This path covers the terrain normal maps. It is off by default until its GPU cost per submission is measured: `DM_VK_TILED_WB=1` turns it on. Found and checked in Peanuts Native on an AYN Thor (Tears of the Kingdom's grass, below); not run here.
+- **Android:** Vulkan copies the rendered mip levels of tracked, single-sample 2D colour textures to staging and packs them back into CPU-accessible, placed pool storage before the submission completes (`vka_tex.c` `vka_tex_writeback` → `tiled_wb_record`, a compute pass, `vka_block_linear_spv.h`). It uses NVN’s mip offsets and block geometry for both GOB orders and preserves padding bytes. This path covers the terrain normal maps. The profile key `tiled_wb on` turns it on (`DM_VK_TILED_WB` overrides it); it stays off for other games, as each written texture costs a copy and a compute pass. Found in Peanuts Native on an AYN Thor. Checked here on the same device with the [Switch 2 Edition](../../dm/games/0400F2C0115B6001/README.md#ground): without it the ground went dark about 25 s after loading, with it the ground stayed lit, with fewer than 257 write-backs in a session of six and a half minutes and no measurable GPU time.
 
 ### Block-compressed textures written through an uncompressed alias (Android)
 

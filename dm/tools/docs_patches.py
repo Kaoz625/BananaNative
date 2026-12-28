@@ -208,6 +208,8 @@ SWITCH_BINDING = [
      'why': "texture heaps the game takes the address of hold placed memory only where their buffers and textures lie; the rule for every game once the per-part placement's cost and raw reads into unplaced parts are checked on other games"}),
     ('xfb_gs', 'on', {'what': 'transform feedback captured from geometry shaders (NVN2 layouts, GPU byte counts)', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
      'why': "generic for any game whose geometry shaders write transform feedback; on per game until other games' geometry captures are checked"}),
+    ('tiled_wb', 'on', {'what': 'rendered mips of block-linear textures written back into their storage', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
+     'why': "on the console every render lands in memory the CPU can move; each write-back costs a copy and a compute pass, so it is on per game until the cost is measured on games that render into many tracked textures"}),
     ('tex_soft', '', {'what': 'large block-compressed textures kept without their finest level', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
      'why': 'a loss of detail chosen for a game that does not fit a device otherwise'}),
     ('occlusion_split_pass', 'on', {'what': 'split Qualcomm depth passes after counted occlusion queries', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',

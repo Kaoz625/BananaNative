@@ -1769,6 +1769,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** Orbitals on the AYN Thor (Turnip T30): in the replay of a capture of its first room, the dots in the pipes' base colour 4,576 → 0 (the same shuffles turned into quad swaps by hand removed them first, before the general rewrite); in the game, the ceiling pipes at the start of play clean, frame time as before (53-57 ms).
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md#found-on-this-game).
 
+### A pixel shader's derivatives in one-lane subgroups (Android)
+
+- **Symptom:** (Android, Qualcomm's driver on the Adreno 740) decals are missing. The log has `[RED] vk: graphics pipeline (vertex … fragment …): -13; its draws are skipped`.
+- **Cause:** the driver reports 64-128 lanes and cannot pin a size for pixel shaders, so `sg_plan` rewrote every pixel shader with subgroup operations as one-invocation subgroups. A shuffle to a neighbour then returns the pixel's own value: each derivative taken that way is 0. And 512.676 refuses the pipeline of such a module. Outside the game it takes the module as built and the one with quad operations, and refuses the one-lane one.
+- **Fix:** general, in the replay: a pixel shader whose subgroup operations are shuffles only, with no subgroup built-in but its lane (`vka_spv_only_shuffles`), keeps its lanes where the pixel stage has quad operations and at least 32 lanes, and `quad_shuffle` reads its neighbours ([the entry above](#a-pixel-shaders-derivative-shuffles-without-its-helper-invocations-android)). Such a shuffle is right at any size of 32 lanes or more. Pixel shaders with ballots or votes stay one-lane.
+- **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0400F2C0115B6001/README.md#drivers): its decal shader `47c130d66c3c7d98`; 2 of 1,110 pixel shaders in the test library are of this kind, 34 use ballots.
+
 ### An early discard ahead of implicit derivatives (Android)
 
 - **Symptom:** (Android, Turnip and Qualcomm's proprietary driver) alpha-tested cut-outs (foliage's leaves) sample far too coarse a mip: mips 5-11 where 0-1 is right, so the cut-out's alpha is lost; on Turnip the picture also changes from run to run. No validation error.

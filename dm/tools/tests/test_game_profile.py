@@ -744,6 +744,33 @@ class XfbGs(unittest.TestCase):   # xfb_gs (vka_tf.c): on or off (the default); 
         self.assertEqual(on, ['040074F013262001'])
 
 
+class TiledWb(unittest.TestCase):   # tiled_wb (vka_tex.c tiled_wb_mode, DM_VK_TILED_WB's default 1): on or off (the default); no line when unset
+    def test_rows(self):
+        for rows, want in (('', None), ('tiled_wb\ton\n', '1'), ('tiled_wb\toff\n', '0')):
+            with tempfile.TemporaryDirectory() as d:
+                Path(d, ID).mkdir()
+                (Path(d, ID) / 'game.tsv').write_text(TSV + rows)
+                r = subprocess.run([sys.executable, str(GAME), 'header', ID, str(Path(d, ID) / 'game.h')], env={**os.environ, 'DM_GAMES_DIR': d}, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                h = (Path(d, ID) / 'game.h').read_text()
+                if want is None: self.assertNotIn('#define DM_GAME_TILED_WB ', h)   # no key, no line (vka_tex.c: off): other games' headers unchanged
+                else: self.assertIn('#define DM_GAME_TILED_WB ' + want + '\n', h, rows)
+
+    def test_rejected(self):
+        for rows in ('tiled_wb\tyes\n', 'tiled_wb\tOn\n', 'tiled_wb\t1\n'):
+            rc, out = header(rows)
+            self.assertNotEqual(rc, 0, rows)
+            self.assertIn('tiled_wb must be', out, rows)
+
+    def test_reader(self):   # one reader of the switch, with the profile's default
+        src = (REPO / 'dm/gfx/vk_android/vka_tex.c').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'VKA_ENV\("DM_VK_TILED_WB", ([^)]*)\)', src), ['DM_GAME_TILED_WB ? 1 : 2'])
+
+    def test_totk(self):   # both editions of Tears of the Kingdom: the terrain tiles' normal maps, moved by the CPU after the GPU drew them
+        on = sorted(p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv') if re.search(r'^tiled_wb\ton$', p.read_text(encoding='utf-8'), re.M))
+        self.assertEqual(on, ['0100F2C0115B6000', '0400F2C0115B6001'])
+
+
 class TurnipEnv(unittest.TestCase):   # turnip_env (vka_driver.c turnip_env): Mesa variables as NAME=value words, the header's string
     def macro(self, rows):
         with tempfile.TemporaryDirectory() as d:

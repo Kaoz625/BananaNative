@@ -2852,10 +2852,16 @@ int mtl_tex_release(tex_t *t) {
 // copied back into the storage. On the Switch every texture is memory the CPU can map, block-linear ones too: Xenoblade Chronicles X: Definitive Edition's engine measures
 // the scene's brightness into 1x1 block-linear render targets (written by compute stores, flags IMAGE | COMPRESSIBLE) and reads them on the CPU to set the exposure, which
 // read zeros (a dark scene: the highest exposure, the picture blown out to white). The render-written mips below (tiled_wb_kind) take neither stores nor those flags, and
-// are off by default; a block-linear texture whose one level fits one GOB (64 bytes by 8 rows) is copied back after any GPU write as a linear one is, which costs as little
+// are on only for a profile with tiled_wb; a block-linear texture whose one level fits one GOB (64 bytes by 8 rows) is copied back after any GPU write as a linear one is, which costs as little
 // (img_wb_gob). DM_VK_TILED_WB=0 (live) leaves those out too: read when a write queues the copy-back, whose kind (im->wb_gob) the copy then keeps, so a switch
 // while one is queued never sends a block-linear texture through the linear copy
 static vka_img **g_wb; static int g_nwb, g_wbcap;
+// DM_VK_TILED_WB (live): 1 the render-written mips (tiled_wb_kind) and the one-GOB textures (img_wb_gob), 2 only the one-GOB ones, 0 neither. Unset: 1 with the profile's
+// tiled_wb, else 2
+#ifndef DM_GAME_TILED_WB
+#define DM_GAME_TILED_WB 0   // (game.tsv tiled_wb)
+#endif
+static int tiled_wb_mode(void) { return VKA_ENV("DM_VK_TILED_WB", DM_GAME_TILED_WB ? 1 : 2); }
 // A block-linear colour texture whose only level fits one GOB: its layout (nvn_deswizzle_geom: row bytes, block rows, the level's start, the tile height and depth), else 0.
 // 2D, one layer, single-sample, plain texels whose size divides 16 bytes (each 16-byte piece of a GOB is contiguous in memory, in either GOB order: nvn_bl_offset).
 // Not in a pool the CPU cannot access (CPU_NO_ACCESS): the CPU never reads it, so nothing is copied back (Ocarina of Time's 1x1 RGBA32F targets)
@@ -2873,7 +2879,7 @@ static int img_wb_kind(const vka_img *im) {
     uint32_t rb, rows; uint64_t base; unsigned th, td;
     if (!im->mem || im->samples != 1 || im->f.kind >= 3 || im->f.bw != 1) return 0;
     if (img_wb_linear(im)) return 1;
-    return VKA_ENV("DM_VK_TILED_WB", 2) != 0 && img_wb_gob(im, &rb, &rows, &base, &th, &td) ? 2 : 0;
+    return tiled_wb_mode() != 0 && img_wb_gob(im, &rb, &rows, &base, &th, &td) ? 2 : 0;
 }
 // Render-written mips of storage-backed 2D block-linear textures, copied back into their storage (tiled_wb_record). Packing on the GPU keeps
 // the pool bytes in queue order and makes them visible to guest CPU fence waiters.
@@ -3147,7 +3153,7 @@ void vka_img_written_lv_at(vka_img *im, uint32_t lv, int color_level, const char
         if (wbk == 2) { place = im->mem; place_len = im->L.size > 512 ? im->L.size : 512; }
     }
     else if (color_level >= 0 && color_level < 32 && V.push_desc
-             && ((VKA_ENV("DM_VK_TILED_WB", 2) == 1 && tiled_wb_kind(im))   // off by default until the compute pass's GPU cost per submission is measured (DM_VK_TILED_WB=1 on)
+             && ((tiled_wb_mode() == 1 && tiled_wb_kind(im))   // only for a profile with tiled_wb (Tears of the Kingdom's terrain tiles), or with DM_VK_TILED_WB=1
                  || twb_tgt_kind(im, color_level))) {                  // the profile's target (tiled_wb_target, DM_VK_TILED_WB_TARGET), whatever DM_VK_TILED_WB is
         wb_queue_locked(im);
         if (im->wb_pending) im->tiled_wb_levels |= UINT32_C(1) << color_level;
