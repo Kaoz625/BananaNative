@@ -16,7 +16,7 @@ import java.util.Map;
  * A gamepad's own motion sensors (a DualSense's gyroscope and accelerometer) as the player's six-axis sensor: InputDevice.getSensorManager() of the pad (Android 12+; the
  * launcher's minSdk is 33), the samples to Native.padMotion (host: nxhost_input_motion, which takes the gyro's rest offset off and hands them to the six-axis sensor). Nothing
  * of the phone's own sensors is touched (the host's motion thread does that). A pad that gives no gyroscope (the kernel driver of its Bluetooth link does not expose it, or the
- * pad has none) is logged once and left alone: the phone's sensors stay player 1's until controller motion arrives. Sensors run only while the screen is resumed and the game
+ * pad has none) gets two more checks and a check on device changes: the phone's sensors stay player 1's until controller motion arrives. Sensors run only while the screen is resumed and the game
  * is not paused, as the phone's do (GameActivity). Registered at 200 Hz, the most Android gives an app without the high-sampling-rate permission.
  */
 final class PadMotion {
@@ -49,17 +49,33 @@ final class PadMotion {
         @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
     }
 
+    private final Handler retries = new Handler(android.os.Looper.getMainLooper());
+
     /** A gamepad with a player (GameActivity.padConnected) */
     void attach(int deviceId) {
         if (pads.containsKey(deviceId)) return;
+        pads.put(deviceId, null);
+        changed(deviceId);
+        if (pads.get(deviceId) != null) return;
+        // The device-change notification can arrive before Android lists the sensors.
+        retries.postDelayed(() -> changed(deviceId), 100);
+        retries.postDelayed(() -> lookup(deviceId, true), 500);
+    }
+
+    void changed(int deviceId) {
+        lookup(deviceId, false);
+    }
+
+    private void lookup(int deviceId, boolean lastCheck) {
+        if (!pads.containsKey(deviceId) || pads.get(deviceId) != null) return;
         InputDevice d = InputDevice.getDevice(deviceId);
         if (d == null) return;
         SensorManager sm = d.getSensorManager();
         Sensor acc = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), gyro = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         if (acc == null || gyro == null) {
+            if (!lastCheck) return;
             List<Sensor> all = sm == null ? null : sm.getSensorList(Sensor.TYPE_ALL);
             Native.note("padmotion: " + d.getName() + " has no " + (gyro == null ? "gyroscope" : "accelerometer") + " through Android (sensors: " + (all == null || all.isEmpty() ? "none" : all.size()) + ")");
-            pads.put(deviceId, null);   // asked once
             return;
         }
         boolean turn = halfTurn(d.getVendorId());
@@ -92,6 +108,7 @@ final class PadMotion {
 
     /** The screen goes */
     void release() {
+        retries.removeCallbacksAndMessages(null);
         pause(); pads.clear();
         if (thread != null) { thread.quitSafely(); thread = null; handler = null; }
     }
