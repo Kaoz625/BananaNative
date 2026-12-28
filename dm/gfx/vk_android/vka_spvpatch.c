@@ -1888,6 +1888,19 @@ done:
     return out;
 }
 
+int vka_spv_only_shuffles(const uint32_t *w, size_t nw) {
+    if (nw < 5 || w[0] != 0x07230203 || vka_spv_subgroup_rows(w, nw)) return 0;
+    int n = 0;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || i + len > nw) return 0;
+        if (op == OpDecorate && len >= 4 && w[i + 2] == DecBuiltIn && w[i + 3] != BISubgroupLocalInvocationId && bi_kind(w[i + 3])) return 0;
+        if (op == OpGNUShuffle) n++;
+        else if (op >= OpGNUElect && op <= 366) return 0;   // (366: OpGroupNonUniformQuadSwap, the last of them)
+        i += len;
+    }
+    return n > 0;
+}
 // vka_spv_quad_shuffle: a pixel shader's subgroup shuffles within its own quad, read through quad operations. Maxwell takes a pixel shader's derivatives by exchanging values
 // within the 2x2 quad (SHFL.BFLY by 1 and 2), which the translator emits as OpGroupNonUniformShuffle at index lane ^ 1 / lane ^ 2. Vulkan has helper invocations (the
 // quad's pixels outside the primitive) take part in quad operations, not in the other subgroup operations: Turnip leaves them out of a shuffle, so a pixel whose partner is
