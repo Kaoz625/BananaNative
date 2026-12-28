@@ -174,13 +174,18 @@ final class DuoCanvas {
                 mapWidget = w;
                 load(mapImage(area(w)));
                 load(w.optString("marker_src"));
-                load(manifest.optJSONObject("map").optString("atlas"));
+                load(mapAtlas());
             }
         }
     }
 
     private String mapImage(JSONObject area) {
         return area.has("image_bind") ? state.string(area.optString("image_bind")) : area.optString("image");
+    }
+
+    private String mapAtlas() {
+        JSONObject map = manifest.optJSONObject("map");
+        return map.has("atlas_bind") ? state.string(map.optString("atlas_bind")) : map.optString("atlas");
     }
 
     private JSONObject area(JSONObject w) {
@@ -307,7 +312,7 @@ final class DuoCanvas {
         mapBounds.set(x+x0*unit, y-(y0+dy)*unit, x+(x0+dx)*unit, y-y0*unit);
         if (map != null) c.drawBitmap(map, null, mapBounds, paint);
         JSONObject mapSpec = manifest.optJSONObject("map");
-        Bitmap atlas = images.get(mapSpec.optString("atlas"));
+        Bitmap atlas = images.get(mapAtlas());
         for (String layer : new String[]{"icons", "labels", "dynamic_markers"}) {
             JSONArray items = a.optJSONArray(layer);
             for (int i = 0; items != null && i < items.length(); i++) {
