@@ -19,7 +19,8 @@ static _Atomic int g_phase, g_step, g_got, g_ntile, g_past;   // g_past: the rep
 static _Atomic uint64_t g_target;                              // the logged frame
 static uint64_t g_from;   // the frame the phase or step began (vka_scan_frame only)
 static vksc_list g_l;
-static pthread_mutex_t g_lm = PTHREAD_MUTEX_INITIALIZER;   // the list while the frame is collected, the tiles
+static pthread_mutex_t g_lm = PTHREAD_MUTEX_INITIALIZER;   // the list while the frame is collected, the tiles and g_asked; a picture is taken in, and the scan ended, whole under it
+static int g_asked;   // a picture was asked for and has not come: one that comes without it is of a scan that ended
 static uint8_t *g_sheet, *g_base, *g_tile; static int g_nsheet;
 static uint32_t g_id;
 enum { TILES = VKSC_COLS * VKSC_ROWS };
@@ -57,9 +58,10 @@ static void sheet_out(int last) {
     g_nsheet++; g_ntile = 0; memset(g_sheet, 0, (size_t)TILES * VKSC_TW * VKSC_TH * 3);
 }
 void vka_scan_shot(const uint8_t *rgb, int w, int h) {   // present thread: the picture asked for
-    if (atomic_load(&g_phase) != SC_RUN) return;
-    int s = atomic_load(&g_step);
     pthread_mutex_lock(&g_lm);
+    if (atomic_load(&g_phase) != SC_RUN || !g_asked) { pthread_mutex_unlock(&g_lm); return; }   // under the lock: done() frees the tiles
+    g_asked = 0;
+    int s = atomic_load(&g_step);
     vksc_tile(rgb, w, h, g_tile);
     if (!s) memcpy(g_base, g_tile, (size_t)VKSC_TW * VKSC_TH * 3);
     int t = g_ntile++, cx = t % VKSC_COLS * VKSC_TW, cy = t / VKSC_COLS * VKSC_TH;
@@ -70,12 +72,13 @@ void vka_scan_shot(const uint8_t *rgb, int w, int h) {   // present thread: the 
         VLOG("scan: tile %d (sheet %d row %d column %d): without %s shader %016llx (%u draws, %u writing depth, target %ux%u): brighter %d pixels in %d,%d-%d,%d, darker %d (of %dx%d)", s, g_nsheet + 1,
              t / VKSC_COLS + 1, t % VKSC_COLS + 1, e->is_vs ? "vertex-only" : "pixel", (unsigned long long)e->key, e->draws, e->zwrites, e->w, e->h, d.brighter, d.x0, d.y0, d.x1, d.y1, d.darker, VKSC_TW, VKSC_TH); }
     if (g_ntile == TILES) sheet_out(0);
-    pthread_mutex_unlock(&g_lm);
     atomic_store(&g_got, 1);
+    pthread_mutex_unlock(&g_lm);
 }
 static void done(const char *why) {
-    atomic_store(&g_phase, SC_IDLE); atomic_store(&vka_scan_on, 0);
-    pthread_mutex_lock(&g_lm); if (g_sheet) sheet_out(1); free(g_sheet); free(g_base); free(g_tile); g_sheet = g_base = g_tile = NULL; pthread_mutex_unlock(&g_lm);
+    pthread_mutex_lock(&g_lm);
+    atomic_store(&g_phase, SC_IDLE); atomic_store(&vka_scan_on, 0); g_asked = 0;
+    if (g_sheet) sheet_out(1); free(g_sheet); free(g_base); free(g_tile); g_sheet = g_base = g_tile = NULL; pthread_mutex_unlock(&g_lm);
     VLOG("scan: %s", why);
 }
 void vka_scan_frame(uint64_t f) {   // vka_ctl_frame: frame f begins
@@ -99,7 +102,7 @@ void vka_scan_frame(uint64_t f) {   // vka_ctl_frame: frame f begins
         if (!n) { done("the frame drew nothing"); return; }
         g_from = f; atomic_store(&g_step, 0); atomic_store(&g_got, 0); atomic_store(&g_phase, SC_RUN); return;
     }
-    if (f == g_from + SC_SETTLE) { dm_gfx_shot_at(1, VKA_SCAN_SHOT); return; }
+    if (f == g_from + SC_SETTLE) { pthread_mutex_lock(&g_lm); g_asked = 1; pthread_mutex_unlock(&g_lm); dm_gfx_shot_at(1, VKA_SCAN_SHOT); return; }
     if (atomic_load(&g_got)) {
         int s = atomic_load(&g_step) + 1;
         if (s > g_l.n + 1) { done("finished"); return; }   // the step after the last shader: the whole picture again

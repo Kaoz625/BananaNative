@@ -772,12 +772,14 @@ def main():
             for n, c in nup.children(k): print(f'{n}/' if nup.is_dir(c) else f'{n}\t{nup.file_size(c)}')
         elif cmd == 'cat': sys.stdout.buffer.write(nup.read(nup.node(args[2])))
         elif cmd == 'verify':
-            top = nup.node(args[2] if len(args) > 2 else ''); bad = n = 0
-            nodes = [top] if not nup.is_dir(top) else []
-            if nup.is_dir(top):
-                stack = [top]
-                while stack:
-                    for _, c in nup.children(stack.pop()): (stack if nup.is_dir(c) else nodes).append(c)
+            tops = [nup.node(args[2] if len(args) > 2 else '')]; bad = n = 0
+            if len(args) <= 2:   # the whole file: the root shows program 0's packages and the add-ons only (_programs)
+                tops += [('pkg', p.index) for i in nup.program_indexes() if i for p in nup.program_packages(i) if p.kind in (BASE, UPDATE)]
+            nodes = [t for t in tops if not nup.is_dir(t)]; stack = [t for t in tops if nup.is_dir(t)]; seen = set(tops)
+            while stack:
+                for _, c in nup.children(stack.pop()):
+                    if c in seen: continue   # a directory two packages share: once
+                    seen.add(c); (stack if nup.is_dir(c) else nodes).append(c)
             for k in nodes:
                 n += 1
                 try: ok = nup.verify(k)

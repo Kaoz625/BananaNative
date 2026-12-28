@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -247,6 +248,23 @@ class Programs(unittest.TestCase):
         self.assertEqual(nup.default_romfs(f'{self.path}:program1/base'), f'{self.path}:program1/base/romfs')
         for bad in ('program2/base/romfs', f'program1/update/{VER}/romfs', 'program1'): self.assertFalse(romfs.Path(f'{self.path}:{bad}').exists(), bad)
         self.assertFalse(romfs.Path(f'{self.root / "original.nup"}:program1/base').exists())   # one base: one program
+
+    def test_verify_covers_every_program(self):   # the root shows program 0 and the add-ons only: a damaged file of program 1 went unseen
+        def verify(p, *a):
+            r = subprocess.run([sys.executable, str(REPO / 'dm/tools/nup.py'), str(p), 'verify', *a], capture_output=True, text=True)
+            m = re.search(r'(\d+) files, (\d+) bad', r.stdout); self.assertIsNotNone(m, r.stdout + r.stderr)
+            return r.returncode, int(m[1]), int(m[2])
+        n = nup.open_nup(self.path); addon = f'addon/{DLC:016x}'
+        each = [verify(self.path, s) for s in ('base', 'program1/base', addon)]
+        self.assertEqual([(rc, bad) for rc, _, bad in each], [(0, 0)] * 3)
+        self.assertEqual(verify(self.path), (0, sum(c for _, c, _ in each), 0))   # every package, the shared add-on once
+        for k, sel in enumerate(('base', 'program1/base', addon)):
+            with self.subTest(sel):
+                top = n.node(sel)
+                node = next(c for c in (n.find(f'{d}/{f}' if d else f, top) for d, _, fs in n.walk(top) for f in fs) if n.file_size(c))
+                _, off, _, _, _ = n.record(node); d = bytearray(self.path.read_bytes()); d[off] ^= 0xFF
+                p = self.root / f'bad{k}.nup'; p.write_bytes(d)
+                self.assertEqual(verify(p), (1, sum(c for _, c, _ in each), 1)); self.assertEqual(verify(p, sel), (1, each[k][1], 1))
 
     def test_scan_and_program_dir(self):
         app, vers, dlc = pack_dump.scan(self.path)
