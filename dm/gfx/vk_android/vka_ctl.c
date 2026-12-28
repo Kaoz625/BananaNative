@@ -102,6 +102,7 @@ static void apply(void) {
     }
     pthread_mutex_unlock(&g_emu);
     atomic_fetch_add(&vka_env_gen, 1);
+    for (int i = 0; i < n; i++) vka_scan_trigger(p[i].key);
     (void)pre;   // the present reads DM_VK_PRETRANSFORM through VKA_ENV and makes a new swapchain when it changed (vka_present.c)
     if (lsfg) { nxhost_framegen_set(lsfg_int("DM_LSFG", 0) != 0, lsfg_int("DM_LSFG_MULT", 2), lsfg_int("DM_LSFG_TARGET", 0), lsfg_int("DM_LSFG_FLOW", 75));
                 nxhost_framegen_quality(lsfg_int("DM_LSFG_QUALITY", 0) != 0); }
@@ -155,6 +156,7 @@ static void stats_line(uint64_t f) {
 }
 void vka_ctl_frame(uint64_t f) {   // mtl_set_frame: frame f begins
     snap(&g_rec[f % NREC], f);
+    vka_scan_frame(f);
     long c = atomic_load_explicit(&g_capture, memory_order_relaxed);
     if (c > 0) { if (!g_cap_from) { g_cap_from = f; g_cap_to = f + (uint64_t)c; VLOG("ctl: capture of frames %llu-%llu begins", (unsigned long long)f, (unsigned long long)(g_cap_to - 1)); } atomic_store(&g_capture, 0); }
     if (g_cap_from && f >= 9 && f - 9 >= g_cap_from) {   // GPU time is in 8 frames late
@@ -279,6 +281,7 @@ void vka_ctl_shot_done(VkFence fence) {   // present thread, after the present's
     }
     j->rgb = rgb; j->w = w; j->h = h; j->frame = g_rec_shot.frame;
     pthread_mutex_lock(&g_smu);
+    if (!strcmp(g_shot_path, VKA_SCAN_SHOT)) { pthread_mutex_unlock(&g_smu); vka_scan_shot(rgb, w, h); free(rgb); free(j); return; }
     if (g_shot_path[0]) snprintf(j->path, sizeof j->path, "%s", g_shot_path);
     else { ctl_dir(); snprintf(j->path, sizeof j->path, "%s/ctl-shot-%llu.png", g_ctl_dir, (unsigned long long)j->frame); }
     pthread_mutex_unlock(&g_smu);

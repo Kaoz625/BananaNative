@@ -19,6 +19,10 @@ uint32_t *vka_spv_xfb(const uint32_t *w, size_t nw, const vka_tf_layout *L, uint
 // The same for a geometry module: the copies stored before each OpEmitVertex of its entry function, an output captured whole decorated where it is (no copy); a stream
 // emit, an emit outside the entry function, or a captured location it does not write is refused. max_total: maxGeometryTotalOutputComponents (0: not checked)
 uint32_t *vka_spv_xfb_gs(const uint32_t *w, size_t nw, const vka_tf_layout *L, uint32_t max_loc, uint32_t max_total, size_t *out_nw, char *err, size_t errn);
+// Whether a draw made with feedback on is dropped: only when nothing would come of it, that is with rasterization off, no capture made, and no stage before the rasterizer
+// that writes memory (writes). Rasterizer discard and feedback stop none of a vertex shader's storage writes: Xenoblade Chronicles: Definitive Edition - Nintendo
+// Switch 2 Edition's auto exposure is such a draw (its control section declares no capture; it writes its result into a storage buffer)
+static inline int vka_tf_drops_draw(int rast_discard, int tf_on, int captured, int writes) { return rast_discard && tf_on && !captured && !writes; }
 
 // Geometry captures' staging and its copy back (vka_tf.c). The first capture since a Begin writes its staging from byte 0, later ones append from the GPU byte counters;
 // at End / Pause a compute pass (xfb/xfb_copy.comp) copies into the game's buffer only the bytes below the counter, so no byte outside what the captures wrote is
