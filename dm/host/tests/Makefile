@@ -48,6 +48,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_oot_fog
 	$(B)/t_dkb_wide
 	$(B)/t_mkw_wide
+	$(B)/t_duo_panes
 	$(B)/t_xc3_wide
 	$(B)/t_xc2_wide
 	$(B)/t_mtf_glyph
@@ -975,7 +976,7 @@ ifneq ($(wildcard $(COOP_DIR)/coop.h),)
 run: net-coop
 endif
 
-run: $(B)/t_mkw_wide
+run: $(B)/t_mkw_wide $(B)/t_duo_panes
 $(B)/t_mkw_wide: t_mkw_wide.c ../android/mkw_wide.c ../android/wide_shape.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_mkw_wide.c -lm -pthread
 
@@ -1045,3 +1046,6 @@ $(B)/t_android_thread_name: t_android_thread_name.c ../plat/plat_thread_name.h |
 
 $(B)/t_nvn_cmdindex: t_nvn_cmdindex.c ../../gfx/nvn/nvn_cmdindex.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ $<
+
+$(B)/t_duo_panes: t_duo_panes.c ../android/duo_panes.h | $(B)
+	$(CLANG) -O1 -g -o $@ $< -pthread
