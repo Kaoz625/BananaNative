@@ -56,7 +56,9 @@ At Lookout Landing Qualcomm's driver runs at 34.1 fps (34.9 before the workaroun
 
 Current, 1.4.3 (2026-12-27, Adreno 840, Qualcomm's driver). Without the cut described below, two 1920x1080 movies at 30 fps ran at about 3 pictures a second: every frame held the GPU for 320-328 ms (up to 428 ms once the phone was hot) with about 41 draws, and the rest of the phone slowed down with it. Decoding took 4.8 ms a picture (24.7 ms at most). Frames before and after the movies took 3-29 ms.
 
-The player (`main+0x2c242e4`) has its renderer make a Rouleau upscaler (`main+0x2c26a8c`: a 45 MB heap and `roulibr::nvn::MovieRenderer`). The renderer's draw (`main+0x2c26b30`) uses it when it exists, else draws the decoded planes itself (`main+0x28efd84`). [patches.py](patches.py) returns at once from `main+0x2c26a8c`, so the draw takes the second path and the teardown (`main+0x2c26ea8`) has nothing to free. The picture is then the decoded one, without the network's clean-up. It is a workaround. With the cut the movies play normally on the same phone, by eye (2026-12-27). On the AYN Thor with Turnip 27.0.0-R4 (2026-12-27) they play at 30 fps and the right speed with 0.6 ms of GPU time a picture, and their colours match the decoded film within about 1/255. They have not been compared with the console's.
+The player (`main+0x2c242e4`) has its renderer make a Rouleau upscaler (`main+0x2c26a8c`: a 45 MB heap and `roulibr::nvn::MovieRenderer`). The renderer's draw (`main+0x2c26b30`) uses it when it exists, else draws the decoded planes itself (`main+0x28efd84`). [patches.py](patches.py) returns at once from `main+0x2c26a8c`, so the draw takes the second path and the teardown (`main+0x2c26ea8`) has nothing to free. The picture is then the decoded one, without the network's clean-up. It is a workaround. With the cut the movies play normally on the same phone, by eye (2026-12-27). On the AYN Thor (2026-12-28) they play at 30 fps and the right speed with 0.6-0.7 ms of GPU time a picture on Turnip 27.0.0-R4 and on Qualcomm's 512.676, and both drivers draw the same colours.
+
+The colours are the game's own. Its draw (`main+0x28efd84`) has the BT.601 matrix built in (1.596, -0.813, -0.391, 2.018 for limited range), whatever the film's size, and never reads the decoder's `nv12-colorspace`. A second shader raises the picture to a power the game supplies before it goes to an sRGB target. The decoded film put through the same steps with 2.2 is 0.84/255 from the picture on average, and under 0.01 % of the pixels are off by more than 4 (six pictures of the opening movie, raw `shot` pictures); with BT.709 5 % of the pixels are. So dark tones are a little darker than in a video player (20 becomes 14, 40 becomes 36), as the game asks. No console was at hand to compare with.
 
 That the networks are what takes the GPU time is read from the code and the frame times, not from a measurement of each pass.
 
@@ -76,4 +78,4 @@ That the networks are what takes the GPU time is read from the code and the fram
 
 ## Open
 
-- The movies' colours against the console's.
+- The neural clean-up the console gives the movies is left out: it is too slow on a phone ([Prerendered movies](#prerendered-movies)).
