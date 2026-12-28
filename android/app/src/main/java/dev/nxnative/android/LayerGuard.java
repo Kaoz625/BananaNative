@@ -198,8 +198,7 @@ final class LayerGuard {
             for (String k : keys) {
                 long v;
                 try { v = Long.parseUnsignedLong(k, 16); } catch (NumberFormatException e) { continue; }
-                long pos = findEntry(f, t[0], t[1], v);
-                if (pos >= 0 && fitsStage(f, pos, t[2], t[3])) covered.add(k);
+                if (covers(f, t, v)) covered.add(k);
             }
         } catch (IOException e) {
             return 0;
@@ -269,8 +268,9 @@ final class LayerGuard {
     }
 
     /** Whether the library's entries (sorted by key as an unsigned number, 64 bytes each, the key first, little-endian) hold key: a binary search */
-    static boolean has(RandomAccessFile f, long count, long off, long key) throws IOException {
-        return findEntry(f, count, off, key) >= 0;
+    static boolean covers(RandomAccessFile f, long[] tables, long key) throws IOException {
+        long pos = findEntry(f, tables[0], tables[1], key);
+        return pos >= 0 && fitsStage(f, pos, tables[2], tables[3]);
     }
 
     private static long findEntry(RandomAccessFile f, long count, long off, long key) throws IOException {

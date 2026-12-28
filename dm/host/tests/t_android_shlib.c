@@ -641,6 +641,13 @@ static void test_shuffle_variant(void) {
 }
 
 static void test_stage_capacity(void) {
+    dmsh_vk_header header = {.abi = "0123456789ab"};
+    vka_shlib lib = {.h = &header};
+    CHECK(!vka_shlib_may_need_repair(&lib, 0) && vka_shlib_may_need_repair(&lib, 1), "a sampled library can retain oversized entries after restamping");
+    lib.by_abi = 2;
+    CHECK(vka_shlib_may_need_repair(&lib, 0), "older compatible library");
+    lib.by_abi = 0; header.abi[0] = 0;
+    CHECK(vka_shlib_may_need_repair(&lib, 0), "legacy library");
     dmsh_vk_entry e = {.bind_count = 3};
     dmsh_vk_bind bs[] = {
         {.kind = DMSH_VK_KIND_CBUF},
@@ -652,6 +659,12 @@ static void test_stage_capacity(void) {
     CHECK(!vka_stage_fits(&e, bs), "the walker limit covers all draw bindings together");
     bs[1].count = 8192;
     CHECK(!vka_stage_fits(&e, bs), "an old descriptor array needs translation through the pool");
+    dmsh_vk_entry vertex = {.bind_count = 1};
+    const dmsh_vk_entry *pair[] = {&vertex, &e, NULL};
+    lib.bind = bs;
+    CHECK(vka_repair_mask(&lib, 0, pair, 3) == 2, "only the pixel stage requires repair, the whole pair prefers the layer");
+    header.abi[0] = '0';
+    CHECK(!vka_repair_mask(&lib, 0, pair, 3) && vka_repair_mask(&lib, 1, pair, 3) == 2, "sampled entries still need checking");
     bs[1].kind = DMSH_VK_KIND_SAMP_POOL;
     CHECK(vka_stage_fits(&e, bs), "sampler pool entries also bypass the walker");
 }

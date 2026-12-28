@@ -27,10 +27,11 @@ static vka_shlib g_mod_lib;
 static vka_shlib g_sibling_lib[256];
 static unsigned g_sibling_count;
 static vka_shlib g_lib; static int g_lib_state;   // 0 not tried, 1 loaded, -1 none
+static int g_kept;                                  // the library is one a sample kept (sampled-keep.json beside it, lib_load): the layer verifies the shaders played (vka_prog_shaders)
 // A retained library can need the current layer even for keys present in both libraries.
-static int repair_library(void) { return g_lib.by_abi || !g_lib.h->abi[0]; }
+static int repair_library(void) { return vka_shlib_may_need_repair(&g_lib, g_kept); }
 static int repair_entry(const dmsh_vk_entry *e) {
-    return e && repair_library() && !vka_stage_fits(e, vka_shlib_binds(&g_lib, e));
+    return e && vka_repair_mask(&g_lib, g_kept, &e, 1);
 }
 static int g_lib_empty; static dmsh_vk_header g_lib_empty_h;   // no library in the pack: an empty one played, every shader from the run-time layer (lib_load)
 static const char *layer_root(void); static void layer_map(const char *root);
@@ -38,7 +39,6 @@ static void layer_drop(void *obj) { vka_shlib_close(obj); free(obj); }
 static vka_lylife g_ly = VKA_LYLIFE_INIT(layer_drop);   // the run-time layer's mappings (vka_layerreq.h): the current one, and replaced ones while a lookup still holds them
 static _Atomic unsigned g_layer_gen; static time_t g_layer_polled; static struct stat g_layer_stat; static unsigned g_layer_n;
 static char g_lib_path[1024];                       // the library loaded (vka_shader_lib_path)
-static int g_kept;                                  // the library is one a sample kept (sampled-keep.json beside it, lib_load): the layer verifies the shaders played (vka_prog_shaders)
 static _Atomic int g_check_due;                     // DM_VK_SHLIB_CHECK: the check is to run (lib_ready)
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 
@@ -1180,22 +1180,45 @@ int vka_shader_variant_key(uint64_t key) {
     uint64_t base = key ^ VKA_INST_KEY_XOR;
     return vka_shlib_find(&g_lib, base) || mod_find(base) || sibling_find(base);
 }
-vka_shader *vka_shader_by_key(uint64_t key) {
-    int ok = lib_ready();
-    const dmsh_vk_entry *entry = ok ? vka_shlib_find(&g_lib, key) : NULL;
-    if (ok && !entry) {
-        if (mod_find(key)) return vka_shader_make(&g_mod_lib, key);
-        const vka_shlib *sibling = sibling_find(key);
-        if (sibling) return vka_shader_make(sibling, key);
-        if (V.memu) { vka_shader *d = vka_memu_by_key(key); if (d) return d; }
-    }   // a task / mesh shader's compute or vertex form (the prewarm list's)
-    if (ok && (g_lib_empty || repair_entry(entry))) {   // prewarm the bindable replacement, never the oversized array
-        vka_lyh *LH = vka_ly_get(&g_ly);
-        vka_shader *s = LH ? layer_make(LH->obj, key) : NULL;
-        vka_ly_put(&g_ly, LH);
-        return s;
+// Match vka_prog_shaders: when one stage needs repair, prefer the layer for the entire
+// program. Its vertex outputs can be padded specifically for the repaired pixel shader.
+// Keep one mapping for the lookup so a publication cannot split a pair across generations.
+int vka_shader_prewarm(const uint64_t *keys, unsigned count, vka_shader **out) {
+    if (!lib_ready() || count > 5) return 0;
+    const dmsh_vk_entry *entries[5] = {0};
+    for (unsigned i = 0; i < count; ++i) if (keys[i]) entries[i] = vka_shlib_find(&g_lib, keys[i]);
+    unsigned required = vka_repair_mask(&g_lib, g_kept, entries, count);
+    vka_lyh *lh = (required || g_lib_empty || g_kept) ? vka_ly_get(&g_ly) : NULL;
+    const vka_shlib *layer = lh ? lh->obj : NULL;
+    for (unsigned i = 0; i < count; ++i) {
+        if ((required & (1u << i)) && (!layer || !vka_shlib_find(layer, keys[i]))) {
+            vka_ly_put(&g_ly, lh);
+            return -1;
+        }
     }
-    return ok ? vka_shader_make(&g_lib, key) : NULL;
+    int result = 1;
+    for (unsigned i = 0; i < count; ++i) {
+        uint64_t key = keys[i];
+        if (!key) continue;
+        vka_shader *s = NULL;
+        if (layer && vka_shlib_find(layer, key)) s = layer_make(layer, key);
+        else if (entries[i]) s = vka_shader_make(&g_lib, key);
+        else if (mod_find(key)) s = vka_shader_make(&g_mod_lib, key);
+        else {
+            const vka_shlib *sibling = sibling_find(key);
+            if (sibling) s = vka_shader_make(sibling, key);
+            else if (V.memu) s = vka_memu_by_key(key);
+            if (!s && g_lib_empty) { result = -1; break; }
+        }
+        if (!s) { result = 0; break; }
+        out[i] = s;
+    }
+    vka_ly_put(&g_ly, lh);
+    return result;
+}
+vka_shader *vka_shader_by_key(uint64_t key) {
+    vka_shader *s = NULL;
+    return vka_shader_prewarm(&key, 1, &s) > 0 ? s : NULL;
 }
 int vka_shader_lib_stage(uint64_t key) {
     if (!lib_ready()) return -1;

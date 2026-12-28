@@ -385,6 +385,8 @@ class Pending(unittest.TestCase):
             struct.pack_into('<II', data, 80, (len(data) - start) // 24, start)
             lib.write_bytes(data)
             (req / 'pairs.tsv').write_text(f'{keys[1]}\t{keys[0]}\n')
+            for k in keys: (req / (k + '.code')).write_bytes(b'x')
+            self.assertEqual(self.java('verifyonly', root, lib, game), 'true ' + ','.join(keys[2:4]))
             self.assertEqual(self.java('drop', root, lib, game), '2')
             self.assertEqual(sorted(p.stem for p in req.glob('*.ctl')), [keys[0], keys[1], keys[4]])
 
