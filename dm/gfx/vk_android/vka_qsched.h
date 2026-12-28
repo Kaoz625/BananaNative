@@ -33,6 +33,8 @@
 //   watch ends at the next present; one that saw no write sets the count back. So does a replayed signal that makes the wait hold: its producer is GPU work, and a gate
 //   would hold back the one queue that producer is behind. It counts for that wait only, its word, mode and value: the CPU may write one value to a word and the GPU
 //   another. A word that cannot be read loses all that was learned of it: its address may be another allocation's by the next time.
+//   What is learned belongs to the event, but is found by its address: it ends with the event's storage (qs_event_forget), or a new event there, whose producer may be
+//   GPU work, would be gated from its first wait.
 //   While a signal is queued that does not make the wait hold (a reset by the GPU), memory still holds what was there before it, which may be the last frame's value: a gate
 //   made then does not look at memory until that signal has landed (qs_gate_after), and where nothing would tell it so before the gate itself opens, the wait parks.
 // Pure C (no Vulkan): the unit test dm/host/tests/t_android_qsched.c runs the scheduler with a stand-in replay.
@@ -246,6 +248,13 @@ static inline int qs_gate_after(qs *sc, const volatile uint32_t *w, uint64_t *af
 static inline int qs_gate_holds(uint64_t done, uint64_t after, const volatile uint32_t *w, uint32_t mode, uint32_t value) { return done >= after && qs_pred(*w, mode, value); }
 // Back to parking for good. (A word only presents taught has no count of releases yet: it gets one, for the ban)
 static inline void qs_gate_ban(qs *sc, const volatile uint32_t *w) { qs_gw *g = qs_gw_find(sc, w, 1); g->cpu = -1000000; qs_gp_forget(sc, w); }
+// The event storage in [a, a + n) ends or begins again (an event finalized or initialized there, its pool finalized): what was learned of its words, by either evidence,
+// was the old event's, and a wait on the next one parks until it is learned again. A ban stays: parking is always safe
+static inline void qs_event_forget(qs *sc, const volatile void *a, uint64_t n) {
+    uintptr_t lo = (uintptr_t)a;
+    for (int i = 0; i < sc->ngw; i++) if ((uintptr_t)sc->gw[i].word - lo < n && sc->gw[i].cpu > 0) sc->gw[i].cpu = 0;
+    for (int i = 0; i < QS_NGW; i++) if (sc->gp[i].word && (uintptr_t)sc->gp[i].word - lo < n) sc->gp[i] = (qs_gp){0};
+}
 // A signal replayed (OP_SIGNAL_EVENT, mode 0 WRITE / 1 ADD): the value the word will hold once the current submission's effects land
 static inline void qs_event_replayed(qs *sc, volatile uint32_t *w, uint32_t mode, uint32_t v) {
     if (!sc->cur || !sc->cur->fence) return;

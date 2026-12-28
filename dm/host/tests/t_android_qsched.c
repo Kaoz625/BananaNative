@@ -679,6 +679,49 @@ static void test_gate_queued_reset(void) {
     gate_reset(); reset();
 }
 
+// An event's storage reused for another event: what the CPU's writes taught of the old one says nothing of the new one, whose producer may be GPU work. The old event's queue is
+// finalized and its storage ends (its word alone: the event finalized, or a new one initialized there; or a range: its pool finalized); then a consumer, and behind it, on
+// another queue, the producer. A gate would hold back the one Vulkan queue that producer is on. Learned by the CPU's writes after presents, or by releases from memory
+static void test_gate_storage_reuse(void) {
+    static list_t c, k, p; static volatile uint32_t w[4]; volatile uint32_t *e = &w[1], *near = &w[3];   // near: another event, beside the storage that ends
+    memset(&p, 0, sizeof p); work(&p, 30); ev(&p, T_SIGNAL, e, 0, 1); end(&p);
+    for (int whole = 0; whole < 2; whole++) for (int mem = 0; mem < 2; mem++) for (int pool = 0; pool < 2; pool++) {
+        const char *how = whole ? "whole" : "cut", *by = mem ? "releases" : "presents", *what = pool ? "pool" : "event";
+        consumer(&c, e, 0, 1, 10, whole); consumer(&k, near, 0, 1, 40, whole);
+        gate_reset(); memset((void *)w, 0, sizeof w);
+        for (int i = 0; i < QS_GATE_LEARN; i++) {
+            *e = *near = 0; submit_c(5, &c, e, 0, 1, whole); submit_c(6, &k, near, 0, 1, whole); if (!mem) present_done();
+            *e = *near = 1; qs_poll(&sc); g_done = g_fence;
+        }
+        CHECK(learned(e) && learned(near) && !g_ngates && !qs_parked(&sc), "%s, %s, %s: both learned", how, by, what);
+        qs_force_all(&sc, QS_WHY_FORGET);
+        if (pool) qs_event_forget(&sc, w, sizeof w[0] * 3); else qs_event_forget(&sc, e, sizeof *e);
+        CHECK(!learned(e) && learned(near), "%s, %s, %s: only what lay in the storage is forgotten", how, by, what);
+
+        *e = 0; g_norder = 0; submit_c(7, &c, e, 0, 1, whole);
+        CHECK(!g_ngates && parked_on(7), "%s, %s, %s: the new event's first wait parks (gates %d)", how, by, what, g_ngates);
+        submit1(1, &p); CHECK(!qs_parked(&sc) && after(10, 30), "%s, %s, %s: its consumer runs after its GPU producer", how, by, what);
+        g_done = g_fence; *e = 1;
+
+        *near = 0; submit_c(6, &k, near, 0, 1, whole); CHECK(g_ngates == 1 && !qs_parked(&sc), "%s, %s, %s: the event beside it is still gated (gates %d)", how, by, what, g_ngates);
+        *near = 1; g_done = g_fence;
+
+        // The new event may be the CPU's as well: it is learned from the start, and not from what was left of the old count
+        for (int i = 0; i < QS_GATE_LEARN; i++) {
+            *e = 0; submit_c(7, &c, e, 0, 1, whole); CHECK(g_ngates == 1 && parked_on(7), "%s, %s, %s: wait %d of the new event parks", how, by, what, i + 1);
+            if (!mem) present_done();
+            *e = 1; qs_poll(&sc); g_done = g_fence;
+        }
+        *e = 0; submit_c(7, &c, e, 0, 1, whole); CHECK(g_ngates == 2 && !qs_parked(&sc), "%s, %s, %s: then it is gated", how, by, what);
+        *e = 1; g_done = g_fence;
+
+        // A word whose gate ran out of its time stays banned
+        qs_gate_ban(&sc, e); qs_event_forget(&sc, w, sizeof w);
+        *e = 0; for (int i = 0; i < 4; i++) { *e = 0; submit_c(7, &c, e, 0, 1, whole); CHECK(g_ngates == 2, "%s, %s, %s: a banned word is not gated", how, by, what); if (!mem) present_done(); *e = 1; qs_poll(&sc); g_done = g_fence; }
+    }
+    gate_reset(); reset();
+}
+
 // DM_VK_EVENT_GATE=0 (no gate callback): presents start no watch and nothing is read from memory; the scheduler parks and releases as it did before gates
 static void test_gate_off(void) {
     static list_t c, p; volatile uint32_t e = 0;
@@ -755,7 +798,7 @@ static void test_pass_sources(void) {
 }
 int main(void) {
     test_producer_completion(); test_stale_producer();
-    test_many_words(); test_pred(); test_wait_event(); test_whole(); test_queued_values(); test_backlog(); test_nested(); test_wait_sync(); test_valves(); test_pingpong(); test_gate(); test_gate_present(); test_gate_evidence(); test_gate_predicate(); test_gate_queued_reset(); test_gate_off(); test_pass_sources();
+    test_many_words(); test_pred(); test_wait_event(); test_whole(); test_queued_values(); test_backlog(); test_nested(); test_wait_sync(); test_valves(); test_pingpong(); test_gate(); test_gate_present(); test_gate_evidence(); test_gate_predicate(); test_gate_queued_reset(); test_gate_storage_reuse(); test_gate_off(); test_pass_sources();
     if (g_fail) { printf("t_android_qsched: %d FAILED\n", g_fail); return 1; }
     printf("PASS: GPU waits across NVN queues (vka_qsched.h): parks, producers, predicates, syncs, signals, valves, gates\n");
     return 0;

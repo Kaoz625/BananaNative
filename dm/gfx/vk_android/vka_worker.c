@@ -39,7 +39,7 @@ static uint64_t thread_cpu_ns(void) { struct timespec t; clock_gettime(CLOCK_THR
 // J_PWAIT: a GPU wait on a window's acquire sync (hle_nvn.c, sync fenced 4): the worker goes on once the present that last showed the texture (ticket) has been handed to the
 // queue, so its copy is queued before anything the game draws into the texture next. The CPU acquire no longer waits for it (deferred to the sync, nvn_acq.h); its J_PRESENT
 // came earlier in this FIFO and was filled already, so the present thread needs nothing from the worker to finish it
-enum { J_SUB = 1, J_PRESENT, J_FORGET, J_WAIT, J_PROG_FORGET, J_PWAIT };
+enum { J_SUB = 1, J_PRESENT, J_FORGET, J_WAIT, J_PROG_FORGET, J_PWAIT, J_EVENT_FORGET };
 typedef struct {
     int kind;
     uint64_t serial, fence, frame; int origin_ll;   // J_SUB: the queue's raster origin; J_PRESENT: the window's present origin
@@ -352,6 +352,8 @@ static void *worker_main(void *arg) {
         } else if (j.kind == J_PROG_FORGET) {   // the program's address (job_t.serial); a park still open is released first, as for a queue finalized
             if (qon) { qs_force_all(&g_qs, QS_WHY_PROG); qs_publish(); }
             vka_rp_prog_forget((const prog_t *)(uintptr_t)j.serial);
+        } else if (j.kind == J_EVENT_FORGET) {   // event storage (job_t.serial, its size in ticket): in order, so the waits submitted before keep what was learned
+            if (qon) qs_event_forget(&g_qs, (const volatile void *)(uintptr_t)j.serial, j.ticket);
         }
         uint64_t t2 = wns(); g_busy_ns += t2 - t1; if (j.kind == J_SUB) { g_sub_ns += t2 - t1; atomic_fetch_add_explicit(&g_sub_all, t2 - t1, memory_order_relaxed); atomic_fetch_add_explicit(&g_sub_cpu_all, thread_cpu_ns() - c1, memory_order_relaxed); }
         if (j.kind == J_PRESENT && j.ticket % 300 == 0) {
@@ -426,6 +428,7 @@ static void fence_syncs(const uint8_t *p, uint64_t fence, int depth, job_t *j, i
 void mtl_queue_activate(uint64_t serial) { if (up()) g_pend_serial = serial; else { uint64_t f = vka_fp_host(NULL); vka_rp_queue_activate(serial); vka_fp_back(f); } }
 void mtl_set_queue_origin_lower_left(int on) { if (up()) g_pend_origin = on != 0; else vka_rp_set_queue_origin(on); }
 void mtl_queue_forget(uint64_t serial) { if (up()) { job_t j = {J_FORGET}; j.serial = serial; push(&j); } else { uint64_t f = vka_fp_host(NULL); vka_rp_queue_forget(serial); vka_fp_back(f); } }
+void mtl_event_forget(const volatile void *a, uint64_t size) { if (g_up <= 0) return; job_t j = {J_EVENT_FORGET}; j.serial = (uint64_t)(uintptr_t)a; j.ticket = size; push(&j); }   // (no worker yet: nothing learned)
 void mtl_prog_forget(const prog_t *p) { if (up()) { job_t j = {J_PROG_FORGET}; j.serial = (uint64_t)(uintptr_t)p; push(&j); } else { uint64_t f = vka_fp_host(NULL); vka_rp_prog_forget(p); vka_fp_back(f); } }
 void mtl_sub_begin(void) {
     if (!up()) { uint64_t f = vka_fp_host(NULL); vka_rp_sub_begin(); vka_fp_back(f); return; }
