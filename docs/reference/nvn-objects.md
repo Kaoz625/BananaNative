@@ -415,6 +415,13 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** Classify the sample that satisfies the wait. A signal replayed while a wait is parked on its word leaves its value with that wait (`qs_event_replayed`), so completion and compaction cannot hide it. Only such a signal counts as the producer: one that completed before the park had already failed the wait, and the same value later is a CPU store. `test_producer_completion` and `test_stale_producer` check both with and without compaction.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game), reported menu hitch. Device confirmation remains open.
 
+### Queue flush before a finite fence wait
+
+- **Symptom:** Android loses the Vulkan device on a particle dispatch after a long burst of pipeline compilation. Different runs stop in different shaders.
+- **Cause:** `nvnQueueFlush` returned while the replay worker was still compiling the submitted work. A subsequent finite CPU fence wait could expire before the queue received it. A game reusing its transient storage on timeout could overwrite a dispatch's loop bound.
+- **Fix:** `mtl_queue_flush` snapshots the last pending submit for that queue under the worker's FIFO lock and waits for replay through that job. The scheduler may still park a dependency. Later jobs and GPU completion are outside the flush. Inline replay and Metal already process submissions on the calling thread.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#four-rider-races).
+
 ### GPU event and sync waits order work across queues on the Vulkan replay
 
 - **Symptom:** a pass that reads what another queue's pass writes in the same frame reads last frame's data instead: on Ocarina of Time a pale outline around Link and scene-wide lighting flashes (upstream, on the Mac); on the phone possibly part of its white veil, over-bright picture and white streaks on Link (pending a phone check). No `[RED]` line: the waits were silent no-ops.
@@ -1026,3 +1033,10 @@ Games read this count as a position in their own command memory and size their h
 - **Cause:** Fence assignment and wait snapshots require the synchronization records in replay order. The worker searched every submitted record to find them.
 - **Fix:** Record their byte offsets during flattening, including pending bulk copies. The offsets survive reallocations and apply only to this submission. Walk the lists normally for captures without an index or submissions with more than 128 synchronization records.
 - **Found on:** Pokémon Legends Z-A in [Peanuts Native #3787](https://github.com/igawa6/peanuts-native/pull/3787).
+
+### Missing texture builder view offsets and blend destination state
+
+- **Symptom:** `nvnTextureBuilderGetViewOffset` and `nvnBlendStateSetAdvancedNormalizedDst` appear as unimplemented calls.
+- **Cause:** Only initialized textures exposed view offsets. Blend state omitted the normalized destination flag.
+- **Fix:** Calculate the mip offset and layer stride from the builder description with the same layout functions as an initialized texture. Preserve the normalized destination flag for state queries. This does not add unsupported advanced blend equations.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).

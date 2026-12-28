@@ -100,6 +100,15 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    vkpg_rate rate = {0};
+    CHECK(vkpg_eta(&rate, 1, 5, 4000) == -1, "too few observations");
+    CHECK(vkpg_eta(&rate, 10, 2000, 4000) == 10, "cached graphics");
+    CHECK(vkpg_eta(&rate, 20, 2050, 4000) == 390, "cold computes replace the early rate");
+    CHECK(vkpg_eta(&rate, 30, 2050, 4000) == -1, "no progress in the window");
+    CHECK(vkpg_eta(&rate, 31, 4000, 4000) == 0, "preparation finished");
+    CHECK(vkpg_active_reserve(4096, 1, 0, 0) == 4096 && !vkpg_active_reserve(4096, 0, 0, 0), "Strong reserve only during startup");
+    CHECK(!vkpg_active_reserve(0, 1, 2048, 0) && vkpg_active_reserve(0, 0, 2048, 1) == 2048, "extended work honours a custom reserve");
+    CHECK(!vkpg_active_reserve(0, 1, 0, 1), "zero disables both checks");
     CHECK(vkpg_prewarm_slots(0, 2048, 4) == 4 && vkpg_prewarm_slots(1000, 0, 4) == 4, "unknown or disabled");
     CHECK(vkpg_prewarm_slots(1024, 2048, 4) == 1 && vkpg_prewarm_slots(2048, 2048, 4) == 1 && vkpg_prewarm_slots(2559, 2048, 4) == 1, "one compile goes on below the reserve");
     CHECK(!vkpg_prewarm_slots(1023, 2048, 4) && !vkpg_prewarm_slots(1023, 4096, 4), "none under the low mark");
@@ -476,6 +485,9 @@ int main(void) {
     CHECK(vkpg_gfx_keep_frames(64) == 1, "a burst can retire the preceding frame");
     CHECK(vkpg_pipeline_age(9, 10, 1) == 0 && vkpg_pipeline_age(10, 10, 1) == 0, "recent use cannot wrap to an old age");
     CHECK(vkpg_pipeline_age(70, 11, 30) == 1 && vkpg_pipeline_age(70, 10, 30) == 2, "ordinary graphics trim keeps two intervals");
+    CHECK(!vkpg_idle_compute(12, 11, 512) && vkpg_idle_compute(12, 10, 512), "protect recent compute under pressure");
+    CHECK(!vkpg_idle_compute(12, 5, 2048) && vkpg_idle_compute(12, 4, 2048), "reuse intermittent dispatches");
+    CHECK(!vkpg_idle_compute(12, 13, 512), "future use cannot wrap");
     CHECK(!vkpg_gfx_pressure(0), "unknown available memory keeps normal trim cadence");
     CHECK(vkpg_gfx_pressure(2048) && vkpg_gfx_pressure(3071), "trim before the compile reserve is exhausted");
     CHECK(!vkpg_gfx_pressure(3072), "normal cadence above the pressure threshold");

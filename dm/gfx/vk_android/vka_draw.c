@@ -1722,16 +1722,17 @@ static void spill_dispatch(uint32_t x, uint32_t y, uint32_t z, uint64_t ns) {
     #undef PART
     #undef MIN
 }
-static int gmem_log(VkDescriptorBufferInfo *bi) {
-    if (vka_tex_gml_take(bi)) return 1;   // read when the submission is done: the textures over the pages its stores wrote are uploaded again
-    size_t n = vka_gml_bytes(vka_shader_lib_differs());   // (none free: a cleared one nobody reads, of the playing library's format, vka_gml.h)
+// A repaired layer stage can write a bitmap while the prepared library still uses page hashes.
+static int gmem_log(VkDescriptorBufferInfo *bi, unsigned differs) {
+    if (vka_tex_gml_take(bi, differs)) return 1;   // read when the submission is done: the textures over the pages its stores wrote are uploaded again
+    size_t n = vka_gml_bytes(differs);   // (none free: a cleared one nobody reads, of the shader's format, vka_gml.h)
     vka_span s; if (!vka_scratch(n, V.sb_align, &s)) return 0;
     memset(s.ptr, 0, n);
     *bi = (VkDescriptorBufferInfo){s.buf, s.off, n}; return 1;
 }
 
 int vka_rt_memory(VkDescriptorBufferInfo *map, VkDescriptorBufferInfo *log) {
-    return gmem_map(map) && gmem_log(log);
+    return gmem_map(map) && gmem_log(log, vka_shader_lib_differs());
 }
 
 // Unbound images on devices without null descriptors use zero views of the requested type.
@@ -1856,7 +1857,7 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
                 if (g_prof) g_ps[3] += cntvct() - td_;
                 break; }
             case VKA_R_GMEM_MAP: ok = gmem_map(bi); break;
-            case VKA_R_GMEM_LOG: ok = gmem_log(bi); break;
+            case VKA_R_GMEM_LOG: ok = gmem_log(bi, sh->lib->differs); break;
             case VKA_R_SHARED_SPILL: ok = st == 5 && g_spill_range && g_spill.buf; if (ok) *bi = (VkDescriptorBufferInfo){g_spill.buf, g_spill.off, g_spill_range}; break;
             default: ok = 0; break;
             }
