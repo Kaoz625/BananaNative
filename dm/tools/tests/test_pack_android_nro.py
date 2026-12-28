@@ -66,6 +66,17 @@ class Collect(unittest.TestCase):
         self.assertEqual(list(got), ['nro0'])
         self.assertEqual(got['nro0'].read_bytes(), self.body)
 
+        # An add-on may use the application's dictionary alongside Yaz0 modules.
+        addon = self.rom.parent / 'addon'
+        addon.mkdir()
+        (self.rom / 'mod.nro.zs').rename(addon / 'mod.nro.zs')
+        other = nro(tag=b'y')
+        (self.rom / 'second.snro').write_bytes(yaz0_literals(other))
+        (addon / 'extra.nrr').write_bytes(nrr([hashlib.sha256(other).digest()]))
+        got = pack_android.collect_nros(self.exe, self.rom, self.work, in_process=True, extra_romfs=(addon,))
+        self.assertEqual({p.read_bytes() for p in got.values()}, {self.body, other})
+        self.assertIn('zstd addon1/mod.nro.zs', (self.work / 'android-nro/nro.tsv').read_text())
+
     def test_collected_once_then_reused(self):
         got = self.collect()
         self.assertEqual(list(got), ['nro0']); self.assertEqual(got['nro0'].read_bytes(), self.body)
@@ -105,6 +116,17 @@ class Collect(unittest.TestCase):
         (addon / 'module.nrr').write_bytes(nrr([hashlib.sha256(self.body).digest()]))
         got = pack_android.collect_nros(self.exe, self.rom, self.work, in_process=True, extra_romfs=(addon,))
         self.assertEqual(got['nro0'].read_bytes(), self.body)
+
+    def test_same_size_addon_nrr_change_recollects(self):
+        addon = self.rom.parent / 'addon'
+        addon.mkdir()
+        for tag in (b'a', b'b'):
+            (addon / (tag.decode() + '.snro')).write_bytes(yaz0_literals(nro(tag=tag)))
+        for tag in (b'a', b'b'):
+            other = nro(tag=tag)
+            (addon / 'extra.nrr').write_bytes(nrr([hashlib.sha256(other).digest()]))
+            got = pack_android.collect_nros(self.exe, self.rom, self.work, in_process=True, extra_romfs=(addon,))
+            self.assertEqual({p.read_bytes() for p in got.values()}, {self.body, other})
 
     def test_no_nrr_no_nros(self):
         (self.rom / 'game.nrr').unlink()

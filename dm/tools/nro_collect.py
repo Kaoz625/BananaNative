@@ -48,9 +48,8 @@ def nro_size(h):   # an NRO header's total size, or 0 when the bytes are not one
     return n if 0x40 < n < 1 << 30 else 0
 
 
-def compressed_nros(romfs, want):
+def compressed_nros(romfs, want, dictionaries):
     """Loose dictionary-compressed modules, identified by their registered NRR hash."""
-    dictionaries = zs_dicts(romfs, zstd_mod)
     if not dictionaries:
         return {}
     zstd = zstd_mod()
@@ -185,8 +184,11 @@ def main():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gfx', 'tools'))
     import smash_arc
     from yaz0 import decompress
+    # An add-on may reference the application's dictionary or provide its own.
+    app_dicts = zs_dicts(romfs, zstd_mod)
     for index, root in enumerate(roots):
-        for h, (rel, how, body) in compressed_nros(root, want).items():
+        dictionaries = app_dicts | zs_dicts(root, zstd_mod) if index else app_dicts
+        for h, (rel, how, body) in compressed_nros(root, want, dictionaries).items():
             found.setdefault(h, (f'addon{index}/{rel}' if index else rel, how, body))
         if found.keys() == want.keys(): break
     for index, root in enumerate(roots):

@@ -247,7 +247,7 @@
 
 - **Symptom:** Prepare cannot find a registered NRO whose file is in add-on content or wrapped in Yaz0.
 - **Cause:** The collector searched only the application's RomFS and did not decode `.snro` or `.nro.szs` files.
-- **Fix:** Android Prepare supplies the selected add-on RomFS roots and includes their file lists and NRR contents in the cache key. The collector uses the shared Yaz0 decoder and matches each decoded NRO against the NRR SHA-256 before writing it.
+- **Fix:** Android Prepare supplies the selected add-on RomFS roots and includes their file lists and NRR contents in the cache key. Add-ons can also use the application’s Zstandard dictionaries or supply their own. The collector uses the shared Yaz0 decoder and matches each decoded NRO against the NRR SHA-256 before writing it.
 - **Found on:** [Breath of the Wild Switch 2 Edition 1.9.0 upstream](https://github.com/seedds/nxnative/commit/00248bb2e). The cache and collector tests use synthetic files.
 
 ### The NRO scan fills the disk with temporary copies of a file inside an `.nx`
