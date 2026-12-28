@@ -755,6 +755,7 @@ int main(void) {
         CHECK(!n && !ch && !err[0], "a pixel shader without shuffles left alone");
         CHECK(vka_spv_only_shuffles(SPV_QUAD_FRAG, sizeof SPV_QUAD_FRAG / 4), "a pixel shader that only shuffles keeps its lanes");
         CHECK(!vka_spv_only_shuffles(SPV_REMAP_FRAG, sizeof SPV_REMAP_FRAG / 4), "one without subgroup operations has nothing to keep");
+        CHECK(!vka_spv_discards(SPV_QUAD_FRAG, sizeof SPV_QUAD_FRAG / 4), "no discard in it");
         free(n);
     }
     const char *gs = getenv("DM_VK_GS_SPV");

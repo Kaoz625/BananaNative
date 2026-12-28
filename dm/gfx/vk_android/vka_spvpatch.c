@@ -1749,6 +1749,11 @@ done:
     return out.w;
 }
 
+int vka_spv_discards(const uint32_t *w, size_t nw) {
+    if (nw < 5 || w[0] != 0x07230203) return 0;
+    for (size_t i = 5; i < nw;) { uint32_t op = w[i] & 0xffff, len = w[i] >> 16; if (!len) return 0; if (op == OpKill || op == OpTerminateInvocation || op == PF_Demote) return 1; i += len; }
+    return 0;
+}
 int vka_spv_declares_int64(const uint32_t *w, size_t nw) {   // 1 = OpCapability Int64
     if (nw < 5 || w[0] != 0x07230203) return 0;
     for (size_t i = 5; i < nw;) { uint32_t op = w[i] & 0xffff, len = w[i] >> 16; if (!len) return 0; if (op == 17 && len >= 2 && w[i + 1] == 11) return 1; if (op == 54) return 0; i += len; }   // (capabilities come first; stops at the first function)
