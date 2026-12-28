@@ -702,6 +702,13 @@ The controller must therefore come already turned for the sideways grip, buttons
 - **Check:** `t_hid` `t_slots_remapper` (built with the NDK and run on the Thor).
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md) on an AYN Thor (Odin Controller and a GameSir-G7 Pro through Wayfinder).
 
+### Controller stops working after the title screen in handheld mode
+
+- **Symptom:** An external controller starts the game with L + R, then only the built-in controls work in the menu.
+- **Cause:** The game asks to swap the external controller with No1. In handheld mode player 1 uses the Handheld ID, so No1 has no player and the host skips the swap.
+- **Fix:** For a swap with another controller that the game can see, resolve No1 to the handheld player and signal the active controller IDs. Leave disconnect requests and ordinary inputs alone.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) (1.9.0, Android).
+
 ### The game swaps or disconnects controllers
 
 - **Symptom:** after a second controller presses L + R at Super Mario Bros. Wonder's title, that controller does nothing, and only player 1's controller (or, on the next screen, neither) drives the game.
