@@ -26,6 +26,13 @@
 //   (22 fps instead of 37 on the Honor, 2026-11-10). An event word whose parks were released twice in a row by a value no signal replayed since the park explains (QS_GATE_LEARN),
 //   is a CPU event: a later wait on it that does not hold is a gate (qs.gate): the replay goes on at once and the GPU waits (vka_dev.c "Gates": the next submission waits
 //   for a semaphore value the host signals once the word holds). A gate that runs out of its time bans its word (back to parking).
+//   A game may present before its CPU sets the event (Tears of the Kingdom, Switch 2 Edition: one submission a frame, two words that alternate): the present released every
+//   park before the word held, no release by memory was ever seen, and the GPU ran each frame before the CPU had finished what it reads. The present says nothing about who
+//   sets the word (it may be GPU work the game submits later, or nobody), so it only starts a watch on the wait it releases (qs_gp.watch). Once the wait holds in memory with
+//   no replayed signal that makes it hold, the CPU wrote the word: that counts (qs_gp.n), once a present, however many queues waited, QS_GATE_LEARN frames in a row. The
+//   watch ends at the next present; one that saw no write sets the count back. So does a replayed signal that makes the wait hold: its producer is GPU work, and a gate
+//   would hold back the one queue that producer is behind. It counts for that wait only, its word, mode and value: the CPU may write one value to a word and the GPU
+//   another. A word that cannot be read loses all that was learned of it: its address may be another allocation's by the next time.
 // Pure C (no Vulkan): the unit test dm/host/tests/t_android_qsched.c runs the scheduler with a stand-in replay.
 #pragma once
 #include <stdint.h>
@@ -64,6 +71,9 @@ typedef struct qs_sub {
 typedef struct { uint64_t serial; qs_sub *head, *tail; int n; } qs_queue;   // head: parked at its wait; the rest wait behind it
 typedef struct { volatile uint32_t *word; uint32_t value; uint64_t fence, frame; } qs_ev;   // an event word as the replay leaves it, until fence completes (frame: the game's frame of the submission that replayed the signal)
 typedef struct { const volatile uint32_t *word; int cpu; } qs_gw;                     // an event word's releases by memory in a row (QS_GATE_LEARN: a CPU event)
+// A wait (word, mode, value) that presents released, and the presents in a row after which the CPU made it hold (QS_GATE_LEARN: it is one for the CPU).
+// watch: the last present released it and nothing has made it hold since; used: the present that released it last (qs.npres)
+typedef struct { const volatile uint32_t *word; uint32_t mode, value; int n, watch; uint64_t used; } qs_gp;
 
 typedef struct qs {
     qs_queue q[QS_NQ]; int nq;
@@ -72,6 +82,7 @@ typedef struct qs {
     uint64_t def[QS_NDEF]; int ndef;          // fences of the commits no signal covers yet (one per commit)
     qs_ev *ev; uint32_t evcap, nev, evpeak;   // the words a replayed signal is in flight for: open addressing by word, no deletions (stale entries go at a rebuild); evpeak: the most in flight at a commit (qs_commit)
     qs_gw gw[QS_NGW]; int ngw, ngw_next;
+    qs_gp gp[QS_NGW]; uint64_t npres;
     int force; uint64_t seq;
     qs_sub *cur;                              // the submission being replayed (qs_wait_* and qs_event_replayed refer to it)
     // The replay: run replays s from its start or its continuation, commits it with qs_commit's signal and returns 1 when it parked (qs_wait_* said no), 0 when done
@@ -82,6 +93,8 @@ typedef struct qs {
     void (*note)(void *ctx, int what, const qs_sub *s);   // optional (DM_VK_EVENT_LOG): 0 parked, 1 released by its wait, 2 gated
     // optional: a wait of s on a CPU event that does not hold: 1 when the GPU waits for it instead (the replay goes on), 0 to park
     int (*gate)(void *ctx, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value);
+    // optional: a watched word's value, 0 when it cannot be read. Its submission is no longer held here, so the game may have given the memory back (NULL = read as it is)
+    int (*peek)(void *ctx, const volatile uint32_t *w, uint32_t *v);
     void (*free_blk)(void *blk);   // optional: release s->blk (NULL = free)
     void *ctx;
     uint64_t park_ns;
@@ -175,18 +188,58 @@ static inline qs_gw *qs_gw_find(qs *sc, const volatile uint32_t *w, int add) {
     qs_gw *g = sc->ngw < QS_NGW ? &sc->gw[sc->ngw++] : &sc->gw[sc->ngw_next++ % QS_NGW];
     g->word = w; g->cpu = 0; return g;
 }
-static inline void qs_gw_note(qs *sc, const volatile uint32_t *w, int by_memory) {
-    qs_gw *g = qs_gw_find(sc, w, by_memory); if (!g) return;
-    g->cpu = by_memory ? g->cpu + 1 : 0;
-}
-static inline void qs_gate_ban(qs *sc, const volatile uint32_t *w) { qs_gw *g = qs_gw_find(sc, w, 0); if (g) g->cpu = -1000000; }   // back to parking for good
+static inline void qs_gw_note(qs *sc, const volatile uint32_t *w, int by_memory) { qs_gw *g = qs_gw_find(sc, w, by_memory); if (g) g->cpu = by_memory ? g->cpu + 1 : 0; }
 static inline int qs_gw_cpu(qs *sc, const volatile uint32_t *w) { qs_gw *g = qs_gw_find(sc, w, 0); return g && g->cpu >= QS_GATE_LEARN; }
+// The other evidence, for a wait the present releases first: kept for each wait (word, mode, value) on its own
+static inline qs_gp *qs_gp_find(qs *sc, const volatile uint32_t *w, uint32_t mode, uint32_t value) {
+    for (int i = 0; i < QS_NGW; i++) if (sc->gp[i].word == w && sc->gp[i].mode == mode && sc->gp[i].value == value) return &sc->gp[i];
+    return NULL;
+}
+static inline void qs_gp_forget(qs *sc, const volatile uint32_t *w) { for (int i = 0; i < QS_NGW; i++) if (sc->gp[i].word == w) sc->gp[i] = (qs_gp){0}; }
+static inline int qs_gp_open(const qs *sc) { for (int i = 0; i < QS_NGW; i++) if (sc->gp[i].watch) return 1; return 0; }
+// The watched waits: one that holds in memory now was made to by the CPU (a replayed signal that makes it hold ends the watch, qs_event_replayed). While a signal that
+// does not is queued (a reset), memory may still hold what was there before it: looked at once it has landed
+static inline void qs_gp_look(qs *sc) {
+    for (int i = 0; i < QS_NGW; i++) {
+        qs_gp *g = &sc->gp[i]; uint32_t v;
+        if (!g->watch || qs_ev_inflight(sc, g->word)) continue;
+        if (!sc->peek) v = *g->word;
+        else if (!sc->peek(sc->ctx, g->word, &v)) { qs_gw *m = qs_gw_find(sc, g->word, 0); if (m && m->cpu > 0) m->cpu = 0; qs_gp_forget(sc, g->word); continue; }
+        if (qs_pred(v, g->mode, g->value)) { g->watch = 0; g->n++; }
+    }
+}
+// A present: the last one's watches end, and one starts on each event wait this one is about to release. A full table gives up the wait released longest ago of those not
+// learned (an event whose value grows makes a new one every frame), never a learned one: with nothing else in it, the new wait goes on parking
+static inline void qs_gp_present(qs *sc) {
+    qs_gp_look(sc); sc->npres++;
+    for (int i = 0; i < QS_NGW; i++) if (sc->gp[i].watch) sc->gp[i].watch = sc->gp[i].n = 0;
+    for (int i = 0; i < sc->nq; i++) {
+        const qs_sub *s = sc->q[i].head;
+        if (!s || s->wkind != 1 || qs_pred(qs_ev_value(sc, s->word), s->mode, s->value)) continue;
+        const qs_gw *m = qs_gw_find(sc, s->word, 0); if (m && m->cpu < 0) continue;   // banned
+        qs_gp *g = qs_gp_find(sc, s->word, s->mode, s->value);
+        if (!g) {
+            for (int k = 0; k < QS_NGW; k++) { qs_gp *o = &sc->gp[k]; if (!o->watch && o->n < QS_GATE_LEARN && (!g || o->used < g->used)) g = o; }
+            if (!g) continue;
+            *g = (qs_gp){.word = s->word, .mode = s->mode, .value = s->value};
+        }
+        g->watch = 1; g->used = sc->npres;
+    }
+}
+static inline int qs_gp_cpu(qs *sc, const volatile uint32_t *w, uint32_t mode, uint32_t value) { const qs_gp *g = qs_gp_find(sc, w, mode, value); return g && g->n >= QS_GATE_LEARN; }
+// Back to parking for good. (A word only presents taught has no count of releases yet: it gets one, for the ban)
+static inline void qs_gate_ban(qs *sc, const volatile uint32_t *w) { qs_gw *g = qs_gw_find(sc, w, 1); g->cpu = -1000000; qs_gp_forget(sc, w); }
 // A signal replayed (OP_SIGNAL_EVENT, mode 0 WRITE / 1 ADD): the value the word will hold once the current submission's effects land
 static inline void qs_event_replayed(qs *sc, volatile uint32_t *w, uint32_t mode, uint32_t v) {
     if (!sc->cur || !sc->cur->fence) return;
     uint32_t nv = mode == 1 ? qs_ev_value(sc, w) + v : v;
     // The waits parked on the word keep the value themselves: the entry may complete, or leave the table at a rebuild, before they are polled
     for (int i = 0; i < sc->nq; i++) { qs_sub *p = sc->q[i].head; if (p && p->wkind == 1 && p->word == w) { p->sig = 1; p->sig_value = nv; } }
+    for (int i = 0, seen = 0; i < QS_NGW; i++) {
+        qs_gp *g = &sc->gp[i]; if (g->word != w) continue;
+        if (qs_pred(nv, g->mode, g->value)) g->watch = g->n = 0;   // the producer is GPU work after all
+        else if (g->watch && !seen) { qs_gp_look(sc); seen = 1; }    // (a CPU's write before this signal overwrites it)
+    }
     qs_ev *e = qs_ev_find(sc, w);
     if (!e) {
         if ((sc->nev + 1) * 2 > sc->evcap && !qs_ev_rebuild(sc, sc->evcap)) return;   // (half full: rebuilt without the completed words, grown when they are many)
@@ -215,7 +268,7 @@ static inline int qs_wait_event(qs *sc, volatile uint32_t *w, uint32_t mode, uin
         return 1;
     }
     if (s->gword == w && s->gmode == mode && s->gvalue == value) return 1;   // gated already (its first wait, asked before the replay)
-    if (sc->gate && s->fence && qs_gw_cpu(sc, w) && sc->gate(sc->ctx, s, w, mode, value)) {
+    if (sc->gate && s->fence && (qs_gw_cpu(sc, w) || qs_gp_cpu(sc, w, mode, value)) && sc->gate(sc->ctx, s, w, mode, value)) {
         s->gword = w; s->gmode = mode; s->gvalue = value; sc->n_gate++;
         if (sc->note) { s->wkind = 1; s->word = w; s->mode = mode; s->value = value; sc->note(sc->ctx, 2, s); s->wkind = 0; }
         return 1;
@@ -290,7 +343,7 @@ static inline void qs_drain_queue(qs *sc, qs_queue *q) {
 }
 // A submission (or a queue-level wait) as the worker takes it from the game, in submission order
 static inline void qs_submit(qs *sc, qs_sub *s) {
-    s->seq = ++sc->seq;
+    s->seq = ++sc->seq; qs_gp_look(sc);
     qs_queue *q = qs_queue_of(sc, s->serial);
     if (!q) { qs_force_all(sc, QS_WHY_BACKLOG); q = qs_queue_of(sc, s->serial); }
     if (q && q->head) {   // its queue is parked: behind it
@@ -304,7 +357,7 @@ static inline void qs_submit(qs *sc, qs_sub *s) {
 }
 // Parked queues whose wait holds now go on (in turn, until nothing more moves); a park past park_ns is released with its wait passed. Returns how many went on
 static inline int qs_poll(qs *sc) {
-    int n = 0;
+    int n = 0; qs_gp_look(sc);
     for (int moved = 1; moved;) {
         moved = 0;
         for (int i = 0; i < sc->nq; i++) {
@@ -313,7 +366,7 @@ static inline int qs_poll(qs *sc) {
             if (!ok && sc->park_ns && sc->now(sc->ctx) - s->t_park > sc->park_ns) {
                 if (!qs_room(sc)) { n++; moved = 1; continue; }
                 if (sc->timeout) sc->timeout(sc->ctx, s);
-                if (s->wkind == 1) qs_gw_note(sc, s->word, 0);
+                if (s->wkind == 1) { qs_gw_note(sc, s->word, 0); qs_gp *g = qs_gp_find(sc, s->word, s->mode, s->value); if (g) g->watch = g->n = 0; }
                 sc->n_force[QS_WHY_TIMEOUT]++;
                 // Released: the rest of this submission runs with its waits passed, then its queue goes on (a later submission's wait may park it again)
                 q->head = s->next; if (!q->head) q->tail = NULL; q->n--; s->next = NULL;
@@ -331,6 +384,7 @@ static inline int qs_poll(qs *sc) {
 }
 // Every parked submission replayed now, lowest fence first, with its waits passed: the order the replay had before waits were honoured
 static inline void qs_force_all(qs *sc, int why) {
+    if (why == QS_WHY_PRESENT && !sc->force) qs_gp_present(sc);
     if (sc->force || !qs_parked(sc)) return;
     sc->n_force[why]++;
     if (sc->note) { sc->force_why = why; sc->note(sc->ctx, 4, NULL); }

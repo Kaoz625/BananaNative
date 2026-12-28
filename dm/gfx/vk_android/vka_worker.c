@@ -21,6 +21,7 @@
 #include "vka.h"
 #include "vka_qsched.h"
 #include "../nvn/nvn_mtl.h"
+#include "../../host/plat/plat.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -89,6 +90,7 @@ static _Atomic uint64_t g_park_min = UINT64_MAX, g_cpu_want; static _Atomic int 
 static int g_kick;   // (under g_mu) an event word written on the CPU
 static uint64_t qs_done_cb(void *c) { (void)c; return vka_done(); }
 static uint64_t qs_now_cb(void *c) { (void)c; return vka_pso_active_ns(); }
+static int qs_peek_cb(void *c, const volatile uint32_t *w, uint32_t *v) { (void)c; return !plat_mem_read((uint64_t)(uintptr_t)w, v, sizeof *v); }
 static void qs_timeout_cb(void *c, const qs_sub *s) {
     (void)c; static _Atomic uint64_t n; uint64_t k = atomic_fetch_add(&n, 1) + 1;
     if (k > 8 && (k & (k - 1))) return;
@@ -227,7 +229,7 @@ static int qs_on(void) {
     if (g_qs_on < 0) {
         const char *e = getenv("DM_VK_EVENT_WAIT"); g_qs_on = e ? atoi(e) != 0 : DM_GAME_EVENT_WAIT; int by_prof = !e;
         e = getenv("DM_VK_EVENT_PARK_MS"); double ms = e ? atof(e) : 200; if (!(ms >= 0)) ms = 200;
-        g_qs.run = qs_run_cb; g_qs.done = qs_done_cb; g_qs.now = qs_now_cb; g_qs.timeout = qs_timeout_cb; g_qs.free_blk = nvn_rec_blk_free; g_qs.park_ns = (uint64_t)(ms * 1e6);
+        g_qs.run = qs_run_cb; g_qs.done = qs_done_cb; g_qs.now = qs_now_cb; g_qs.timeout = qs_timeout_cb; g_qs.peek = qs_peek_cb; g_qs.free_blk = nvn_rec_blk_free; g_qs.park_ns = (uint64_t)(ms * 1e6);
         e = getenv("DM_VK_EVENT_LOG"); g_evlog = e ? atoi(e) : 0; if (g_evlog > 0 || vka_qtrace_on()) g_qs.note = qs_note_cb;
         e = getenv("DM_VK_EVENT_GATE"); g_gate_on = !e || atoi(e); if (g_gate_on) g_qs.gate = qs_gate_cb;
         VLOG("GPU waits across NVN queues: %s%s", g_qs_on ? "a wait parks its queue until its producer is replayed (DM_VK_EVENT_WAIT=0: every wait passes)" : by_prof ? "every wait passes (profile event_wait off; DM_VK_EVENT_WAIT=1 honours them)" : "every wait passes (DM_VK_EVENT_WAIT=0)",
@@ -267,7 +269,7 @@ void vka_worker_cpu_wait_end(int was) {
     if (atomic_fetch_sub(&g_cpu_nwait, 1) == 1) atomic_store(&g_cpu_want, 0);   // (the last waiter: what it waited for is no longer waited for)
 }
 static void qs_step(int have) {   // the parked queues whose waits hold now; with nothing to replay, a CPU wait's release once stuck
-    if (!qs_parked(&g_qs)) { g_stuck_t = 0; return; }
+    if (!qs_parked(&g_qs)) { qs_gp_look(&g_qs); g_stuck_t = 0; return; }
     int moved = qs_poll(&g_qs);
     uint64_t want = vka_worker_cpu_blocked();
     if (moved || have || !qs_parked(&g_qs) || !want || want < qs_park_min(&g_qs)) g_stuck_t = 0;
@@ -309,8 +311,8 @@ static void *worker_main(void *arg) {
         for (;;) {
             if (g_qout != g_qin) { j = g_q[g_qout % NJOB]; have = 1; break; }
             int parked = qon && qs_parked(&g_qs);
+            if (g_kick && (parked || (qon && qs_gp_open(&g_qs)))) break;   // (nothing parked: the CPU's signal may be to a word a present's release is watched for)
             if (!parked) { pthread_cond_wait(&g_cv, &g_mu); continue; }
-            if (g_kick) break;
             // Parked with nothing to replay: a word may change through a plain store to mapped pool memory, and the park time runs: looked at every millisecond
             struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_nsec += 1000000; if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; }
             pthread_cond_timedwait(&g_cv, &g_mu, &dl);
