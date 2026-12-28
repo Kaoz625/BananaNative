@@ -447,6 +447,8 @@ def header_one(g):
     if lan not in ('on', 'off'): sys.exit(f'{g.id}: low_ram_addr_noplace must be on or off: {lan}')
     xgs = g.get('xfb_gs', 'off')   # transform feedback captured from a geometry shader, with NVN2 control-section layouts (vka_tf.c; DM_VK_XFB_GS overrides): on / off
     if xgs not in ('on', 'off'): sys.exit(f'{g.id}: xfb_gs must be on or off: {xgs}')
+    twb = g.get('tiled_wb', 'off')   # Android: rendered mips of tracked block-linear textures written back into their storage (vka_tex.c tiled_wb_mode; DM_VK_TILED_WB overrides): on / off
+    if twb not in ('on', 'off'): sys.exit(f'{g.id}: tiled_wb must be on or off: {twb}')
     vcr = g.get('vconv_range', 'off')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_draw_range): on / off
     if vcr not in ('on', 'off'): sys.exit(f'{g.id}: vconv_range must be on or off: {vcr}')
     mml = g.get('mem_map_limit', 'on')   # MapPhysicalMemory refused beyond the application pool, as on Horizon (hle_svc.c): on / off
@@ -868,6 +870,7 @@ def header_one(g):
          f'#define DM_GAME_DRAW_BARRIERS_GAME {int(dbr == "game")}',
          f'#define DM_GAME_VCONV_RANGE {int(vcr == "on")}',
          *([f'#define DM_GAME_XFB_GS {int(xgs == "on")}'] if g.get('xfb_gs', '') else []),   # without the key no line (vka_tf.c: off)
+         *([f'#define DM_GAME_TILED_WB {int(twb == "on")}'] if g.get('tiled_wb', '') else []),   # without the key no line (vka_tex.c: off)
          f'#define DM_GAME_AV1_DAV1D {int(av1 == "dav1d")}',
          f'#define DM_GAME_PLACE_COALESCE_PCT {int(pcp) if pcp else -1}',
          *([f'#define DM_GAME_PLACE_PART_MB {int(ppm)}'] if g.get('place_part_mb', '') else []),   # without the key no line (vka_mem.c: 0, not set)

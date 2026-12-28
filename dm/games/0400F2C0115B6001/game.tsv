@@ -34,6 +34,9 @@ zip_store	.bwav:.png:.webm:.zs:.metallib
 # Not tested without them on this program.
 tex_flush_upload	on
 tex_dirty_upload	on
+# The terrain tiles' normal maps (260x260 RG8, 9 levels) are drawn by the GPU and then moved by the game's defragmentation with memcpy: without the write-back the moved tiles hold
+# zeros and the ground loses its sunlight and grass within half a minute of loading (README "Ground")
+tiled_wb	on
 # The Android prologue issues SetRenderEnableConditional, as the Switch version does.
 render_cond	on
 
