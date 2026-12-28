@@ -347,6 +347,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [The Room 4: Old Sins](0100016028148000/README.md) | `0100016028148000` | 1.00 (provisional) | 20.5.27 | Unity 6000.3.5f2 IL2CPP, FMOD | NVN |
 | [The Room Three](010048B026AE8000/README.md) | `010048B026AE8000` | 1.00 (provisional) | 20.5.27 | Unity 6000.3.5f2 IL2CPP, FMOD | NVN |
 | [The Witcher 3: Wild Hunt — Complete Edition](01003D100E9C6000/README.md) | `01003D100E9C6000` | 4.04b | 15.3.0 | REDengine 3 (Saber Interactive port), Havok, Wwise | NVN |
+| [The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition](040012F028BC2000/README.md) | `040012F028BC2000` | 5.01 (Mac) | 22.2.0 | CD PROJEKT RED's REDengine 3, Wwise | NVN2 |
 | [THEATRHYTHM FINAL BAR LINE](010081B01777C000/README.md) | `010081B01777C000` | 1.0.5 (provisional) | 13.3.5 | Unity 2021.2.19f1 IL2CPP, FMOD, NintendoSDK_movie | NVN |
 | [Tomb Raider IV-VI Remastered](0100BC101C896000/README.md) | `0100BC101C896000` | 1.0.4 (provisional) | 20.5.15 | Custom engine | OpenGL |
 | [Tomodachi Life: Living the Dream](010051F0207B2000/README.md) | `010051F0207B2000` | 1.0.4 | 20 | Nintendo | NVN |
