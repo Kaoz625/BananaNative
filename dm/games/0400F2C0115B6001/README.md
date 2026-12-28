@@ -46,7 +46,7 @@ Qualcomm's driver 512.676 (`0x802a4035`, AYN Thor, 2026-12-28) showed the faults
 | --- | --- | --- |
 | Clouds missing in most frames, back in single ones | the driver hides a pass after an EQUAL test on a depth image a shader wrote (the material classes, 1152x648 D16) | [equality test](../../../docs/reference/rendering.md#an-equality-test-on-a-depth-image-a-shader-wrote-hides-the-next-pass-android) |
 | Distant trees flicker; sunlit patches flash in shaded rooms | alpha-tested draws lose coverage in the depth prepass (RGBA8 target) and in the shadow map (no colour target) | [masked depth prepasses](../../../docs/reference/rendering.md#masked-depth-prepasses-on-older-qualcomm-drivers-android) |
-| A grid over the ground, purple patches inside the building | the half-size D32F depth copy gets wrong depths | [depth-only masks](../../../docs/reference/rendering.md#depth-only-material-masks-read-back-as-zero-on-adreno) |
+| A grid over the ground, purple patches inside the building; short dashes flickering over the prologue's first cave (reported 2026-12-11) | depth-only passes get wrong depths: the half-size D32F copy, a D16 one in the prologue | [depth-only masks](../../../docs/reference/rendering.md#depth-only-material-masks-read-back-as-zero-on-adreno) |
 | Decals missing | the driver refuses the pipeline of a pixel shader rewritten for one-lane subgroups | [one-lane derivatives](../../../docs/reference/shaders.md#a-pixel-shaders-derivatives-in-one-lane-subgroups-android) |
 | The scenery black for one frame, once in minutes (any driver) | the light's draws were skipped while their pipeline was made in the background | [skipped light](../../../docs/reference/rendering.md#the-scenes-light-skipped-for-a-background-pipeline-one-black-frame-android) |
 
@@ -77,4 +77,3 @@ That the networks are what takes the GPU time is read from the code and the fram
 ## Open
 
 - The movies' colours against the console's.
-- The prologue on the Qualcomm driver showed a grid of rectangular artifacts with the on-demand shader layer. It was not reproduced on the AYN Thor's 512.676 driver (2026-12-28: the start of the descent and its first scene, under the castle, Room of Awakening), and the first two show none with the driver workarounds switched off either, so those are not known to be its fix.
