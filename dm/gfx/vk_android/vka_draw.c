@@ -3361,7 +3361,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     for (uint32_t i = 0; i < R.ncolor; i++) if (k.cfmt[i] && k.att[i].mask) { nc_w++; if (!k.att[i].en) opq_w = 1; }
     int ds_w = !d->rast_discard && (((R.df != VK_FORMAT_UNDEFINED) && d->ds.dt && d->ds.dw) || ((R.sf != VK_FORMAT_UNDEFINED) && d->ds.st && (d->st_wmask[0] || d->st_wmask[1])));
     int ztest = R.df != VK_FORMAT_UNDEFINED && d->ds.dt && d->ds.df >= NVN_DEPTH_FUNC_NEVER && d->ds.df < NVN_DEPTH_FUNC_ALWAYS;   // (a test that always passes limits nothing)
-    int wait_why = vkpg_draw_waits(draw_writes(sh, d), d->rast_discard != 0 || d->tf_on != 0, ds_w, opq_w, ztest, nc_w, R.full_w, R.full_h);
+    int wait_why = vkpg_draw_waits(draw_writes(sh, d), d->rast_discard != 0 || d->tf_on != 0, ds_w, opq_w, ztest, ztest && d->ds.df == NVN_DEPTH_FUNC_EQUAL, nc_w, R.full_w, R.full_h);
     // Older Qualcomm drivers intermittently lose alpha-tested coverage when all
     // colour writes are masked in a depth prepass. Keep one colour output alive
     // without changing the target: alpha on RGB11F, which stores none, or a
@@ -3377,6 +3377,10 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
                                           (uint8_t)(fs->fcomp[0] & -fs->fcomp[0])};
     }
     VkPipeline p = vka_gfx_pipeline_wait(sh, &lay, &k, wait_why);
+    if (!p && vka_pso_wait) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 64)
+        VLOG("draw skipped while its pipeline is made (vertex %016llx fragment %016llx): %ux%u, %u colour target%s written, %s, depth test %d, frame %llu (the first 64 are logged)",
+             (unsigned long long)(sh[0] ? sh[0]->key : 0), (unsigned long long)(fs ? fs->key : 0), R.full_w, R.full_h, nc_w, nc_w == 1 ? "" : "s", opq_w ? "opaque" : "blended", d->ds.dt ? (int)d->ds.df : 0,
+             (unsigned long long)vka_exec_frame()); }
     if (!p) { g_skipped++; if (vks_pipeline_counts(vka_pso_wait)) g_skip_dev[VKS_PIPELINE]++; return; }   // the driver refused it (logged when it was made); one still being made in the background is not the driver's (vka_skipwarn.h)
     // DM_VK_INSTANCE: a direct indexed draw of one instance with only vertex and pixel shaders, their base modules and no retyped inputs may join the open run (its
     // instanced pipeline stays bound) or start one (decided at the sets, below)
