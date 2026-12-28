@@ -512,9 +512,17 @@ def header_one(g):
     # fps_decouple skip: a game that counts frames skips the submit and present of frames behind real time through its own draw flag, at gates its patches.py OBS rows place (the
     # rewriter takes them only with this key; Mario Tennis Fever, android/mtf_speed.c); the launcher shows Full game speed at low frame rates and keeps the game's own interval
     dec = g.values('fps_decouple') if g.get('fps_decouple', '') else []
+    phx = None
     for r in dec:
+        if r and r[0] == 'phx':
+            if (len(r) != 4 or r[1] not in {b.get('main') for b in g.builds().values()}
+                    or not all(re.fullmatch(r'0x[0-9a-f]{1,8}', v) for v in r[2:])
+                    or not int(r[2], 16) or int(r[2], 16) % 8):
+                sys.exit(f'{g.id}: fps_decouple phx takes a registered main build ID, aligned offset and code fingerprint: {r}')
+            phx = r
+            continue
         if r not in (['sead'], ['step'], ['skip']): sys.exit(f"{g.id}: fps_decouple takes step (floating-point update), sead (the rewriter finds the controller; a build's own place is an OBS row of the profile's patches.py) or skip (the game's own draw flag, at OBS rows of its patches.py): {r}")
-    if len(dec) > 1: sys.exit(f"{g.id}: one fps_decouple row (sead, step or skip): {dec}")
+    if len(dec) > 1: sys.exit(f"{g.id}: one fps_decouple row (sead, step, phx or skip): {dec}")
     # fps_steps: the game's framework runs a whole number of fixed steps each frame and presents at that many vsyncs; the frame rate cap holds 60, 30 or 20 through it (hle_fpslock.c
     # steps_tick). One row per main build: <main build ID> <global offset> <member offsets to the framework, comma-separated, or -> <mode field> <step count field>: the framework is at
     # [main + global], then [that + each member]
@@ -854,6 +862,9 @@ def header_one(g):
          *([f'#define DM_GAME_DLSS_INPUT_LOWER_DIV {dlo}', f'#define DM_GAME_DLSS_INPUT_UPPER_DIV {dhi}'] if dlr else []),   # without the key no lines (hle_nvn.c: 0 0, the optimal size alone)
          *twb_rows(g),   # the block-linear write-back target (vka_tex.c), Android; without the row no lines (nothing matched)
          f'#define DM_GAME_TEX_FLUSH_UPLOAD {int(tfu == "on")}',
+         f'#define DM_GAME_PHX_BUILD {q(phx[1] if phx else "")}',
+         f'#define DM_GAME_PHX_PC {phx[2] if phx else 0}',
+         f'#define DM_GAME_PHX_HASH {phx[3] if phx else 0}',
          f'#define DM_GAME_TEX_COPY_STAGING_BUILD {q(tcm[1] if tcm else "")}',
          f'#define DM_GAME_TEX_COPY_STAGING_PC {tcm[2] if tcm else 0}',
          f'#define DM_GAME_SHADER_KEY_SKIP_OFF {sko:#x}', f'#define DM_GAME_SHADER_KEY_SKIP_LEN {skl:#x}',

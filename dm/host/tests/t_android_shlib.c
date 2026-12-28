@@ -577,6 +577,12 @@ static void test_gml(void) {
     CHECK(vka_gml_bytes(0) == DMSH_GMEM_MAP_ENTRIES / 8 && vka_gml_bytes(VKA_ABI_LOG_PAGES) == 4100 && VKA_GML_MAX_BYTES == 4100, "log sizes %u %u %d",
           vka_gml_bytes(0), vka_gml_bytes(VKA_ABI_LOG_PAGES), (int)VKA_GML_MAX_BYTES);
     static uint32_t w[VKA_GML_MAX_BYTES / 4]; gml_seen s;
+    CHECK(vka_gml_share(0, 0, 0) && !vka_gml_share(7, 0, 0), "only accumulate writes before the submission fence");
+    CHECK(!vka_gml_share(0, VKA_ABI_LOG_PAGES, VKA_ABI_LOG_PAGES) && !vka_gml_share(0, 0, VKA_ABI_LOG_PAGES),
+          "keep page sets per draw and never mix formats");
+    memset(w, 0, sizeof w); memset(&s, 0, sizeof s);
+    for (int i = 1; i <= 1024; i++) gml_store_bitmap(w, i);
+    CHECK(!vka_gml_walk(w, 0, seen_entry, seen_page, &s) && s.ne == 1024, "writes after the 256th dispatch survive");
     // The bitmap: every entry bit but entry 0's, high entries too (past the old table's 4096), in order
     memset(w, 0, sizeof w); memset(&s, 0, sizeof s);
     int want[] = {1, 31, 32, 159, 4095, 4096, DMSH_GMEM_MAP_ENTRIES - 1};

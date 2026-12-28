@@ -2260,6 +2260,27 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **How to find one:** `DM_VK_RT_LOG=<w>x<h>` at the moment the picture appears, once with `DM_VK_PSO_ASYNC=0` and once with `2`: the shader pair that only the first run draws, in a single frame, is the lost layer.
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) (1.9.0).
 
+### Large compute pipelines exhausted memory below the cache limit
+
+- **Symptom:** Android reports a low-memory kill when a new scene starts even with preparation disabled.
+- **Cause:** A few dozen compute handles with large driver allocations can consume several GiB before the count-based trim runs. Graphics retirement alone cannot reclaim those allocations.
+- **Fix:** On older Qualcomm drivers, use the change in KGSL process allocation during pipeline creation as a hint. Under memory pressure retire idle compute handles with growth of at least 8 MiB, deferring destruction until the submission fence. Keep the last eight frames above the compile reserve and two below it. Concurrent allocations can skew the estimate. An explicit compute cache limit retains the count policy.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
+### Large prewarm lists starved synchronous compute
+
+- **Symptom:** A memory-limited preparation run could finish thousands of pipelines without preparing a single recorded dispatch. Additional graphics history displaced compute records at the launch limit.
+- **Cause:** Graphics preceded compute in the queue. Only imported manifest dispatches could run early. The launch budget was half the default retained history.
+- **Fix:** Admit one eligible synchronous dispatch per eight graphics claims, keeping the heavy compiler lanes and explicit cutoff. Auto can process up to 16,384 exact records. Beyond 8,192 completed records workers check for at least 4 GiB available before continuing. Manifest imports, speculative graphics and older Qualcomm drivers keep their previous budgets. On a repeat with a matching driver cache and local history, Strong RAM saver limits automatic work to the graphics and compute handles it can retain. Ranking runs first. The remaining records stay available for future launches.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
+### Pipeline preparation left too little memory for the first scene
+
+- **Symptom:** Android kills the game for low memory immediately after the preparation screen finishes.
+- **Cause:** The normal prewarm gate allows one compiler to proceed below its reserve. When startup is held, the game has yet to allocate the first scene. A warm cache also triggered a full extraction at the first pipeline because its save clock started at zero.
+- **Fix:** Strong RAM saver ends speculative work during the startup hold when available memory drops below the repeat-start reserve (4 GiB by default, configurable with `DM_VK_PREWARM_MEM_MB`). The history and remaining recipes are still available on later launches. A valid cache starts the normal save interval when loaded.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
 ### Early prewarm built incomplete pipeline layouts (Android)
 
 - **Symptom:** Warm starts still compiled hundreds of pipelines on Turnip. The shader library stamp matched, and a slow graphics build could even report a pipeline cache hit.
@@ -2628,3 +2649,17 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** A tiler stores each attachment independently and an unmodified tile can overwrite a written one.
 - **Fix:** Keep the single writer at its shader location, route pending clears in order and reopen the pass if a later draw writes an omitted slot.
 - **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) upstream.
+
+### Raw global memory write logs exhausted in one submission
+
+- **Symptom:** The Vulkan log reports more than 256 raw global memory write logs in flight. Subsequent GPU writes can leave textures stale.
+- **Cause:** Each draw and dispatch reserved a separate bitmap until its submission fence completed. A single busy submission could use every slot.
+- **Fix:** Share a bitmap within an unfenced submission. Shader stores atomically OR bits into it and the host needs the union of touched pools at completion. Allocate slots on demand and keep the older bounded page hashes separate per draw.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
+### Pipeline preparation estimate stays low during cold compiles
+
+- **Symptom:** The launcher predicts seconds remaining for minutes of compilation.
+- **Cause:** The estimate included fast graphics cache hits long after workers had moved to cold compute pipelines.
+- **Fix:** Estimate throughput from the most recent 10 to 20 seconds of progress after the initial sample. Report an unknown estimate when the window has no completions.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).

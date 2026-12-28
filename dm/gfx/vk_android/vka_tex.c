@@ -1095,20 +1095,34 @@ void vka_tex_gw_copy(uint64_t src, uint64_t dst, uint64_t n) { gw_add(GW_COPY, d
 void vka_tex_gw_fill(uint64_t dst, uint64_t n, uint32_t value) { gw_add(GW_FILL, dst, n, 0, value, NULL); }
 void vka_tex_gw_update(uint64_t dst, uint64_t n, const void *data) { gw_add(GW_UPDATE, dst, n, 0, 0, data); }
 void vka_tex_gw_opaque(uint64_t dst, uint64_t n) { gw_add(GW_OPAQUE, dst, n, 0, 0, NULL); }
-// Stores through raw global memory (an address the shader loaded: dmsh_abi.h DMSH_GMEM_LOG_*) land where only the GPU knows: each draw or dispatch with such stores gets a write
+// Stores through raw global memory (an address the shader loaded: dmsh_abi.h DMSH_GMEM_LOG_*) land where only the GPU knows: each submission with such stores gets a write
 // log of its own, read once its submission is done; its pools (or, in an older ABI's page-hash log, its pages) become writes of unknown bytes, done (the images over them are
 // uploaded again). The log's format is the playing library's (vka_gml.h, vka_shader_lib_differs): each buffer holds either, each log is bound at its format's size
 enum { GML_N = 256 };
-static struct { vka_span s; uint64_t fence; int used; unsigned differs; } g_gml[GML_N]; static int g_gml_init; static uint64_t g_gml_pages, g_gml_full, g_gml_none;
+static struct { vka_span s; uint64_t fence; int used; unsigned differs; } g_gml[GML_N]; static int g_gml_count; static uint64_t g_gml_pages, g_gml_full, g_gml_none;
 int vka_tex_gml_take(VkDescriptorBufferInfo *bi) {   // 0 = no log free (the caller binds an unread one)
     unsigned differs = vka_shader_lib_differs(); uint32_t n = vka_gml_bytes(differs);
     pthread_mutex_lock(&g_tmu);
-    if (!g_gml_init) { g_gml_init = 1; for (int i = 0; i < GML_N; i++) if (!vka_static(VKA_GML_MAX_BYTES, V.sb_align, &g_gml[i].s)) break; }
-    for (int i = 0; i < GML_N; i++) if (!g_gml[i].used && g_gml[i].s.ptr) {
-        g_gml[i].used = 1; g_gml[i].fence = 0; g_gml[i].differs = differs; memset(g_gml[i].s.ptr, 0, n);
-        *bi = (VkDescriptorBufferInfo){g_gml[i].s.buf, g_gml[i].s.off, n}; pthread_mutex_unlock(&g_tmu); return 1; }
+    // GlobalToStorage atomically ORs a bit per pool, and gml_poll only needs the union at the fence. Reuse the open
+    // submission's bitmap. The old page hash can fill up, so each of those draws still gets a separate log.
+    int slot = -1;
+    for (int i = 0; i < g_gml_count; i++) {
+        if (!g_gml[i].used) { if (slot < 0) slot = i; continue; }
+        if (vka_gml_share(g_gml[i].fence, g_gml[i].differs, differs)) {
+            *bi = (VkDescriptorBufferInfo){g_gml[i].s.buf, g_gml[i].s.off, n};
+            pthread_mutex_unlock(&g_tmu); return 1;
+        }
+    }
+    if (slot < 0 && g_gml_count < GML_N && vka_static(VKA_GML_MAX_BYTES, V.sb_align, &g_gml[g_gml_count].s))
+        slot = g_gml_count++;
+    if (slot >= 0) {
+        g_gml[slot].used = 1; g_gml[slot].fence = 0; g_gml[slot].differs = differs;
+        memset(g_gml[slot].s.ptr, 0, n);
+        *bi = (VkDescriptorBufferInfo){g_gml[slot].s.buf, g_gml[slot].s.off, n};
+        pthread_mutex_unlock(&g_tmu); return 1;
+    }
     g_gml_none++; pthread_mutex_unlock(&g_tmu);
-    VRED_ONCE("more than %d raw global memory write logs in flight: stores of later draws are not followed into textures", GML_N);
+    VRED_ONCE("no raw global memory write log available (%d allocated): stores of later draws are not followed into textures", g_gml_count);
     return 0;
 }
 static int img_by_mem(const void *a, const void *b) { uintptr_t x = (uintptr_t)(*(vka_img *const *)a)->mem, y = (uintptr_t)(*(vka_img *const *)b)->mem; return x < y ? -1 : x > y; }
@@ -1128,7 +1142,7 @@ static void gml_page(void *arg, uint64_t a) {   // the page-hash set of an older
 static void gml_poll(void) {   // caller holds g_tmu
     uint64_t done = vka_done();
     static gml_ctx c; c.nchunks = -1;   // (the chunks are read once a poll, at the first entry: gmem_map's numbering of this moment)
-    for (int i = 0; i < GML_N; i++) {
+    for (int i = 0; i < g_gml_count; i++) {
         if (!g_gml[i].used || !g_gml[i].fence || g_gml[i].fence > done) continue;
         c.fence = g_gml[i].fence;
         int full = vka_gml_walk((const uint32_t *)g_gml[i].s.ptr, g_gml[i].differs, gml_entry, gml_page, &c); g_gml_full += full;
@@ -1231,7 +1245,7 @@ static void watch_scan(VkCommandBuffer cb) {   // caller holds g_tmu and nvn_poo
 void vka_tex_gw_commit(uint64_t fence) {   // the writes recorded since the last commit belong to this submission
     pthread_mutex_lock(&g_tmu);
     for (int i = g_ngw - 1; i >= 0 && !g_gw[i].fence; i--) g_gw[i].fence = fence;
-    for (int i = 0; i < GML_N; i++) if (g_gml[i].used && !g_gml[i].fence) g_gml[i].fence = fence;
+    for (int i = 0; i < g_gml_count; i++) if (g_gml[i].used && !g_gml[i].fence) g_gml[i].fence = fence;
     pthread_mutex_unlock(&g_tmu);
 }
 // The storage [mem, mem + n) as the GPU sees it after the writes recorded so far: NULL = memory as it is (no pending write over it), else a malloc'd copy with the pending writes

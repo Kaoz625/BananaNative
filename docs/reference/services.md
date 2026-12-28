@@ -336,11 +336,18 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `plat_android.c` reports `EOPNOTSUPP` from `getxattr` / `removexattr` as `ENODATA` (`PLAT_ENOATTR`): on a filesystem with no attributes, none is present, as `plat.h` promises. Setting one still fails; FUSE `/sdcard` is case-insensitive, so two guest names differing only in case (a `.dm-case-N` alias, which needs the attribute) still cannot be created there (open; no game has needed it).
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on Android, a new game in the play app (its save had only `config.sav`); the test seed already had the slot folder `0`.
 
+### Save transaction rejected before WriteFile
+
+- **Symptom:** A save file is created empty and stays empty after commit. Reloading can produce a read error and a loading screen that never finishes.
+- **Cause:** Without control metadata the host advertised a 16 MiB save journal. A game can compare the total dirty ranges against the journal minus metadata and reject the transaction before calling `WriteFile`. Free space on the host does not enter that check.
+- **Fix:** `hle_fs.c` reports a 64 MiB fallback journal for 256 MiB of data, leaving room for large transactions and keeping the journal smaller than the data area. The account maximum uses the same fallback. Declared sizes and the rules for save extensions still apply. The host does not allocate a journal of this size.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#save-prompt-and-black-loading-screen).
+
 ### Save data size queries
 
 - **Symptom:** SIGSEGV at address 0 in `nn::fs::GetSaveDataSizeMax`, about 13 minutes into a new game.
 - **Cause:** Unreal's save system asks before its first save; the SDK's version reads the fsp-srv object the host never made.
-- **Fix:** it reports 256 MB of data and journal, as `GetSaveDataSize` does (`hle_fs.c`). `fs::GetCacheStorageSize` and `fs::GetFreeSpaceSize` give the same answers. Also hooked: `fs::GetSaveDataSize` / `ExtendSaveData` and the one-argument `fs::MountCacheStorage`.
+- **Fix:** the host implements the maximum and current size queries in `hle_fs.c` and reads the declared sizes when available. `fs::GetCacheStorageSize` and `fs::GetFreeSpaceSize` are separate queries. Also hooked: `fs::GetSaveDataSize` / `ExtendSaveData` and the one-argument `fs::MountCacheStorage`.
 - **Found on:** [Octopath Traveler 0](../../dm/games/01005270232F2000/README.md) (`GetSaveDataSizeMax`, `GetCacheStorageSize`, `GetFreeSpaceSize`, found by the import list); [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md) (SDK 11: `GetSaveDataSize`, `ExtendSaveData`, `MountCacheStorage`).
 
 ### Release save mount names and resolve caller application ID
@@ -743,6 +750,13 @@ The controller must therefore come already turned for the sideways grip, buttons
 - **Cause:** the mode change moves player 1's controller between the No1 and the Handheld npad (`dm_hid_opmode_changed`), the game sees its controller go and calls `nn::hid::ShowControllerSupport` for one player. Since [The controller applet as a join screen](#the-controller-applet-as-a-join-screen) every call opens the screen, also when one player is wanted and one controller is there.
 - **Fix:** `hle_hid.c` `ctrl_support` answers at once, without the front end, in two cases: one player wanted and no device besides player 1's holds a player (the answer is player 1); and the first applet within 5 s of an operation mode change when the connected players are at least the minimum (the players as they are, capped at the maximum). A second connected controller outside that window, or a game that asks for more players than are connected, opens the join screen as before. From Peanuts Native (igawa6/peanuts-native e368e74c2ed2); `t_hid` cannot tell it apart (it has no front end, and the applet answers at once there anyway), and it has not been run on a device here.
 - **Found on:** [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) on an AYN Thor (Peanuts Native).
+
+### The stall watchdog exits while Vulkan prepares the first frame
+
+- **Symptom:** With `DM_WATCH_STALL=25`, the test exits at tick 0, stage `present frame`, while the launcher counts completed pipelines and the dump shows active `vk-prewarm` threads.
+- **Cause:** Replay waits in `prep_wait` before the first pipeline. Even when workers finish records continuously, the game cannot present another frame until preparation ends.
+- **Fix:** During that wait, `prep_completed` updates the watchdog timestamp for each finished record or shader pair. It leaves the game tick and stage alone. A compiler that stops completing work can still time out. Skip ends this accounting even if background work continues. The watchdog is opt-in for tests.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game) on the AYN Thor with Turnip R3.
 
 ### A test's stall watchdog ends the run at the join screen
 
