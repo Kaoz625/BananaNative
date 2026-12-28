@@ -1031,14 +1031,21 @@ static int interval_limit(int lim) {
     if (dm_movie_hz()) return 60 / itv;
     return sead_rate_on() || (lim && lim < 60 / itv) ? lim : 60 / itv;
 }
+// The limiter's schedule for a present at now: returns the deadline of the one after it, and in *until when this one may go (now: no wait)
+static uint64_t fps_limit_next(uint64_t next, uint64_t now, uint64_t period, uint64_t *until) {
+    if (next > now + period) next = 0;   // set by a lower limit, raised since: it is too far ahead to wait for, and frames shorter than the new period would never reach it
+    if (next > now && next - now <= period) now = next;
+    *until = now;
+    return (next > now || (next && now - next < period / 2) ? next : now) + period;   // keep the phase through small lateness, restart after a long frame
+}
 static void fps_limit_wait(void) {
     if (!PLAT_ANDROID) return;   // only the Android launcher sets a frame limit
     int lim = interval_limit(limit_raw());
     static uint64_t next;
     if (!lim || dm_fps_limit_step()) { next = 0; return; }   // none, or the frame step holds it (dm_fps_limit_step)
-    uint64_t now = plat_abs_time(), period = 1000000000ull / (uint64_t)lim;   // the platform's monotonic clock and sleep (plat.h): clock_nanosleep is Linux only
-    if (next > now && next - now <= period) { plat_wait_until(next); now = next; }
-    next = (next > now || (next && now - next < period / 2) ? next : now) + period;   // keep the phase through small lateness, restart after a long frame
+    uint64_t now = plat_abs_time(), until;   // the platform's monotonic clock and sleep (plat.h): clock_nanosleep is Linux only
+    next = fps_limit_next(next, now, 1000000000ull / (uint64_t)lim, &until);
+    if (until > now) plat_wait_until(until);
 }
 
 // A step count row (STEPS_I32, a profile's fps_steps): the cap, and the frame limit's whole-vsync rate if lower (dm_fps_limit_step), as the framework's steps a frame. n steps of
