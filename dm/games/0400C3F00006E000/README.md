@@ -528,6 +528,7 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 - [SDK 21's `nn::codec` entry points](../../../docs/reference/movies.md#sdk-21s-nncodec-entry-points): `nn::diag` abort at `sdk+0x32f998` at a teleport on the map (phone, user session; resolved).
 - [Registered decoder buffers signalled before a picture was decoded](../../../docs/reference/movies.md#registered-decoder-buffers-signalled-before-a-picture-was-decoded): an `nn::codec` 3604 abort after a race in 1.0.0 on the Mac (upstream nxnative); the movie player in 1.8.0 registers its buffers the same way. Not seen on Android.
 - [GameChat at boot](../../../docs/reference/services.md#gamechat-at-boot): GameChat's room events, sharing key, room info and camera storage at boot.
+- [Controller stops working after the title screen in handheld mode](../../../docs/reference/services.md#controller-stops-working-after-the-title-screen-in-handheld-mode)
 - [The Joy-Con mouse pointer](../../../docs/reference/services.md#the-joy-con-mouse-pointer): hid abort 0xe15 at boot.
 - [The camera library's context and the graphics system check](../../../docs/reference/services.md#the-camera-librarys-context-and-the-graphics-system-check): `nn::camera::Initialize` at boot.
 - [NVN2 shaders bound at run time from agl's BAHS containers](../../../docs/reference/shaders.md#nvn2-shaders-bound-at-run-time-from-agls-bahs-containers): switch2mac's run-time shader table, checked against 1.8.0's files.
