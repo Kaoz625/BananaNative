@@ -33,6 +33,8 @@
 //   watch ends at the next present; one that saw no write sets the count back. So does a replayed signal that makes the wait hold: its producer is GPU work, and a gate
 //   would hold back the one queue that producer is behind. It counts for that wait only, its word, mode and value: the CPU may write one value to a word and the GPU
 //   another. A word that cannot be read loses all that was learned of it: its address may be another allocation's by the next time.
+//   While a signal is queued that does not make the wait hold (a reset by the GPU), memory still holds what was there before it, which may be the last frame's value: a gate
+//   made then does not look at memory until that signal has landed (qs_gate_after), and where nothing would tell it so before the gate itself opens, the wait parks.
 // Pure C (no Vulkan): the unit test dm/host/tests/t_android_qsched.c runs the scheduler with a stand-in replay.
 #pragma once
 #include <stdint.h>
@@ -91,8 +93,9 @@ typedef struct qs {
     uint64_t (*now)(void *ctx);               // ns
     void (*timeout)(void *ctx, const qs_sub *s);   // a park ran past park_ns: logged, then released
     void (*note)(void *ctx, int what, const qs_sub *s);   // optional (DM_VK_EVENT_LOG): 0 parked, 1 released by its wait, 2 gated
-    // optional: a wait of s on a CPU event that does not hold: 1 when the GPU waits for it instead (the replay goes on), 0 to park
-    int (*gate)(void *ctx, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value);
+    // optional: a wait of s on a CPU event that does not hold: 1 when the GPU waits for it instead (the replay goes on), 0 to park. The gate may open only once
+    // qs_gate_holds: after is the fence of a signal still queued for the word (0: none). NULL: no gates, and presents teach nothing (no watches, no reads of memory)
+    int (*gate)(void *ctx, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value, uint64_t after);
     // optional: a watched word's value, 0 when it cannot be read. Its submission is no longer held here, so the game may have given the memory back (NULL = read as it is)
     int (*peek)(void *ctx, const volatile uint32_t *w, uint32_t *v);
     void (*free_blk)(void *blk);   // optional: release s->blk (NULL = free)
@@ -200,6 +203,7 @@ static inline int qs_gp_open(const qs *sc) { for (int i = 0; i < QS_NGW; i++) if
 // The watched waits: one that holds in memory now was made to by the CPU (a replayed signal that makes it hold ends the watch, qs_event_replayed). While a signal that
 // does not is queued (a reset), memory may still hold what was there before it: looked at once it has landed
 static inline void qs_gp_look(qs *sc) {
+    if (!sc->gate) return;
     for (int i = 0; i < QS_NGW; i++) {
         qs_gp *g = &sc->gp[i]; uint32_t v;
         if (!g->watch || qs_ev_inflight(sc, g->word)) continue;
@@ -211,6 +215,7 @@ static inline void qs_gp_look(qs *sc) {
 // A present: the last one's watches end, and one starts on each event wait this one is about to release. A full table gives up the wait released longest ago of those not
 // learned (an event whose value grows makes a new one every frame), never a learned one: with nothing else in it, the new wait goes on parking
 static inline void qs_gp_present(qs *sc) {
+    if (!sc->gate) return;
     qs_gp_look(sc); sc->npres++;
     for (int i = 0; i < QS_NGW; i++) if (sc->gp[i].watch) sc->gp[i].watch = sc->gp[i].n = 0;
     for (int i = 0; i < sc->nq; i++) {
@@ -227,6 +232,18 @@ static inline void qs_gp_present(qs *sc) {
     }
 }
 static inline int qs_gp_cpu(qs *sc, const volatile uint32_t *w, uint32_t mode, uint32_t value) { const qs_gp *g = qs_gp_find(sc, w, mode, value); return g && g->n >= QS_GATE_LEARN; }
+// When a gate's word may be believed. The wait did not hold in the replay's view; when that view is a signal still queued (a reset), memory holds what was there before
+// it: the last frame's value, for which the gate would open before the CPU's signal of this frame. So the gate looks at memory only once that signal's fence is done.
+// 0: no such fence to wait for, the wait parks: its completion has no signal in the queue yet (a lower fence is parked, or it is the waiting submission's own), and the
+// one that would cover it goes to the queue behind the gate, which would then wait for itself
+static inline int qs_gate_after(qs *sc, const volatile uint32_t *w, uint64_t *after) {
+    qs_ev *e = qs_ev_find(sc, w); *after = 0;
+    if (!e || e->fence <= sc->done(sc->ctx)) return 1;
+    if (e->fence > sc->sig) return 0;
+    *after = e->fence; return 1;
+}
+// The gate opens: done read before the word (the signal's effects land before its fence is done)
+static inline int qs_gate_holds(uint64_t done, uint64_t after, const volatile uint32_t *w, uint32_t mode, uint32_t value) { return done >= after && qs_pred(*w, mode, value); }
 // Back to parking for good. (A word only presents taught has no count of releases yet: it gets one, for the ban)
 static inline void qs_gate_ban(qs *sc, const volatile uint32_t *w) { qs_gw *g = qs_gw_find(sc, w, 1); g->cpu = -1000000; qs_gp_forget(sc, w); }
 // A signal replayed (OP_SIGNAL_EVENT, mode 0 WRITE / 1 ADD): the value the word will hold once the current submission's effects land
@@ -235,7 +252,7 @@ static inline void qs_event_replayed(qs *sc, volatile uint32_t *w, uint32_t mode
     uint32_t nv = mode == 1 ? qs_ev_value(sc, w) + v : v;
     // The waits parked on the word keep the value themselves: the entry may complete, or leave the table at a rebuild, before they are polled
     for (int i = 0; i < sc->nq; i++) { qs_sub *p = sc->q[i].head; if (p && p->wkind == 1 && p->word == w) { p->sig = 1; p->sig_value = nv; } }
-    for (int i = 0, seen = 0; i < QS_NGW; i++) {
+    for (int i = 0, seen = 0; sc->gate && i < QS_NGW; i++) {
         qs_gp *g = &sc->gp[i]; if (g->word != w) continue;
         if (qs_pred(nv, g->mode, g->value)) g->watch = g->n = 0;   // the producer is GPU work after all
         else if (g->watch && !seen) { qs_gp_look(sc); seen = 1; }    // (a CPU's write before this signal overwrites it)
@@ -268,7 +285,8 @@ static inline int qs_wait_event(qs *sc, volatile uint32_t *w, uint32_t mode, uin
         return 1;
     }
     if (s->gword == w && s->gmode == mode && s->gvalue == value) return 1;   // gated already (its first wait, asked before the replay)
-    if (sc->gate && s->fence && (qs_gw_cpu(sc, w) || qs_gp_cpu(sc, w, mode, value)) && sc->gate(sc->ctx, s, w, mode, value)) {
+    uint64_t after;
+    if (sc->gate && s->fence && (qs_gw_cpu(sc, w) || qs_gp_cpu(sc, w, mode, value)) && qs_gate_after(sc, w, &after) && sc->gate(sc->ctx, s, w, mode, value, after)) {
         s->gword = w; s->gmode = mode; s->gvalue = value; sc->n_gate++;
         if (sc->note) { s->wkind = 1; s->word = w; s->mode = mode; s->value = value; sc->note(sc->ctx, 2, s); s->wkind = 0; }
         return 1;

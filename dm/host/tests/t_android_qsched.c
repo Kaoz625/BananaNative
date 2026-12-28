@@ -374,7 +374,12 @@ static void test_stale_producer(void) {
 // replay (and that of every queue waiting on it) began only at the CPU's signal; after two releases by memory the word is a CPU event and its waits are gates: the replay
 // goes on and the stand-in GPU waits. A word a replayed signal released is not learned; a banned word parks again
 static int g_ngates, g_gate_ok = 1; static uint32_t g_gate_at[16];
-static int t_gate(void *c, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value) { (void)c; (void)s; (void)w; (void)mode; (void)value; if (!g_gate_ok) return 0; g_gate_at[g_ngates++ & 15] = (uint32_t)g_norder; return 1; }
+static struct { const volatile uint32_t *w; uint32_t mode, value; uint64_t after; } g_gate;   // the last gate made, as vka_dev.c keeps it
+static int t_gate(void *c, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value, uint64_t after) {
+    (void)c; (void)s; if (!g_gate_ok) return 0;
+    g_gate_at[g_ngates++ & 15] = (uint32_t)g_norder; g_gate.w = w; g_gate.mode = mode; g_gate.value = value; g_gate.after = after; return 1;
+}
+static int gate_opens(void) { return qs_gate_holds(g_done, g_gate.after, g_gate.w, g_gate.mode, g_gate.value); }   // as gate_poll_locked asks
 static void test_gate(void) {
     reset(); g_fence = 0; sc.gate = t_gate; g_ngates = 0; g_gate_ok = 1;
     volatile uint32_t cpu = 0, sh = 0;
@@ -416,8 +421,8 @@ static void test_gate(void) {
 // Tears of the Kingdom (Switch 2 Edition): each frame's only submission begins with a wait on one of two event words its CPU sets, and the game presents before it sets the
 // word. The present released the park before the word held, every frame, so no release by memory ever taught the scheduler that the CPU sets it. The CPU's write after the
 // present does (qs_gp.watch), seen here at the next frame's submission
-static int g_peek_ok;
-static int t_peek(void *ctx, const volatile uint32_t *w, uint32_t *v) { (void)ctx; if (g_peek_ok) *v = *w; return g_peek_ok; }
+static int g_peek_ok, g_npeek;
+static int t_peek(void *ctx, const volatile uint32_t *w, uint32_t *v) { (void)ctx; g_npeek++; if (g_peek_ok) *v = *w; return g_peek_ok; }
 static void submit_w0(uint64_t serial, const list_t *l, volatile uint32_t *w) {   // whole submission, its first wait known (w == 1)
     qs_sub *s = calloc(1, sizeof *s); s->serial = serial; s->fence = ++g_fence; s->nh = 1;
     const uint8_t **h = malloc(sizeof *h); h[0] = l->b; s->h = h;
@@ -629,6 +634,71 @@ static void test_gate_predicate(void) {
     gate_reset(); reset();
 }
 
+// A gate does not open on what memory held before a signal that is still queued. The word was learned and holds the last frame's 1; the GPU's reset of it is replayed, its
+// fence not done; then the next wait for == 1 comes. Learned by the CPU's writes after presents, or by releases from memory
+static int parked_on(uint64_t serial) { for (int i = 0; i < sc.nq; i++) if (sc.q[i].serial == serial && sc.q[i].head) return 1; return 0; }
+static void test_gate_queued_reset(void) {
+    static list_t c, r, b, o, own; volatile uint32_t e = 0, x = 0;
+    memset(&r, 0, sizeof r); ev(&r, T_SIGNAL, &e, 0, 0); end(&r);                            // the GPU's reset
+    memset(&b, 0, sizeof b); ev(&b, T_WAIT, &x, 0, 1); work(&b, 60); end(&b);                // another queue, parked at a word of its own
+    memset(&o, 0, sizeof o); ev(&o, T_SIGNAL, &x, 0, 1); end(&o);                            // ... and its producer
+    memset(&own, 0, sizeof own); ev(&own, T_SIGNAL, &e, 0, 0); ev(&own, T_WAIT, &e, 0, 1); work(&own, 70); end(&own);   // a reset in the waiting submission itself
+    for (int whole = 0; whole < 2; whole++) for (int mem = 0; mem < 2; mem++) {
+        const char *how = whole ? "whole" : "cut", *by = mem ? "releases" : "presents"; consumer(&c, &e, 0, 1, 10, whole);
+        #define LEARN() do { gate_reset(); e = x = 0; for (int i = 0; i < QS_GATE_LEARN; i++) { e = 0; submit_c(5, &c, &e, 0, 1, whole); if (!mem) present_done(); \
+            e = 1; qs_poll(&sc); g_done = g_fence; } CHECK(learned(&e) && !g_ngates && !qs_parked(&sc), "%s, %s: learned", how, by); } while (0)
+
+        // The reset is queued and its completion signalled: the wait is a gate, which stays shut on the old 1 and on the reset's 0, and opens at the CPU's next signal
+        LEARN(); submit1(1, &r); uint64_t reset = g_fence;
+        submit_c(5, &c, &e, 0, 1, whole);
+        CHECK(e == 1 && qs_ev_inflight(&sc, &e) && !qs_ev_value(&sc, &e), "%s, %s: memory holds the last frame's 1, the replay sees the queued reset", how, by);
+        CHECK(g_ngates == 1 && !qs_parked(&sc) && g_gate.after == reset, "%s, %s: gated behind the reset (gates %d, after %llu)", how, by, g_ngates, (unsigned long long)g_gate.after);
+        CHECK(!gate_opens(), "%s, %s: the gate does not open on the value from before the reset", how, by);
+        e = 0; g_done = reset; CHECK(!gate_opens(), "%s, %s: nor once the reset has landed", how, by);
+        e = 1; CHECK(gate_opens(), "%s, %s: it opens at the CPU's signal", how, by);
+
+        // The reset had landed before the wait: memory is believed at once
+        LEARN(); submit1(1, &r); e = 0; g_done = g_fence; submit_c(5, &c, &e, 0, 1, whole);
+        CHECK(g_ngates == 1 && !g_gate.after && !gate_opens(), "%s, %s: a reset that landed holds nothing back (gates %d)", how, by, g_ngates);
+        e = 1; CHECK(gate_opens(), "%s, %s: ... and the CPU's signal opens the gate", how, by);
+
+        // A lower fence is parked, so the reset's completion has no signal yet; the one that covers it would go behind the gate: the wait parks, until the reset has
+        // landed and the CPU has signalled
+        LEARN(); submit1(6, &b); submit1(1, &r); reset = g_fence; submit_c(5, &c, &e, 0, 1, whole);
+        CHECK(!g_ngates && sc.sig < reset && parked_on(5) && parked_on(6), "%s, %s: no gate behind a reset whose completion is not signalled (gates %d)", how, by, g_ngates);
+        submit1(1, &o); CHECK(sc.sig >= reset && parked_on(5) && !parked_on(6), "%s, %s: the parked queue went on, the wait still parks", how, by);
+        e = 0; g_done = sc.sig; CHECK(!qs_poll(&sc), "%s, %s: the reset landed", how, by);
+        e = 1; CHECK(qs_poll(&sc) == 1 && !qs_parked(&sc), "%s, %s: released by the CPU's signal", how, by);
+        if (whole) continue;
+
+        // The reset is the waiting submission's own: its fence is done only after the work behind the gate
+        LEARN(); submit1(5, &own);
+        CHECK(!g_ngates && qs_parked(&sc), "%s, %s: no gate behind a reset of its own submission (gates %d)", how, by, g_ngates);
+    }
+    #undef LEARN
+    gate_reset(); reset();
+}
+
+// DM_VK_EVENT_GATE=0 (no gate callback): presents start no watch and nothing is read from memory; the scheduler parks and releases as it did before gates
+static void test_gate_off(void) {
+    static list_t c, p; volatile uint32_t e = 0;
+    memset(&p, 0, sizeof p); work(&p, 30); ev(&p, T_SIGNAL, &e, 0, 1); end(&p);
+    for (int whole = 0; whole < 2; whole++) for (int on = 0; on < 2; on++) {
+        const char *how = whole ? "whole" : "cut"; consumer(&c, &e, 0, 1, 10, whole);
+        gate_reset(); sc.peek = t_peek; g_peek_ok = 1; g_npeek = 0; e = 0; if (!on) sc.gate = NULL;
+        submit_c(5, &c, &e, 0, 1, whole); CHECK(qs_parked(&sc), "%s: parks", how);
+        qs_force_all(&sc, QS_WHY_PRESENT); for (int i = 0; i < 100; i++) qs_poll(&sc);
+        CHECK(qs_gp_open(&sc) == on && (on ? g_npeek >= 100 : !g_npeek), "%s, gates %s: watches open %d, reads %d", how, on ? "on" : "off", qs_gp_open(&sc), g_npeek);
+        for (int i = 0; i < 4; i++) { g_done = g_fence; e = 1; qs_poll(&sc); e = 0; submit_c(5, &c, &e, 0, 1, whole); qs_force_all(&sc, QS_WHY_PRESENT); }
+        CHECK((g_ngates > 0) == on, "%s, gates %s: %d made", how, on ? "on" : "off", g_ngates);
+        if (on) continue;
+        CHECK(!g_npeek && !sc.npres && !sc.gp[0].word, "%s: nothing was watched or read (reads %d)", how, g_npeek);
+        g_done = g_fence; e = 0; g_norder = 0; submit_c(5, &c, &e, 0, 1, whole); submit1(1, &p);
+        CHECK(!qs_parked(&sc) && after(10, 30) && !g_npeek, "%s: a parked consumer still comes after its producer", how);
+    }
+    gate_reset(); reset();
+}
+
 // Many words in flight (more than the 256 the table held before): every one is seen by a wait, none falls back to memory
 static void test_many_words(void) {
     reset(); g_fence = 0;
@@ -685,7 +755,7 @@ static void test_pass_sources(void) {
 }
 int main(void) {
     test_producer_completion(); test_stale_producer();
-    test_many_words(); test_pred(); test_wait_event(); test_whole(); test_queued_values(); test_backlog(); test_nested(); test_wait_sync(); test_valves(); test_pingpong(); test_gate(); test_gate_present(); test_gate_evidence(); test_gate_predicate(); test_pass_sources();
+    test_many_words(); test_pred(); test_wait_event(); test_whole(); test_queued_values(); test_backlog(); test_nested(); test_wait_sync(); test_valves(); test_pingpong(); test_gate(); test_gate_present(); test_gate_evidence(); test_gate_predicate(); test_gate_queued_reset(); test_gate_off(); test_pass_sources();
     if (g_fail) { printf("t_android_qsched: %d FAILED\n", g_fail); return 1; }
     printf("PASS: GPU waits across NVN queues (vka_qsched.h): parks, producers, predicates, syncs, signals, valves, gates\n");
     return 0;

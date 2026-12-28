@@ -215,11 +215,11 @@ static int qs_run_cb(void *c, qs_sub *s) {
 }
 // A wait for an event the CPU sets: the gate is made (vka_dev.c) and the replay's next submission waits for it
 static int g_gate_on;
-static int qs_gate_cb(void *c, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value) {
+static int qs_gate_cb(void *c, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value, uint64_t after) {
     (void)c; if (!g_gate_on) return 0;
     if (vka_gate_banned(w)) { qs_gate_ban(&g_qs, w); return 0; }
     VkEvent ev = VK_NULL_HANDLE;
-    uint64_t g = vka_gate_add(w, mode, value, s->fence, g_qs.park_ns, &ev);
+    uint64_t g = vka_gate_add(w, mode, value, s->fence, after, g_qs.park_ns, &ev);
     if (!g) return 0;
     vka_rp_gate(g, ev);
     return 1;
