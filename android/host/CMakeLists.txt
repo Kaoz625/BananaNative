@@ -80,6 +80,7 @@ foreach(s ${ASM_IN})
   get_filename_component(n ${s} NAME_WE)
   set(o ${GEN}/asm/${n}.S)
   add_custom_command(OUTPUT ${o}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}/asm
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/macho_asm_to_elf.py ${s} ${o}
     DEPENDS ${s} ${CMAKE_CURRENT_SOURCE_DIR}/macho_asm_to_elf.py)
   list(APPEND ASM_OUT ${o})

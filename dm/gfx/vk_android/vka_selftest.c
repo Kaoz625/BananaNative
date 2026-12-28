@@ -27,10 +27,6 @@ static void hue(double h, float c[4]) {
 static uint32_t rgba8(const float c[4]) { uint32_t v = 0; for (int i = 0; i < 4; i++) v |= (uint32_t)(c[i] * 255 + 0.5f) << (8 * i); return v; }
 
 static int test_packed_depth(uint8_t *memory, uint8_t *out) {
-    if (!V.push_desc || V.max_push < 3) {
-        VLOG("selftest: packed D24S8 readback skipped (push descriptors unavailable)");
-        return 1;
-    }
     tex_t tex = {.magic = MAGIC('T', 'E', 'X', 0), .mem = memory, .serial = nvn_new_serial()};
     tex.d.target = NVN_TEXTURE_TARGET_2D;
     tex.d.format = NVN_FORMAT_DEPTH24_STENCIL8;
@@ -42,9 +38,9 @@ static int test_packed_depth(uint8_t *memory, uint8_t *out) {
     memset(out, 0xa5, 48);
 
     p_set_rt rt = {.depth = &tex};
-    p_scissor all = {0, 0, 8, 8}, top = {0, 0, 8, 3};
-    p_clear_ds far = {1.0f, 1, 0x6d, 0xff}, near = {0.0f, 1, 0xc3, 0xff};
-    p_copy_stride row = {.stride = 20};
+    p_scissor all = {0, 0, 8, 8}, top = {0, 0, 8, 3}, middle = {2, 2, 1, 1};
+    p_clear_ds far = {1.0f, 1, 0x6d, 0xff}, near = {0.0f, 1, 0xc3, 0xff}, third = {1.0f / 3.0f, 1, 0x7e, 0xff};
+    p_copy_stride row = {.stride = 20}, image = {.stride = 4, .image = 1};
     p_copy_b2t copy = {.src = (uintptr_t)out + 4, .tex = &tex, .r = {1, 2, 0, 3, 2, 1}};
     _Alignas(8) uint8_t cmd[2048];
     uint8_t *p = cmd;
@@ -53,6 +49,10 @@ static int test_packed_depth(uint8_t *memory, uint8_t *out) {
     p = rec(p, OP_CLEAR_DS, &far, sizeof far);
     p = rec(p, OP_SCISSOR, &top, sizeof top);
     p = rec(p, OP_CLEAR_DS, &near, sizeof near);
+    p = rec(p, OP_SCISSOR, &middle, sizeof middle);
+    p = rec(p, OP_CLEAR_DS, &third, sizeof third);
+    // A one-slice copy ignores the image stride left by an earlier transfer.
+    p = rec(p, OP_COPY_STRIDE, &image, sizeof image);
     p = rec(p, OP_COPY_STRIDE, &row, sizeof row);
     p = rec(p, OP_COPY_T2B, &copy, sizeof copy);
     rec(p, OP_END, NULL, 0);
@@ -61,7 +61,7 @@ static int test_packed_depth(uint8_t *memory, uint8_t *out) {
     mtl_exec(cmd);
     int ok = mtl_wait(mtl_sub_commit(), 2000000000ull);
     const uint32_t want[] = {
-        0xa5a5a5a5u, 0xc3u, 0xc3u, 0xc3u, 0xa5a5a5a5u, 0xa5a5a5a5u,
+        0xa5a5a5a5u, 0xc3u, 0x5555557eu, 0xc3u, 0xa5a5a5a5u, 0xa5a5a5a5u,
         0xffffff6du, 0xffffff6du, 0xffffff6du, 0xa5a5a5a5u, 0xa5a5a5a5u, 0xa5a5a5a5u,
     };
     uint32_t first, second;

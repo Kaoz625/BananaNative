@@ -1407,8 +1407,8 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 - **Symptom:** A packed D24S8 readback leaves the guest buffer unchanged. Upstream observed erratic Scan Visor targeting in Metroid Prime 4.
 - **Cause:** Vulkan transfers depth and stencil as separate aspect planes. NVN expects each 32-bit word to hold UNORM24 depth in the high bits and S8 in the low bits.
-- **Fix:** The replay copies both aspects into submission scratch, packs them on the GPU, then copies the active bytes into each guest row. Native D24 depth keeps its copied integer bits. A D32F substitute converts depth to UNORM24 with round-to-nearest, ties-to-even. The compute pipeline uses push descriptors.
-- **Check:** The Vulkan self-test clears two depth and stencil values and checks a subrectangle readback with padded rows.
+- **Fix:** The replay copies both aspects into submission scratch, packs them on the GPU, then copies the active bytes into each guest row. Native D24 depth keeps its copied integer bits. A D32F substitute converts depth to UNORM24 with round-to-nearest, ties-to-even. Each copy uses its own descriptor set from the submission pool.
+- **Check:** The Vulkan self-test clears three depth and stencil values including a fractional depth and checks a subrectangle readback with padded rows.
 - **Found on:** [Metroid Prime 4 upstream](https://github.com/seedds/nxnative/commit/42fe51ed3).
 
 ### A scaled depth copy into a format with no BLIT_DST (Android)

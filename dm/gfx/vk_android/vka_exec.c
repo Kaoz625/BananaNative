@@ -1468,17 +1468,17 @@ static const uint32_t d24s8_words[] =
 ;
 static VkPipeline g_d24s8_pipe;
 static VkPipelineLayout g_d24s8_layout;
+static VkDescriptorSetLayout g_d24s8_set;
 
 static int d24s8_pipeline(void) {
     static int tried;
     if (tried) return g_d24s8_pipe != VK_NULL_HANDLE;
     tried = 1;
-    if (!V.push_desc || V.max_push < 3) return 0;
     VkDescriptorSetLayoutBinding bindings[3];
     for (uint32_t i = 0; i < 3; i++)
         bindings[i] = (VkDescriptorSetLayoutBinding){i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL};
     VkDescriptorSetLayoutCreateInfo dl = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR, .bindingCount = 3, .pBindings = bindings};
+        .bindingCount = 3, .pBindings = bindings};
     VkDescriptorSetLayout descriptors = VK_NULL_HANDLE;
     VkShaderModule module = VK_NULL_HANDLE;
     VkPushConstantRange pc = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 3 * sizeof(uint32_t)};
@@ -1495,7 +1495,8 @@ static int d24s8_pipeline(void) {
         r = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &g_d24s8_pipe);
     }
     if (module) vk.vkDestroyShaderModule(V.dev, module, NULL);
-    if (descriptors) vk.vkDestroyDescriptorSetLayout(V.dev, descriptors, NULL);
+    if (!r) g_d24s8_set = descriptors;
+    else if (descriptors) vk.vkDestroyDescriptorSetLayout(V.dev, descriptors, NULL);
     if (r && g_d24s8_layout) vk.vkDestroyPipelineLayout(V.dev, g_d24s8_layout, NULL);
     return !r && g_d24s8_pipe;
 }
@@ -1530,7 +1531,7 @@ static void copy_d24s8(const p_copy_b2t *c, vka_img *im, unsigned lv, unsigned l
     }
     uint64_t slice = (height - 1) * row + bytes_per_row;
     uint64_t image = S.copy_img_stride ? (uint64_t)S.copy_img_stride : row * height;
-    if (S.copy_img_stride < 0 || image < slice || (nz > 1 && image > (UINT64_MAX - slice) / (nz - 1))) {
+    if (nz > 1 && (S.copy_img_stride < 0 || image < slice || image > (UINT64_MAX - slice) / (nz - 1))) {
         VRED_ONCE("D24S8 readback has an invalid image stride");
         return;
     }
@@ -1552,6 +1553,9 @@ static void copy_d24s8(const p_copy_b2t *c, vka_img *im, unsigned lv, unsigned l
         VRED_ONCE("D24S8 readback could not create its compute pipeline");
         return;
     }
+    // Use one set per copy, including on devices without push descriptors.
+    VkDescriptorSet set = vka_draw_set_alloc(g_d24s8_set);
+    if (!set) return;
     VkDeviceSize bytes = rows * bytes_per_row, stencil_bytes = ((bytes / 4) + 3) & ~(VkDeviceSize)3;
     VkDeviceSize align = V.sb_align > 4 ? V.sb_align : 4;
     vka_span depth, stencil, packed;
@@ -1571,11 +1575,12 @@ static void copy_d24s8(const p_copy_b2t *c, vka_img *im, unsigned lv, unsigned l
     VkDescriptorBufferInfo buffers[3] = {{depth.buf, depth.off, bytes}, {stencil.buf, stencil.off, stencil_bytes}, {packed.buf, packed.off, bytes}};
     VkWriteDescriptorSet writes[3];
     for (uint32_t i = 0; i < 3; i++)
-        writes[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i,
+        writes[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = i,
             .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &buffers[i]};
     uint32_t params[] = {width, (uint32_t)rows, im->f.vk == VK_FORMAT_D32_SFLOAT_S8_UINT};
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_d24s8_pipe);
-    vk.vkCmdPushDescriptorSetKHR(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_d24s8_layout, 0, 3, writes);
+    vk.vkUpdateDescriptorSets(V.dev, 3, writes, 0, NULL);
+    vk.vkCmdBindDescriptorSets(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_d24s8_layout, 0, 1, &set, 0, NULL);
     vk.vkCmdPushConstants(g_cb, g_d24s8_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof params, params);
     vk.vkCmdDispatch(g_cb, gx, (uint32_t)((rows + 7) / 8), 1);
     vka_dyn_invalidate();
