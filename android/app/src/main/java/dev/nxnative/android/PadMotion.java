@@ -26,7 +26,7 @@ final class PadMotion {
     // yaw was right, pitch and roll came inverted (reported in Peanuts Native). X and Y of both sensors are negated, a rotation, so the accelerometer's gravity stays consistent with the gyro
     static final int NINTENDO_VENDOR = 0x057e;
     static boolean halfTurn(int vendorId) { return vendorId == NINTENDO_VENDOR; }
-    private final Map<Integer, Pad> pads = new HashMap<>();   // main thread only
+    private final Map<Integer, Connection> pads = new HashMap<>();   // main thread only
     private volatile HandlerThread thread;
     private volatile Handler handler;   // read by the sensor thread too
     private boolean on;
@@ -36,7 +36,6 @@ final class PadMotion {
         final int id; final String name; final SensorManager sm; final Sensor acc, gyro;
         final float s;   // -1 turns X and Y half a turn about Z (halfTurn), else 1
         private final float[] a = new float[3]; private boolean haveA, dead;   // handler thread
-        private volatile boolean registered;
         Pad(int id, String name, SensorManager sm, Sensor acc, Sensor gyro, boolean halfTurn) { this.id = id; this.name = name; this.sm = sm; this.acc = acc; this.gyro = gyro; this.s = halfTurn ? -1f : 1f; }
         @Override public void onSensorChanged(SensorEvent e) {
             if (dead) return;
@@ -51,23 +50,37 @@ final class PadMotion {
 
     private final Handler retries = new Handler(android.os.Looper.getMainLooper());
 
+    // Android can reuse a device ID. Each attachment owns its delayed checks, even before a Pad exists.
+    private final class Connection {
+        final int id;
+        Pad pad;
+        Connection(int id) { this.id = id; }
+
+        void start() {
+            if (pad == null) lookup(this, false);
+            else if (!register(pad)) pad = null;
+            if (pad != null) return;
+            retries.postDelayed(() -> lookup(this, false), this, 100);
+            retries.postDelayed(() -> lookup(this, true), this, 500);
+        }
+    }
+
     /** A gamepad with a player (GameActivity.padConnected) */
     void attach(int deviceId) {
         if (pads.containsKey(deviceId)) return;
-        pads.put(deviceId, null);
-        changed(deviceId);
-        if (pads.get(deviceId) != null) return;
-        // The device-change notification can arrive before Android lists the sensors.
-        retries.postDelayed(() -> changed(deviceId), 100);
-        retries.postDelayed(() -> lookup(deviceId, true), 500);
+        Connection c = new Connection(deviceId);
+        pads.put(deviceId, c);
+        if (on) c.start();
     }
 
     void changed(int deviceId) {
-        lookup(deviceId, false);
+        Connection c = pads.get(deviceId);
+        if (on && c != null) lookup(c, false);
     }
 
-    private void lookup(int deviceId, boolean lastCheck) {
-        if (!pads.containsKey(deviceId) || pads.get(deviceId) != null) return;
+    private void lookup(Connection c, boolean lastCheck) {
+        if (c.pad != null) return;
+        int deviceId = c.id;
         InputDevice d = InputDevice.getDevice(deviceId);
         if (d == null) return;
         SensorManager sm = d.getSensorManager();
@@ -80,49 +93,53 @@ final class PadMotion {
         }
         boolean turn = halfTurn(d.getVendorId());
         Pad p = new Pad(deviceId, d.getName(), sm, acc, gyro, turn);
-        pads.put(deviceId, p);
+        if (!register(p)) return;
+        c.pad = p;
+        retries.removeCallbacksAndMessages(c);
         Native.note("padmotion: " + p.name + ": gyroscope " + gyro.getName() + ", accelerometer " + acc.getName()
                 + (turn ? "; Nintendo controller: X and Y turned half a turn about Z (hid-nintendo's frame)" : ""));
-        if (on) register(p);
     }
 
     /** A gamepad is gone (GameActivity.onInputDeviceRemoved) */
     void detach(int deviceId) {
-        Pad p = pads.remove(deviceId);
-        if (p != null) unregister(p);
+        Connection c = pads.remove(deviceId);
+        if (c == null) return;
+        retries.removeCallbacksAndMessages(c);
+        if (c.pad != null) unregister(c.pad);
     }
 
     /** The screen is resumed and the game runs: the sensors on */
     void resume() {
         if (on) return;
         on = true;
-        for (Pad p : pads.values()) if (p != null) register(p);
+        for (Connection c : pads.values()) c.start();
     }
 
     /** The screen pauses or the game is paused: the sensors off */
     void pause() {
         if (!on) return;
         on = false;
-        for (Pad p : pads.values()) if (p != null) unregister(p);
+        retries.removeCallbacksAndMessages(null);
+        for (Connection c : pads.values()) if (c.pad != null) unregister(c.pad);
     }
 
     /** The screen goes */
     void release() {
-        retries.removeCallbacksAndMessages(null);
         pause(); pads.clear();
         if (thread != null) { thread.quitSafely(); thread = null; handler = null; }
     }
 
-    private void register(Pad p) {
-        if (p.registered) return;
+    private boolean register(Pad p) {
         if (thread == null) { thread = new HandlerThread("pad motion"); thread.start(); handler = new Handler(thread.getLooper()); }
         boolean a = p.sm.registerListener(p, p.acc, PERIOD_US, 0, handler), g = p.sm.registerListener(p, p.gyro, PERIOD_US, 0, handler);
-        p.registered = a || g;
-        if (!a || !g) Native.note("padmotion: " + p.name + ": the sensors did not register (accelerometer " + a + ", gyroscope " + g + ")");
+        if (a && g) return true;
+        // A sample needs both sensors. Drop a partial listener before trying again.
+        if (a || g) unregister(p);
+        Native.note("padmotion: " + p.name + ": the sensors did not register (accelerometer " + a + ", gyroscope " + g + ")");
+        return false;
     }
 
     private void unregister(Pad p) {
         p.sm.unregisterListener(p);
-        p.registered = false;
     }
 }
