@@ -441,10 +441,19 @@ Resolved archive selection on Android 1.9.0. [14 Added Hidden Tracks](https://ga
 
 Current test on the AYN Thor. The two imports produced seven and 47 files respectively. The system driver and Turnip R4 opened the converted archive and size table from the overlay. The system driver showed patchy textures in the menu. Extra course selection and a full race on those tracks remain open. The Windows plugin is outside the data conversion.
 
+## Second screen
+
+Current. The [native race board](../../../android/README.md#portable-panels) targets the 1.9.0 main build only. In single-player Grand Prix, slot zero is the player. The game loads the race singleton at main + 0x37e24d0. Its group list leads to the count at +0xc0 (0x9eefd0). The component lookup at 0xe2c690 uses the table at +0x1d8, then +8 and a slot index. Reads at 0x1ec2f4 and 0xa808dc use the X/Z coordinates at +0x9c and +0xa4 and zero-based rank at +0xdc. The starting order stays fixed through overtakes in the separate player records at main + 0x37e4f70, +0xf8, +8. The reader accepts a full permutation of 24 ranks and discards samples taken across an update.
+
+The loading background and logo come from the mounted NowLoading and DemoTitleLogo layouts. The map chooses a nearby Race course from the preload positions in the general parameter archive, transforms the world coordinates through the stage and minimap camera and reads the corresponding layout texture. Use the [Switch 2 GOB order](../../../dm/gfx/tex/nvn_deswizzle.h) for both the BC1 background and ASTC maps. The ASTC decode uses a private GLES context on the panel worker. The board traces the leader if the map is missing or a kart leaves its bounds.
+
+Device coverage is Mario Bros. Circuit. Open issues include connecting routes or variants with nearby starts, driver names, other modes and later game builds. The earlier portable panel uses HUD crops and controller buttons.
+
 ## Found on this game
 
 - [Early prewarm built incomplete pipeline layouts](../../../docs/reference/rendering.md#early-prewarm-built-incomplete-pipeline-layouts-android) (resolved, 2026-12-27). With two copies of a 225.2 MB Turnip R4 cache and the same queue, the fix reduced compile-required requests from 704 graphics and 113 compute to 67 graphics and zero compute. Preparation fell from 22.3 to 5.7 s and the hold from 17.1 to 0.1 s. The next launch read 230.0 MB. All 3,149 graphics and 254 compute requests were ready without compilation. Preparation took 4.3 s including 2.47 s on speculative library parts, with 0.0 s of hold.
   - In a separate trace with identical copies of a 281.6 MB cache, early preparation changed the number of sets for 2,523 of 3,149 graphics pipelines compared with starting at the first draw. Both shader modules and set 0 matched throughout. All 165 changes in compile requirement fell in that group. After the fix, early preparation and first-draw preparation used the same layouts and required the same 29 graphics builds.
+- [Switch 1 companion rejects the Switch 2 edition](../../../docs/reference/packing.md#switch-1-companion-rejects-the-switch-2-edition)
 
 - [Controller motion missing after reconnect on Android](../../../docs/reference/services.md#controller-motion-missing-after-reconnect-on-android)
 - [Game volume follows the other screen on AYN Thor](../../../docs/reference/audio.md#game-volume-follows-the-other-screen-on-ayn-thor) (resolved).
