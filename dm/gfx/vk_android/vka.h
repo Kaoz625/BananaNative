@@ -385,6 +385,7 @@ typedef struct vka_img {
     void *views;             // the image views made of it (vka_view)
     vkfl fl;                 // its format list (vka_fmtlist.h, vka_tex.c img_create): the formats its views may take besides its own; taken whole when the image is remade in place
     uint8_t mode;            // its content at first use (vka_tex.c ST_ZERO / ST_FILL / ST_TRACK)
+    uint8_t fragdepth;       // a depth image a pass writing only FragDepth wrote on an older Qualcomm driver (vka_draw.c depth_color): EQUAL draws write it too
     uint8_t pool_fit;        // its memory requirements fit its storage in the pool (vka_tex_alias_stats): type, size and alignment
     // pool: the texture's pool at the image's creation, pgen its Initialize serial then (hle_nvn.c nvn_pool_live; 0: none or not live); pfin: nvn_pool_fin at the last check;
     // pdead: that pool was finalized since (vka_tex.c img_pool_dead): its storage is not read again
@@ -592,6 +593,7 @@ typedef struct vka_shader {
     uint32_t inst_bind;                 // an instanced variant: the uniform binding it was made for + 1 (the prewarm list records it with the base key)
     struct vka_gslink *gslink;          // a geometry shader's modules with outputs added for a pixel shader's inputs, by vertex / pixel pair (vka_shader_gs_link_module)
     VkShaderModule depth_color;         // FragDepth mirrored to a throwaway colour target on older Qualcomm drivers
+    uint8_t discards;                   // a pixel shader that can discard, on older Qualcomm drivers (vka_draw.c: its depth passes keep a colour output)
     uint8_t fcomp[8];                   // a pixel shader: the components of each colour output its module can write (vka_spv_fout_comps), for the write mask; all 0xf when not read
     struct vka_memu_sh *memu_d;         // a task / mesh shader drawn through compute: its layout and compute / vertex forms (vka_memu.c), made at its first draw
     uint8_t empty_compute;              // its sole compute module immediately returns

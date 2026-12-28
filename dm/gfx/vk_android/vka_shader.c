@@ -472,9 +472,16 @@ static int one_lane_forced(uint64_t key) {
         for (int i = 0; i < DM_GAME_NSUBGROUP_ONE_LANE; i++) if (prof[i] == key) return 1;
     return 0;
 }
+static int quad_reads(void) {   // a pixel shader's shuffles within the quad are read through quad operations (quad_shuffle)
+    static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_QUAD_SHUFFLE", 1) != 0;
+    return on && (V.subgroup_ops & VK_SUBGROUP_FEATURE_QUAD_BIT) && (V.subgroup_stages & VK_SHADER_STAGE_FRAGMENT_BIT);
+}
 static void single_lane(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     if (!runs_one_lane(key, stage)) return;   // sg_plan, or the profile's subgroup_one_lane
     int forced = one_lane_forced(key);
+    // A pixel shader whose subgroup operations only fetch values from other lanes (Maxwell's derivatives) is right at any size of 32 lanes or more: one-lane subgroups would
+    // make each of its derivatives 0, and Qualcomm 512.676 refuses the pipeline of such a module (Tears of the Kingdom's decal shader 47c130d66c3c7d98). quad_shuffle reads them
+    if (!forced && stage == DMSH_VK_STAGE_FS && quad_reads() && V.subgroup_min >= 32 && vka_spv_only_shuffles(*w, *nb / 4)) return;
     if (forced) VLOG("shader %016llx: subgroup operations as one-invocation subgroups (profile subgroup_one_lane / DM_VK_ONE_LANE)", (unsigned long long)key);
     // A module that addresses whole subgroups (SubgroupId, NumSubgroups: the shuffle-through-memory modules' rows) is wrong as one-invocation subgroups, which leave those
     // built-ins as the device has them: used as built, with a red line (cs_variant keeps one-lane compute shaders off those modules)
@@ -500,11 +507,9 @@ static void gs_fill(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     free(*w); *w = o; *nb = on * 4;
 }
 // A pixel shader's shuffles within the quad (Maxwell's derivatives) read through quad operations, in which helper invocations take part (vka_spv_quad_shuffle). After
-// single_lane, which leaves no shuffle where the stage runs as one lane. DM_VK_QUAD_SHUFFLE=0 (restart): as built. Logged for the first few shaders
+// single_lane, which leaves no shuffle where the stage runs as one lane (but in a pixel shader with nothing else). DM_VK_QUAD_SHUFFLE=0 (restart): as built. Logged for the first few shaders
 static void quad_shuffle(uint64_t key, int stage, uint32_t **w, size_t *nb) {
-    if (stage != DMSH_VK_STAGE_FS || !(V.subgroup_ops & VK_SUBGROUP_FEATURE_QUAD_BIT) || !(V.subgroup_stages & VK_SHADER_STAGE_FRAGMENT_BIT)) return;
-    static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_QUAD_SHUFFLE", 1) != 0;
-    if (!on) return;
+    if (stage != DMSH_VK_STAGE_FS || !quad_reads()) return;
     size_t on_ = 0; int ch = 0; char e[256] = ""; uint32_t *o = vka_spv_quad_shuffle(*w, *nb / 4, &on_, &ch, e, sizeof e);
     if (!o) { if (e[0]) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("pixel shader %016llx: shuffles within the quad not read through quad operations: %s", (unsigned long long)key, e); } return; }
     static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("pixel shader %016llx: shuffles within the quad read through quad operations (helper invocations take part; DM_VK_QUAD_SHUFFLE=0: as built)", (unsigned long long)key);
@@ -623,11 +628,12 @@ static uint32_t *lib_words(const vka_shlib *L, const dmsh_vk_entry *e, const dms
     return w;
 }
 static void resolve_uniform_images(vka_shader *s, uint32_t *w, size_t nw, int only_lower);
-static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, vka_shader *compute, VkShaderModule *depth_color) {
+static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, vka_shader *compute, VkShaderModule *depth_color, uint8_t *discards) {
     size_t nb = 0; uint32_t *w = lib_words(L, e, m, &nb, err, errn);
     if (!w) { *why = err; return VK_NULL_HANDLE; }
     if (compute) resolve_uniform_images(compute, w, nb / 4, 0);
     if (fcomp && vka_spv_fout_comps(w, nb / 4, fcomp)) memset(fcomp, 0xf, 8);   // a pixel shader's output components (the colour write mask: vka_draw.c)
+    if (discards) *discards = (uint8_t)vka_spv_discards(w, nb / 4);
     prep_words(e, key, &w, &nb);
     if (depth_color) {
         size_t count;
@@ -648,7 +654,7 @@ static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, co
     if (r) { snprintf(err, errn, "vkCreateShaderModule %d (variant %u of %016llx)", r, m->variant, (unsigned long long)key); *why = err; return VK_NULL_HANDLE; }
     return mod;
 }
-static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn) { return spv_module_(L, e, m, key, why, err, errn, NULL, NULL, NULL); }
+static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn) { return spv_module_(L, e, m, key, why, err, errn, NULL, NULL, NULL, NULL); }
 // An instanced variant (vka_draw.c's instanced runs): the base module with the uniform block at `binding` read at data[i + d] (vka_spv_instance), made from the
 // library's SPIR-V; the caller caches it. VK_NULL_HANDLE (the reason logged a few times) when the shader cannot take it
 VkShaderModule vka_shader_inst_module(vka_shader *s, uint32_t binding, uint32_t loc) {
@@ -1075,7 +1081,8 @@ static vka_shader *make_new(const vka_shlib *L, uint64_t key) {
         memset(s->fcomp, 0xf, sizeof s->fcomp);
         if (m && V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) {}   // drawn through compute: its converted modules are made at its first draw (vka_memu.c)
         else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module_(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, compute,
-                V.qcom_old && e->stage == DMSH_VK_STAGE_FS && !e->fout_mask && !vka_depth_copy_module(L, e) ? &s->depth_color : NULL);
+                V.qcom_old && e->stage == DMSH_VK_STAGE_FS && !e->fout_mask && !vka_depth_copy_module(L, e) ? &s->depth_color : NULL,
+                V.qcom_old && e->stage == DMSH_VK_STAGE_FS ? &s->discards : NULL);
         if (!why && e->stage == DMSH_VK_STAGE_GS && VKA_ENV("DM_VK_GS_CLAIM", 1)) {   // memory writes: made once per primitive (vka_spv_gs_claim)
             char e2[256] = ""; s->gs_fx = gs_words(s, NULL, NULL, e2, sizeof e2);
             if (s->gs_fx < 0) VRED("geometry shader %016llx: memory writes not put under a claim (%s): drawn as it is, its writes repeated by the device's runs of each primitive", (unsigned long long)key, e2);
