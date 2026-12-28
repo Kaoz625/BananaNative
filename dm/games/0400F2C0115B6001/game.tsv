@@ -40,6 +40,11 @@ tiled_wb	on
 # The Android prologue issues SetRenderEnableConditional, as the Switch version does.
 render_cond	on
 
+# ---- Recommended settings (the launcher, Recommend.java; dm/games/README.md recommend) ----
+# Qualcomm's own driver before 512.800 (driverID 8, major 512, minor below 800) -> an installed Turnip (driverID 18). README "Drivers": on the AYN Thor (Adreno 740) the stock 512.676
+# draws Lookout Landing at 34 fps, Turnip 27.0.0-R4 at 52-54 (its picture faults are worked around in the replay)
+recommend	driver.id=8,driver.version&0xffc00000=0x80000000,driver.version&0x3ff000<0x320000	driver=18
+
 # ---- Memory ----
 # The NPDM declares 72 MB of system resource (virtual address memory), and nninitStartup asks for a 7.88 GB heap (0x1f8a00000).
 # The heap check sized the heap region for it; in its first 15 s in nnMain the game's address regions reach alias +1.09 GB of the 4.38 GB alias region.
