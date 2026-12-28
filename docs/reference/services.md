@@ -687,6 +687,13 @@ The controller must therefore come already turned for the sideways grip, buttons
 - **Resolved** on Android by [The controller applet as a join screen](#the-controller-applet-as-a-join-screen): there the applet itself assigns the players, as on a console.
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md) on an AYN Thor (the built-in Odin Controller and an Xbox Wireless Controller over Bluetooth); the controller listed again also on [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md) (device 18 on player 2, device 19 on player 3: Wonder reads players 1 to 4, and asked for three players).
 
+### Joy-Con 2 Driver face buttons reversed on Android
+
+- **Symptom:** A cancels and B confirms when both Joy-Cons act as one controller.
+- **Cause:** The Joy-Con 2 Driver exposes a virtual DualSense for motion but sends the Nintendo button labels. Position mapping swaps A with B and X with Y.
+- **Fix:** Use labels for the driver's named motion controllers with the matching vendor and product. Keep position mapping for physical DualSense controllers and respect explicit button mappings.
+- **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) (1.9.0, Android).
+
 ### Confirm and back reversed in the Android side menu
 
 - **Symptom:** A and B work in the game but trade places in the in-game menu.
