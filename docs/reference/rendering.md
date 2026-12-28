@@ -2278,7 +2278,7 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 
 - **Symptom:** Android kills the game for low memory immediately after the preparation screen finishes.
 - **Cause:** The normal prewarm gate allows one compiler to proceed below its reserve. When startup is held, the game has yet to allocate the first scene. A warm cache also triggered a full extraction at the first pipeline because its save clock started at zero.
-- **Fix:** Strong RAM saver ends speculative work during the startup hold when available memory drops below the repeat-start reserve (4 GiB by default, configurable with `DM_VK_PREWARM_MEM_MB`). The history and remaining recipes are still available on later launches. A valid cache starts the normal save interval when loaded.
+- **Fix:** Strong RAM saver ends speculative work during the startup hold when available memory drops below the repeat-start reserve (4 GiB by default, configurable with `DM_VK_PREWARM_MEM_MB`). The same reserve applies to automatic work beyond 8,192 records. An explicit zero disables both checks. The history and remaining recipes are still available on later launches. A valid cache starts the normal save interval when loaded.
 - **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
 
 ### Early prewarm built incomplete pipeline layouts (Android)
@@ -2654,7 +2654,7 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 
 - **Symptom:** The Vulkan log reports more than 256 raw global memory write logs in flight. Subsequent GPU writes can leave textures stale.
 - **Cause:** Each draw and dispatch reserved a separate bitmap until its submission fence completed. A single busy submission could use every slot.
-- **Fix:** Share a bitmap within an unfenced submission. Shader stores atomically OR bits into it and the host needs the union of touched pools at completion. Allocate slots on demand and keep the older bounded page hashes separate per draw.
+- **Fix:** Select the log format from the writing shader so a repaired stage can use a bitmap alongside an older library's page hashes. Share a bitmap within an unfenced submission. Shader stores atomically OR bits into it and the host needs the union of touched pools at completion. Allocate slots on demand and keep the older bounded page hashes separate per draw.
 - **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
 
 ### Pipeline preparation estimate stays low during cold compiles

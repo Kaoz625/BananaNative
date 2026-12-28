@@ -1340,7 +1340,8 @@ static int gate_slots(void) {
 // wait. Lasting pressure ends the queue for all of them together, so no worker
 // waits for an abandoned lane.
 static _Atomic int g_pw_pressure;
-static unsigned g_pw_reserve, g_pw_boot_reserve;
+static _Atomic uint32_t g_pw_finished;   // completed records, including skips, for the compilation screen
+static unsigned g_pw_reserve, g_pw_boot_reserve, g_pw_extended_reserve;
 static int pw_memory_slots(int slots) {
     if (atomic_load(&g_pw_pressure)) return 0;
     if (!g_pw_reserve) return slots;
@@ -1349,11 +1350,14 @@ static int pw_memory_slots(int slots) {
     if (!sampled || now - sampled >= 50000000ull) {
         available = mem_avail_mb();
         sampled = now;
-        if (vkpg_boot_full(available, g_pw_boot_reserve, atomic_load(&g_prep))) {
-            if (!atomic_exchange(&g_pw_pressure, 1))
-                VLOG("prewarm: leaving room for the first scene (%llu MiB available, %u MiB reserved)", (unsigned long long)available, g_pw_boot_reserve);
-            return 0;
-        }
+    }
+    // Reuse the gate's sample instead of opening /proc/meminfo for every additional record.
+    unsigned reserve = vkpg_active_reserve(g_pw_boot_reserve, atomic_load(&g_prep), g_pw_extended_reserve,
+                                           atomic_load(&g_pw_finished) >= VKPO_DEFAULT);
+    if (available && available < reserve) {
+        if (!atomic_exchange(&g_pw_pressure, 1))
+            VLOG("prewarm: memory reserve reached (%llu MiB available, %u MiB reserved)", (unsigned long long)available, reserve);
+        return 0;
     }
     return vkpg_prewarm_slots(available, g_pw_reserve, slots);
 }
@@ -1635,7 +1639,6 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
 // Keep speculative records out of the persistent history until the game requests them.
 static size_t g_pw_history_len;
 static uint32_t g_pw_max;
-static int g_pw_extended;
 static unsigned g_repeat_keys, g_repeat_own;   // published before the single repeat-start worker
 static int g_repeat_cache;
 static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
@@ -1985,7 +1988,6 @@ static void pw_run_record(size_t off, int order, int me) {
 // hold (nxhost_pso_prepare_status). Without the hold the keys were made beside the game: on Turnip, one compile at a time, a cold Donkey Kong Bananza reached its
 // level about 50 s in with most of its 1,875 keys still to make, and the level's first frame made 85 pipelines on the frame path (3.3-5.0 s)
 static _Atomic uint32_t g_pair_tried;
-static _Atomic uint32_t g_pw_finished;   // completed records, including skips, for the compilation screen
 static pthread_mutex_t g_prep_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_prep_cv = PTHREAD_COND_INITIALIZER;
 static _Atomic uint64_t g_prep_t0, g_prep_t1;   // the hold: from the first frame that waits (0: none did) to its end. g_prep itself is on from the prewarm threads' start
 static int g_prep_ran;   // written before g_prep, by pw_start
@@ -2209,8 +2211,6 @@ static void *pw_main(void *a) {
             uint64_t avail = mem_avail_mb();
             if (avail < g_pw_reserve || avail < VKPG_REPEAT_RESERVE_MB + VKPG_REPEAT_KEY_MB) break;
         }
-        if (g_pw_extended && atomic_load(&g_pw_finished) >= VKPO_DEFAULT && mem_avail_mb() < VKPG_REPEAT_RESERVE_MB)
-            atomic_store(&g_pw_pressure, 1);
         if (atomic_load(&g_pw_pressure)) break;
         size_t off = 0;
         if (!g_pw_order) {
@@ -2298,11 +2298,14 @@ static void pw_start(void) {
     char override_max[32];
     int automatic = !vka_env_str("DM_VK_PREWARM_MAX", override_max, sizeof override_max);
     g_pw_max = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", V.qcom_old ? VKPO_DEFAULT : vkpo_auto_limit(g_pw_load_n));
-    g_pw_extended = automatic && g_pw_max > VKPO_DEFAULT;
     int reserve = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_MEM_FREE_MB);
     g_pw_reserve = reserve > 0 ? (unsigned)reserve : 0;
-    if (VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2 && g_pw_reserve)
-        g_pw_boot_reserve = (unsigned)VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_REPEAT_RESERVE_MB);
+    // The automatic extension and Strong startup hold share the explicit reserve, including zero.
+    int headroom = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_REPEAT_RESERVE_MB);
+    if (headroom > 0) {
+        if (VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) g_pw_boot_reserve = (unsigned)headroom;
+        if (automatic && g_pw_max > VKPO_DEFAULT) g_pw_extended_reserve = (unsigned)headroom;
+    }
     int nt = VKA_ENV("DM_VK_PREWARM", V.qcom_old ? (g_repeat_keys ? 1 : 0) : 4);
     if (nt > 0 && dm_vk_graphics_count && g_pw_load && !V.qcom_old && !g_repeat_keys && gpl_on() && !vka_classic_rp() &&
         VKA_ENV("DM_VK_PREWARM_SEED", 1) && VKA_ENV("DM_VK_PREPARE", 1)) {
@@ -2426,8 +2429,10 @@ static _Atomic uint64_t g_psow_n, g_psow_late, g_psow_ns;   // graphics pipeline
 // and the draws that would have waited but found the frame's budget spent (skipped, their pipeline queued)
 static pthread_mutex_t g_fw_mu = PTHREAD_MUTEX_INITIALIZER; static uint64_t g_fw_frame, g_fw_ns, g_fw_max_ns, g_fw_cut;
 uint64_t vka_frame(void);
-static uint64_t pipeline_clock(void) {
-    return V.qcom_old ? vka_exec_frame() : atomic_load_explicit(&g_pso_epoch, memory_order_relaxed);
+static uint64_t pipeline_clock(int prewarm) {
+    if (!V.qcom_old) return atomic_load_explicit(&g_pso_epoch, memory_order_relaxed);
+    // Only replay owns the current submission. Background compilers read the atomic frame counter.
+    return prewarm ? vka_frame() : vka_exec_frame();
 }
 static int psow_budget(int wms) {
     pthread_mutex_lock(&g_fw_mu);
@@ -2635,7 +2640,7 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
         atomic_fetch_add(&g_rebuilds, 1);
         if (g->large) atomic_fetch_add(&g_rebuild_large, 1);
         if (g->critical) atomic_fetch_add(&g_rebuild_critical, 1);
-        if (vkpg_pipeline_age(pipeline_clock(), g->retired_at, 1) <= 8) atomic_fetch_add(&g_rebuild_soon, 1);
+        if (vkpg_pipeline_age(pipeline_clock(0), g->retired_at, 1) <= 8) atomic_fetch_add(&g_rebuild_soon, 1);
     }
     if (g && g->evicted && prewarm) { pthread_mutex_unlock(&g_mu); return NULL; }
     if (g && !g->evicted) {
@@ -2689,8 +2694,7 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
         } else g->sample = NULL;
     }
     // A worker can be recording an earlier frame than the producer.
-    // Only the replay thread has a submission frame.
-    g->created = prewarm && V.qcom_old ? vka_frame() : pipeline_clock();
+    g->created = pipeline_clock(prewarm);
     atomic_store_explicit(&g->used, g->created, memory_order_relaxed);
     __atomic_store_n(&g->evicted, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&g->busy, 1, __ATOMIC_RELEASE); g->pw = (uint8_t)(prewarm != 0); g->waited = (uint8_t)(wms > 0); g->tid = prewarm ? gettid() : 0;
@@ -2917,7 +2921,7 @@ static inline VkPipeline gval_use(gval *g) {
             if (seen < 300 && !(seen & (seen - 1))) atomic_store(&g_rank_dirty, 1);
         }
     }
-    uint64_t epoch = pipeline_clock();
+    uint64_t epoch = pipeline_clock(0);
     if (atomic_load_explicit(&g->used, memory_order_relaxed) != epoch) atomic_store_explicit(&g->used, epoch, memory_order_relaxed);
     if (__atomic_load_n(&g->linked, __ATOMIC_ACQUIRE)) atomic_fetch_add_explicit(&g_hy_draws, 1, memory_order_relaxed);
     VkPipeline p = __atomic_load_n(&g->p, __ATOMIC_ACQUIRE);
@@ -3043,7 +3047,7 @@ static VkPipeline cs_obtain(vka_shader *cs, const vka_layout *lay, int prewarm, 
             return VK_NULL_HANDLE;
         }
         if (g->busy) busy_wait(g);
-        if (!prewarm) atomic_store_explicit(&g->used, pipeline_clock(), memory_order_relaxed);
+        if (!prewarm) atomic_store_explicit(&g->used, pipeline_clock(0), memory_order_relaxed);
         VkPipeline p = g->p; pthread_mutex_unlock(&g_mu); return p;
     }
     if (!g) {
@@ -3054,7 +3058,7 @@ static VkPipeline cs_obtain(vka_shader *cs, const vka_layout *lay, int prewarm, 
             return VK_NULL_HANDLE;
         }
     }
-    atomic_store_explicit(&g->used, pipeline_clock(), memory_order_relaxed);
+    atomic_store_explicit(&g->used, pipeline_clock(prewarm), memory_order_relaxed);
     g->evicted = 0;
     g->busy = 1; g->pw = (uint8_t)(prewarm != 0); g->tid = prewarm ? gettid() : 0;
     pthread_mutex_unlock(&g_mu);

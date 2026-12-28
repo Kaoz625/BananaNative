@@ -106,8 +106,9 @@ int main(void) {
     CHECK(vkpg_eta(&rate, 20, 2050, 4000) == 390, "cold computes replace the early rate");
     CHECK(vkpg_eta(&rate, 30, 2050, 4000) == -1, "no progress in the window");
     CHECK(vkpg_eta(&rate, 31, 4000, 4000) == 0, "preparation finished");
-    CHECK(vkpg_boot_full(4095, 4096, 1) && !vkpg_boot_full(4096, 4096, 1), "leave room for the first scene");
-    CHECK(!vkpg_boot_full(0, 4096, 1) && !vkpg_boot_full(500, 0, 1) && !vkpg_boot_full(500, 4096, 0), "unknown, disabled or outside startup");
+    CHECK(vkpg_active_reserve(4096, 1, 0, 0) == 4096 && !vkpg_active_reserve(4096, 0, 0, 0), "Strong reserve only during startup");
+    CHECK(!vkpg_active_reserve(0, 1, 2048, 0) && vkpg_active_reserve(0, 0, 2048, 1) == 2048, "extended work honours a custom reserve");
+    CHECK(!vkpg_active_reserve(0, 1, 0, 1), "zero disables both checks");
     CHECK(vkpg_prewarm_slots(0, 2048, 4) == 4 && vkpg_prewarm_slots(1000, 0, 4) == 4, "unknown or disabled");
     CHECK(vkpg_prewarm_slots(1024, 2048, 4) == 1 && vkpg_prewarm_slots(2048, 2048, 4) == 1 && vkpg_prewarm_slots(2559, 2048, 4) == 1, "one compile goes on below the reserve");
     CHECK(!vkpg_prewarm_slots(1023, 2048, 4) && !vkpg_prewarm_slots(1023, 4096, 4), "none under the low mark");

@@ -357,8 +357,8 @@ static inline int vkpg_write_paced(const char *path, const char *tmp, const void
 enum { VKPG_REPEAT_RESERVE_MB = 4096, VKPG_REPEAT_KEY_MB = 32 };
 // During a startup hold the first scene has yet to allocate its textures
 // and buffers. Strong RAM saver preserves the same headroom as repeat starts.
-static inline int vkpg_boot_full(uint64_t available, unsigned reserve, int holding) {
-    return holding && reserve && available && available < reserve;
+static inline unsigned vkpg_active_reserve(unsigned boot, int holding, unsigned extra, int extended) {
+    return holding && boot ? boot : extended ? extra : 0;
 }
 static inline unsigned vkpg_repeat_keys(int matched, int own, uint64_t available_mb) {
     if (!matched || own <= 0 || available_mb <= VKPG_REPEAT_RESERVE_MB) return 0;
