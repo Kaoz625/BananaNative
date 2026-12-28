@@ -69,7 +69,7 @@ final class Job {
      * building its shaders while it runs; the translation of the whole set is a later job the player starts (adopt with shaders). Job.json "code_only"
      */
     static Job create(DumpCheck.Result r, File appPack, boolean codeOnly) throws JSONException {
-        JSONObject o = new JSONObject().put("format", FORMAT).put("app", BuildConfig.APPLICATION_ID).put("title_id", r.titleId).put("name", Profile.of(r.titleId) != null ? Profile.of(r.titleId).name : r.titleId).put("version", r.version)
+        JSONObject o = new JSONObject().put("format", FORMAT).put("app", BuildConfig.APPLICATION_ID).put("title_id", r.titleId).put("name", Profile.of(r.titleId) != null ? Profile.of(r.titleId).name : r.titleId).put("version", r.version).put("program", r.program)
                 .put("dump", r.dump.getPath()).put("work", r.work.getPath()).put("apk", apk()).put("state", "pending").put("reason", "").put("error", "")
                 .put("step", STEPS[0]).put("created", System.currentTimeMillis()).put("try_anyway", r.untested);
         // the fake engine never writes over a real pack: its pack is a placeholder in ondevice/
@@ -204,6 +204,9 @@ final class Job {
     synchronized String name() { return o.optString("name"); }
     synchronized String titleId() { return o.optString("title_id"); }
     synchronized long version() { return o.optLong("version"); }
+
+    /** The program of the dump the job makes the pack of: 0, or n &gt; 0 (a Switch 2 Edition's program 1: pack_android.py --program); a job from before the key is program 0's */
+    synchronized int program() { return o.optInt("program"); }
     synchronized long updated() { return o.optLong("updated"); }
     synchronized long created() { return o.optLong("created"); }
     synchronized File dump() { return new File(o.optString("dump")); }

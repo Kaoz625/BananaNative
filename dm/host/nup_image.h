@@ -5,6 +5,9 @@
 // addon/<16 hex digits>; with none, the highest-version update's RomFS, else the base's. The host's own add-on mounts use "aoc/<index>": the addon
 // package whose title ID's low 12 bits are the index (pack_android.py's index, tid - application - 0x1000).
 //
+// A file with several base packages holds a program a base (a Switch 2 Edition beside the original game): "program<n>/<selector>" names program n's, n the low
+// nibble of the package's title ID, and a selector without it program 0's (android/NUP.md "Programs"), as in an NX archive (nx_image.h). Add-ons are of every program.
+//
 // Files: a raw file (codec 0) is an image entry like a DMROMFS1 file (a = its extent's offset in the .nup, b = its size) and is read with pread.
 // A zstd file (codec 1, one frame for the whole file) has IMG_ENT_ZSTD set, a = its index in the image's nup_z table; it is decompressed whole
 // into memory when the game opens it and kept while it is open, then in a small least-recently-used cache (DM_NUP_CACHE_MB, default 128: memory is tight on the phone, MKW runs with under 700 MB free, and a file decompresses again in milliseconds).
@@ -257,6 +260,29 @@ static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
     // The package
     nup_dirs dirs = {toc + o_dir, toc + o_kids, pool, nd, nkids, pool_size};
     int64_t pick = -1; uint32_t best_ver = 0, root = NUP_NONE; int want_kind = -1; uint64_t want_tid = 0; uint32_t want_ver = 0; int aoc = -1;
+    int prog = 0, nbase = 0;   // the program asked for, and the base packages: with one, every package is of program 0 whatever its title ID
+    if (!strncmp(sel, "program", 7) && sel[7] >= '0' && sel[7] <= '9') {
+        char *end; long v = strtol(sel + 7, &end, 10);
+        if (*end != '/' || !end[1] || v > 15 || (sel[7] == '0' && end != sel + 8)) NUP_BAD("unknown selector \"%s\" (program<n>/ goes before base, update/<version> or addon/<title ID>)", sel);
+        prog = (int)v; memmove(sel, end + 1, strlen(end + 1) + 1);
+    }
+    for (uint32_t i = 0; i < npk; i++) nbase += toc[o_pk + 0x40ull * i + 0x18] == 0;
+    if (nbase > 1) {   // as nup.py _programs: bases of one game, an index each, program 0 among them, and every update of one of them
+        uint64_t app = 0; uint32_t have = 0;
+        for (uint32_t i = 0; i < npk; i++) {
+            const uint8_t *p = toc + o_pk + 0x40ull * i; if (p[0x18] != 0) continue;
+            uint64_t tid = nup_u64(p), a = tid & 0x00fffffffffffff0ull; uint32_t bit = 1u << (tid & 0xf);
+            if (have && a != app) NUP_BAD("base packages of more than one game");
+            if (have & bit) NUP_BAD("more than one base package of program %u", (unsigned)(tid & 0xf));
+            app = a; have |= bit;
+        }
+        if (!(have & 1)) NUP_BAD("%d base packages, none of them of program 0", nbase);
+        for (uint32_t i = 0; i < npk; i++) {
+            const uint8_t *p = toc + o_pk + 0x40ull * i; uint64_t tid = nup_u64(p);
+            if (p[0x18] == 1 && ((tid & 0x00fffffffffffff0ull) != app || !(have & 1u << (tid & 0xf)))) NUP_BAD("package %u (%016llX) is of none of the base packages", i, (unsigned long long)tid);
+        }
+        if (!(have & 1u << prog)) NUP_BAD("the file has no program %d", prog);
+    } else if (prog) NUP_BAD("the file holds one program: no program %d", prog);
     if (!sel[0]) want_kind = -2;   // the highest-version update, else the base
     else if (!strcmp(sel, "base")) want_kind = 0;
     else if (!strncmp(sel, "update/", 7) && sel[7] && strspn(sel + 7, "0123456789") == strlen(sel + 7)) { want_kind = 1; want_ver = (uint32_t)strtoul(sel + 7, NULL, 10); }
@@ -266,6 +292,7 @@ static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
     for (uint32_t i = 0; i < npk; i++) {
         const uint8_t *p = toc + o_pk + 0x40ull * i; uint8_t kind = p[0x18];
         if (kind >= 5) NUP_BAD("package %u: unknown kind %u", i, kind);
+        if (nbase > 1 && kind <= 1 && (int)(p[0] & 0xf) != prog) continue;   // another program's
         uint32_t romfs = nup_u32(p + 0x10);
         if (romfs == NUP_NONE && kind <= 1) romfs = nup_program_romfs(&dirs, nup_u32(p + 8), nup_u32(p + 12));
         if (romfs == NUP_NONE) continue;

@@ -1193,7 +1193,7 @@ final class Ondevice {
                 Found f = new Found(card, play);
                 boolean any = anyBuild;
                 try {
-                    String id = Pack.titleIdOf(dump);   // a .nup, a folder's base, or an update-only dump's newest update
+                    String id = Pack.playableIdOf(dump);   // the title DumpCheck prepares: a .nup's, a folder's base's or an update-only dump's newest update's, or the program n > 0 this APK runs
                     File jf = Job.fileOf(DumpCheck.workOf(dump, id));
                     if (jf.isFile()) {
                         Job saved = Job.read(jf);

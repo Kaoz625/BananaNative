@@ -134,6 +134,34 @@ public final class NupJvmTest {
         check(m.title == null, "meta: a record past the block's end is not read");
     }
 
+    /** A .nup with two base packages (NUP.md "Programs"): program 0's and program 1's names, code and RomFS, and a program 1 pack's DM_ROMFS and DM_ROMFS_PROGRAM_0 */
+    static void programs(File file) throws IOException {
+        Nup nup = Nup.open(file);
+        String abs = file.getAbsolutePath(), p1 = TID.substring(0, 15) + "1";
+        check(nup.packages.size() == 3 && nup.base().program == 0 && nup.of(Nup.BASE).size() == 1 && nup.of(Nup.BASE, 1).size() == 1, "a program each");
+        check("program1/base".equals(nup.newest(1).selector()) && nup.of(Nup.ADDON, 1).size() == 1, "program 1's base, the add-on under both");
+        check(Nup.hasPrograms(file) && DumpLayout.versions(file).equals(List.of(0L)), "program 0's version alone");
+        check(Pack.titleIdOf(file).equals(TID), "the game is program 0");
+        String spec = DumpLayout.programSpec(file, 1);
+        check((abs + ":program1/base").equals(spec) && DumpLayout.programSpec(file, 2) == null, "program 1's package " + spec);
+        check(Pack.programId(DumpLayout.read(spec, "exefs/main.npdm"), spec).equals(p1), "program 1's own NPDM");
+        Nup.Node a0 = nup.lookup(nup.base(), "romfs/a.txt"), a1 = nup.lookup(nup.newest(1), "romfs/a.txt");
+        check(new String(nup.read(a0, -1), StandardCharsets.UTF_8).startsWith("version 0") && !Arrays.equals(nup.read(a0, -1), nup.read(a1, -1)), "each its own RomFS");
+        File dir = new File(file.getParentFile(), "pack1");
+        dir.mkdirs();
+        String rows = "format\t1\ntitle_id\t" + p1 + "\nname\tEdition\nversion\t0\ntarget\tandroid\nmodules\tmain sdk\nprogram\t1\napplication\t" + TID
+                + "\nromfs\t" + file.getName() + ":program1/base/romfs\nromfs_program\t0\t" + file.getName() + ":base/romfs\nromfs_program\t1\t" + file.getName() + ":program1/base/romfs\n";
+        Files.writeString(new File(dir, "pack.tsv").toPath(), rows);
+        for (String m : new String[] {"main", "sdk"}) write(new File(dir, m + ".patched.bin"), new byte[] {0});
+        Pack pack = Pack.read(dir);
+        check((abs + ":program1/base/romfs").equals(pack.romfsPath(file)), "DM_ROMFS " + pack.romfsPath(file));
+        check(pack.romfsProgramPaths(file).equals(Map.of(0, abs + ":base/romfs", 1, abs + ":program1/base/romfs")), "DM_ROMFS_PROGRAM_<n> " + pack.romfsProgramPaths(file));
+        BuildCheck.Mod m = BuildCheck.mod(file, "program/1", "main");
+        check(m.exists() && m.label.equals("program1/base/exefs/main") && !Arrays.equals(m.head(0x60), BuildCheck.mod(file, "0", "main").head(0x60)), "program 1's code " + m.label);
+        File one = new File(file.getParentFile(), "original.nup");
+        check(!Nup.hasPrograms(one) && DumpLayout.programSpec(one, 1) == null, "a .nup of one base has no other program");
+    }
+
     public static void main(String[] args) throws Exception {
         if (args[0].equals("lz4b")) {
             Nup nup = Nup.open(new File(args[1]));
@@ -170,6 +198,7 @@ public final class NupJvmTest {
             }
             return;
         }
+        if (args[0].equals("programs")) { programs(new File(args[1])); System.out.println("ok " + n); return; }
         if (args[0].equals("program-romfs")) {
             File file = new File(args[1]);
             Nup nup = Nup.open(file);

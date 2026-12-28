@@ -34,6 +34,25 @@ the rest after it is unambiguous. Tools take these wherever they take the matchi
 `<file>.nup:<selector>/romfs` (also `<file>.nup:<selector>` and plain `<file>.nup`, both meaning that package's RomFS), and
 `pack.tsv` writes the full `/romfs` form.
 
+## Programs
+
+A `.nup` with one base package holds one program, whatever its title ID, and nothing above changes. A `.nup` with several base
+packages holds several programs of one game: a Switch 2 Edition whose package is a base of its own beside the original game
+(Xenoblade Chronicles: Definitive Edition 2.0.0: `0400FF500E34A001` and `0400FF500E34A000`, with the add-on both read).
+
+- **Index.** The low nibble of the package record's title ID, as in an `.nx` ([NX.md](NX.md)). An update is of the
+  program its own title ID names; add-ons belong to the game.
+- **Names.** Program 0 is named as before (`<file>.nup:base`). Program n is named `program<n>/` before the selector:
+  `game.nup:program1/base`, `game.nup:program1/base/exefs/main`, `game.nup:program1/update/65536/romfs`.
+- **Refused** when the file is opened, by every reader: bases of more than one game (the title IDs may differ only in the platform
+  byte and the index), two bases of one index, no base of index 0, an update of a program that has no base.
+- **Use.** The card is program 0's, with the edition switch when this APK has program 1's profile (`Edition.java`). Program 1
+  has its own pack, made on a computer: `scripts/pack_android.py <file>.nup --program 1 --out <folder>`. Its `DM_ROMFS` is program
+  1's RomFS and `DM_ROMFS_PROGRAM_0` is program 0's. The phone's Prepare packs the card's program: program 0, or program 1 in an APK
+  that has only the edition's profile. With both profiles in the APK, program 1's pack is still made on a computer.
+- **Readers.** `Nup._programs` (`dm/tools/nup.py`), `Nup.programs` (`Nup.java`), `nup_image_open` (`dm/host/nup_image.h`). Tests: `test_nup.py`
+  `Programs`, `NupJvmTest` `programs`, `t_fs.c`.
+
 ## Host (dm/host/hle_fs.c, dm/host/nup_image.h)
 
 - `DM_ROMFS` may be `<file>.nup` or `<file>.nup:<selector>`. The mount reads the TOC, checks it, and maps the chosen

@@ -149,6 +149,11 @@ class Scan(Base):
         with mock.patch('builtins.print'):
             self.assertEqual(shader_split.dump_addons(str(d)), [str(d / 'dlc/040074a01bf13001/0/romfs')])   # the phone's split (DM_SPLIT_DUMP)
             self.assertEqual(shader_split.dump_addons(str(self.dump)), [])
+            # a dump of both programs is named by program 0: the split of program 1 (DM_GAME) reads the add-ons all the same, another game's DM_GAME changes nothing
+            b = self.dump.parent / 'both-programs'; version(b / 'base', tid=TID)
+            (b / 'dlc/040074a01bf13001/0/romfs').mkdir(parents=True)
+            for game, want in ((TID + 1, [str(b / 'dlc/040074a01bf13001/0/romfs')]), (TID, []), (0x0100000000010001, [])):
+                with mock.patch.dict('os.environ', DM_GAME=f'{game:016X}'): self.assertEqual(shader_split.dump_addons(str(b)), want)
         self.assertEqual(shader_split.dump_addons(''), [])
 
     def test_split_finds_pack_dump_on_its_own(self):   # BananaNative #400/#403: the phone's split has only its own folder's relatives on sys.path; 'No module named pack_dump'

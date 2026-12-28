@@ -412,7 +412,10 @@ public final class NxJvmTest {
                 "programSpec: program 1's own package: " + DumpLayout.programSpec(ed, 1));
         check(Pack.programId(DumpLayout.read(DumpLayout.programSpec(ed, 1), "exefs/main.npdm"), "x").equals(P1), "program 1's main.npdm");
         check(Pack.titleIdOf(ed).equals(APP) && Pack.playableIdOf(ed).equals(P1), "the card is program 1 (the APK runs it, not the game): " + Pack.playableIdOf(ed));
-        check(DumpLayout.find(ed).error != null && DumpLayout.find(ed).error.contains(APP), "Prepare of program 0, which this APK does not run, says so: " + DumpLayout.find(ed).error);
+        DumpLayout.Found pf = DumpLayout.find(ed), pa = DumpLayout.find(ed, true);   // Prepare takes program 1, as the card does: a build its profile lists, or Try anyway
+        check(pf.titleId.equals(P1) && pf.program == 1 && (pf.error == null || pf.otherBuild), "Prepare is of program 1: " + pf.error);
+        check(pa.error == null && pa.program == 1 && pa.version == 327680 && pa.dlc == 1 && pa.buildIds.containsKey("main"), "Try anyway of program 1: " + pa.version + " " + pa.error);
+        check((abs + ":program1/update/327680/romfs").equals(DumpLayout.programPath(ed, 1, "romfs")) && DumpLayout.programPath(ed, 2, "romfs") == null, "programPath");
         check(PackFind.gamesIn(ed.getParentFile()).equals(List.of(ed)), "Add game lists the Edition");
         String rows = "title_id\t" + P1 + "\nname\tEdition\nversion\t327680\nprogram\t1\napplication\t" + APP + "\nromfs\tEdition.nx:program1/update/327680/romfs\nromfs_program\t0\tEdition.nx:update/327680/romfs\n";
         Pack pk = Pack.read(packTsv(t, "pack-ed", rows));

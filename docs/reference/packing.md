@@ -965,6 +965,20 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Check:** `dm/tools/tests/test_smash_arc.py` covers launch regional files, redirect deduplication, shared-data resolution, invalid shared/redirect/bounds/region rejections, compressed current-table parity, and end-to-end `nro_collect.py` collection. On base game 1.0.0 ([PR #4141](https://github.com/seedds/nxnative/pull/4141), M4 Pro, macOS 27.2.1): rewrote `main`, `subsdk0`, `sdk` and 84 NROs, prepared 27,689/27,689 Mac shaders, and completed a 2:30 match on Mac.
 - **Found on:** [Super Smash Bros. Ultimate 1.0.0](https://github.com/seedds/nxnative/commit/76493b24).
 
+### Prepare refuses a Switch 2 Edition or finds none of its shaders
+
+- **Symptom:** in an APK with an edition's profile and not the original game's, Add game says "This app version does not include this game" with the original game's title ID, although the card is the edition's.
+- **Cause:** `DumpLayout.find` checked program 0 only, and every Prepare step took program 0's RomFS and code. The split also skipped the add-ons, where an edition keeps its shaders: `DM_SPLIT_DUMP` went by the dump's own title, program 0's.
+- **Fix:** the job records the program (`Job.program`), its check and steps use that program's package (`--program n`), and the split takes program 0's RomFS, the program's own and the add-ons, as `pack_android.py --program` does (`shader_split.split_program` goes by `DM_GAME`).
+- **Found on:** [Xenoblade Chronicles: Definitive Edition - Nintendo Switch 2 Edition](../../dm/games/0400FF500E34A001/README.md#found-on-this-game).
+
+### A NUP file with two base packages is refused
+
+- **Symptom:** Add game or Build stops with "… has 2 base packages", and `pack_android.py` with "more than one base package", on a `.nup` that holds a Switch 2 Edition beside the original game.
+- **Cause:** the readers took a `.nup` to hold one program. An edition whose package is a base of its own (not an update of program 0) makes a second base in the file.
+- **Fix:** the packages are parted by program, from the low nibble of their title IDs, as in an `.nx`; program n is named `program<n>/base`. Bases of different games, a repeated program and a file without program 0 are still refused ([NUP.md, Programs](../../android/NUP.md#programs)).
+- **Found on:** [Xenoblade Chronicles: Definitive Edition - Nintendo Switch 2 Edition](../../dm/games/0400FF500E34A001/README.md#found-on-this-game).
+
 ### NUP update omits main.npdm
 
 - **Symptom:** Add game reports that a recognized update has no `exefs/main.npdm` and offers a pack folder. The Python packer also fails to read the update's program ID.

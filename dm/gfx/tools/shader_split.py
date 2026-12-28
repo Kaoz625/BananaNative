@@ -4948,7 +4948,7 @@ def scan_blob(d, label, out, depth=0, left=None):
         if left is None: n = NEST * sum(len(member) for _, member in members); left = ([n], [n])
         for nm, member in members: scan_blob(member, label + nm, out, depth + 1, left)
         return
-    if d[:4] in (b'HCPS', b'xbc1', b'DRSM', b'DMPA', b'DMXM') or d[:8] == b'cmp\0zlib':
+    if d[:4] in (b'HCPS', b'xbc1', b'DRSM', b'DMPA', b'DMXM', b'XEFB') or d[:8] == b'cmp\0zlib':
         monolith_shaders(d, label, out)
         return
     if d[:8] == PACX4:   # LZ4 chunks: as with Yaz0, the budget counts decoded bytes
@@ -5861,8 +5861,9 @@ def scan_whole_data(path, rel, head, found, trees, d, job):
     # DRSM model streams contain several embedded XBC1 resources; DMPA model
     # packages (.wimdo) keep plain HCPS programs beside the model (18 of
     # Xenoblade DE's, the only copy of 14 shaders its Switch 2 Edition's
-    # prologue draws with).
-    if d[:4] in (b'HCPS', b'xbc1', b'DRSM', b'DMPA', b'DMXM') or d[:8] in (b'cmp\0zlib', DBX):
+    # prologue draws with). XEFB effect packs (.wiefb) are mostly one XBC1 stream,
+    # but some are stored plain, their HCPS programs beside the textures.
+    if d[:4] in (b'HCPS', b'xbc1', b'DRSM', b'DMPA', b'DMXM', b'XEFB') or d[:8] in (b'cmp\0zlib', DBX):
         scan_blob(d, '/' + rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if d[:8] == VPAK or d[:4] == b'RYHP' or d[8:12] == GFX_MAGIC:
@@ -6719,9 +6720,18 @@ def dump_addons(dump):
     import pack_dump
     try: app, _, dlc = pack_dump.scan(pack_dump.Path(dump))
     except pack_dump.Error as e: red(f'DM_SPLIT_DUMP: {e}')
+    app = split_program(app)
     roots = [str(r) for r in pack_dump.split_addons(app, dlc)]
     if roots: print(f'split: program {app:016X} keeps shaders in its application\'s add-ons: {", ".join(roots)}', flush=True)
     return roots
+
+def split_program(app):
+    """The program this split is of: DM_GAME's when it is another program of the dump's application app (scan() names program 0 of a dump that also holds a
+    Switch 2 Edition's program 1), else app"""
+    try: want = int(os.environ.get('DM_GAME', ''), 16)
+    except ValueError: return app
+    import pack_dump   # pyright: ignore[reportMissingImports]   # in scripts/, which dump_addons puts on sys.path
+    return want if (want ^ app) & pack_dump.TITLE_NUMBER & ~0xFF == 0 else app
 
 class Fallback(Exception): pass   # the targeted scan cannot give the full scan's outputs (split_tables)
 

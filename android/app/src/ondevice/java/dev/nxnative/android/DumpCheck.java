@@ -24,6 +24,7 @@ final class DumpCheck {
     static final class Result {
         File dump, work;
         String titleId, error;
+        int program;                // the dump's program titleId is (DumpLayout.Found.program): 0, or a Switch 2 Edition's 1
         long version;               // the update's version (updates/<version>)
         long build = -1;            // the profile's build (its build row's version) the version's code is: another number when the dump keeps that build under another version
         Map<String, String> buildIds = new LinkedHashMap<>();   // module → its NSO build ID (32 hex digits)
@@ -46,6 +47,9 @@ final class DumpCheck {
      */
     static String versionPath(File dump, long version, String sub) { return DumpLayout.path(dump, version, sub); }
 
+    /** The same for a job of program n of the dump (0: the version's own) */
+    static String programPath(File dump, int program, long version, String sub) { return program > 0 ? DumpLayout.programPath(dump, program, sub) : versionPath(dump, version, sub); }
+
     /** The work folder a dump's job uses: <dump>/../<title ID>-work (the Mac's layout; the pack goes to its android-pack) */
     static File workOf(File dump, String titleId) {
         File parent = dump.getAbsoluteFile().getParentFile();
@@ -64,6 +68,7 @@ final class DumpCheck {
     private static String check(Result r, boolean needFree, boolean anyBuild) {
         DumpLayout.Found f = DumpLayout.find(r.dump, anyBuild);
         r.titleId = f.titleId;
+        r.program = f.program;
         r.otherBuild = f.otherBuild;
         r.untested = f.untested;
         r.detail = f.detail;

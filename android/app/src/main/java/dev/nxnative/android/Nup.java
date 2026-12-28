@@ -80,7 +80,7 @@ final class Nup {
         final long titleId, version, rootDir, exefsDir;
         long romfsDir;
         long metaOffset, metaSize;   // where its meta block is (icon, name, version...), 0 if it has none
-        int program;   // an .nx's program index (NX.md "Programs": program_id & 0xf), 0 for the game's own program and for every .nup / NSP package and add-on
+        int program;   // the program index of an .nx's package (NX.md "Programs": program_id & 0xf) or of a .nup's with several bases (NUP.md "Programs"); 0 for the game's own program, any other .nup's or NSP's package, and every add-on
 
         Pkg(int index, long titleId, long rootDir, long exefsDir, long romfsDir, long version, int kind, int flags) {
             this.index = index;
@@ -452,7 +452,7 @@ final class Nup {
                 if (kind == BASE) bases++;
                 pk.add(p);
             }
-            if (bases > 1) throw new IOException(f.getName() + " has " + bases + " base packages");
+            if (bases > 1) programs(f.getName(), pk);
             Nup nup = new Nup(f, r.key, len, tocOff, tocSize, blob, dirs, files, poolOff, poolSize, pk);
             for (Pkg p : pk) {
                 if ((p.kind == BASE || p.kind == UPDATE) && p.romfsDir == NONE && p.exefsDir != NONE)
@@ -460,6 +460,47 @@ final class Nup {
             }
             return nup;
         }
+    }
+
+    /**
+     * The programs of a .nup with several base packages (NUP.md "Programs", dm/tools/nup.py _programs): a Switch 2 Edition beside the original game, each a base of its
+     * own. A package's index is its record's title ID's low nibble, as in an .nx. Refused: bases of more than one game, two of one index, none of program 0, and an
+     * update of none of them. A .nup of one base holds one program, whatever its ID (index 0)
+     */
+    private static void programs(String name, List<Pkg> pk) throws IOException {
+        long app = 0;
+        int seen = 0;
+        StringBuilder ids = new StringBuilder();
+        for (Pkg p : pk) if (p.kind == BASE) ids.append(ids.length() == 0 ? "" : ", ").append(String.format(Locale.ROOT, "%016X", p.titleId));
+        for (Pkg p : pk) {
+            if (p.kind != BASE) continue;
+            long a = p.titleId & Profile.TITLE_NUMBER & ~0xFL;
+            int bit = 1 << (int) (p.titleId & 0xF);
+            if (seen != 0 && a != app) throw new IOException(name + " has base packages of more than one game (" + ids + "): this app takes a .nup of one game");
+            if ((seen & bit) != 0) throw new IOException(name + " has more than one base package of one program (" + ids + ")");
+            app = a;
+            seen |= bit;
+        }
+        if ((seen & 1) == 0) throw new IOException(name + " has several base packages (" + ids + "), none of them the game's own program 0");
+        for (Pkg p : pk) {
+            if (p.kind != BASE && p.kind != UPDATE) continue;
+            int n = (int) (p.titleId & 0xF);
+            if ((p.titleId & Profile.TITLE_NUMBER & ~0xFL) != app || (seen & 1 << n) == 0)
+                throw new IOException(name + ": package " + String.format(Locale.ROOT, "%016X", p.titleId) + " is of none of its base packages (" + ids + ")");
+            p.program = n;
+        }
+    }
+
+    /** Whether a game file may hold programs beside the game's own: an .nx, or a .nup with several base packages. False for one that cannot be read */
+    static boolean hasPrograms(File f) {
+        if (Nx.isNx(f.getName())) return true;
+        if (!isNup(f)) return false;
+        try {
+            for (Pkg p : open(f).packages) if (p.program != 0) return true;
+        } catch (IOException | RuntimeException e) {
+            // unreadable: the game's own checks say why
+        }
+        return false;
     }
 
     /** Some packers omit romfs_dir for program/<index>/romfs. Match the directory by its indexed ExeFS. */
