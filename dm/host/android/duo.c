@@ -2,6 +2,7 @@
 #include "../hle.h"
 #include "duo_abi.h"
 #include "duo_panes.h"
+#include "duo_values.h"
 #include <jni.h>
 #include <dlfcn.h>
 #include <ctype.h>
@@ -38,6 +39,17 @@ static duo_bool read_guest(void *ctx, uint64_t addr, void *out, size_t n) {
     memcpy(out, (const void *)addr, n);
     return 1;
 }
+// The interface promises memory within one 4 KiB page, or NULL. The game can shrink its heap at any time, so heap and
+// alias pages are copies. A module may hold several during one call.
+static const uint8_t *pointer(void *ctx, uint64_t addr, size_t n) {
+    static _Alignas(4096) uint8_t pages[32][4096];
+    static unsigned next;
+    size_t at = addr & 4095;
+    if (!n || n > 4096 - at) return NULL;
+    if (in_main(addr, n)) return (const uint8_t *)addr;
+    uint8_t *copy = pages[next++ % 32] + at;
+    return read_guest(ctx, addr, copy, n) ? copy : NULL;
+}
 static duo_bool write_guest(void *ctx, uint64_t addr, const void *data, size_t n) {
     return data && n && n <= 64 && !dm_guest_heap_write(addr, data, n);
 }
@@ -50,56 +62,43 @@ static size_t rom(void *ctx, const char *path, uint64_t off, void *buf, size_t n
 }
 static void note(void *ctx, uint32_t level, const char *s) { LOG("companion: %s", s); }
 static void noop(void *ctx) {}
+static void no_map(void *ctx, const void *frame) {}   // map output is not among the capabilities
 
-// Preserve values between incremental publishes. Never keep pointers into module storage.
-typedef struct { char *key, *text; double number; int64_t integer; } value;
-static value values[4096];
-static value *lookup(const char *key, int create) {
-    uint32_t h = 0;
-    for (const char *p = key; *p; ++p) h = h * 31 + (uint8_t)*p;
-    for (int i = 0; i < 4096; ++i) {
-        value *v = &values[(h + i) & 4095];
-        if (!v->key) {
-            if (!create || !(v->key = strdup(key))) return NULL;
-            return v;
-        }
-        if (!strcmp(v->key, key)) return v;
-    }
-    return NULL;
-}
+static duo_value values[DUO_VALUES];
+static int waiting;   // a value was published while no panel could take it
 static duo_panes panes = { .lock = PTHREAD_MUTEX_INITIALIZER };
 void dm_duo_pane(uint64_t pane) { duo_panes_offer(&panes, pane); }
 
 static int64_t get_int(void *ctx, const char *key, int64_t fallback) {
     if (!strcmp(key, "__ui2d_next")) return (int64_t)duo_panes_next(&panes);
     if (!strcmp(key, "__aux_present")) return 1;
-    value *v = lookup(key, 0);
+    duo_value *v = duo_value_find(values, key, 0);
     return v ? v->integer : fallback;
 }
 static double get_num(void *ctx, const char *key, double fallback) {
-    value *v = lookup(key, 0);
+    duo_value *v = duo_value_find(values, key, 0);
     return v ? v->number : fallback;
 }
 static const char *get_str(void *ctx, const char *key) {
-    value *v = lookup(key, 0);
+    duo_value *v = duo_value_find(values, key, 0);
     return v ? v->text : NULL;
 }
-static void put(const char *key, double n, int64_t i, const char *s) {
-    value *v = lookup(key, 1);
-    if (!v) return;
-    if (s && v->text && !strcmp(v->text, s)) return;
-    char *copy = s ? strdup(s) : NULL;
-    free(v->text);
-    v->text = copy;
-    v->number = n;
-    v->integer = i;
-    if (!receiver || (*env)->ExceptionCheck(env)) return;
-    jstring k = (*env)->NewStringUTF(env, key);
+static void deliver(duo_value *v) {
+    if ((*env)->ExceptionCheck(env)) return;
+    jstring k = (*env)->NewStringUTF(env, v->key);
     if (!k) return;
-    jstring t = copy ? (*env)->NewStringUTF(env, copy) : NULL;
-    if (!copy || t) (*env)->CallVoidMethod(env, receiver, publish, k, n, t);
+    jstring t = v->text ? (*env)->NewStringUTF(env, v->text) : NULL;
+    if (!v->text || t) {
+        (*env)->CallVoidMethod(env, receiver, publish, k, v->number, t);
+        v->sent = 1;
+    }
     (*env)->DeleteLocalRef(env, k);
     if (t) (*env)->DeleteLocalRef(env, t);
+}
+static void put(const char *key, double n, int64_t i, const char *s) {
+    duo_value *v = duo_value_put(values, key, n, i, s);
+    if (!v) return;
+    if (receiver) deliver(v); else waiting = 1;
 }
 static void integer(void *ctx, const char *key, int64_t i) { put(key, i, i, NULL); }
 static void number(void *ctx, const char *key, double n) { put(key, n, n >= -0x1p63 && n < 0x1p63 ? (int64_t)n : 0, NULL); }
@@ -125,11 +124,8 @@ JNIEXPORT void JNICALL JNI(stop)(JNIEnv *e, jclass cls) {
     module = NULL;
     ext = NULL;
     ticks = 0;
-    for (size_t i = 0; i < 4096; ++i) {
-        free(values[i].key);
-        free(values[i].text);
-    }
-    memset(values, 0, sizeof values);
+    waiting = 0;
+    duo_values_clear(values);
 }
 JNIEXPORT jboolean JNICALL JNI(open)(JNIEnv *e, jobject self, jlong title, jstring path, jstring config) {
     if ((uint64_t)title != strtoull(DM_GAME_ID, NULL, 16)) return 0;
@@ -138,7 +134,7 @@ JNIEXPORT jboolean JNICALL JNI(open)(JNIEnv *e, jobject self, jlong title, jstri
         .base = (uintptr_t)main_image->base, .span = main_image->guest_size,
         .capabilities = DUO_ROM | DUO_IMAGES | DUO_HEAP_WRITE,
         .tick = tick, .start = start, .end = end, .mapped = mapped, .read = read_guest,
-        .write = write_guest, .log = note, .begin = noop, .finish = noop,
+        .pointer = pointer, .map = no_map, .write = write_guest, .log = note, .begin = noop, .finish = noop,
         .integer = integer, .number = number, .string = string, .address = address,
         .rom = rom, .get_int = get_int, .get_num = get_num, .get_str = get_str };
     if (!path) return 1;
@@ -177,6 +173,8 @@ JNIEXPORT jboolean JNICALL JNI(open)(JNIEnv *e, jobject self, jlong title, jstri
     LOG("companion: loaded %s for %.16s", module->name, hex);
     return 1;
 fail:
+    if (module && module->hash == DUO_ABI && module->required & ~host.capabilities)
+        LOG("[RED] companion: module needs host capabilities %#llx, not offered here", (unsigned long long)(module->required & ~host.capabilities));
     LOG("[RED] companion: module rejected for %.16s", hex);
     JNI(stop)(e, NULL);
     return 0;
@@ -188,6 +186,11 @@ JNIEXPORT void JNICALL JNI(sample)(JNIEnv *e, jobject self) {
     ++ticks;
     module->sample(instance, &host);
     if (module->tick) module->tick(instance, &host);
+    // What create, an action or an image published in between
+    if (waiting) {
+        waiting = 0;
+        for (int i = 0; i < DUO_VALUES; ++i) if (values[i].key && !values[i].sent) deliver(&values[i]);
+    }
     receiver = NULL;
 }
 JNIEXPORT jboolean JNICALL JNI(action)(JNIEnv *e, jclass cls, jstring name, jlong arg) {
