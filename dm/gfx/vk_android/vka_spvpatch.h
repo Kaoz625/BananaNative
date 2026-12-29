@@ -105,3 +105,6 @@ uint32_t *vka_spv_reduction_barriers(const uint32_t *w, size_t nw, size_t *out_n
 // The module's set 0 texel buffers read, written and measured past the elements their views start early by, a count per binding in the uniform block uvec4[16] at set 0
 // `binding` (the word of buffer binding b at b % 64): the accesses rewritten (*out malloc'd, *out_nw words), 0 with *out NULL when there is none, -1 with the reason in err
 int vka_spv_tbuf_skip(const uint32_t *w, size_t nw, uint32_t binding, uint32_t **out, size_t *out_nw, char *err, size_t errn);
+
+// Dedicated draw-set uniform bindings indexed as sampled texture handle tables by ubo_handle_tables.
+uint64_t vka_spv_handle_tables(const uint32_t *w, size_t nw, uint32_t pool_set, uint32_t pool_binding);

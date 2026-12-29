@@ -2780,3 +2780,56 @@ fail:
 #undef INS
 #undef FAIL
 }
+
+// Follow the low word of an eight-byte uniform handle to a sampled pool index
+// (vk_android_spv.py:ubo_handle_tables). The shader may also read that table
+// directly or combine the handle with a separate sampler. A fixed field in the
+// same buffer means it could be a material block, so leave it to GPU feedback.
+uint64_t vka_spv_handle_tables(const uint32_t *w, size_t nw, uint32_t pool_set, uint32_t pool_binding) {
+    enum { Constant = 43, Shr = 194, Shl = 196, Or = 197, And = 199 };
+    if (nw < 5 || !w[3] || w[3] > 1u << 22) return 0;
+    uint32_t bound = w[3];
+    typedef struct {
+        uint32_t set, binding, value, word, row, col, source, index;
+        int fixed, table;
+    } info;
+    info *ids = calloc(bound, sizeof *ids);
+    if (!ids) return 0;
+    uint64_t tables = 0;
+    for (size_t i = 5, n; i < nw; i += n) {
+        const uint32_t *p = w + i;
+        n = *p >> 16;
+        if (!n || n > nw - i) goto done;
+        unsigned op = *p & 65535;
+        if (op == OpDecorate && n == 4 && p[1] < bound) {
+            if (p[2] == DecDescriptorSet) ids[p[1]].set = p[3] + 1;
+            if (p[2] == DecBinding) ids[p[1]].binding = p[3] + 1;
+        }
+        if (n < 4 || p[2] >= bound) continue;
+        info *dst = &ids[p[2]];
+        if (op == Constant && n == 4) { dst->value = p[3]; dst->fixed = 1; continue; }
+        if (p[3] >= bound) continue;
+        info *a = &ids[p[3]];
+        if (op == OpLoad || op == OpBitcast) dst->source = a->source;
+        if (n < 5 || p[4] >= bound) continue;
+        info *b = &ids[p[4]];
+        if (op == Shl && b->value == 1) dst->word = p[2];
+        if (op == Shr && b->value == 2) dst->row = a->word;
+        if (op == And && b->value == 3) dst->col = a->word;
+        if (op == Or) dst->source = a->source;
+        if (op == And && b->value == 0xfffff) dst->index = a->source;
+        if (op != OpAccessChain && op != OpInBoundsAccessChain) continue;
+        if (a->set == 1) {
+            if (n != 7 || p[5] >= bound || p[6] >= bound || ids[p[5]].fixed || ids[p[6]].fixed) a->fixed = 1;
+            else if (ids[p[5]].row && ids[p[5]].row == ids[p[6]].col) dst->source = p[3];
+        }
+        if (a->set == pool_set + 1 && a->binding == pool_binding + 1 && b->index) ids[b->index].table = 1;
+    }
+    for (uint32_t i = 1; i < bound; i++) {
+        const info *b = &ids[i];
+        if (b->table && !b->fixed && b->binding && b->binding <= 64) tables |= UINT64_C(1) << (b->binding - 1);
+    }
+done:
+    free(ids);
+    return tables;
+}

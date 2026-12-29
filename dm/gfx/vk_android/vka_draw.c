@@ -1834,6 +1834,13 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             case VKA_R_BUF: ok = storage ? ssbo_desc(r[i].addr, r[i].size, bi) : ubo_desc(r[i].addr, r[i].size, bi);
                 if (ok && storage && (r[i].flags & DMSH_VK_BF_RW)) vka_tex_gw_opaque(r[i].addr, bi->range);   // the shader may store into it
                 if (ok && storage) sb_peek_note(sh->key, st, &r[i]);
+                if (ok && st == 5 && pool && r[i].kind == DMSH_VK_KIND_CBUF && r[i].binding < 64 && (sh->handle_tables >> r[i].binding & 1)) {
+                    // A dispatch can bake a texture once at scene load. The GPU feedback for
+                    // its pool reads arrives too late to supply the inputs to that dispatch.
+                    static uint64_t handles[8192];   // recording thread, like g_wk
+                    size_t bytes = r[i].size < sizeof handles ? (size_t)r[i].size : sizeof handles;
+                    if (bytes && rd_cb(NULL, r[i].addr, handles, bytes)) vka_tex_handle_table(handles, bytes / 8, g_cb);
+                }
                 if (ok && !storage) ub_peek_note(sh->key, st, &r[i]);
                 if (ok) sb_watch_use(sh->key, st, &r[i], storage, bi);
                 break;
