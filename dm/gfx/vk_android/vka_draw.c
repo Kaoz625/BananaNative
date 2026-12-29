@@ -275,7 +275,7 @@ static struct {
     int depth_color;   // slot zero is private to the depth-only driver workaround
     int mask_color;    // the same for a pass without colour targets whose pixel shaders discard
     int fragdepth;     // the depth image has been written by such a pass (vka_img)
-    uint8_t omitted;   // duplicate slots left empty until a later draw needs them
+    uint8_t omitted;   // colour slots left empty until a later draw needs them
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
     vka_img *cim[8]; uint32_t clv[8], cl0[8]; int nci;   // the colour attachments (DM_VK_NANSCAN)
     VkFormat cwf[8]; uint64_t cts[8];                     // each one's format as the pass writes it (its view's) and its texture's serial (vka_rp_att_fmt)
@@ -859,6 +859,10 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
             }
         }
     }
+    // Qualcomm 512.676 can corrupt loaded colours outside the draw when an unused
+    // attachment sits between fragment outputs. Leave that slot empty. A later
+    // writer reopens the pass via R.omitted. Keep pending clears on their targets.
+    uint8_t gaps = V.qcom_old && n >= 3 && !PC.n ? vka_rp_color_gaps(draw_rast_colors(fs, d) & ((1u << n) - 1)) : 0;
     for (int i = 0; i < n; i++) {
         ca[i] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
         R.cf[i] = VK_FORMAT_UNDEFINED;
@@ -880,6 +884,15 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         uint32_t lv, l0, nl; rt_range(im, &rt->cview[i], rt->has_cview[i], &lv, &l0, &nl);
         if (lv >= im->levels || !nl) continue;
         if (samples && im->samples != samples) { VRED_ONCE("colour targets of different sample counts"); continue; }
+        if (gaps & (1u << i)) {
+            // The bound level still limits the render area even without a store.
+            uint32_t lw = im->w >> lv, lh = im->h >> lv;
+            if (lw < w) w = lw ? lw : 1;
+            if (lh < h) h = lh ? lh : 1;
+            if (nl < layers) layers = nl;
+            R.omitted |= 1u << i;
+            continue;
+        }
         if (!vka_tex_own(im, g_cb)) continue;
         VkImageView v = vka_view(im, f.view, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, lv, 1, l0, nl, NULL);
         if (!v) continue;
