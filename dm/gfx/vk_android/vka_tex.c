@@ -6,6 +6,7 @@
 // one object and a present through another meet. Every image stays in VK_IMAGE_LAYOUT_GENERAL after its first use: no layout tracking until the draw path needs it
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vk_android.h"
 #include "vka_cubeview.h"
 #include "vka_texcontent.h"
 #include "vka_poolslot.h"
@@ -2251,7 +2252,7 @@ void vka_tex_cache_stats(char *b, size_t n) {   // the `ctl stats` line's textur
 }
 static vktl_reuse g_reuse[4096];   // bounded, under g_tmu
 static _Atomic int g_warning;
-void vka_texture_warning(int critical) {
+void nxhost_memory_warning(int critical) {
     atomic_fetch_or(&g_warning, critical ? 3 : 1);
 }
 static uint64_t g_critical_until;
