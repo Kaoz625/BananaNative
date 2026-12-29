@@ -29,9 +29,9 @@ static int g_cb, g_stat_ops, calls, barriers, marks, images, fail;
 static uint8_t guest[65536], scratch[65536], pixels[65536], marked[65536];
 static vka_img *vka_tex_get(const tex_t *t, int cb) { return &image; }
 #define vka_tex_own(...) 1
-static int fail_promotion;
+static int fail_promotion, left_out;
 #define vka_tex_soft_copy(...) (!fail_promotion)
-#define vka_img_lv(...) 1
+#define vka_img_lv(...) (!left_out)
 #define copy_d24s8(...) assert(0)
 #define copy_aspect(...) VK_IMAGE_ASPECT_COLOR_BIT
 #define vka_img_written_lv(...)
@@ -118,6 +118,17 @@ static void check(unsigned layers,int volume,unsigned off,unsigned row,unsigned 
     if(layers>=4) { copy_bt(&c,1); assert(images==2); }
     S.copy_img_stride=stride; fail=1; c.src=1; copy_bt(&c,1); assert(images==2); fail=0;
 }
+static void failed_promotion(void) {
+    // A soft texture that cannot be made whole is not written, but its coarser levels are still read.
+    tex_t tex={0};
+    p_copy_b2t c={.tex=&tex,.src=4,.r={.width=7,.height=5,.depth=1}};
+    image=(vka_img){.w=7,.h=5,.depth=1,.layers=1,.f={1,1,1}};
+    S.copy_stride=S.copy_img_stride=0; images=0; fail_promotion=1;
+    copy_bt(&c,1); assert(images==0);
+    copy_bt(&c,0); assert(images==1);
+    left_out=1; copy_bt(&c,0); assert(images==1);
+    fail_promotion=left_out=0;
+}
 static void kept_upload(void) {
     // The recorded strides belong to the snapshot even if replay changed them.
     union { uint64_t align; uint8_t bytes[sizeof(p_copy_b2t)+sizeof(tex_t)+sizeof(p_copy_kept)+8]; } record={0};
@@ -145,6 +156,7 @@ int main(void) {
     check(5,1,8,24,72,1);
     check(4,1,4,9,47,0);
     check(1,0,4,9,45,0);
+    failed_promotion();
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,6 +165,36 @@ int main(void) {
                             "-I", DM / "third_party/vulkan-headers/include", "-I", DM / "gfx/nvn",
                             "-I", DM / "gfx/nvn/include", "-x", "c", "-", "-o", exe],
                            input=code, text=True, check=True, timeout=60)
+            subprocess.run([exe], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_texture_copy_reads_a_soft_source(self):
+        src = (DM / "gfx/vk_android/vka_exec.c").read_text()
+        start = src.index("    vka_tex_soft_copy(s, -1, g_cb);")
+        block = src[start:src.index("    VkImageAspectFlags sa =", start)]
+        code = r"""
+#include <assert.h>
+typedef struct { int whole, base; } vka_img;
+static int g_cb;
+static int vka_tex_soft_copy(vka_img *im, int level, int cb) { return im->whole || (level >= 0 && level >= im->base); }
+static int vka_img_lv(const vka_img *im, unsigned *lv) { return *lv >= (unsigned)im->base; }
+static int copied;
+static void record(vka_img *s, unsigned sl, vka_img *d, unsigned dl) {
+""" + block + r"""
+    copied++;
+}
+int main(void) {
+    vka_img whole = {1, 0}, soft = {0, 1};
+    record(&whole, 0, &whole, 0); assert(copied == 1);
+    record(&soft, 1, &whole, 0); assert(copied == 2);   // a level the soft source has
+    record(&soft, 0, &whole, 0); assert(copied == 2);   // the level it was made without
+    record(&whole, 0, &soft, 1); assert(copied == 3);
+    record(&whole, 0, &soft, 0); assert(copied == 3);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t2t"
+            subprocess.run(["cc", "-std=c11", "-x", "c", "-", "-o", exe], input=code, text=True, check=True, timeout=60)
             subprocess.run([exe], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")

@@ -1654,7 +1654,8 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
     if (im->samples > 1) { VRED_ONCE("buffer copy of a multisampled texture"); return; }
     const vka_fmt *f = &im->f;
     unsigned lv = c->has_view && c->view.set_levels ? c->view.base_level : 0, l0 = c->has_view && c->view.set_layers ? c->view.min_layer : 0;
-    if (!vka_tex_soft_copy(im, to_tex ? (int)lv : -1, g_cb)) return;
+    // A source that cannot be made whole still has its coarser levels to read: vka_img_lv refuses one that was left out
+    if (!vka_tex_soft_copy(im, to_tex ? (int)lv : -1, g_cb) && to_tex) return;
     if (!vka_img_lv(im, &lv) || c->r.width <= 0 || c->r.height <= 0) return;
     int is3d = im->depth > 1 || c->tex->d.target == NVN_TEXTURE_TARGET_3D, nz = c->r.depth > 0 ? c->r.depth : 1;
     if (!to_tex && im->d.format == NVN_FORMAT_DEPTH24_STENCIL8) {
@@ -1861,7 +1862,8 @@ static void copy_t2t(const p_copy_t2t *c) {
     if (!vka_tex_own(d, g_cb)) return;
     unsigned sl = c->has_sv && c->sv.set_levels ? c->sv.base_level : 0, dl = c->has_dv && c->dv.set_levels ? c->dv.base_level : 0;
     unsigned sz0 = c->has_sv && c->sv.set_layers ? c->sv.min_layer : 0, dz0 = c->has_dv && c->dv.set_layers ? c->dv.min_layer : 0;
-    if (!vka_tex_soft_copy(s, -1, g_cb) || !vka_tex_soft_copy(d, (int)dl, g_cb)) return;
+    vka_tex_soft_copy(s, -1, g_cb);   // (as in copy_bt: not whole, its coarser levels are read all the same)
+    if (!vka_tex_soft_copy(d, (int)dl, g_cb)) return;
     if (!vka_img_lv(s, &sl) || !vka_img_lv(d, &dl)) return;
     VkImageAspectFlags sa = s->aspect & (s->f.kind >= 3 ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_COLOR_BIT), da = d->aspect;
     if ((sa == VK_IMAGE_ASPECT_COLOR_BIT) != (da == VK_IMAGE_ASPECT_COLOR_BIT)) { VRED_ONCE("texture copy between a color and a depth texture (formats %#x → %#x)", c->src->d.format, c->dst->d.format); return; }
