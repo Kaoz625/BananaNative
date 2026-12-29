@@ -447,6 +447,16 @@ static void test_large_history(void) {
     CHECK(vkpo_disk_target(32, 1, warm) == 32 && vkpo_disk_target(4096, 0, warm) == 64, "smaller live targets");
     CHECK(!vkpo_verified((vkpo_sample[]){cold, cold}) && !vkpo_verified((vkpo_sample[]){warm, partial}), "unverified keeps blob");
     CHECK(vkpo_verified((vkpo_sample[]){warm, warm}) && vkpo_verified((vkpo_sample[]){cold, warm}), "all represented classes ready");
+    vkpo_cursor cursors[2][2] = {0};
+    vkpo_sample mixed[2] = {0};
+    for (int pass = 0; pass < 2; pass++) for (unsigned j = 0; j < 8990; j++) {
+        unsigned src = j >= 768, cs = j % 2;
+        if (!vkpo_sample_record(&cursors[src][cs], pass)) continue;
+        mixed[cs].expected++;
+        if (!src || (!cs && j == 768)) mixed[cs].ready++;
+    }
+    CHECK(mixed[0].expected == 16 && mixed[1].expected == 16 && mixed[0].ready == 9 && mixed[1].ready == 8 &&
+          !vkpo_verified(mixed), "warm local pipelines cannot hide cold build recipes");
     for (unsigned count = 1; count <= 100; count++) {
         unsigned picked = 0, last = 0;
         for (unsigned i = 0; i < count; i++) if (vkpo_probe_index(count, i, picked)) { picked++; last = i; }

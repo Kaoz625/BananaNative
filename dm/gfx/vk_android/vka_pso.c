@@ -237,7 +237,8 @@ static void pw_probe_note(int cs, VkResult r, VkResult final_result, uint64_t st
 static vkpo_sample g_sample[2];
 static size_t *g_unordered;
 static uint32_t g_unordered_mesh;
-static int g_disk_only;
+static int g_disk_only, g_disk_verified, g_repeat_cache;
+static uint32_t g_pw_read_ahead, g_pw_exact;
 static int disk_reuse(void);
 static void pc_open_once(void) {
     uint64_t open_start = now_ns();
@@ -270,7 +271,8 @@ static void pc_open_once(void) {
         pw_load(0);
         // Probe before vkCreatePipelineCache sees application bytes. An import
         // itself populates Mesa and would turn this into a same-process test.
-        g_disk_only = disk_reuse() && V.turnip_disk == 1;
+        g_disk_verified = disk_reuse();
+        g_disk_only = g_disk_verified && V.turnip_disk == 1;
         VLOG("Turnip disk cache: %u/%u graphics and %u/%u compute ready before import, %s",
              g_sample[0].ready, g_sample[0].expected, g_sample[1].ready, g_sample[1].expected,
              g_disk_only ? "verified, on demand" : "keeping application cache");
@@ -356,6 +358,7 @@ static void pc_open_once(void) {
     if (!V.turnip_disk) unf_load();
     rank_load();
     if (!V.turnip_disk) pw_load(!r && n && same_library);
+    else g_repeat_cache = !r && n && same_library && g_pw_read_ahead;
     VLOG("pipeline cache setup: read and check %.1f ms, driver %.1f ms, prewarm lists and history %.1f ms, compile probe %s",
          (driver_start - open_start) / 1e6, (driver_end - driver_start) / 1e6, (now_ns() - driver_end) / 1e6, g_pw_probe ? "on" : "off");
     pthread_t th;
@@ -1661,9 +1664,8 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
 }
 // Keep speculative records out of the persistent history until the game requests them.
 static size_t g_pw_history_len;
-static uint32_t g_pw_max, g_pw_read_ahead;
+static uint32_t g_pw_max;
 static unsigned g_repeat_keys, g_repeat_own;   // published before the single repeat-start worker
-static int g_repeat_cache;
 static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
     if (!g_pw_setcap) return 0;
     uint64_t h = vka_pw_hash(r, kb);
@@ -1791,11 +1793,12 @@ static void pw_load(int matching_cache) {
     if (g_pw_load) {
         if (g_pw_len) memcpy(g_pw_load, g_pw_buf, g_pw_len);
         g_pw_history_len = g_pw_load_len = g_pw_len;
-        g_pw_load_n = g_pw_n;
+        g_pw_exact = g_pw_load_n = g_pw_n;
         if (VKA_ENV("DM_VK_PREWARM_SEED", 1) && VKA_ENV("DM_VK_PREWARM", V.qcom_old ? 0 : 4) > 0) {
 #ifdef DM_VK_BUILD_RECIPES
             pw_build_recipes();
 #endif
+            g_pw_exact = g_pw_load_n;   // exclude speculative manifest imports
             pw_compute_imports();
         }
     }
@@ -2061,23 +2064,24 @@ static void pw_run_record(size_t off, int order, int me) {
 // Sample across each class of this driver's persisted history. Never use
 // speculative seeds, another driver's records or an already imported blob.
 static int disk_reuse(void) {
-    if (!V.cache_ctl || V.pexec || !g_pw_load || !g_pw_read_ahead ||
-        VKA_ENV("DM_VK_PREWARM", 4) <= 0 || VKA_ENV("DM_VK_PREWARM_MAX", 8192) < 2 * VKPO_DISK_SAMPLE) return 0;
+    int probe_limit = (g_pw_read_ahead && g_pw_exact > g_pw_read_ahead ? 4 : 2) * VKPO_DISK_SAMPLE;
+    if (!V.cache_ctl || V.pexec || !g_pw_load || !g_pw_exact ||
+        VKA_ENV("DM_VK_PREWARM", 4) <= 0 || VKA_ENV("DM_VK_PREWARM_MAX", 8192) < probe_limit) return 0;
     VkPipelineCache cache = VK_NULL_HANDLE;
     VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     if (vk.vkCreatePipelineCache(V.dev, &ci, NULL, &cache)) return 0;
-    unsigned count[2] = {0}, seen[2] = {0};
+    // Local hits cannot predict unseen courses in the bundled recipes.
+    // Sample each source separately, even when one dwarfs the other.
+    vkpo_cursor cursors[2][2] = {0};
     for (int pass = 0; pass < 2; pass++) {
         size_t off = 0;
-        for (uint32_t i = 0; i < g_pw_read_ahead; i++) {
+        for (uint32_t i = 0; i < g_pw_exact; i++) {
             pwrec r; memcpy(&r, g_pw_load + off, sizeof r);
-            int c = r.kind == VKA_PW_CS;
-            if (vkpr_compatible(&r, g_pw_load + off + sizeof r, !V.vin_dyn, V.memu)) {
-                if (!pass) count[c]++;
-                else if (vkpo_probe_index(count[c], seen[c]++, g_sample[c].expected)) {
-                    g_sample[c].expected++;
-                    pw_process(off, 0, 0, cache);
-                }
+            int c = r.kind == VKA_PW_CS, src = i >= g_pw_read_ahead;
+            if (vkpr_compatible(&r, g_pw_load + off + sizeof r, !V.vin_dyn, V.memu) &&
+                vkpo_sample_record(&cursors[src][c], pass)) {
+                g_sample[c].expected++;
+                pw_process(off, 0, 0, cache);
             }
             off += pw_size(&r);
         }
@@ -2427,13 +2431,21 @@ static void pw_start(void) {
     char override_max[32];
     int automatic = !vka_env_str("DM_VK_PREWARM_MAX", override_max, sizeof override_max);
     g_pw_max = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", V.qcom_old ? VKPO_DEFAULT : vkpo_auto_limit(g_pw_load_n));
-    int demand = automatic && V.turnip_disk;
+    // A cold bundled list can contain thousands of recipes absent from local
+    // history. Auto retains normal preparation until both sources are warm.
+    int demand = automatic && V.turnip_disk && (g_disk_verified || VKA_ENV("DM_VK_TURNIP_DISK", -1) > 0);
+    int repeat = automatic && g_repeat_cache && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
     if (!demand) g_pw_read_ahead = 0;
     unsigned gfx_budget = g_pw_load_n, cs_budget = g_pw_load_n;
     if (demand) {
         gfx_budget = vkpo_disk_target(VKA_ENV("DM_VK_GFX_CACHE_MAX", -1), 0, g_sample[0]);
         cs_budget = vkpo_disk_target(VKA_ENV("DM_VK_CS_CACHE_MAX", -1), 1, g_sample[1]);
         g_pw_max = gfx_budget + cs_budget;
+    } else if (repeat) {
+        int gfx = VKA_ENV("DM_VK_GFX_CACHE_MAX", -1);
+        int cs = VKA_ENV("DM_VK_CS_CACHE_MAX", 384);
+        gfx_budget = gfx < 0 ? 1536 : gfx;
+        cs_budget = cs > 0 ? cs : 0;
     }
     int reserve = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_MEM_FREE_MB);
     g_pw_reserve = reserve > 0 ? (unsigned)reserve : 0;
@@ -2480,10 +2492,8 @@ static void pw_start(void) {
                 uint32_t deferred = vkpo_fit_cache(&g_pw_q, gfx_budget, cs_budget);
                 g_pw_max = g_pw_q.limit;
                 VLOG("Turnip disk cache: %u startup records, %u left for first use", g_pw_max, deferred);
-            } else if (automatic && g_repeat_cache && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) {
-                int gfx = VKA_ENV("DM_VK_GFX_CACHE_MAX", -1);
-                int cs = VKA_ENV("DM_VK_CS_CACHE_MAX", 384);
-                uint32_t deferred = vkpo_fit_cache(&g_pw_q, gfx < 0 ? 1536 : gfx, cs);
+            } else if (repeat) {
+                uint32_t deferred = vkpo_fit_cache(&g_pw_q, gfx_budget, cs_budget);
                 g_pw_max = g_pw_q.limit;
                 if (deferred) VLOG("prewarm: deferred %u records beyond the live cache targets on repeat", deferred);
             }
@@ -2511,7 +2521,8 @@ static void pw_start(void) {
         size_t capacity = demand ? g_pw_max : g_pw_load_n;
         g_unordered = malloc(capacity * sizeof *g_unordered);
         uint32_t selected = g_unordered ? vkpo_unordered(g_unordered, &g_unordered_mesh, g_pw_load, g_pw_load_n,
-                                                          gfx_budget, cs_budget, !V.vin_dyn, V.memu) : 0;
+                                                          gfx_budget ? gfx_budget : g_pw_load_n, cs_budget ? cs_budget : g_pw_load_n,
+                                                          !V.vin_dyn, V.memu) : 0;
         if (selected < g_pw_max) g_pw_max = selected;
     }
     pthread_mutex_lock(&g_pw_qmu);

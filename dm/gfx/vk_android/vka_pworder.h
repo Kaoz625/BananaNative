@@ -107,6 +107,14 @@ typedef struct { unsigned expected, ready; } vkpo_sample;
 static inline int vkpo_probe_index(unsigned count, unsigned index, unsigned picked) {
     return count <= VKPO_DISK_SAMPLE || index == (uint64_t)picked * (count - 1) / (VKPO_DISK_SAMPLE - 1);
 }
+// One cursor per source and class so a large bundled list cannot crowd out local history.
+typedef struct { unsigned count, seen, picked; } vkpo_cursor;
+static inline int vkpo_sample_record(vkpo_cursor *cursor, int pass) {
+    if (!pass) { cursor->count++; return 0; }
+    if (!vkpo_probe_index(cursor->count, cursor->seen++, cursor->picked)) return 0;
+    cursor->picked++;
+    return 1;
+}
 static inline int vkpo_verified(const vkpo_sample samples[2]) {
     return (samples[0].expected || samples[1].expected) &&
            samples[0].expected == samples[0].ready && samples[1].expected == samples[1].ready;
