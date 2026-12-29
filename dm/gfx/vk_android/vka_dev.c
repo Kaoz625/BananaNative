@@ -2,8 +2,11 @@
 // Feature and extension choices follow the probe of android/spike (results/honor-pnm-n49.md): placed memory maps, buffer device addresses, update-after-bind arrays, display timing
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "game_profile.h"
 #include <dlfcn.h>
 #include <sys/mman.h>
+#include <errno.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,6 +79,11 @@ uint32_t vka_mem_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropert
 
 static int has_ext(const VkExtensionProperties *e, uint32_t n, const char *name) { for (uint32_t i = 0; i < n; i++) if (!strcmp(e[i].extensionName, name)) return 1; return 0; }
 
+uint64_t vka_disk_import_limit(void) {
+    int reserve = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_REPEAT_RESERVE_MB);
+    return vkpg_import_limit(vka_mem_available_mb(), reserve > 0 ? (unsigned)reserve : VKPG_REPEAT_RESERVE_MB);
+}
+
 static void *completion_main(void *arg);
 static void tl_host_init(void);   // "Host-signalled timelines" below
 // ---------- The host's floating-point environment (vka_fpenv.h) ----------
@@ -110,8 +118,71 @@ static void fp_wrap_compiles(void) {
     if ((g_cgp = vk.vkCreateGraphicsPipelines)) vk.vkCreateGraphicsPipelines = fp_cgp;
     if ((g_ccp = vk.vkCreateComputePipelines)) vk.vkCreateComputePipelines = fp_ccp;
 }
+// Turnip opens its disk cache during physical device enumeration, before we know
+// driverID. Only offer the launcher cache directory to a custom driver. Explicit
+// application or Mesa settings and guest FPCR take precedence.
+static int offer_disk_cache(int custom) {
+    int mode = VKA_ENV("DM_VK_PIPELINE_DISK", -1);
+    V.disk_auto = mode == -1;
+    if (V.disk_auto) mode = VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
+    const char *dir = getenv("TMPDIR"), *temp = getenv("DM_TEMP");
+    if ((mode < 1 || mode > 3) || !dir || *dir != '/' || !temp || !*temp || vka_fp_guest() ||
+        getenv("DM_VK_PCACHE") || getenv("MESA_SHADER_CACHE_DIR") || getenv("MESA_SHADER_CACHE_DISABLE")) return 0;
+
+    // Enabling Mesa makes even an ordinary vkCreatePipelineCache import enqueue
+    // disk writes. Decide before driver enumeration, including for manual import.
+    char path[1024];
+    int n;
+    struct stat st;
+    if (mode == 2 || V.disk_auto) {
+        n = vka_pcache_name(path, sizeof path, temp, vka_driver_tag(), VKA_PCACHE_GEN);
+        if (n < 0 || (size_t)n >= sizeof path) return 0;
+        int exists = !stat(path, &st);
+        if (!exists && errno != ENOENT) return 0;
+        uint64_t limit = vka_disk_import_limit();
+        if (!limit || (exists && (!S_ISREG(st.st_mode) || (uint64_t)st.st_size > limit))) {
+            VLOG("Turnip disk cache: migration deferred for memory headroom");
+            return 0;
+        }
+    }
+    n = snprintf(path, sizeof path, "%s/vk-%s", dir, DM_GAME_ID);
+    if (n < 0 || (size_t)n >= sizeof path || (mkdir(path, 0700) && errno != EEXIST) ||
+        lstat(path, &st) || !S_ISDIR(st.st_mode)) return 0;
+    memcpy(V.disk_root, path, (size_t)n + 1);
+    if (!custom) return mode;
+    if (setenv("MESA_SHADER_CACHE_DIR", path, 0)) return 0;
+    if (setenv("MESA_SHADER_CACHE_DISABLE", "false", 0)) {
+        unsetenv("MESA_SHADER_CACHE_DIR");
+        return 0;
+    }
+    return mode;
+}
+
+// An index left by a previous driver is insufficient. Require a live writable
+// mapping from this process. Unrecognized Mesa backends keep the normal blob.
+static int disk_index_mapped(void) {
+    const char *dir = getenv("MESA_SHADER_CACHE_DIR");
+    if (!dir) return 0;
+    char path[1024];
+    int n = snprintf(path, sizeof path, "%s/mesa_shader_cache/index", dir);
+    struct stat st;
+    if (n < 0 || (size_t)n >= sizeof path || stat(path, &st) || !S_ISREG(st.st_mode)) return 0;
+    FILE *f = fopen("/proc/self/maps", "re");
+    if (!f) return 0;
+    char line[2048];
+    int found = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned long long inode;
+        if (strstr(line, "/mesa_shader_cache/index\n") &&
+            sscanf(line, "%*s rw-s %*s %*s %llu", &inode) == 1 && inode == st.st_ino) { found = 1; break; }
+    }
+    fclose(f);
+    return found;
+}
+
 static int init_once(void) {
     void *lib = vka_driver_open();   // DM_VK_DRIVER: a custom driver through libadrenotools (vka_driver.c); NULL = the system's
+    int disk = offer_disk_cache(lib != NULL);
     if (!lib) lib = dlopen(VKA_SYSTEM_LOADER, RTLD_NOW | RTLD_LOCAL);
     if (!lib || !(vk.vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr"))) { VRED("no " VKA_SYSTEM_LOADER ": %s", dlerror()); return 0; }
 #define G(f) vk.f = (PFN_##f)vk.vkGetInstanceProcAddr(NULL, #f);
@@ -410,6 +481,11 @@ static int init_once(void) {
     VLOG("driver: %s (%s), driver ID %d, conformance %u.%u.%u.%u, driver version %#x; %s", pdr.driverName, pdr.driverInfo, pdr.driverID, pdr.conformanceVersion.major,
          pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch, V.props.driverVersion, vka_driver_tag() ? "custom (DM_VK_DRIVER)" : "the system's");
     V.driver_id = (int)pdr.driverID;
+    if (disk) {
+        int mapped = V.driver_id == VK_DRIVER_ID_MESA_TURNIP && disk_index_mapped();
+        V.pipeline_disk = vka_disk_mode(V.driver_id, f13.pipelineCreationCacheControl, V.pexec, mapped, disk);
+        if (!V.pipeline_disk) VLOG("pipeline disk cache: unsupported backend, keeping the application cache");
+    }
     if (vka_driver_tag()) {   // adrenotools hands back the system's driver when the custom one does not load (vka_driverpath.h): say so where the player's log shows it
         void vka_driver_lib(const char **dir, const char **name); int vka_driver_mapped(void); const char *dir, *name; vka_driver_lib(&dir, &name);
         int m = vka_driver_mapped();
@@ -459,7 +535,7 @@ static int init_once(void) {
         if (e && *e) V.vin_dyn = strcmp(e, "0") != 0; else if (V.qcom_old) V.vin_dyn = 0;
         if (!V.vin_dyn) VLOG("vertex input dynamic state: off (%s; DM_VK_VIN_DYN=1: on), the vertex input goes into the pipeline", e && *e ? "DM_VK_VIN_DYN=0" : "Qualcomm driver before 512.800");
     }
-    auto_log(&(vka_auto_in){.driver_id = V.driver_id, .qcom_old = V.qcom_old, .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
+    auto_log(&(vka_auto_in){.driver_id = V.driver_id, .disk = V.pipeline_disk, .qcom_old = V.qcom_old, .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
                             .prof_one_lane = DM_GAME_NSUBGROUP_ONE_LANE, .prof_prepass_cut = DM_GAME_NMESH_PREPASS_CUT, .prof_oq_split = DM_GAME_OCCLUSION_SPLIT_PASS}, pdr.driverName);
     vka_enc_install();
     vka_gbar_install();   // on top of the encoder: sees every work command the replay records (vka_gbar.c)
@@ -1371,8 +1447,6 @@ void vka_floor_stats(char *b, size_t n) {   // the replay statistics: frames at 
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <dirent.h>
-#include <unistd.h>
-#include <errno.h>
 struct kgsl_dc { unsigned int type, context_id; void *data; size_t size; };
 struct kgsl_gp { unsigned int type; void *value; size_t sizebytes; };
 #define KGSL_IOCTL_SETPROPERTY _IOW(0x09, 0x32, struct kgsl_gp)

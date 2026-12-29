@@ -359,6 +359,19 @@ static void test_learn(void) {
     CHECK(!vkpr_base(&r, &k, 0), "texture specialization");
     k.tex_s[4] = 0; r.inst[0] = 1;
     CHECK(!vkpr_base(&r, &k, 0), "instanced layout");
+    {
+        vka_gkey original = {.vin_static = 1, .vin_u = 1, .samples = 4}, dynamic, empty;
+        original.va[1].used = 1;
+        original.vb[3].stride = 24;
+        pwrec draw = {.kind = VKA_PW_GFX, .klen = sizeof original};
+        CHECK(vkpr_convert_input(&draw, (const uint8_t *)&original, 0, 0, &dynamic) &&
+              draw.klen == offsetof(vka_gkey, va) && !dynamic.vin_static && !dynamic.va[1].used &&
+              dynamic.vin_u == 1 && dynamic.samples == 4 && original.vb[3].stride == 24, "preserve shader and draw state");
+        CHECK(!vkpr_convert_input(&draw, (const uint8_t *)&dynamic, 1, 0, &empty), "never fabricate an attribute layout");
+        CHECK(vkpr_convert_input(&draw, (const uint8_t *)&dynamic, 1, 1, &empty) &&
+              draw.klen == sizeof empty && empty.vin_static && !empty.va[1].used && !empty.vb[3].stride,
+              "no vertex attributes yields a fully specified empty static layout");
+    }
     CHECK(vkpr_filter(&q, buf, 0, 1) == 1 && q.nm == 0 && q.limit == 3 && q.head == 0,
           "compute mesh mode reclaims the mesh slot");
     CHECK(q.items[0].off == off[4], "filter retains original history offset");
@@ -440,6 +453,36 @@ static void test_large_history(void) {
     CHECK(repeat.n == 1920 && repeat.limit == 1920 && repeat.items[1536].off == dispatch &&
           repeat.items[1919].cs_key == gfx + 384, "first dispatches survive graphics compaction");
     CHECK(!vkpo_fit_cache(&repeat, 0, 0), "unbounded cache keeps every claim");
+    vkpo_free(&repeat);
+    vkpo_sample warm = {8, 8}, cold = {0}, partial = {8, 4};
+    CHECK(vkpo_disk_target(-1, 0, cold) == 1536 && vkpo_disk_target(0, 1, cold) == 384, "cold class keeps Strong budgets");
+    CHECK(vkpo_disk_target(-1, 0, partial) == 800 && vkpo_disk_target(-1, 1, partial) == 224, "partial coverage");
+    CHECK(vkpo_disk_target(32, 1, warm) == 32 && vkpo_disk_target(4096, 0, warm) == 64, "smaller live targets");
+    CHECK(!vkpo_verified((vkpo_sample[]){cold, cold}) && !vkpo_verified((vkpo_sample[]){warm, partial}), "unverified keeps blob");
+    CHECK(vkpo_verified((vkpo_sample[]){warm, warm}) && vkpo_verified((vkpo_sample[]){cold, warm}), "all represented classes ready");
+    vkpo_cursor cursors[2][2] = {0};
+    vkpo_sample mixed[2] = {0};
+    for (int pass = 0; pass < 2; pass++) for (unsigned j = 0; j < 8990; j++) {
+        unsigned src = j >= 768, cs = j % 2;
+        if (!vkpo_sample_record(&cursors[src][cs], pass)) continue;
+        mixed[cs].expected++;
+        if (!src || (!cs && j == 768)) mixed[cs].ready++;
+    }
+    CHECK(mixed[0].expected == 16 && mixed[1].expected == 16 && mixed[0].ready == 9 && mixed[1].ready == 8 &&
+          !vkpo_verified(mixed), "warm local pipelines cannot hide cold build recipes");
+    for (unsigned count = 1; count <= 100; count++) {
+        unsigned picked = 0, last = 0;
+        for (unsigned i = 0; i < count; i++) if (vkpo_probe_index(count, i, picked)) { picked++; last = i; }
+        CHECK(picked == (count > 8 ? 8 : count) && last == count - 1, "sample through end of %u records", count);
+    }
+    size_t offsets[128]; unsigned mesh;
+    CHECK(vkpo_unordered(offsets, &mesh, buf, n, 64, 64, 0, 0) == 128 && !mesh &&
+          offsets[0] == dispatch && offsets[64] == 0, "legacy order cannot spend graphics slots on compute");
+    CHECK(vkpo_unordered(offsets, &mesh, buf, n, 64, 64, 1, 0) == 64, "skip incompatible graphics before budgeting");
+    if (!vkpo_init(&repeat, buf, n, n, 1, 1, 0)) { CHECK(0, "disk queue allocation"); return; }
+    CHECK(vkpo_fit_cache(&repeat, vkpo_disk_target(-1, 0, warm), vkpo_disk_target(0, 1, warm)) == n - 128, "disk startup bounds both classes");
+    CHECK(repeat.n == 128 && repeat.limit == 128 && repeat.items[64].off == dispatch &&
+          repeat.items[127].cs_key == gfx + 64, "disk startup reaches dispatches beyond the graphics prefix");
     vkpo_free(&repeat);
     CHECK(vkpo_auto_limit(8016) == 8192 && vkpo_auto_limit(20000) == 16384, "automatic bounds");
     for (int automatic = 0; automatic <= 1; automatic++) {

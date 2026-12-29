@@ -141,6 +141,13 @@ int main(void) {
     CHECK(vkpg_pressure_slots(4, 1, 0, 9, 10) == 4, "frame compiles keep their slots");
     CHECK(vkpg_pressure_slots(4, 0, 1, 9, 10) == 4, "startup hold keeps its slots");
     CHECK(vkpg_pressure_slots(4, 0, 0, 10, 10) == 4, "restore after pressure");
+    CHECK(vkpg_disk_workers((unsigned[]){2016,2016,2016,2803,2803,2803,2803,3187}, 8) == 5, "four performance cores plus prime");
+    CHECK(vkpg_disk_workers((unsigned[]){1500,2400,3200}, 3) == 2, "include cores at the threshold");
+    CHECK(vkpg_disk_workers((unsigned[]){3,3,3,3,3,3,3,3}, 8) == 5, "bound equal-clock clusters");
+    CHECK(vkpg_disk_workers((unsigned[8]){0}, 8) == 4 && vkpg_disk_workers((unsigned[2]){0}, 2) == 2, "missing clocks respect affinity");
+    CHECK(vkpg_disk_slots(0, 4096, 4) == 1 && vkpg_disk_slots(5000, 4096, 4) == 1, "limited or unknown disk build headroom");
+    CHECK(vkpg_disk_slots(5120, 4096, 4) == 2 && vkpg_disk_slots(6144, 4096, 4) == 4, "budget disk workers above the reserve");
+    CHECK(vkpg_disk_slots(8192, 4096, 4) == 4 && vkpg_disk_slots(8192, 4096, 8) == 8, "respect explicit compiler bounds");
     CHECK(vkpg_prepare_cap(1, 1, 0, VKPG_CAP) == 4, "Turnip can prepare in parallel before replay");
     CHECK(vkpg_prepare_cap(1, 0, 0, VKPG_CAP) == 1, "Skip restores the gameplay cap");
     CHECK(vkpg_prepare_cap(1, 1, 1, VKPG_CAP) == 1, "Strong keeps its memory budget");

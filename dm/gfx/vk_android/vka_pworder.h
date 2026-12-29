@@ -100,6 +100,31 @@ static inline uint32_t vkpo_auto_limit(uint32_t n) {
     return n < VKPO_DEFAULT ? VKPO_DEFAULT : n > VKPO_EXACT ? VKPO_EXACT : n;
 }
 
+// Cold starts keep the Strong live limits. Only shrink the scheduled share
+// for the class whose exact pipelines the driver could supply without compiling.
+enum { VKPO_DISK_SAMPLE = 8, VKPO_DISK_WARM = 64 };
+typedef struct { unsigned expected, ready; } vkpo_sample;
+static inline int vkpo_probe_index(unsigned count, unsigned index, unsigned picked) {
+    return count <= VKPO_DISK_SAMPLE || index == (uint64_t)picked * (count - 1) / (VKPO_DISK_SAMPLE - 1);
+}
+// One cursor per source and class so a large bundled list cannot crowd out local history.
+typedef struct { unsigned count, seen, picked; } vkpo_cursor;
+static inline int vkpo_sample_record(vkpo_cursor *cursor, int pass) {
+    if (!pass) { cursor->count++; return 0; }
+    if (!vkpo_probe_index(cursor->count, cursor->seen++, cursor->picked)) return 0;
+    cursor->picked++;
+    return 1;
+}
+static inline int vkpo_verified(const vkpo_sample samples[2]) {
+    return (samples[0].expected || samples[1].expected) &&
+           samples[0].expected == samples[0].ready && samples[1].expected == samples[1].ready;
+}
+static inline unsigned vkpo_disk_target(int live, int cs, vkpo_sample sample) {
+    unsigned cold = cs ? 384 : 1536;
+    unsigned target = sample.expected ? cold - (cold - VKPO_DISK_WARM) * sample.ready / sample.expected : cold;
+    return live > 0 && (unsigned)live < target ? (unsigned)live : target;
+}
+
 // A warm driver cache still needs live handles. On repeat, avoid rebuilding
 // more than the trim targets before the first scene can use them. Compact
 // only the scheduled prefix, preserving rank, mesh priority and file offsets.
