@@ -919,3 +919,10 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Cause:** A single remaining mapping can belong to an alias, so a count alone cannot identify the entry.
 - **Fix:** Verify the original serial still points to the image before taking the direct path. Keep the general scan for aliases and remaps.
 - **Found on:** Synthetic single and aliased registrations in `t_android_smap`.
+
+### Queue submission waits behind a presentation copy
+
+- **Symptom:** The pace cost log shows a long queue lock wait overlapping presentation.
+- **Cause:** The compositor can wait for an earlier copy while the present thread owns the queue lock.
+- **Fix:** DM_VK_COPY_AHEAD_WAIT=1 waits outside the lock only until one refresh or 20 ms after the preceding submission, whichever comes first. The separate gate drain also checks its remaining budget after releasing the queue lock so a preemption cannot wrap an expired timeout. It leaves generated frames alone. The fence remains owned by its slot and queue operations stay serialized.
+- **Found on:** Android smoke test with [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). Compare the queue lock time and the previous-copy wait together. Performance effect open.

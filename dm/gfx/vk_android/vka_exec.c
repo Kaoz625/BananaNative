@@ -786,7 +786,10 @@ static int slot_release(unsigned k) {   // a slot whose last submission is done,
 }
 static int g_sub_cont;
 void vka_rp_sub_cont(int on) { g_sub_cont = on != 0; }
-void vka_rp_sub_begin(void) {
+void vka_rp_sub_begin(uint64_t reserved) {
+    // Preparation already records transfers, before the first handle runs.
+    // Only inline replay reserves its fence later, at commit.
+    g_cur_fence = reserved;
     int cont = g_sub_cont; g_sub_cont = 0;
     uint64_t tb0 = now_ns();
     vka_perf_thread(0); vka_ctl_sub();
@@ -857,8 +860,10 @@ void vka_rp_sub_begin(void) {
     vka_enc_start(g_cb);
     vka_barrier(g_cb);   // the host's writes to guest memory before this submission (made available by the submit), and earlier submissions' writes
     vka_crumb(g_cb, CR_PART_BEGIN, 0);
-    if (!cont) { uint64_t tp0 = now_ns(); vka_tex_prepare(g_cb, vka_exec_cur_fence()); g_t_prep += now_ns() - tp0;
-                 vka_barrier(g_cb); }   // the re-uploads of CPU-written textures before the submission's draws read them
+    uint64_t tp0 = now_ns();
+    vka_tex_prepare(g_cb, vka_exec_cur_fence(), cont);
+    g_t_prep += now_ns() - tp0;
+    if (!cont) vka_barrier(g_cb);   // the re-uploads of CPU-written textures before the submission's draws read them
     vka_draw_sub_begin(g_cb, k);
     { void vka_pso_pause(int on); vka_pso_pause(0); }   // the game submits: resumed (mtl_drain paused the pipeline threads)
     g_chunk_draws = VKA_ENV("DM_VK_CHUNK", 600);   // live: from the next submission

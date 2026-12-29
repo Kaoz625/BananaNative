@@ -1063,3 +1063,18 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Partial uploads:** Linear images can have distant dirty rows. Probe the intervening rows in groups of about 64 KiB, packing up to 16 runs into one Vulkan command. The last run includes the remaining suffix when the list fills. Two distant writes in an 8 MiB synthetic glyph cache stage 128 KiB in `t_android_wbfollow`. The band path checks pending writes without allocating a temporary texture. The long-frame totals include partial row bytes, partial upload time and re-uploads after completed GPU writes. Account for the change in coverage when comparing older logs.
 - **Region copies:** A full barrier between overlapping region writes orders all earlier copies. Check only copies since the last barrier. Two sweeps over the same 64 disjoint tiles need one intervening barrier in `test_vk_region_barriers.py`. The device impact is open.
 - **Found on:** Android smoke test with [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). An exhaustive host test checks all 5,151 intervals of a 101-page pool. On an M4, 100,000 bounds checks alternating between a clean prefix and a 4,096-page range with only its final page dirty took 402.6 ms before and 17.2 ms after (median of three, 50,000 hits in each run). The Android frame-time effect is open.
+
+### Unrelated page changes invalidate pool placement information
+
+- **Symptom:** Small placements reread the process map after nearby texture writes. Repeated pool layouts also repeat the same joins.
+- **Cause:** The snapshot tracked changes across 256 KiB at a time. The first request for a new pool carried no information about its later extent.
+- **Fix:** Track changed host pages in an atomic mask per snapshot epoch. A touched page still requires the system map. DM_VK_POOL_HISTORY=1 also permits a previous private join at the same address and size to enlarge the first request. The original request remains sufficient if the larger allocation fails.
+- **Found on:** Android smoke test with [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). The placement model checks host page rounding and rejects mismatched footprints. Performance effect open.
+
+### Pool returns can wait for later submissions
+
+- **Symptom:** A pool return can wait for GPU work submitted after its segments left the lookup table. A texture uploaded before the first replay handle can also stay alive through a fence that has yet to be reserved.
+- **Cause:** Each segment sampled the latest reservation when cleanup reached it. On a worker this included the queue backlog. Replay set the current reservation at the first handle, after texture preparation, and a resumed queue could inherit the intervening queue's texture fence.
+- **Fix:** After detachment invalidates the segment lookup caches, capture the last reserved fence before dispatching cleanup. Wait once for that batch. Inline replay reserves at commit and keeps the per-segment check. Replay now installs its reservation before preparation and restores the texture fence on resumption without repeating uploads.
+- **Copy cost:** Both the temporary mapping and fresh guest mapping start at zero. Restore just the nonzero page runs saved before the allocation was freed. After 64 runs, include intervening zeros in the final run. The sparse case in `t_android_place` copies 19 of 301 pages back. The dense case still takes one contiguous copy.
+- **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). Offline tests cover later reservations and failed waits. The fraction of frame time recovered on the device is open.
