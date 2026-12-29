@@ -90,6 +90,8 @@ The v131072 Thor scan found 133,154 shaders in the [pak and IoStore container](s
 
 ## Found on this game
 
+- [Wildwoods red bands on Qualcomm](../../../docs/reference/rendering.md#loaded-colour-attachments-corrupted-outside-a-draw-on-older-qualcomm-drivers) (resolved on the AYN Thor, v131072). In the Chapter 1 book pass, fragment shader `5c74cb77020db615` wrote locations 0–3 and 5. Readbacks every eighth row showed changes outside the drawn object in targets 2–4, including unwritten target 4. Shader `3634c8c96b587644` then produced the striped scene colour. The stripes were already present at bindings 4 and 6 before compute `147079e0bcb404b7` replaced the clean image at binding 3. Leaving slot 4 empty kept the transition and moving magnifier clean with all three shaders running.
+
 - [A stale base chain header stops on-device layer builds](../../../docs/reference/packing.md#prepare-reports-a-vulkan-library-version-mismatch).
 
 - [Prepare returns to Home between shaders and the code update](../../../docs/reference/packing.md#prepare-returns-to-home-between-shaders-and-the-code-update-android) (resolved in the launcher, phone retest pending). On an AYN Thor with v131072, the two jobs took 26 minutes combined, including 872 s rewriting main and about 9 minutes finding shaders.
