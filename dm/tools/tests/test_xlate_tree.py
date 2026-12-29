@@ -98,6 +98,9 @@ class Wiring(unittest.TestCase):
         for flag, macro in (('--version', 'DMSH_VK_CHAIN'), ('--abi', 'DMSH_VK_ABI')):
             self.assertIn(f"'{flag}': defineOf('dm/gfx/nvn/dmsh_chain_vk.h', '{macro}')", g)
         check = g.split("tasks.register('nxPackToolsCheck')")[1].split("tasks.register('nxPackAssets')")[0]
+        self.assertIn("def baseChain = defineOf('dm/gfx/nvn/dmsh_chain.h', 'DMSH_CHAIN')", g)
+        self.assertIn('${baseChain}', next(line for line in g.splitlines() if "'NX_DMSH_CHAIN'" in line))
+        self.assertIn("'--check-archive', archive.path, baseChain", check)
         self.assertIn('vkVersions.each', check)
         self.assertIn('if (actual != expected) throw new GradleException', check)
 
@@ -126,6 +129,9 @@ class CheckArchive(unittest.TestCase):
             header_version = Path(dmsh_chain.HEADER).read_text().split('#define DMSH_CHAIN "')[1].split('"')[0]
             with patch.object(dmsh_chain, 'version', return_value=header_version):
                 self.assertEqual(xlate_tree.check_archive(path), [])
+                self.assertEqual(xlate_tree.check_archive(path, header_version), [])
+                # The header was regenerated after Gradle configured BuildConfig.
+                self.assertIn('BuildConfig expects base chain', xlate_tree.check_archive(path, 'old')[0])
             with patch.object(dmsh_chain, 'version', return_value='000000000000'):
                 self.assertIn('dmsh_chain.h is stale', xlate_tree.check_archive(path)[0])
             with ZipFile(path, 'w') as archive:
