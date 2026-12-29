@@ -53,6 +53,7 @@ static void buffers(int cb,VkBuffer a,VkBuffer b,uint32_t n,const VkBufferCopy *
 }
 static void transfer_image(VkBuffer b,uint32_t n,const VkBufferImageCopy *r,int upload) {
     assert(n==1); images++;
+    assert(r->imageOffset.x+r->imageExtent.width<=image.w && r->imageOffset.y+r->imageExtent.height<=image.h);
     unsigned bw=image.f.bw, bh=image.f.bh, bytes=image.f.bpb;
     unsigned width=(r->imageExtent.width+bw-1)/bw*bytes;
     unsigned rows=(r->imageExtent.height+bh-1)/bh;
@@ -134,8 +135,30 @@ static void kept_upload(void) {
         assert(!memcmp(pixels+(z*5+y)*7,guest+z*48+y*9,7));
     k->n--; copy_bt(c,1); assert(images==1);
 }
+static void rounded_region(void) {
+    // 4x4 on a 2x2 or 1x1 mip names its one block and is cut to the mip. A region over a block the mip does not have is refused.
+    tex_t tex={0};
+    p_copy_b2t c={.tex=&tex,.src=8,.r={.width=4,.height=4,.depth=1}};
+    S.copy_stride=S.copy_img_stride=0;
+    for(unsigned size=1;size<=3;size++) {
+        image=(vka_img){.w=size,.h=size,.depth=1,.layers=1,.f={4,4,8}};
+        images=0; memset(pixels,0,sizeof pixels); memset(guest,0xcc,sizeof guest);
+        for(unsigned i=0;i<8;i++) guest[8+i]=(uint8_t)(i+1);
+        copy_bt(&c,1); assert(images==1 && !memcmp(pixels,guest+8,8));
+        memset(guest,0xcc,sizeof guest);
+        copy_bt(&c,0); assert(images==2 && !memcmp(pixels,guest+8,8) && guest[7]==0xcc && guest[16]==0xcc);
+        c.r.width=5; copy_bt(&c,1); c.r.width=8; copy_bt(&c,1); c.r.width=4;
+        c.r.height=8; copy_bt(&c,0); c.r.height=4;
+        c.r.xoffset=4; copy_bt(&c,1); c.r.xoffset=0;
+        assert(images==2);
+    }
+    // No rounding for a format without blocks.
+    image=(vka_img){.w=2,.h=2,.depth=1,.layers=1,.f={1,1,1}};
+    copy_bt(&c,1); assert(images==2);
+}
 int main(void) {
     kept_upload();
+    rounded_region();
     check(129,0,4,7,35,0);
     check(129,0,1,9,47,0);
     check(65,0,1,7,35,0);

@@ -1646,6 +1646,12 @@ static void bt_written(uint64_t addr, size_t width, size_t rows, size_t nz,
     }
 }
 // Buffer ↔ texture: c->src is the buffer's guest address. Rows are SetCopyRowStride bytes apart (tightly packed without it), layers / slices SetCopyImageStride
+// The texels of a copy's span of n from at which a level of size texels has. A compressed region may be rounded up to whole blocks, past a mip that ends inside its last
+// block (4x4 on a 2x2 mip): the blocks are the same, and Vulkan wants the extent to end at the mip's edge. A span over more blocks comes back as it is (and is refused)
+static uint32_t bt_extent(uint32_t at, uint32_t n, uint32_t size, uint32_t block) {
+    uint32_t left = at < size ? size - at : 0;
+    return n > left && (n - 1) / block < (left + block - 1) / block ? left : n;
+}
 static void copy_bt(const p_copy_b2t *c, int to_tex) {
     if (!c->tex || c->r.depth < 0) return;
     vka_img *im = vka_tex_get(c->tex, g_cb);
@@ -1665,22 +1671,22 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
     uint32_t mw, mh; level_size(im, lv, &mw, &mh);
     uint32_t md = im->depth >> lv;
     uint64_t first = (is3d ? 0ull : l0) + (uint32_t)c->r.zoffset;
+    if (!f->bw || !f->bh || !f->bpb) return;
     uint32_t x = c->r.xoffset, y = c->r.yoffset;
-    if (x > mw || y > mh || (uint32_t)c->r.width > mw - x || (uint32_t)c->r.height > mh - y ||
+    uint32_t w = bt_extent(x, (uint32_t)c->r.width, mw, f->bw), h = bt_extent(y, (uint32_t)c->r.height, mh, f->bh);
+    if (x > mw || y > mh || w > mw - x || h > mh - y ||
         first + nz > (is3d ? (md ? md : 1) : im->layers)) {
         VRED_ONCE("buffer copy exceeds the image subresource"); return;
     }
     // A partial compressed block is legal only at the mip edge. Rounding
     // the buffer pitch cannot make an interior partial image block legal.
-    if (!f->bw || !f->bh || !f->bpb || x % f->bw || y % f->bh ||
-        ((uint32_t)c->r.width % f->bw && (uint32_t)c->r.width != mw - x) ||
-        ((uint32_t)c->r.height % f->bh && (uint32_t)c->r.height != mh - y)) {
+    if (x % f->bw || y % f->bh || (w % f->bw && w != mw - x) || (h % f->bh && h != mh - y)) {
         VRED_ONCE("buffer copy does not cover whole image blocks or reach the mip edge"); return;
     }
     const p_copy_kept *k = to_tex ? copy_kept(c) : NULL;
     int64_t rs = k ? k->row : S.copy_stride, is = k ? k->img : S.copy_img_stride;
-    size_t wb = ((size_t)c->r.width + f->bw - 1) / f->bw * f->bpb;
-    size_t rows = ((size_t)c->r.height + f->bh - 1) / f->bh;
+    size_t wb = ((size_t)w + f->bw - 1) / f->bw * f->bpb;
+    size_t rows = ((size_t)h + f->bh - 1) / f->bh;
     size_t row = rs ? (size_t)rs : wb;
     if (rs < 0 || row < wb || row > SIZE_MAX / rows) {
         VRED_ONCE("invalid buffer copy row stride"); return;
@@ -1724,7 +1730,7 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
         .bufferImageHeight = k || bounce || img == row * rows ? 0 : (uint32_t)(img / row * f->bh),
         .imageSubresource = {asp, lv, is3d ? 0 : (uint32_t)first, is3d ? 1 : (uint32_t)nz},
         .imageOffset = {c->r.xoffset, c->r.yoffset, is3d ? c->r.zoffset : 0},
-        .imageExtent = {(uint32_t)c->r.width, (uint32_t)c->r.height, is3d ? (uint32_t)nz : 1},
+        .imageExtent = {w, h, is3d ? (uint32_t)nz : 1},
     };
     if (to_tex) {
         vk.vkCmdCopyBufferToImage(g_cb, bounce ? s.buf : b, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
