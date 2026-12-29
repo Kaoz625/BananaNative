@@ -38,6 +38,7 @@ typedef struct {
     uint32_t limit;    // min(n, DM_VK_PREWARM_MAX)
     uint32_t head;     // lowest index in [nm, limit) that may still be pending
     uint32_t import_next, import_after;  // optional compute seed among synchronous dispatches
+    uint32_t mixed_end;   // end of alternating history and recipe dispatches
     int heavy_lanes;
     uint64_t heavy_ns;
     vkpo_slot slots[VKPO_MAX_THREADS];
@@ -157,6 +158,18 @@ static inline unsigned vkpo_disk_target(int live, int cs, vkpo_sample sample) {
     return live > 0 && (unsigned)live < target ? (unsigned)live : target;
 }
 
+// Use the same handle budgets at startup and when retiring old pipelines.
+static inline int vkpo_graphics_limit(int saver, int limit) {
+    return limit < 0 ? (saver ? 1536 : 4096) : limit;
+}
+static inline int vkpo_compute_default(int saver) { return saver ? 384 : 1024; }
+
+// Large automatic queues can exhaust first-scene headroom before the
+// extension check at 8192. Strong also protects small and manual queues.
+static inline int vkpo_guard_boot(int saver, int automatic, uint32_t count) {
+    return saver >= 2 || (automatic && count > (unsigned)(vkpo_graphics_limit(saver, -1) + vkpo_compute_default(saver)));
+}
+
 // A warm driver cache still needs live handles. On repeat, avoid rebuilding
 // more than the trim targets before the first scene can use them. Compact
 // only the scheduled prefix, preserving rank, mesh priority and file offsets.
@@ -180,6 +193,33 @@ static inline uint32_t vkpo_fit_cache(vkpo_queue *q, int graphics, int compute) 
     return deferred;
 }
 
+// Before fitting a repeat queue, give new build recipes a turn alongside
+// local dispatches. Limit the promoted recipes to a quarter of the live
+// budget. Preserve order within each source and leave manifest guesses last.
+static inline unsigned vkpo_mix_compute(vkpo_queue *q, size_t history, size_t exact, unsigned budget) {
+    uint32_t first = q->limit;
+    while (first > q->nm && q->items[first - 1].kind == VKA_PW_CS) first--;
+    uint32_t split = first;
+    while (split < q->limit && q->items[split].off < history) split++;
+    uint32_t pairs = 0;
+    while (pairs < budget / 4 && pairs < split - first && split + pairs < q->limit &&
+           q->items[split + pairs].off < exact) pairs++;
+    if (!pairs) return 0;
+    vkpo_item *recipes = malloc(pairs * sizeof *recipes);
+    if (!recipes) return 0;
+    vkpo_item *cs = q->items + first;
+    memcpy(recipes, q->items + split, pairs * sizeof *recipes);
+    memmove(cs + 2 * pairs, cs + pairs, (split - first - pairs) * sizeof *cs);
+    for (uint32_t i = pairs; i-- > 0;) {
+        cs[2 * i] = cs[i];
+        cs[2 * i + 1] = recipes[i];
+    }
+    free(recipes);
+    // Relative to the compute bucket, which moves during cache fitting.
+    q->mixed_end = 2 * pairs;
+    return pairs;
+}
+
 // Include recorded dispatches when start is zero. Keep the queue sorted
 // for scene lookups and never move work over the user-selected limit.
 enum { VKPO_IMPORT_INTERVAL = 8 };
@@ -190,7 +230,10 @@ static inline void vkpo_imports(vkpo_queue *q, size_t start) {
         if (it->kind != VKA_PW_CS || it->off < start) break;
         q->import_next--;
     }
-    q->import_after = q->nm + VKPO_IMPORT_INTERVAL;
+    // During the mixed prefix keep the original local cadence and insert
+    // one recipe halfway to the next local dispatch.
+    if (q->mixed_end) q->mixed_end += q->import_next;
+    q->import_after = q->nm + (q->mixed_end ? VKPO_IMPORT_INTERVAL / 2 : VKPO_IMPORT_INTERVAL);
 }
 
 // Pick the next item in [nm, limit) for thread tid. Caller holds the queue mutex.
@@ -213,7 +256,7 @@ static inline int vkpo_pick(vkpo_queue *q, int tid, uint64_t now_ns, int (*is_he
             vkpo_item *it = q->items + i;
             if (it->state || (is_heavy && is_heavy(ctx, it->cs_key))) continue;
             it->state = 1;
-            q->import_after = q->head + VKPO_IMPORT_INTERVAL;
+            q->import_after = q->head + (q->import_next < q->mixed_end ? VKPO_IMPORT_INTERVAL / 2 : VKPO_IMPORT_INTERVAL);
             q->slots[tid] = (vkpo_slot){.active = 1, .is_cs = 1};
             *out_idx = i;
             return 1;

@@ -330,6 +330,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A single CPU write can make texture preparation inspect thousands of clean page generations. → [Checking clean textures after a distant write](../reference/memory.md#checking-clean-textures-after-a-distant-write)
 - Small placements reread the process map after nearby texture writes. Repeated pool layouts also repeat the same joins. → [Unrelated page changes invalidate pool placement information](../reference/memory.md#unrelated-page-changes-invalidate-pool-placement-information)
 - A pool return can wait for GPU work submitted after its segments left the lookup table. A texture uploaded before the first replay handle can also stay alive through a fence that has yet to be reserved. → [Pool returns can wait for later submissions](../reference/memory.md#pool-returns-can-wait-for-later-submissions)
+- Transient targets may need a second image and a copy on their first storage binding. Sparse occupancy keeps memory blocks allocated. → [Repeated storage upgrades and partially occupied image blocks](../reference/memory.md#repeated-storage-upgrades-and-partially-occupied-image-blocks)
+- A recently evicted image can be uploaded again while older residents remain available for eviction. → [Rapid returns after texture eviction](../reference/memory.md#rapid-returns-after-texture-eviction)
 
 ## Threads
 
@@ -1335,6 +1337,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Shrine passes lose colour data when multiple attachment slots name one view. → [Duplicate colour views lose the written tile](../reference/rendering.md#duplicate-colour-views-lose-the-written-tile)
 - The Vulkan log reports more than 256 raw global memory write logs in flight. Subsequent GPU writes can leave textures stale. → [Raw global memory write logs exhausted in one submission](../reference/rendering.md#raw-global-memory-write-logs-exhausted-in-one-submission)
 - The launcher predicts seconds remaining for minutes of compilation. → [Pipeline preparation estimate stays low during cold compiles](../reference/rendering.md#pipeline-preparation-estimate-stays-low-during-cold-compiles)
+- New pipelines can cause extraction and rewriting of the entire historical cache. → [Historical pipelines increase cache save costs](../reference/rendering.md#historical-pipelines-increase-cache-save-costs)
 
 ## Shaders
 

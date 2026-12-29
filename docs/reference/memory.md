@@ -1078,3 +1078,17 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Fix:** After detachment invalidates the segment lookup caches, capture the last reserved fence before dispatching cleanup. Wait once for that batch. Inline replay reserves at commit and keeps the per-segment check. Replay now installs its reservation before preparation and restores the texture fence on resumption without repeating uploads.
 - **Copy cost:** Both the temporary mapping and fresh guest mapping start at zero. Restore just the nonzero page runs saved before the allocation was freed. After 64 runs, include intervening zeros in the final run. The sparse case in `t_android_place` copies 19 of 301 pages back. The dense case still takes one contiguous copy.
 - **Found on:** [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). Offline tests cover later reservations and failed waits. The fraction of frame time recovered on the device is open.
+
+### Repeated storage upgrades and partially occupied image blocks
+
+- **Symptom:** Transient targets may need a second image and a copy on their first storage binding. Sparse occupancy keeps memory blocks allocated.
+- **Cause:** The guest can defer storage intent until after allocation. First-fit placement can consume a newly empty block when an occupied block still has room.
+- **Fix:** Choose the fullest compatible block with an aligned extent. DM_VK_STORAGE_HISTORY=1 also lets a successful storage upgrade inform future zero-initialized 2D targets of the same format and dimensions. Normal creation remains available if the prediction fails.
+- **Found on:** Android smoke test with [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). The allocator test checks alignment, occupancy and exact shape matching. Performance effect open.
+
+### Rapid returns after texture eviction
+
+- **Symptom:** A recently evicted image can be uploaded again while older residents remain available for eviction.
+- **Cause:** Last use alone does not distinguish an intermittent texture from one the scene has stopped using.
+- **Fix:** DM_VK_IMAGE_REUSE=1 moves images recreated within 30 frames later in the eviction order for 60 frames. They remain eligible. Android low-memory callbacks request a fresh budget and critical pressure suppresses the priority boost. DM_VK_IMAGE_TEST_RAM_MB limits the simulated total for the automatic image budget.
+- **Found on:** Android smoke test with [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md). The policy test covers expiration, collisions, critical pressure and the simulated budget. Performance effect open.

@@ -2185,6 +2185,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private boolean resumedNow;
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL)
+            Native.memoryWarning(level == TRIM_MEMORY_RUNNING_CRITICAL);
         if (screenWatch != null && (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL))
             screenWatch.cover("onTrimMemory=" + level);
     }

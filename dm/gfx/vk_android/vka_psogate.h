@@ -385,7 +385,7 @@ static inline uint64_t vkpg_import_limit(uint64_t available_mb, unsigned reserve
     return ((available_mb - reserve_mb) / 4) << 20;
 }
 // During a startup hold the first scene has yet to allocate its textures
-// and buffers. Strong RAM saver preserves the same headroom as repeat starts.
+// and buffers. Strong RAM saver and large automatic queues preserve this headroom.
 static inline unsigned vkpg_active_reserve(unsigned boot, int holding, unsigned extra, int extended) {
     return holding && boot ? boot : extended ? extra : 0;
 }

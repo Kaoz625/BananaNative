@@ -61,6 +61,16 @@ static void start(int id) { clean(); vka_pcf_disk d; load(&d); if (id >= 0) CHEC
 // The text: what an older host reads of it, and every cut and every flipped bit
 static void test_text(void) {
     size_t ll, n; char *l = list(LIB, 3, &ll); vkpg_pcache_stamp old = dev(0); char *t = vka_pcf_seal(l, ll, BLOB, hash(1), &old, &n);
+    vka_pck_stamp session;
+    CHECK(vka_pcf_layer(t, n, LIB, BLOB, hash(1), &session) && session.n == 3, "matching session");
+    size_t saved_len = 0;
+    char *saved = vka_pck_format(LIB, session.dead, session.ent, session.n, NULL, 0, &saved_len);
+    CHECK(saved && saved_len == ll && !memcmp(saved, l, ll), "session keys survive the next checkpoint");
+    free(saved);
+    vka_pck_free(&session);
+    CHECK(!vka_pcf_layer(t, n, LIB + 1, BLOB, hash(1), &session) &&
+          !vka_pcf_layer(t, n, LIB, BLOB, hash(2), &session) &&
+          !vka_pcf_layer(t, n - 1, LIB, BLOB, hash(1), &session) && !session.ent && !session.n, "foreign or damaged session");
     CHECK(vka_pcf_check(t, n, BLOB, hash(1)) == VKA_PCF_OK && vka_pcf_check(t, n, BLOB, hash(0)) == VKA_PCF_OK, "both files are named");
     CHECK(vka_pcf_check(t, n, BLOB, hash(2)) == VKA_PCF_HASH && vka_pcf_check(t, n, BLOB - 1, hash(1)) == VKA_PCF_SIZE, "another file, another size");
     vka_pck_stamp a, b; vka_pck_parse(l, ll, &a); vka_pck_parse(t, n, &b);   // (vka_pck_parse is the older host's reader, unchanged)

@@ -674,6 +674,14 @@ JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_rumbleRoute(JNIEnv *env,
     (void)env; (void)cls; if (nxhost_rumble_route) nxhost_rumble_route(player, on);
 }
 
+#pragma weak vka_texture_warning
+void vka_texture_warning(int critical);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_textureWarning(JNIEnv *env, jclass cls, jboolean critical) {
+    (void)env;
+    (void)cls;
+    if (vka_texture_warning) vka_texture_warning(critical);
+}
+
 // ---- Thread placement (Native.pinThreads, every few seconds while the game runs): the replay thread (vk-replay, the most work a frame: 9-18 ms in DKB) gets the
 // fastest cores to itself, and the command encoder (vk-enc: 5-8 ms of work, the rest spinning for the next call, which only heats the core it is on) and the game's own
 // threads (named "0x<id> ...") go to the cores at 75 % of the top clock or more, so none of them runs on the small cores; without such cores they share the fastest. The clusters are the cores' top clocks (cpuinfo_max_freq). Android may reset a thread to all cores,
