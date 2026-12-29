@@ -28,6 +28,7 @@ final class LsfgFile {
     private static final int PE32_MAGIC = 0x010B;
     private static final int PE32_PLUS_MAGIC = 0x020B;
     private static final int DOS_LFANEW_OFF = 0x3C;
+    private static final int DOS_HEADER_SIZE = DOS_LFANEW_OFF + 4;
     private static final int COFF_SIZE = 20;
     private static final int OPT_SIZE_OFF = 16;
     private static final int SEC_SIZE = 40;
@@ -107,9 +108,9 @@ final class LsfgFile {
 
     /** True when h[0..len) starts with MZ and its little-endian e_lfanew points at PE\0\0 inside [64, len - 4]. */
     static boolean peHeader(byte[] h, int len) {
-        if (h == null || len < 64 || len > h.length || h[0] != 0x4D || h[1] != 0x5A) return false;
+        if (h == null || len < DOS_HEADER_SIZE || len > h.length || h[0] != 0x4D || h[1] != 0x5A) return false;
         long pe = u32le(h, DOS_LFANEW_OFF);
-        if (pe < 64L || pe > (long) len - 4L) return false;
+        if (pe < DOS_HEADER_SIZE || pe > (long) len - 4L) return false;
         int off = (int) pe;
         return h[off] == 0x50 && h[off + 1] == 0x45 && h[off + 2] == 0 && h[off + 3] == 0;
     }
@@ -203,7 +204,7 @@ final class LsfgFile {
         try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
             if (rd16(raf, len, 0) != DOS_MAGIC) return false;
             long pe = rdU32(raf, len, DOS_LFANEW_OFF);
-            if (pe < 0 || rdU32(raf, len, pe) != PE_SIGNATURE) return false;
+            if (pe < DOS_HEADER_SIZE || rdU32(raf, len, pe) != PE_SIGNATURE) return false;
             long opt = pe + 4 + COFF_SIZE;
             int om = rd16(raf, len, opt);
             if (om != PE32_MAGIC && om != PE32_PLUS_MAGIC) return false;
