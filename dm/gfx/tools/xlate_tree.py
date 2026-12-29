@@ -11,7 +11,7 @@
 # ("src0") are in its bytes. An APK built from a stage made before a translator change failed every phone's shaders step at that check (2026-11-10).
 # Usage: xlate_tree.py   print the digest (16 hex digits)
 #        xlate_tree.py --check-lib <libdmsh_xlate.so>   exit 1 with [RED] lines when the library was not built from this tree (or the lock is not this tree's)
-#        xlate_tree.py --check-archive <tools.zip>   verify the translator inputs and lock packaged for Android
+#        xlate_tree.py --check-archive <tools.zip> [build-chain]   verify the translator inputs and lock packaged for Android
 import hashlib, os, re, sys
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -71,7 +71,7 @@ def check_lib(path):
     return bad
 
 
-def check_archive(path):
+def check_archive(path, build_chain=None):
     """Use the same source discovery as Prepare on the files shipped in the APK."""
     import dmsh_chain
 
@@ -104,6 +104,8 @@ def check_archive(path):
             version = dmsh_chain.version()
             if f'#define DMSH_CHAIN "{version}"' not in (root / header).read_text().splitlines():
                 bad.append(f'{header} is stale (expected {version}). Run dmsh_chain.py --header then vk_android_build.py --header.')
+            elif build_chain is not None and build_chain != version:
+                bad.append(f'BuildConfig expects base chain {build_chain}, packaged tools use {version}. Restart the APK build.')
         return bad
 
 
@@ -114,10 +116,10 @@ if __name__ == '__main__':
         bad = check_lib(a[1])
         if bad: sys.exit('\n'.join(f'[RED] stale translator library: {b}' for b in bad) + f'\n[RED] {FIX}')
         print(f'{a[1]}: tree {sha()}')
-    elif len(a) == 2 and a[0] == '--check-archive':
-        try: bad = check_archive(a[1])
+    elif len(a) in (2, 3) and a[0] == '--check-archive':
+        try: bad = check_archive(*a[1:])
         except (OSError, BadZipFile) as e: sys.exit(f'[RED] {a[1]}: {e}')
         if bad: sys.exit('\n'.join(f'[RED] {a[1]}: {b}' for b in bad))
         print(f'{a[1]}: translator inputs and lock match the checkout')
-    elif a: sys.exit('usage: xlate_tree.py [--check-lib <libdmsh_xlate.so> | --check-archive <tools.zip>]')
+    elif a: sys.exit('usage: xlate_tree.py [--check-lib <libdmsh_xlate.so> | --check-archive <tools.zip> [build-chain]]')
     else: print(sha())

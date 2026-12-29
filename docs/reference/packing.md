@@ -322,7 +322,7 @@
 
 - **Symptom:** The APK builds but shader preparation stops before translation for every game. A game using an older library can keep skipping draws while the layer log reports that `dmsh_chain.h` does not hold the current chain version.
 - **Cause:** Gradle and the native host use the chain and ABI in the generated header. The phone recomputes them from the packaged tools. A translator source check alone misses a change to the Vulkan builder. The Vulkan digest uses the computed base version, so the Vulkan check can pass with a stale base header.
-- **Fix:** After a base chain change run `python3 dm/gfx/tools/dmsh_chain.py --header` first. After that or a Vulkan tool change run `python3 dm/gfx/tools/vk_android_build.py --header` before building the APK. The packaging check verifies the base header and its inputs in `tools.zip` as well as the Vulkan version and ABI. Follow [shader versioning](../../android/SHADERS.md#versions) for library updates.
+- **Fix:** After a base chain change run `python3 dm/gfx/tools/dmsh_chain.py --header` first. After that or a Vulkan tool change run `python3 dm/gfx/tools/vk_android_build.py --header` before building the APK. The packaging check compares the base version captured for `BuildConfig` with the header and inputs in `tools.zip` and verifies the Vulkan version and ABI. Restart the APK build if the header changed after Gradle configuration. Follow [shader versioning](../../android/SHADERS.md#versions) for library updates.
 - **Found on:** Android after #1039 and [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game).
 
 ### A failed shader reflection stops a resumed Vulkan build

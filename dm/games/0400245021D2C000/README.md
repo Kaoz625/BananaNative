@@ -10,6 +10,8 @@ A Switch 2 game: update v131072 (Ver. 1.0.2 on its title screen), SDK 20.5.15 bu
 
 The [selected set](shader_seen.tsv) now includes all nine missing shaders from the run. The [packaging failure](../../../docs/reference/packing.md#prepare-reports-a-vulkan-library-version-mismatch) prevented automatic repair. Loading an ABI-compatible layer built from the 45 requests restored the two filter draws and the flower detail in the same session. Skipping only `a365e0e5e83e168c` reproduced the washout. Restoring it brought the share of pixels with red and green both at least 250 from 62.0% to 4.9% inside the lens (1920×1080, centre 532,622, radius 150). [4Gamer's Switch 2 capture](https://www.4gamer.net/games/945/G094530/20260518001/SS/009.jpg) measured 4.7% in that region at a different animation frame and progress level.
 
+**Android library verification (v131072, 2026-12-29).** A clean Vulkan translation of the updated selection produced 1,531 bindable entries (1,529 selected and two paired). The input was the previous phone split with the nine missing records filled from hash-verified runtime requests. All nine, including the magnifier's vertex shader and both bloom filters, were present in the base library without a runtime layer. The phone measurement above used the live layer.
+
 **Android prewarm (v131072, 2026-12-24, open).** Turnip captures supplied 6 additional [draw recipes](vk_prewarm.tsv). Each measured build and wait took at least 16 ms. Startup and gameplay impact remain unmeasured.
 
 ## What it needs
