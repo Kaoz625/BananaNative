@@ -5,6 +5,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.file.Files;
 import java.util.Arrays;
 
@@ -46,9 +47,13 @@ public final class LsfgFileJvmTest {
     }
 
     private static byte[] makeLsfgPe(int totalSize, boolean pe64, boolean spirv, int dropId, int corruptId) {
+        return makeLsfgPe(totalSize, pe64, spirv, dropId, corruptId, 0x80);
+    }
+
+    private static byte[] makeLsfgPe(int totalSize, boolean pe64, boolean spirv, int dropId, int corruptId, int pe) {
         int count = 0;
         for (int id : PERF_IDS) if (id != dropId) count++;
-        int pe = 0x80, opt = pe + 24, osz = pe64 ? 240 : 224, secOff = opt + osz;
+        int opt = pe + 24, osz = pe64 ? 240 : 224, secOff = opt + osz;
         int rsrcVa = 0x2000, rsrcRaw = 0x400;
         int rootSize = 24, typeDirOff = rootSize, nameDirSize = 16 + count * 8;
         int langDirsOff = typeDirOff + nameDirSize;
@@ -188,9 +193,11 @@ public final class LsfgFileJvmTest {
         if (new File(target.getPath() + ".pick").exists()) throw new AssertionError(label + " left .pick");
     }
 
-    private static void checkStreamEdges(File target, byte[] expected) throws IOException {
-        InputStream oversized = new InputStream() {
-            long left = LsfgFile.MAX_DLL + 1L;
+    // Keep the full shader table and stream the padding without allocating a 64 MiB array.
+    private static InputStream paddedPe(long size) {
+        byte[] pe = makeLsfgPe(4096, true, false, -1, -1);
+        return new SequenceInputStream(new ByteArrayInputStream(pe), new InputStream() {
+            long left = size - pe.length;
             @Override public int read() { return left-- > 0 ? 0 : -1; }
             @Override public int read(byte[] b, int off, int len) {
                 if (left <= 0) return -1;
@@ -199,8 +206,12 @@ public final class LsfgFileJvmTest {
                 left -= n;
                 return n;
             }
-        };
-        checkRejectStream(oversized, target, expected, "oversized 8K");
+        });
+    }
+
+    private static void checkStreamEdges(File target, byte[] expected) throws IOException {
+        checkRejectStream(paddedPe(99_999), target, expected, "one byte below minimum");
+        checkRejectStream(paddedPe((64L << 20) + 1), target, expected, "one byte above maximum");
 
         InputStream stalled = new InputStream() {
             int calls = 0;
@@ -253,7 +264,8 @@ public final class LsfgFileJvmTest {
             mzOnly[0] = 0x4D; mzOnly[1] = 0x5A;
             checkRejectStream(new ByteArrayInputStream(mzOnly), target, spirv, "MZ-only");
             checkRejectStream(new ByteArrayInputStream(makePeStub(120_000, 0x80)), target, spirv, "no-rsrc PE");
-            checkRejectStream(new ByteArrayInputStream(makePeStub(4096, 0x80)), target, spirv, "small PE");
+            byte[] overlapping = makeLsfgPe(120_000, true, false, -1, -1, 32);
+            checkRejectStream(new ByteArrayInputStream(overlapping), target, spirv, "PE overlaps DOS header");
             checkRejectStream(new ByteArrayInputStream(makeLsfgPe(120_000, true, false, 290, -1)), target, spirv, "missing 290");
             checkRejectStream(new ByteArrayInputStream(makeLsfgPe(120_000, true, false, -1, 290)), target, spirv, "bad magic 290");
             checkRejectStream(new ByteArrayInputStream(makeLsfgPe(120_000, true, true, 290, -1)), target, spirv, "missing spirv 290");
@@ -268,6 +280,11 @@ public final class LsfgFileJvmTest {
             byte[] pe32 = makeLsfgPe(120_000, false, true, -1, -1);
             if (!LsfgFile.installStream(chunked(pe32, 4096), target)) throw new AssertionError("PE32 SPIR-V fail");
             if (!Arrays.equals(readAll(target), pe32)) throw new AssertionError("PE32 mismatch");
+            byte[] minimum = makeLsfgPe(100_000, true, false, -1, -1, 64);
+            if (!LsfgFile.installStream(new ByteArrayInputStream(minimum), target)
+                    || !Arrays.equals(readAll(target), minimum)) throw new AssertionError("minimum size or offset rejected");
+            if (!LsfgFile.installStream(paddedPe(64L << 20), target)
+                    || target.length() != (64L << 20)) throw new AssertionError("maximum size rejected or truncated");
             System.out.println("ok");
         } finally {
             File sub = new File(dir, "lsfg");
