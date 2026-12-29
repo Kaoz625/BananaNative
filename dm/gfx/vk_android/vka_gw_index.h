@@ -46,3 +46,18 @@ static inline int gw_next(const gw_index *ix, int i) {
     int next = vksx_next(ix->bits, ix->active, i);
     return next < 0 ? ix->active : next;
 }
+
+// A partial upload only needs to know whether gw_content would overlay
+// bytes. Preserve the sequence cap for opaque writes until their fence lands.
+static inline int gw_direct(gw_index *ix, const gw_t *log, int count,
+                            uint64_t lo, uint64_t hi, uint64_t done,
+                            uint64_t latest, uint64_t *seen) {
+    for (int i = gw_first(ix, log, count, lo, hi); i < count; i = gw_next(ix, i)) {
+        const gw_t *w = &log[i];
+        if ((w->fence && w->fence <= done) || w->hi <= lo || w->lo >= hi) continue;
+        if (w->kind != GW_OPAQUE) return 0;
+        if (w->seq <= latest) latest = w->seq - 1;
+    }
+    *seen = latest;
+    return 1;
+}

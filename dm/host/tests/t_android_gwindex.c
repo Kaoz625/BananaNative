@@ -21,6 +21,21 @@ static void check(int count, uint64_t a, uint64_t b) {
 }
 
 int main(void) {
+    gw_t log[] = {
+        {.lo=8, .hi=16, .seq=1, .kind=GW_FILL, .fence=4},
+        {.lo=0, .hi=8, .seq=2, .kind=GW_UPDATE},
+        {.lo=12, .hi=20, .seq=3, .kind=GW_OPAQUE, .fence=5},
+        {.lo=14, .hi=24, .seq=4, .kind=GW_OPAQUE},
+        {.lo=24, .hi=32, .seq=5, .kind=GW_COPY},
+    };
+    uint64_t seen = 99;
+    assert(!gw_direct(&ix, log, 5, 8, 24, 3, 5, &seen) && seen == 99);
+    assert(gw_direct(&ix, log, 5, 8, 24, 4, 5, &seen) && seen == 2);
+    assert(gw_direct(&ix, log, 5, 8, 24, 5, 5, &seen) && seen == 3);
+    assert(gw_direct(&ix, log, 5, 8, 12, 4, 5, &seen) && seen == 5);
+    assert(!gw_direct(&ix, log, 5, 7, 24, 5, 5, &seen));
+    assert(!gw_direct(&ix, log, 5, 8, 25, 5, 5, &seen));
+    gw_index_reset(&ix);
     int count = 0;
     for (int round = 0; round < 32; round++) {
         while (count < 2048) {
