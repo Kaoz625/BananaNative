@@ -713,13 +713,7 @@ static void unplace(const seg_t *sp, int waited, uint64_t fence) {
     if (t != MAP_FAILED)
         for (int k = 0; k < npr; k++) {
             if (pr[k].prot < 0 || !(pr[k].prot & PROT_READ)) continue;
-            for (uintptr_t a = pr[k].lo; a < pr[k].hi; a += 4096) {   // zero pages stay untouched (uncommitted)
-                const uint64_t *w = (const uint64_t *)a; uint64_t o = 0; for (int j = 0; j < 512 && !o; j++) o |= w[j];
-                if (o) {
-                    memcpy(t + (a - s.lo), (const void *)a, 4096);
-                    vkp_save_run(&saved, a - s.lo, a - s.lo + 4096);
-                }
-            }
+            vkp_save_pages(&saved, t, (const uint8_t *)s.lo, pr[k].lo - s.lo, pr[k].hi - s.lo);
         }
     if (!s.fd_alias) unmap_placed(s.mem);   // the exported alias is replaced below before its independent driver map is freed
     // DM_VK_UNPLACE_REMAP=1 (experiment, off): map the memory again where the driver likes, so that the address the driver keeps is outside the guest range, then move the
@@ -861,7 +855,7 @@ void *vka_mem_mapped(size_t n) {
 
 // The host gives [lo, hi) back (heap shrink, UnmapPhysicalMemory). Pools live there are a game error: their segments are given back first (logged), then the host's own release runs
 static void lazy_release_note(uintptr_t lo, uintptr_t hi);
-static int giveback_async(void); static void pend_wait_range(uintptr_t lo, uintptr_t hi);   // (asynchronous give-back, at mtl_pool_del)
+static void pend_wait_range(uintptr_t lo, uintptr_t hi);
 int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     if (!vka_ok() || hi <= lo) return 0;
     segvec v = {0};
@@ -875,11 +869,12 @@ int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     seal_detached(&v);
     unplace_all(&v);
     if (failed) return 1;   // the host must not remap a range still in use
-    // A give-back still queued or running on the worker over the range ends before the host maps fresh pages there. Waited for here, after this call's own pass over
+    // Even a synchronous finalizer drops g_pl before unplace replaces the mapping.
+    // Wait for either kind of finalizer before the host remaps the range, after this call's own pass over
     // the table under g_pl: ranges become pending only under g_pl (pend_add), so a pool finalized just before that pass is pending by now, and after it no segment is
     // left in the range for a later finalize to detach. (Waiting before taking g_pl left a gap: a finalize in between detached a segment, this call then found none
-    // and returned while the worker still owned the give-back.)
-    if (giveback_async()) pend_wait_range(lo, hi);
+    // and returned while the finalizer still owned the give-back.)
+    pend_wait_range(lo, hi);
     lazy_release_note(lo, hi);   // pools not placed yet (DM_VK_PLACE_LAZY) over the range: their storage leaves the guest too
     fb_gone(lo, hi, 0);          // file-backed pieces there: dropped (the host maps fresh pages over the range next)
     return 0;
@@ -1367,7 +1362,7 @@ static void lazy_release_note(uintptr_t lo, uintptr_t hi) {
 // still being given back (vka_mem_release) waits for it first, since the host maps fresh pages there next
 typedef struct gb_job { struct gb_job *next; segvec v; uintptr_t lo, hi; } gb_job;
 static gb_job *g_gb_head, *g_gb_tail; static pthread_mutex_t g_gbmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_gbcv = PTHREAD_COND_INITIALIZER;
-static int giveback_async(void) {
+static int giveback_async(void) {   // called under g_pl
     static int v = -1;
     if (v < 0) { v = VKA_ENV("DM_VK_GIVEBACK_ASYNC", DM_GAME_POOL_GIVEBACK_ASYNC) != 0; if (v) VLOG("pool give-backs on a worker thread (DM_VK_GIVEBACK_ASYNC=1 or game profile pool_giveback async)"); }
     return v;

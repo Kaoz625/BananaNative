@@ -326,6 +326,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a texture with a kept dirty-tracking range can miss a write to its first or last page after another pool shares that host page. → [Overlapping pool ranges miss writes to a shared host page](../reference/memory.md#overlapping-pool-ranges-miss-writes-to-a-shared-host-page)
 - A 192 MiB address reservation fails with several GiB free. → [Highest-fit placement fragments a small alias region](../reference/memory.md#highest-fit-placement-fragments-a-small-alias-region)
 - A memory allocation failure can replace a live tracking array with a null pointer or leave a segment reference without an owner. → [A failed placement table allocation loses live entries](../reference/memory.md#a-failed-placement-table-allocation-loses-live-entries)
+- A finalizer can replace a guest mapping after the host has released the address range. → [Guest release during pool finalization](../reference/memory.md#guest-release-during-pool-finalization)
 - A frame stalls while placing a pool even when the copy time is short. → [Repeated placements and give-back waits](../reference/memory.md#repeated-placements-and-give-back-waits)
 - Repeated lookups outside placed segments take the segment lock and aligned pool requests repeatedly scan every pool. → [Repeated misses on unmapped Vulkan addresses](../reference/memory.md#repeated-misses-on-unmapped-vulkan-addresses)
 - A single CPU write can make texture preparation inspect thousands of clean page generations. → [Checking clean textures after a distant write](../reference/memory.md#checking-clean-textures-after-a-distant-write)
@@ -333,6 +334,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A pool return can wait for GPU work submitted after its segments left the lookup table. A texture uploaded before the first replay handle can also stay alive through a fence that has yet to be reserved. → [Pool returns can wait for later submissions](../reference/memory.md#pool-returns-can-wait-for-later-submissions)
 - Transient targets may need a second image and a copy on their first storage binding. Sparse occupancy keeps memory blocks allocated. → [Repeated storage upgrades and partially occupied image blocks](../reference/memory.md#repeated-storage-upgrades-and-partially-occupied-image-blocks)
 - A recently evicted image can be uploaded again while older residents remain available for eviction. → [Rapid returns after texture eviction](../reference/memory.md#rapid-returns-after-texture-eviction)
+- Returning an almost empty pool checks every word on every zero page. Dense pools issue a separate temporary copy for every page. → [Page scanning during pool return](../reference/memory.md#page-scanning-during-pool-return)
 
 ## Threads
 
@@ -1342,6 +1344,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - New pipelines can cause extraction and rewriting of the entire historical cache. → [Historical pipelines increase cache save costs](../reference/rendering.md#historical-pipelines-increase-cache-save-costs)
 - A buffer transfer can leave array layers 64 and higher unchanged. A staged readback can copy uninitialized scratch bytes into those layers of the destination buffer. → [Buffer and texture copies stop after 64 layers](../reference/rendering.md#buffer-and-texture-copies-stop-after-64-layers)
 - A submission with no intervening GPU commands records two full barriers at its start. Each changed push descriptor set copies its entire comparison key. → [Redundant Vulkan preparation and descriptor work](../reference/rendering.md#redundant-vulkan-preparation-and-descriptor-work)
+- A large texture can lengthen the search for unrelated completed GPU writes. Small tiled levels repeat column arithmetic for each 16-byte segment. Vertex bindings reserve ring space for absent arrays. → [CPU work in texture preparation and Vulkan command recording](../reference/rendering.md#cpu-work-in-texture-preparation-and-vulkan-command-recording)
+- A texture can keep stale bytes if the GPU finishes writing one area while the CPU changes another. → [Partial CPU uploads can hide a completed GPU write](../reference/rendering.md#partial-cpu-uploads-can-hide-a-completed-gpu-write)
 
 ## Shaders
 

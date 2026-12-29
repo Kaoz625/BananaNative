@@ -29,7 +29,8 @@ static int g_cb, g_stat_ops, calls, barriers, marks, images, fail;
 static uint8_t guest[65536], scratch[65536], pixels[65536], marked[65536];
 static vka_img *vka_tex_get(const tex_t *t, int cb) { return &image; }
 #define vka_tex_own(...) 1
-#define vka_tex_soft_copy(...)
+static int fail_promotion;
+#define vka_tex_soft_copy(...) (!fail_promotion)
 #define vka_img_lv(...) 1
 #define copy_d24s8(...) assert(0)
 #define copy_aspect(...) VK_IMAGE_ASPECT_COLOR_BIT
@@ -132,6 +133,7 @@ static void kept_upload(void) {
     assert(images==1 && !calls);
     for(unsigned z=0;z<65;z++) for(unsigned y=0;y<5;y++)
         assert(!memcmp(pixels+(z*5+y)*7,guest+z*48+y*9,7));
+    fail_promotion=1; copy_bt(c,1); assert(images==1); fail_promotion=0;
     k->n--; copy_bt(c,1); assert(images==1);
 }
 int main(void) {
@@ -152,6 +154,65 @@ int main(void) {
                             "-I", DM / "gfx/nvn/include", "-x", "c", "-", "-o", exe],
                            input=code, text=True, check=True, timeout=60)
             subprocess.run([exe], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_soft_copy_preserves_written_mips(self):
+        src = (DM / "gfx/vk_android/vka_tex.c").read_text()
+        def function(name):
+            start = src.index(name)
+            return src[start:src.index("\n}", start)+2]
+        code = """
+#include <assert.h>
+#include <stddef.h>
+#include <vulkan/vulkan_core.h>
+typedef struct {
+    unsigned soft, base, levels, w, h, layers, gpu_lv, edged, aspect;
+    VkImage img;
+} vka_img;
+static unsigned barriers, calls, seen;
+static int lock, pool, fail;
+#define vka_rp_cb() 0
+#define vka_rp_is_open() 0
+#define vka_rp_end() ((void)0)
+#define nvn_pool_use(x) (pool = (x))
+#define pthread_mutex_lock(x) (++lock)
+#define pthread_mutex_unlock(x) (--lock)
+#define vka_barrier(cb) (++barriers)
+static void copy(VkCommandBuffer cb, VkImage src, int a, VkImage dst, int b, unsigned count, VkImageCopy *r) {
+    assert(src==(VkImage)1 && dst==(VkImage)2 && barriers==1 && count==1);
+    unsigned l=r->srcSubresource.mipLevel, d=r->dstSubresource.mipLevel;
+    assert(d==l+2 && r->srcSubresource.layerCount==3 && r->dstSubresource.layerCount==3);
+    assert(r->extent.width==(512u>>d) && r->extent.height==(d>=8 ? 1 : 256u>>d) && r->extent.depth==1);
+    seen |= 1u << d;
+    calls++;
+}
+""" + function("static void soft_restore_mips(").replace("vk.vkCmdCopyImage(", "copy(") + """
+static int soft_harden(vka_img *im, VkCommandBuffer cb, const char *why) {
+    assert(pool && lock == 1 && cb);
+    if (fail) return 0;
+    im->soft = 0;
+    soft_restore_mips(im, cb, (VkImage)1, im->base, 8);
+    return 1;
+}
+""" + function("int vka_tex_soft_copy(") + """
+int main(void) {
+    vka_img im = {.soft=1,.base=2,.levels=10,.w=512,.h=256,.layers=3,.gpu_lv=0x81,.edged=1,.img=(VkImage)2};
+    VkCommandBuffer cb = (VkCommandBuffer)1;
+    assert(vka_tex_soft_copy(&im, 2, cb) && im.soft && !calls);
+    fail = 1;
+    assert(!vka_tex_soft_copy(&im, 1, cb) && im.soft && !pool && !lock);
+    fail = 0;
+    assert(vka_tex_soft_copy(&im, -1, cb) && !im.soft && !im.edged);
+    assert(barriers==2 && calls==2 && seen==0x204 && im.gpu_lv==seen && !pool && !lock);
+    barriers=calls=seen=im.gpu_lv=0;
+    soft_restore_mips(&im, cb, (VkImage)1, 2, 8);
+    assert(barriers==2 && calls==8 && im.gpu_lv==0x3fc);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "soft"
+            subprocess.run(["cc", "-std=c11", "-I", DM / "third_party/vulkan-headers/include", "-x", "c", "-", "-o", exe], input=code, text=True, check=True)
+            subprocess.run([exe], check=True)
 
     @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
     def test_prepare_barrier(self):

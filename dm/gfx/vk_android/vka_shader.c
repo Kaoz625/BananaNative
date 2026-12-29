@@ -85,8 +85,8 @@ uint32_t vka_shader_sg_pin(int stage) { return stage >= 0 && stage < 8 ? g_sg_pi
 // arbitrary-index shuffle instruction: ir3 makes each OpGroupNonUniformShuffle a loop of rotates, one pass per distinct (index - lane) in the subgroup, and the translator's
 // LDSM / MOVM gathers take up to 24 (agl's upscaler network in DKB, 14a8aaf3e0a9edbd: 10.7 ms a dispatch on the Adreno 840, 2.0 ms with the module through workgroup
 // memory). Qualcomm's driver shuffles natively and runs the base module faster (1.7 ms against 1.9). DM_VK_SHUFFLE_LDS (restart): 1 = those modules, 0 = the base ones;
-// 2 = multi-subgroup workgroups except HMMA. Old Qualcomm drivers can spend hundreds of milliseconds on a full-screen tile kernel with native shuffles,
-// while their single-subgroup kernels compile faster and HMMA runs faster with native shuffles. Default 1 on Turnip, 2 on old Qualcomm, 0 otherwise. Needs DMSH_VK_SHARED_MAX bytes of shared memory (the library keeps the modules within it).
+// 2 = workgroups of at least one subgroup except HMMA. Old Qualcomm drivers can spend hundreds of milliseconds on a full-screen tile kernel with native shuffles,
+// while smaller kernels compile faster and HMMA runs faster with native shuffles. Default 1 on Turnip, 2 on old Qualcomm, 0 otherwise. Needs DMSH_VK_SHARED_MAX bytes of shared memory (the library keeps the modules within it).
 // Those modules index workgroup memory by SubgroupId * SubgroupSize + lane. A shader whose subgroup operations run as one-invocation subgroups (single_lane) takes the
 // base module instead (cs_variant): the rewrite makes SubgroupSize 1 and the lane 0 but leaves SubgroupId, so every invocation of a subgroup would share one slot
 static int g_shuffle_lds = -1;
@@ -95,7 +95,7 @@ static void shuffle_plan(void) {
     int want = ev && *ev ? atoi(ev) : V.driver_id == VK_DRIVER_ID_MESA_TURNIP ? 1 : V.qcom_old ? 2 : 0;
     int fits = V.props.limits.maxComputeSharedMemorySize >= DMSH_VK_SHARED_MAX;
     g_shuffle_lds = !fits || !want ? 0 : want == 2 ? 2 : 1;
-    VLOG("compute subgroup shuffles: %s", g_shuffle_lds == 2 ? "through workgroup memory for multi-subgroup kernels except HMMA" : g_shuffle_lds ? "through workgroup memory where the library has the module (DM_VK_SHUFFLE_LDS=0: the instruction)"
+    VLOG("compute subgroup shuffles: %s", g_shuffle_lds == 2 ? "through workgroup memory from one full subgroup up except HMMA" : g_shuffle_lds ? "through workgroup memory where the library has the module (DM_VK_SHUFFLE_LDS=0: the instruction)"
          : want ? "the instruction (the device's shared memory is under DMSH_VK_SHARED_MAX)" : "the instruction (DM_VK_SHUFFLE_LDS=1: through workgroup memory)");
 }
 // DM_VK_ONE_LANE_BASE (restart; default 1): 1 = a one-lane compute shader takes the base module, and single_lane leaves a module that addresses whole subgroups as built;

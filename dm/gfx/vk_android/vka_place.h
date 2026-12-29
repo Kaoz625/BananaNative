@@ -20,6 +20,26 @@ static inline void vkp_save_run(vkp_saved *s, size_t lo, size_t hi) {
         s->run[s->n - 1].hi = hi;
     else s->run[s->n++] = (vkp_run){lo, hi};
 }
+// One readable, page-aligned protection run. Stop each copy at a hole or
+// the run boundary, even when the restore list has overflowed.
+static inline void vkp_save_pages(vkp_saved *s, uint8_t *dst, const uint8_t *src, size_t lo, size_t hi) {
+    static const uint8_t zero[4096];
+    size_t start = lo;
+    for (size_t a = lo; a < hi; a += sizeof zero) {
+        uint64_t first;
+        memcpy(&first, src + a, sizeof first);
+        if (first || memcmp(src + a, zero, sizeof zero)) continue;
+        if (start < a) {
+            memcpy(dst + start, src + start, a - start);
+            vkp_save_run(s, start, a);
+        }
+        start = a + sizeof zero;
+    }
+    if (start < hi) {
+        memcpy(dst + start, src + start, hi - start);
+        vkp_save_run(s, start, hi);
+    }
+}
 static inline size_t vkp_restore(const vkp_saved *s, uint8_t *dst, const uint8_t *src) {
     size_t bytes = 0;
     for (unsigned i = 0; i < s->n; i++) {
