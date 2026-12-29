@@ -256,6 +256,27 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Found on:** Bayonetta Origins: Cereza and the Lost Demon (`0100CF5010FEC000`, 1.0.0, no profile in the repository): the 2052x1026 ASTC 6x6 tutorial-card background (byte 0 3, width 4) is 96 GOBs wide and 0x120000 bytes; laid out 86 GOBs wide (0x102000) its rows from y 384 on read ten GOB columns of padding, the 240-pixel-wide magenta rectangle. Checked on an iPhone (PR #2268). The packaged layouts logged in nine other games' runs all have a width nibble of 0.
 - **Check:** `t_tex_layout` (width 0 and 4, a mip tail, an array and a cube; the width-4 shapes fail without the fix) and `t_nvn` (the builder keeps the nibble, the flags and sparse tile layout are unchanged). The author compared the layout with the SDK's own arithmetic on 37,296 shapes and replayed the game's texture on the GPU; neither is in the repository (they need the game's files).
 
+### Indexed fragment varyings flash multicoloured on older Qualcomm
+
+- **Symptom:** Room materials produce non-finite colour values and the scene flashes during the transition to play.
+- **Cause:** An indexed fragment input declares a 16-element array while the vertex shader exports only a subset as individual vectors. Older Qualcomm drivers read bad values through the array and reject pipelines with all 16 inputs declared separately.
+- **Fix:** On the older Qualcomm path, link indexed fragment inputs to the preceding vertex shader's float vec4 outputs. Cache the variant by output mask and assemble the indexed array privately with zero for unproduced locations.
+- **Found on:** [Metroid Prime 4 Beyond](../../dm/games/010019A01E2F2000/README.md#save-station-animation).
+
+### Indexed vertex inputs leave a skinned mesh invisible
+
+- **Symptom:** A character's rigid parts draw, but the animated body disappears. The colour pass has fewer vertex attributes than its depth pass.
+- **Cause:** An indexed array of 16 four-component float vectors at location zero occupies 16 vertex locations. Library reflection records only the base location. The draw then omits weights and bone indices, and the integer input rewrite cannot retype an individual array element.
+- **Fix:** Expand the bank to separate inputs before vertex format selection and integer retyping. Assemble a private array at shader entry so dynamic reads retain the original indexing. Apply the same expansion to shader variants.
+- **Found on:** [Metroid Prime 4 Beyond](../../dm/games/010019A01E2F2000/README.md#save-station-animation).
+
+### Sparse volume lighting reads unmapped tiles
+
+- **Symptom:** A moving model stays black in a lit room. Its colour textures and reflection cube have data, but the vertex shader that samples the lighting volumes writes zero irradiance.
+- **Cause:** The ordinary 3D layout uses a block height of one GOB. In a sparse volume with 8 or 16 bytes per block that gives a 64 KiB tile twice as wide and half as high as the mapped tile. Padding to that width can also change the distance between slices.
+- **Fix:** For those sparse volumes with a full tile and no packaged layout, `nvn_tex_layout` uses two GOBs in height and 16 slices in depth. The tile spans 32×16×16 blocks at 8 bytes per block or 16×16×16 at 16 bytes. The sparse layout query and deswizzler use the same dimensions.
+- **Found on:** [Metroid Prime 4: Beyond](../../dm/games/010019A01E2F2000/README.md#arm-cannon-in-fury-green). `t_tex` checks the mapped page at the same sample point in both formats.
+
 ### Sparse textures take the block height of their 64 KB tile
 
 - **Symptom:** a CPU-filled texture shuffled into a patchwork of rectangles (OCTOPATH TRAVELER's world map on the traveler selection).

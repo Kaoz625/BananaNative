@@ -108,3 +108,8 @@ int vka_spv_tbuf_skip(const uint32_t *w, size_t nw, uint32_t binding, uint32_t *
 
 // Dedicated draw-set uniform bindings indexed as sampled texture handle tables by ubo_handle_tables.
 uint64_t vka_spv_handle_tables(const uint32_t *w, size_t nw, uint32_t pool_set, uint32_t pool_binding);
+// Float vec4 outputs usable by an indexed fragment input bank.
+uint32_t vka_spv_vec4_outputs(const uint32_t *w, size_t nw);
+// Set *mask on finding a vec4[16] input bank. With active == 0 only detect it.
+// Otherwise return allocated words exposing the active locations, or NULL if unchanged.
+uint32_t *vka_spv_input_bank(const uint32_t *w, size_t nw, size_t *out_nw, uint32_t *mask, uint32_t active);

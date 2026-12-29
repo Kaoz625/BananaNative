@@ -914,9 +914,12 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
         int rg = vka_shader_tex_range(s);
         unsigned tess_mode = order[i] == 4 ? k->tess_mode : 0;
         unsigned early_bounds = fs && k->early_bounds;
-        if (rg >= 0 && rg < 5 && ((k->tex_u[rg] | k->tex_s[rg]) || tess_mode || early_bounds)) {
+        // Older Qualcomm links the indexed fragment array incorrectly and rejects
+        // standalone inputs without a producer. Expose only matching VS outputs.
+        unsigned varyings = fs && s->vin_bank && last_pre == 0 && mod != s->depth_color ? sh[0]->vout : 0;
+        if (rg >= 0 && rg < 5 && ((k->tex_u[rg] | k->tex_s[rg]) || tess_mode || early_bounds || varyings)) {
             vka_texmod_key tk = {fs ? (k->fs_variant == VKA_FS_RETYPE ? DMSH_VK_MOD_BASE : k->fs_variant) : DMSH_VK_MOD_BASE, order[i] == 0 ? k->vin_u : 0, order[i] == 0 ? k->vin_s : 0,
-                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg], tess_mode, early_bounds};
+                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg], tess_mode, early_bounds, varyings};
             VkShaderModule t = order[i] == 2 && k->gs_fx ? VK_NULL_HANDLE : vka_shader_tex_module(s, &tk);
             if (!t && tess_mode && (tk.tex_u | tk.tex_s)) {
                 tk.tex_u = tk.tex_s = 0;
@@ -2313,7 +2316,7 @@ static void pw_process(size_t off, int order, int me, VkPipelineCache probe, vka
             vka_gkey input = {0};
             memcpy(&input, kb, r.klen);
             for (unsigned loc = 0; loc < 32; loc++)
-                if ((sh[0]->e->vin_mask >> loc & 1) && !input.va[loc].used) return;
+                if ((vka_vertex_inputs(sh[0]) >> loc & 1) && !input.va[loc].used) return;
         }
         // A mesh shader's generated vertex shader with a pixel shader whose inputs it does not write: no draw pairs them, so a record of an older host (before
         // 73ed0b5c a draw met twice in a look-ahead took its first meeting's vertex shader: docs/reference/rendering.md "Mesh draws through compute matched to the
