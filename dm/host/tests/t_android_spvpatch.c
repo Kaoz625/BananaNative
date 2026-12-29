@@ -562,6 +562,30 @@ static const uint32_t SPV_QUAD_FRAG[] = {
     0x00000010, 0x0000000e, 0x00060159, 0x00000007, 0x00000015, 0x0000000c, 0x00000011, 0x00000014, 0x00050083, 0x00000007, 0x00000016, 0x00000013, 0x00000015,
     0x0003003e, 0x00000004, 0x00000016, 0x000100fd, 0x00010038};
 int main(void) {
+    {   // Dynamic c[slot] texture handles, both combined and with a separate sampler in c2.
+        uint32_t w[] = {
+            0x07230203, 0x10300, 0, 40, 0,
+            4u<<16|71, 1, 34, 0, 4u<<16|71, 1, 33, 2,   // uniform binding 2
+            4u<<16|71, 2, 34, 1, 4u<<16|71, 2, 33, 0,   // sampled pool
+            4u<<16|43, 30, 3, 1, 4u<<16|43, 30, 4, 2, 4u<<16|43, 30, 5, 3, 4u<<16|43, 30, 6, 0xfffff,
+            5u<<16|196, 30, 7, 31, 3, 5u<<16|194, 30, 8, 7, 4, 5u<<16|199, 30, 9, 7, 5,
+            7u<<16|65, 32, 10, 1, 33, 8, 9, 4u<<16|61, 34, 11, 10, 4u<<16|124, 30, 12, 11,
+            7u<<16|65, 32, 13, 35, 33, 3, 4, 4u<<16|61, 30, 14, 13, 5u<<16|197, 30, 15, 12, 14,
+            5u<<16|199, 30, 16, 15, 6, 5u<<16|65, 36, 17, 2, 16,
+            7u<<16|65, 32, 18, 1, 33, 3, 4   // an unrelated access to the same buffer
+        };
+        size_t count = sizeof w / sizeof *w - 7;
+        CHECK(vka_spv_handle_tables(w, count, 1, 0) == 4, "separate sampler handle table");
+        CHECK(!vka_spv_handle_tables(w, count, 1, 1), "different pool binding");
+        CHECK(!vka_spv_handle_tables(w, count + 7, 1, 0), "mixed uniforms are not handle tables");
+        CHECK(!vka_spv_handle_tables(w, count - 1, 1, 0), "truncated pool access");
+        memmove(w + count - 26, w + count - 10, 10 * sizeof *w);
+        count -= 16;
+        w[count - 7] = 12;
+        CHECK(vka_spv_handle_tables(w, count, 1, 0) == 4, "combined handle table");
+        w[count - 7] = 31;
+        CHECK(!vka_spv_handle_tables(w, count, 1, 0), "unrelated pool index");
+    }
     int val = have_val();
     size_t n = sizeof SPV_TRI_VERT / 4, on = 0; char err[200] = "";
     {   // A screen triangle copying depth has just one output, gl_FragDepth.

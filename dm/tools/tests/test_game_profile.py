@@ -28,6 +28,19 @@ def header(rows):
     return r.returncode, (r.stderr + r.stdout).strip()
 
 
+class PhxTiming(unittest.TestCase):
+    def test_registered_controller(self):
+        main = 'a' * 32
+        build = f'build\tv1\t1.0.0\tmain={main}\n'
+        row = f'fps_decouple\tphx\t{main}\t0x100\t0xa1234567\n'
+        self.assertEqual(header(build + row), (0, ''))
+        for rows in (row, build + row + row, build + row.replace('0x100', '0x104'),
+                     build + row.replace('0xa1234567', '0x100000000')):
+            rc, out = header(rows)
+            self.assertNotEqual(rc, 0)
+            self.assertIn('fps_decouple', out)
+
+
 class DepthCopy(unittest.TestCase):
     def test_shader_pair(self):
         pair = 'vk_depth_copy\t0123456789abcdef\tfedcba9876543210\n'
@@ -793,6 +806,17 @@ class TurnipEnv(unittest.TestCase):   # turnip_env (vka_driver.c turnip_env): Me
 
 
 class NdsrInput(unittest.TestCase):
+    def test_kirby_air_riders_dynamic_resolution(self):
+        # A scale change selects a different network behind the same RGB10 preprocessing pass.
+        folder = GAME.parent / '040077201BE50000'
+        shaders = (folder / 'shader_map.tsv').read_text(encoding='utf-8').splitlines()
+        networks = {line.split('\t')[3] for line in shaders
+                    if '\tcompute\t' in line and '\t/Bin/Nvn2-upper_left.ndsr#' in line}
+        self.assertTrue(networks)
+        profile = (folder / 'game.tsv').read_text(encoding='utf-8').splitlines()
+        self.assertCountEqual([line for line in profile if line.startswith('ndsr_input\t')],
+                              [f'ndsr_input\t{key}\trgb10_sqrt' for key in networks])
+
     def test_network_formats(self):
         row = 'ndsr_input\t0123456789abcdef\t'
         valid = row + 'rgb10_sqrt\n'

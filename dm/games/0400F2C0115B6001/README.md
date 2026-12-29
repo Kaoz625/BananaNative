@@ -80,6 +80,7 @@ Current. On 1.4.3 in the opening cave, checked panning, Full View and the + menu
 - [The scene's light skipped for a background pipeline: one black frame](../../../docs/reference/rendering.md#the-scenes-light-skipped-for-a-background-pipeline-one-black-frame-android): [Drivers](#drivers).
 - [A pixel shader's derivatives in one-lane subgroups](../../../docs/reference/shaders.md#a-pixel-shaders-derivatives-in-one-lane-subgroups-android): [Drivers](#drivers).
 - [Switch 1 companion rejects the Switch 2 edition](../../../docs/reference/packing.md#switch-1-companion-rejects-the-switch-2-edition)
+- The picture jumping back for a frame during camera turns (resolved on Qualcomm's driver and Turnip, 2026-12-28). [CPU events set after the present, released before the CPU was done](../../../docs/reference/nvn-objects.md#cpu-events-set-after-the-present-released-before-the-cpu-was-done-android)
 
 ## Open
 

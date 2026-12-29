@@ -334,6 +334,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
   - **Expected:** images close to the counts without eager slots (about 1,400 and 1.6 GiB in the house, about 2,000 and 2.2 GiB in the forest, flat) plus the lightmaps and other pool-only textures actually read. Turnip V39 (2026-11-10): 39,721 IDs in 3,601 readbacks. Qualcomm's driver read none while the bitmap was set 1 binding 3 ([Texture pool reads report nothing on Qualcomm's driver](#texture-pool-reads-report-nothing-on-qualcomms-driver-android)); pending the phone check with the bitmap in set 2 (open).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) (Forgejo issue #97 for the memory). Donkey Kong Bananza is unchanged by the first fix (about 100 evictions a run, as before).
 
+### Compute lighting maps were black on first use (Android)
+
+- **Symptom:** A scene loads with dark surfaces. Replaying the same submission a second time produces valid lighting maps.
+- **Cause:** A compute kernel selects sampled textures through a uniform array of handles. Their pool descriptors can still point at the null view. GPU feedback makes the images available only after the submission completes. A kernel that runs once per scene has already stored black in its outputs.
+- **Fix:** On compute module creation, follow the translated handle lookup from a dynamic uniform array through the texture ID mask to the sampled pool. Before dispatch, read those bound arrays with pending updates applied and populate missing registered sampled slots through the normal upload path. Skip fixed-field blocks and arrays with nonzero upper words. Other pool reads still use [GPU feedback](#textures-read-only-through-the-pool-were-never-made-android).
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
 ### Texture pool reads report nothing on Qualcomm's driver (Android)
 
 - **Symptom:** on Qualcomm's driver every "texture pool reads:" line says `N readbacks (0 put off, ...), 0 IDs read in them, 0 slots made for a read`, and the modules line says they report (`... modules report the pool IDs they read ..., 0 refused`); image counts are the same with `DM_VK_POOL_FB=0`, and textures read only through the pool stay unmade (Ocarina of Time's black walls in Link's house). On Turnip the same build reads tens of thousands of IDs.
@@ -1160,7 +1167,7 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 - **Symptom:** Qualcomm's system driver before 512.800 (seen on 512.676, Adreno 740) faults in its own code some time into a scene with many pipelines: in `vkEndCommandBuffer` reading `0x100000000a` (`vulkan.adreno.so+0x1fd56c`), in `vkResetCommandBuffer` freeing a bad pointer through the host allocator (`hm_free`), or at address `0x10` inside the driver. The point varies from run to run. Validation reports nothing, and the fault stays with the encoder thread off, with the driver's own allocator and with `DM_VK_CB_RELEASE`.
 - **Cause:** A use after free in the driver's push descriptor path. A guard allocator that unmaps each freed driver block (a diagnostic, not kept) caught `vkCmdPushDescriptorSetKHR` writing 40 bytes into a 168-byte block freed earlier on the same thread, inside the same push. When a command buffer's push set layout differs from its last one, the driver sets up its push state again. One helper (`vulkan.adreno.so+0x240570` in 512.676) is called twice to make two arrays. Each call frees the array the command buffer last recorded before allocating the new one, so the second call frees the first array, and the push state keeps that pointer. With malloc the freed block often comes straight back as the second array, so the two arrays alias. With any other allocator a later push writes into memory the driver has since given to something else. A second freed block (840 bytes, freed in the same push path) was caught the same way once the first was kept alive.
-- **Fix:** `vka_pso.c` makes the draws' and dispatches' pipeline layouts use descriptor sets instead of push descriptors on `V.qcom_old` (`DM_VK_PUSH_DRAW` overrides). The replay's own fixed-layout pushes (frame generation, scaled depth copy, quad indices) are left as they are. This is a workaround for a driver bug: Star Fox's opening (three runs at the default reset and three with `DM_VK_CB_RELEASE=0`) played to its end, against four crashes in four runs with pushes. Its frame rate and GPU time were unchanged (55–56 fps before the cutscene, the same 9–21 fps during it). Newer drivers and Turnip keep pushing. The [partial pushes entry](#partial-descriptor-pushes-across-graphics-pipeline-changes-on-older-qualcomm-drivers-android) above may be the same fault seen as lost bindings. That is open.
+- **Fix:** `vka_pso.c` makes the draws' and dispatches' pipeline layouts use descriptor sets instead of push descriptors on `V.qcom_old` (`DM_VK_PUSH_DRAW` overrides). Replay-internal passes recorded on the submission command buffer (DLSS/FSR 1/GSR 2/FSR 3.1, NDSR FSR, scaled depth copy, indirect quad index conversion, block-linear GPU write-back, transform feedback copy, instanced draw runs, and Native FG's `vka_fgmv_op` depth flip and op passes) now follow the same `DM_VK_PUSH_DRAW` policy (`vka_pushdraw.h`, `vka_sub_bind_set0`) and allocate from the submission slot's descriptor pool instead of mixing distinct push layouts in the command buffer (Refs #1016). Native FG's present-side passes (`vka_fgmv_gen`, `atom_test`, `mv_replay`) and `vka_fgui.c` record on their own command buffers, and ray-tracing probes keep their existing push layouts. This is a workaround for a driver bug: Star Fox's opening (three runs at the default reset and three with `DM_VK_CB_RELEASE=0`) played to its end, against four crashes in four runs with pushes. Its frame rate and GPU time were unchanged (55–56 fps before the cutscene, the same 9–21 fps during it). Newer drivers and Turnip keep pushing. The [partial pushes entry](#partial-descriptor-pushes-across-graphics-pipeline-changes-on-older-qualcomm-drivers-android) above may be the same fault seen as lost bindings. That is open.
 - **Found on:** [Star Fox](../../dm/games/0400E88025B1A000/README.md#found-on-this-game) on the AYN Thor.
 
 ### Dynamic depth state lost at a pipeline bind on Qualcomm's driver
@@ -1402,6 +1409,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Symptom:** a scaled texture copy skipped with a red line (Metal blits cannot scale); format-changing, depth-stencil and mirrored copies.
 - **Fix:** such copies (a format change, a scaled region or a mirrored one) are drawn (`copy_t2t_draw`), one render pass per layer; a destination made without render-target use is upgraded first ([Render-target use added on demand](#render-target-use-added-on-demand)); depth and stencil are written from a fragment shader, stencil through `[[stencil]]` export from an `X32_Stencil8` view of the source.
 - **Found on:** [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md): RG11B10F → RGBA16F every frame, half-size depth-stencil copies, and a scaled `MIRROR_Y` copy of the frame to 1280×720 RGBA8. [Super Mario 3D World + Bowser's Fury](../../dm/games/010028600EBDA000/README.md): one scaled copy when leaving the title (1920×1080 → 1280×720, RGB10A2, flags `ENGINE_2D`; probably the captured frame for the transition): 04 listed it as open (skipped with a red line); `copy_t2t_draw` now draws scaled copies too (its comment in `nvn_mtl.m` names this one), so it is no longer skipped.
+
+### Packed D24S8 texture-to-buffer copies (Android)
+
+- **Symptom:** A packed D24S8 readback leaves the guest buffer unchanged. Upstream observed erratic Scan Visor targeting in Metroid Prime 4.
+- **Cause:** Vulkan transfers depth and stencil as separate aspect planes. NVN expects each 32-bit word to hold UNORM24 depth in the high bits and S8 in the low bits.
+- **Fix:** The replay copies both aspects into submission scratch, packs them on the GPU, then copies the active bytes into each guest row. Native D24 depth keeps its copied integer bits. A D32F substitute converts depth to UNORM24 with round-to-nearest, ties-to-even. Each copy uses its own descriptor set from the submission pool.
+- **Check:** The Vulkan self-test clears three depth and stencil values including a fractional depth and checks a subrectangle readback with padded rows.
+- **Found on:** [Metroid Prime 4 upstream](https://github.com/seedds/nxnative/commit/42fe51ed3).
 
 ### A scaled depth copy into a format with no BLIT_DST (Android)
 
@@ -2260,6 +2275,27 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **How to find one:** `DM_VK_RT_LOG=<w>x<h>` at the moment the picture appears, once with `DM_VK_PSO_ASYNC=0` and once with `2`: the shader pair that only the first run draws, in a single frame, is the lost layer.
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#found-on-this-game) (1.9.0).
 
+### Large compute pipelines exhausted memory below the cache limit
+
+- **Symptom:** Android reports a low-memory kill when a new scene starts even with preparation disabled.
+- **Cause:** A few dozen compute handles with large driver allocations can consume several GiB before the count-based trim runs. Graphics retirement alone cannot reclaim those allocations.
+- **Fix:** On older Qualcomm drivers, use the change in KGSL process allocation during pipeline creation as a hint. Under memory pressure retire idle compute handles with growth of at least 8 MiB, deferring destruction until the submission fence. Keep the last eight frames above the compile reserve and two below it. Concurrent allocations can skew the estimate. An explicit compute cache limit retains the count policy.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
+### Large prewarm lists starved synchronous compute
+
+- **Symptom:** A memory-limited preparation run could finish thousands of pipelines without preparing a single recorded dispatch. Additional graphics history displaced compute records at the launch limit.
+- **Cause:** Graphics preceded compute in the queue. Only imported manifest dispatches could run early. The launch budget was half the default retained history.
+- **Fix:** Admit one eligible synchronous dispatch per eight graphics claims, keeping the heavy compiler lanes and explicit cutoff. Auto can process up to 16,384 exact records. Beyond 8,192 completed records workers check for at least 4 GiB available before continuing. Manifest imports, speculative graphics and older Qualcomm drivers keep their previous budgets. On a repeat with a matching driver cache and local history, Strong RAM saver limits automatic work to the graphics and compute handles it can retain. Ranking runs first. The remaining records stay available for future launches.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
+### Pipeline preparation left too little memory for the first scene
+
+- **Symptom:** Android kills the game for low memory immediately after the preparation screen finishes.
+- **Cause:** The normal prewarm gate allows one compiler to proceed below its reserve. When startup is held, the game has yet to allocate the first scene. A warm cache also triggered a full extraction at the first pipeline because its save clock started at zero.
+- **Fix:** Strong RAM saver ends speculative work during the startup hold when available memory drops below the repeat-start reserve (4 GiB by default, configurable with `DM_VK_PREWARM_MEM_MB`). The same reserve applies to automatic work beyond 8,192 records. An explicit zero disables both checks. The history and remaining recipes are still available on later launches. A valid cache starts the normal save interval when loaded.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
 ### Early prewarm built incomplete pipeline layouts (Android)
 
 - **Symptom:** Warm starts still compiled hundreds of pipelines on Turnip. The shader library stamp matched, and a slow graphics build could even report a pipeline cache hit.
@@ -2628,3 +2664,17 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** A tiler stores each attachment independently and an unmodified tile can overwrite a written one.
 - **Fix:** Keep the single writer at its shader location, route pending clears in order and reopen the pass if a later draw writes an omitted slot.
 - **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md#found-on-this-game) upstream.
+
+### Raw global memory write logs exhausted in one submission
+
+- **Symptom:** The Vulkan log reports more than 256 raw global memory write logs in flight. Subsequent GPU writes can leave textures stale.
+- **Cause:** Each draw and dispatch reserved a separate bitmap until its submission fence completed. A single busy submission could use every slot.
+- **Fix:** Select the log format from the writing shader so a repaired stage can use a bitmap alongside an older library's page hashes. Share a bitmap within an unfenced submission. Shader stores atomically OR bits into it and the host needs the union of touched pools at completion. Allocate slots on demand and keep the older bounded page hashes separate per draw.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
+### Pipeline preparation estimate stays low during cold compiles
+
+- **Symptom:** The launcher predicts seconds remaining for minutes of compilation.
+- **Cause:** The estimate included fast graphics cache hits long after workers had moved to cold compute pipelines.
+- **Fix:** Estimate throughput from the most recent 10 to 20 seconds of progress after the initial sample. Report an unknown estimate when the window has no completions.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).

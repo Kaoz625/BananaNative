@@ -13,6 +13,7 @@
 #include "vka_remap_probe.h"
 #include "vka_tlsig.h"
 #include "vka_auto.h"
+#include "vka_qsched.h"
 _Static_assert(VKA_DRV_QCOM == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && VKA_DRV_TURNIP == VK_DRIVER_ID_MESA_TURNIP, "vka_auto.h driver IDs");
 
 // One "[auto] KEY=value because driver_id=N (name)" line for each automatic default by driver this device takes (vka_auto.h), once per run at device creation; a switch
@@ -770,7 +771,8 @@ void vka_after(uint64_t fence, void (*fn)(void *), void *arg) {
 // when its word holds, looked at when the CPU signals an event (nvnEventSignal, on that thread) and every millisecond here (a store through mapped memory); when a
 // CPU thread waits for a fence at or after its submission (the GPU would wait for that thread: SyncWait, Finish, a pool's release, an acquire); and after its time
 // (DM_VK_EVENT_PARK_MS, counted from when the GPU has done the work handed to the queue before the gate) with a [RED] line, which bans the word: its later waits
-// park on the replay instead.
+// park on the replay instead. A gate made while a signal replayed before it is still queued for its word (a reset by the GPU) does not look at the word until that
+// signal has landed (gate_t.after): until then memory holds what was there before it, which may be the last frame's value (vka_qsched.h qs_gate_after).
 // The CPU's writes before its signal (Ocarina of Time clears its lighting sums and writes the frame's light colours, then signals the event its frame's first
 // submission waits on) come after that submission went to the queue. A queue submission makes the host's earlier writes visible to the device; a host signal of a
 // semaphore does not (vkSignalSemaphore: its second synchronization scope is empty, no access scope), and host-coherent memory only spares the flush. So each gate also
@@ -778,7 +780,7 @@ void vka_after(uint64_t fence, void (*fn)(void *), void *arg) {
 // writes in its first access scope (vkCmdWaitEvents, HOST stage, HOST_WRITE), which makes them visible to what the GPU runs after the gate. By then the event is set:
 // the GPU passed the semaphore. The event is destroyed once the gated submission is done. DM_VK_GATE_EVENT=0 (restart): no event, as before
 enum { NGATE = 64, NGBAN = 32 };
-typedef struct { volatile uint32_t *w; uint32_t mode, value; uint64_t g, fence, t0, park, pre, t_idle, t_cpu; VkEvent ev; } gate_t;   // pre: the last value handed to the queue before it; t_idle: when the GPU had done it
+typedef struct { volatile uint32_t *w; uint32_t mode, value; uint64_t g, fence, after, t0, park, pre, t_idle, t_cpu; VkEvent ev; } gate_t;   // after: the word is not believed before this fence is done (qs_gate_after); pre: the last value handed to the queue before it; t_idle: when the GPU had done it
 static gate_t g_gate[NGATE]; static uint64_t g_gate_in, g_gate_out, g_gate_val;
 static VkSemaphore g_gate_sem; static int g_gate_up;   // (g_gate_up: -1 no semaphore)
 static const volatile uint32_t *g_gban[NGBAN]; static int g_ngban;
@@ -787,7 +789,6 @@ static pthread_cond_t g_gidle = PTHREAD_COND_INITIALIZER; static _Atomic int g_g
 static _Atomic uint64_t g_gate_nw, g_gate_nc, g_gate_nt, g_gate_ns;
 static _Atomic int g_gate_hold;   // the host's own stalls of the present path under way (vka_gate_host_stall, below)
 static _Atomic uint64_t g_gate_call_t, g_gate_last_g, g_gate_last_t; static _Atomic int g_gate_last_why;   // an opening inside the driver's calls since (0: none); the last opened
-static int gate_pred(uint32_t cur, uint32_t mode, uint32_t target) { return mode == 0 ? cur == target : (uint32_t)(cur - target) < 0x80000000u; }
 VkSemaphore vka_gate_sem(void) { return g_gate_up > 0 ? g_gate_sem : VK_NULL_HANDLE; }
 static void gate_ban_locked(const volatile uint32_t *w) {
     for (int i = 0; i < g_ngban; i++) if (g_gban[i] == w) return;
@@ -815,7 +816,8 @@ static void gate_open_locked(int why) {   // the oldest gate opens (why: 0 its w
 static void gate_poll_locked(void) {
     while (g_gate_out < g_gate_in) {
         gate_t *x = &g_gate[g_gate_out % NGATE];
-        if (gate_pred(*x->w, x->mode, x->value)) { gate_open_locked(0); continue; }
+        uint64_t done = vka_done();
+        if (qs_gate_holds(done, x->after, x->w, x->mode, x->value)) { gate_open_locked(0); continue; }
         // Its time runs only once the GPU has done the work before it: the CPU's signal may itself wait for that work (Ocarina of Time signals after its SyncWait
         // on the previous frame, which took 260-290 ms in heavy frames on Turnip v32: a clock from the gate's start banned its word there)
         if (!x->t_idle && vka_done() >= x->pre) x->t_idle = now_ns();
@@ -880,7 +882,7 @@ static void *gate_main(void *arg) {
     return NULL;
 }
 static void gate_ev_free(void *p) { VkEvent e = (VkEvent)(uintptr_t)p; vk.vkDestroyEvent(V.dev, e, NULL); }
-uint64_t vka_gate_add(volatile uint32_t *w, uint32_t mode, uint32_t value, uint64_t fence, uint64_t park_ns, VkEvent *ev) {
+uint64_t vka_gate_add(volatile uint32_t *w, uint32_t mode, uint32_t value, uint64_t fence, uint64_t after, uint64_t park_ns, VkEvent *ev) {
     if (ev) *ev = VK_NULL_HANDLE;
     static int ev_on = -1; if (ev_on < 0) { const char *e = getenv("DM_VK_GATE_EVENT"); ev_on = (!e || atoi(e)) && vk.vkCreateEvent && vk.vkSetEvent && vk.vkCmdWaitEvents && vk.vkDestroyEvent; }
     pthread_mutex_lock(&g_gmu);
@@ -902,7 +904,7 @@ uint64_t vka_gate_add(volatile uint32_t *w, uint32_t mode, uint32_t value, uint6
             if (vk.vkCreateEvent(V.dev, &ei, NULL, &e)) { e = VK_NULL_HANDLE; VRED_ONCE("gate event not made: the host's writes before a gate opens are not ordered for the GPU"); }
             else { *ev = e; vka_after(fence, gate_ev_free, (void *)(uintptr_t)e); }   // (the gated submission's fence: past its wait)
         }
-        g_gate[g_gate_in++ % NGATE] = (gate_t){w, mode, value, g, fence, now_ns(), park_ns, vka_fence_queued(), 0, 0, e};
+        g_gate[g_gate_in++ % NGATE] = (gate_t){w, mode, value, g, fence, after, now_ns(), park_ns, vka_fence_queued(), 0, 0, e};
         atomic_fetch_add(&g_gate_pend, 1);
         pthread_cond_broadcast(&g_gcv);
     }

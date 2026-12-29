@@ -22,6 +22,21 @@
 #include <sys/syscall.h>
 #endif
 
+// A driver cache can cover the graphics queue but none of the compute queue. Estimate from the last
+// 10–20 seconds of progress once available, so early cache hits stop biasing the remaining time.
+typedef struct { double start, next; uint32_t first, middle; } vkpg_rate;
+static inline int vkpg_eta(vkpg_rate *r, double elapsed, uint32_t done, uint32_t total) {
+    if (done >= total) return 0;
+    if (elapsed < r->next || done < r->middle) *r = (vkpg_rate){0};
+    if (elapsed - r->next >= 10) {
+        r->start = r->next; r->first = r->middle;
+        r->next = elapsed; r->middle = done;
+    }
+    if (done < 16 || done == r->first) return -1;
+    double seconds = (elapsed - r->start) * (total - done) / (done - r->first);
+    return seconds < INT32_MAX - 1 ? (int)(seconds + 0.5) : -1;
+}
+
 enum { VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once at most (vkpg_cap_default: 1 on Turnip)
        VKPG_CAP_MAX = 8,            // ... and the most it may ask for
        VKPG_MEM_FREE_MB = 2048,     // MemAvailable under which only one compile runs (DM_VK_PREWARM_MEM_MB's default: the share the game and the system keep) ...
@@ -340,6 +355,11 @@ static inline int vkpg_write_paced(const char *path, const char *tmp, const void
 // A repeat start can speculate only with room for the first scene as well as
 // the compiler. Unknown headroom, borrowed lists and cold caches stay demand-only.
 enum { VKPG_REPEAT_RESERVE_MB = 4096, VKPG_REPEAT_KEY_MB = 32 };
+// During a startup hold the first scene has yet to allocate its textures
+// and buffers. Strong RAM saver preserves the same headroom as repeat starts.
+static inline unsigned vkpg_active_reserve(unsigned boot, int holding, unsigned extra, int extended) {
+    return holding && boot ? boot : extended ? extra : 0;
+}
 static inline unsigned vkpg_repeat_keys(int matched, int own, uint64_t available_mb) {
     if (!matched || own <= 0 || available_mb <= VKPG_REPEAT_RESERVE_MB) return 0;
     uint64_t room = (available_mb - VKPG_REPEAT_RESERVE_MB) / VKPG_REPEAT_KEY_MB;
@@ -399,6 +419,11 @@ static inline unsigned vkpg_gfx_keep_frames(uint64_t new_keys) {
 }
 static inline uint64_t vkpg_pipeline_age(uint64_t now, uint64_t used, unsigned interval) {
     return now > used ? (now - used) / interval : 0;
+}
+// Allow intermittent dispatches to reuse their handles above the reserve.
+// Under the reserve a single burst can consume the remaining memory.
+static inline int vkpg_idle_compute(uint64_t now, uint64_t used, uint64_t available_mb) {
+    return vkpg_pipeline_age(now, used, 1) >= (available_mb < VKPG_MEM_FREE_MB ? 2 : 8);
 }
 static inline int vkpg_gfx_pressure(uint64_t available_mb) {
     return available_mb && available_mb < VKPG_MEM_FREE_MB + 2 * VKPG_MEM_PER_MB;

@@ -767,6 +767,7 @@ static int sead_rate_on(void) {
     if (atomic_compare_exchange_strong(&g_decouple, &was, v)) { g_decouple_src = e ? "DM_FPS_DECOUPLE" : "default"; if (!v) LOG("main: frame rate decoupling off (DM_FPS_DECOUPLE=0)"); }
     return atomic_load(&g_decouple);
 }
+uintptr_t dm_fps_decouple_address(void) { sead_rate_on(); return (uintptr_t)&g_decouple; }
 int dm_fps_decouple_on(void) { return sead_rate_on(); }   // the same setting for a game's own speed gate, read at every frame (android/mtf_speed.c: Mario Tennis Fever's draw flag)
 // The two gates share the same elapsed-time clock. Exactly one gate is
 // installed per game. A zero result leaves the game's first frame alone.

@@ -243,6 +243,13 @@
 - **Fix:** Share the SARC and dictionary readers with the shader split. Decode the loose module with the dictionary named by its frame, check its declared size and use the registered NRR hash to identify it.
 - **Found on:** [Tears of the Kingdom – Nintendo Switch 2 Edition](../../dm/games/0400F2C0115B6001/README.md).
 
+### Registered NROs in compressed add-on files
+
+- **Symptom:** Prepare cannot find a registered NRO whose file is in add-on content or wrapped in Yaz0.
+- **Cause:** The collector searched only the application's RomFS and did not decode `.snro` or `.nro.szs` files.
+- **Fix:** Android Prepare supplies the selected add-on RomFS roots and includes their file lists and NRR contents in the cache key. Add-ons can also use the application’s Zstandard dictionaries or supply their own. The collector uses the shared Yaz0 decoder and matches each decoded NRO against the NRR SHA-256 before writing it.
+- **Found on:** [Breath of the Wild Switch 2 Edition 1.9.0 upstream](https://github.com/seedds/nxnative/commit/00248bb2e). The cache and collector tests use synthetic files.
+
 ### The NRO scan fills the disk with temporary copies of a file inside an `.nx`
 
 - **Symptom:** `pack_android.py` of an `.nx` stops at "finding the NROs": `[RED] nro_collect.py exit code 1`, `OSError: [Errno 28] No space left on device` in `nx.py` `fileno`. The drive of `TEMP` (or `DM_TEMP`) fills by tens of GB within a minute.
@@ -313,10 +320,10 @@
 
 ### Prepare reports a Vulkan library version mismatch
 
-- **Symptom:** The APK builds but shader preparation stops before translation for every game.
-- **Cause:** Gradle and the native host use the chain and ABI in the generated header. The phone recomputes them from the packaged tools. A translator source check alone misses a change to the Vulkan builder.
-- **Fix:** Run `python3 dm/gfx/tools/vk_android_build.py --header` before building the APK after a Vulkan tool change. The packaging check compares both values before shipping tools. Follow [shader versioning](../../android/SHADERS.md#versions) for library updates.
-- **Found on:** Android after #1039, reproduced before reading any game input.
+- **Symptom:** The APK builds but shader preparation stops before translation for every game. A game using an older library can keep skipping draws while the layer log reports that `dmsh_chain.h` does not hold the current chain version.
+- **Cause:** Gradle and the native host use the chain and ABI in the generated header. The phone recomputes them from the packaged tools. A translator source check alone misses a change to the Vulkan builder. The Vulkan digest uses the computed base version, so the Vulkan check can pass with a stale base header.
+- **Fix:** After a base chain change run `python3 dm/gfx/tools/dmsh_chain.py --header` first. After that or a Vulkan tool change run `python3 dm/gfx/tools/vk_android_build.py --header` before building the APK. The packaging check compares the base version captured for `BuildConfig` with the header and inputs in `tools.zip` and verifies the Vulkan version and ABI. Restart the APK build if the header changed after Gradle configuration. Follow [shader versioning](../../android/SHADERS.md#versions) for library updates.
+- **Found on:** Android after #1039 and [Yoshi and the Mysterious Book](../../dm/games/0400245021D2C000/README.md#found-on-this-game).
 
 ### A failed shader reflection stops a resumed Vulkan build
 
