@@ -125,21 +125,24 @@ static int offer_disk_cache(void) {
     int mode = VKA_ENV("DM_VK_TURNIP_DISK", -1);
     if (mode == -1) mode = VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
     const char *dir = getenv("TMPDIR"), *temp = getenv("DM_TEMP");
-    if ((mode != 1 && mode != 2) || !dir || *dir != '/' || !temp || !*temp || vka_fp_guest() ||
+    if ((mode < 1 || mode > 3) || !dir || *dir != '/' || !temp || !*temp || vka_fp_guest() ||
         getenv("DM_VK_PCACHE") || getenv("MESA_SHADER_CACHE_DIR") || getenv("MESA_SHADER_CACHE_DISABLE")) return 0;
 
     // Enabling Mesa makes even an ordinary vkCreatePipelineCache import enqueue
     // disk writes. Decide before driver enumeration, including for manual import.
     char path[1024];
-    int n = vka_pcache_name(path, sizeof path, temp, vka_driver_tag(), VKA_PCACHE_GEN);
-    if (n < 0 || (size_t)n >= sizeof path) return 0;
+    int n;
     struct stat st;
-    int exists = !stat(path, &st);
-    if (!exists && errno != ENOENT) return 0;
-    uint64_t limit = vka_disk_import_limit();
-    if (!limit || (exists && (!S_ISREG(st.st_mode) || (uint64_t)st.st_size > limit))) {
-        VLOG("Turnip disk cache: migration deferred for memory headroom");
-        return 0;
+    if (mode == 2 || VKA_ENV("DM_VK_TURNIP_DISK", -1) == -1) {
+        n = vka_pcache_name(path, sizeof path, temp, vka_driver_tag(), VKA_PCACHE_GEN);
+        if (n < 0 || (size_t)n >= sizeof path) return 0;
+        int exists = !stat(path, &st);
+        if (!exists && errno != ENOENT) return 0;
+        uint64_t limit = vka_disk_import_limit();
+        if (!limit || (exists && (!S_ISREG(st.st_mode) || (uint64_t)st.st_size > limit))) {
+            VLOG("Turnip disk cache: migration deferred for memory headroom");
+            return 0;
+        }
     }
     n = snprintf(path, sizeof path, "%s/vk-%s", dir, DM_GAME_ID);
     if (n < 0 || (size_t)n >= sizeof path || (mkdir(path, 0700) && errno != EEXIST) ||
@@ -474,6 +477,7 @@ static int init_once(void) {
     VLOG("driver: %s (%s), driver ID %d, conformance %u.%u.%u.%u, driver version %#x; %s", pdr.driverName, pdr.driverInfo, pdr.driverID, pdr.conformanceVersion.major,
          pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch, V.props.driverVersion, vka_driver_tag() ? "custom (DM_VK_DRIVER)" : "the system's");
     V.driver_id = (int)pdr.driverID;
+    if (disk == 3 && (!f13.pipelineCreationCacheControl || V.pexec)) disk = 0;
     if (disk && V.driver_id == VK_DRIVER_ID_MESA_TURNIP) {
         if (disk_index_mapped()) V.turnip_disk = disk;
         else VLOG("Turnip disk cache: no mapped Mesa index, keeping the application cache");

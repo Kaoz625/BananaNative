@@ -11,6 +11,7 @@
 #include "vka_memu_abi.h"
 #include "vka_pwlist.h"
 #include "vka_pcfile.h"
+#include "vka_recipe_cache.h"
 #include "vka_pwrank.h"
 #include "vka_psogate.h"
 #include "vka_pwbusy.h"
@@ -170,7 +171,7 @@ static int layout_slow(vka_shader *const sh[VKA_NSTAGE], int compute, vka_layout
 
 
 // ---------- The pipeline cache ----------
-// DM_VK_TURNIP_DISK (restart): see offer_disk_cache. 1 verifies Mesa reuse before skipping the file, 2 always requests import.
+// DM_VK_TURNIP_DISK (restart): see offer_disk_cache. 1 on demand, 2 import, 3 prepare Mesa and per-recipe backups.
 // DM_VK_PCACHE (restart): unset = $DM_TEMP/vk_pipelines[-<driver>]-fp0.bin (-fp0: the cache's generation, vka_fpenv.h VKA_PCACHE_GEN); a path = that file, as named; 0 = no
 // file (the run starts empty and keeps nothing: a cold run). DM_VK_GUEST_FPCR=1 keeps no file either: its pipelines are compiled with the game's FPCR, and no later run
 // may read them (vka_fpenv.h). The files of the generation before (vk_pipelines[-<driver>].bin, pipelines compiled with the game's flush-to-zero FPCR before 2026-11-08)
@@ -234,6 +235,79 @@ static void pw_probe_note(int cs, VkResult r, VkResult final_result, uint64_t st
     if (final_result != VK_SUCCESS) atomic_fetch_add(&c->error, 1);
 }
 
+static char g_recipe_dir[1100];
+static _Atomic unsigned g_rc_hits, g_rc_saved, g_rc_compiled, g_rc_failed;
+static int g_bake;   // explicit disk preparation uses transient handles and a separate Vulkan cache per recipe
+
+static void recipe_open(void) {
+    if (!V.turnip_disk || !V.cache_ctl || V.pexec) return;
+    const char *root = getenv("MESA_SHADER_CACHE_DIR");
+    if (!root) return;
+    g_bake = V.turnip_disk == 3;
+    int n = snprintf(g_recipe_dir, sizeof g_recipe_dir, "%s/recipes", root);
+    struct stat st;
+    if (n < 0 || (size_t)n >= sizeof g_recipe_dir ||
+        (g_bake && mkdir(g_recipe_dir, 0700) && errno != EEXIST) ||
+        lstat(g_recipe_dir, &st) || !S_ISDIR(st.st_mode)) {
+        g_recipe_dir[0] = 0;
+        if (g_bake) VLOG("recipe cache: backup directory unavailable, preparing Mesa only");
+    }
+}
+
+static VkResult recipe_call(VkPipelineCache cache, const VkGraphicsPipelineCreateInfo *gfx,
+                            const VkComputePipelineCreateInfo *cs, VkPipeline *out) {
+    return cs ? vk.vkCreateComputePipelines(V.dev, cache, 1, cs, NULL, out)
+              : vk.vkCreateGraphicsPipelines(V.dev, cache, 1, gfx, NULL, out);
+}
+
+// Ask Mesa first. Only COMPILE_REQUIRED may open a backup. A backup can
+// satisfy this exact request or miss, never initiate a compile on a probe.
+static VkResult recipe_create(VkPipelineCache cache, uint64_t key, VkGraphicsPipelineCreateInfo *gfx,
+                              VkComputePipelineCreateInfo *cs, VkPipeline *out, int bake) {
+    if (!bake && (!key || !g_recipe_dir[0])) return recipe_call(cache, gfx, cs, out);
+    VkPipelineCreateFlags *flags = cs ? &cs->flags : &gfx->flags, orig = *flags;
+    *flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+    VkResult r = recipe_call(cache, gfx, cs, out);
+    if (r == VK_SUCCESS && !bake) { *flags = orig; return r; }
+    char path[1152];
+    snprintf(path, sizeof path, "%s/%016llx.bin", g_recipe_dir, (unsigned long long)key);
+    int recovered = 0;
+    if (r == VK_PIPELINE_COMPILE_REQUIRED && key && g_recipe_dir[0]) {
+        size_t n = 0;
+        void *data = vkrc_read(path, key, V.props.vendorID, V.props.deviceID, V.props.pipelineCacheUUID, &n);
+        if (data) {
+            VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = n, .pInitialData = data};
+            VkPipelineCache backup;
+            if (!vk.vkCreatePipelineCache(V.dev, &ci, NULL, &backup)) {
+                r = recipe_call(backup, gfx, cs, out);
+                vk.vkDestroyPipelineCache(V.dev, backup, NULL);
+                if (r == VK_SUCCESS) { recovered = 1; atomic_fetch_add(&g_rc_hits, 1); }
+            }
+            free(data);
+        }
+    }
+    *flags = orig;
+    if (r == VK_PIPELINE_COMPILE_REQUIRED && !(orig & VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT)) {
+        r = recipe_call(cache, gfx, cs, out);
+        if (bake && r == VK_SUCCESS) atomic_fetch_add(&g_rc_compiled, 1);
+    }
+    if (bake && !recovered && r == VK_SUCCESS && g_recipe_dir[0] && key) {
+        size_t n = 0;
+        void *data = NULL;
+        int ok = 0;
+        if (!vk.vkGetPipelineCacheData(V.dev, cache, &n, NULL) && n > 32 && n <= VKRC_MAX &&
+            (data = malloc(n + 8)) && !vk.vkGetPipelineCacheData(V.dev, cache, &n, data) &&
+            vkpg_pcache_header_ok(data, n, V.props.vendorID, V.props.deviceID, V.props.pipelineCacheUUID)) {
+            char tmp[1200];
+            snprintf(tmp, sizeof tmp, "%s.%d.tmp", path, gettid());
+            ok = vkrc_write(path, tmp, key, data, n);
+        }
+        free(data);
+        atomic_fetch_add(ok ? &g_rc_saved : &g_rc_failed, 1);
+    }
+    return r;
+}
+
 static vkpo_sample g_sample[2];
 static size_t *g_unordered;
 static uint32_t g_unordered_mesh;
@@ -271,11 +345,12 @@ static void pc_open_once(void) {
         pw_load(0);
         // Probe before vkCreatePipelineCache sees application bytes. An import
         // itself populates Mesa and would turn this into a same-process test.
-        g_disk_verified = disk_reuse();
-        g_disk_only = g_disk_verified && V.turnip_disk == 1;
+        recipe_open();
+        g_disk_verified = !g_bake && disk_reuse();
+        g_disk_only = g_bake || (V.turnip_disk == 1 && (g_disk_verified || VKA_ENV("DM_VK_TURNIP_DISK", -1) == 1));
         VLOG("Turnip disk cache: %u/%u graphics and %u/%u compute ready before import, %s",
              g_sample[0].ready, g_sample[0].expected, g_sample[1].ready, g_sample[1].expected,
-             g_disk_only ? "verified, on demand" : "keeping application cache");
+             g_bake ? "preparing Mesa and recipe files" : g_disk_only ? (g_disk_verified ? "verified, on demand" : "explicit on demand") : "keeping application cache");
     }
     int read_blob = g_pc_path[0] && !g_disk_only;
     void *data = NULL; size_t n = 0;
@@ -674,6 +749,7 @@ typedef struct {
     VkFormat cf[8]; VkPipelineRenderingCreateInfo ri; VkGraphicsPipelineCreateInfo ci; int tess, mesh;   // mesh: a task / mesh pipeline (pstate_fill)
     VkDescriptorSetLayout set0;   // the layout's set 0 (the library probe's independent-sets layout)
     vka_shader *sh[VKA_NSTAGE];
+    const vka_gkey *recipe;
 } pstate;
 
 // A VkFormat's class for colour outputs: 1 UINT, 2 SINT, 0 the rest (float, normalized, scaled)
@@ -693,6 +769,7 @@ static void fout_masks(const vka_shader *fs, const vka_gkey *k, uint32_t *um, ui
 // 0 = a stage's module is missing (logged by vka_shader_module)
 static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_layout *lay, const vka_gkey *k) {
     memset(P, 0, sizeof *P);
+    P->recipe = k;
     memcpy(P->sh, sh, sizeof P->sh);
     if (k->topo == VK_PRIMITIVE_TOPOLOGY_PATCH_LIST) {
         if (!V.tess || !k->patch_cp || k->patch_cp > V.props.limits.maxTessellationPatchSize || !sh[3] || !sh[4]) return 0;
@@ -997,6 +1074,11 @@ static void pso_stats(VkPipeline p, vka_shader *const sh[VKA_NSTAGE], int mesh) 
         }
     }
 }
+static uint64_t gfx_recipe_key(pstate *P);
+static VkResult recipe_graphics(pstate *P, VkPipeline *out) {
+    return recipe_create(g_pc, g_recipe_dir[0] ? gfx_recipe_key(P) : 0, &P->ci, NULL, out, 0);
+}
+
 // The whole pipeline (optimized), with creation feedback (core in 1.3) for the line of a slow one: whether the pipeline cache had it and each stage's share. how: NULL = on the
 // frame path (counted as the frame's), else where it was made (" in the background", " (prewarm)")
 static VkPipeline full_pipeline(pstate *P, vka_shader *const sh[VKA_NSTAGE], const char *how) {
@@ -1012,7 +1094,7 @@ static VkPipeline full_pipeline(pstate *P, vka_shader *const sh[VKA_NSTAGE], con
     if (V.pexec) P->ci.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR | VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR;
     int probe = g_pw_probe && t_pw;
     if (probe) P->ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
-    VkResult r = vk.vkCreateGraphicsPipelines(V.dev, g_pc, 1, &P->ci, NULL, &p);
+    VkResult r = recipe_graphics(P, &p);
     if (probe) {
         uint64_t t = now_ns();
         VkResult first = r;
@@ -1635,6 +1717,19 @@ static int pw_identity(int kind, vka_shader *const sh[5], uint32_t klen, pwrec *
     *out = r;
     return 1;
 }
+static uint64_t gfx_recipe_key(pstate *P) {
+    int kind;
+    vka_shader *slots[5];
+    pw_slots(P->sh, slots, &kind);
+    pwrec rec;
+    uint32_t len = P->recipe->vin_static ? sizeof(vka_gkey) : offsetof(vka_gkey, va);
+    return pw_identity(kind, slots, len, &rec) ? vka_pw_hash(&rec, P->recipe) : 0;
+}
+static uint64_t cs_recipe_key(uint64_t key, uint64_t um, uint64_t sm) {
+    uint64_t masks[] = {um, sm};
+    pwrec rec = {.kind = VKA_PW_CS, .key = {key}, .klen = (um | sm) ? VKA_PW_CS_MASKS : 0};
+    return vka_pw_hash(&rec, masks);
+}
 static void pw_note(int kind, vka_shader *const sh[5], const void *kb, uint32_t klen) {
     pwrec r;
     if (!g_pw_path[0] || !pw_identity(kind, sh, klen, &r)) return;
@@ -1921,37 +2016,37 @@ static VkComputePipelineCreateInfo cs_create_info(vka_shader *cs, const vka_layo
         .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .pNext = pin ? rsg : NULL, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = csm, .pName = "main"}};
 }
 
-// Only reached with an empty application cache before any startup workers.
-// Never compile a miss or publish a probe handle to the live pipeline tables.
-static void disk_try(VkPipelineCache cache, const pwrec *r, const uint8_t *kb, vka_shader **sh, const vka_layout *lay) {
+static int disk_record(int bake, VkPipelineCache cache, const pwrec *r, const uint8_t *kb, vka_shader **sh, const vka_layout *lay) {
     VkPipeline p = VK_NULL_HANDLE;
     VkResult result;
     int cs = r->kind == VKA_PW_CS;
     if (cs) {
         vka_shader *shader = sh[5];
         if (shader->e->shared > V.props.limits.maxComputeSharedMemorySize ||
-            (VKA_ENV("DM_VK_SKIP_NDVE", 1) && vka_is_ndve_key(shader->key))) return;
+            (VKA_ENV("DM_VK_SKIP_NDVE", 1) && vka_is_ndve_key(shader->key))) return 0;
         uint64_t m[2] = {0, 0};
         if (r->klen == VKA_PW_CS_MASKS) memcpy(m, kb, sizeof m);
         VkShaderModule module = (m[0] | m[1]) ? vka_shader_img_module(shader, m[0], m[1]) : vka_shader_cs_module(shader);
-        if (!module) return;
+        if (!module) return 0;
         VkPipelineShaderStageRequiredSubgroupSizeCreateInfo rsg;
         VkComputePipelineCreateInfo ci = cs_create_info(shader, lay, module, &rsg);
-        ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
-        result = vk.vkCreateComputePipelines(V.dev, cache, 1, &ci, NULL, &p);
+        if (!bake) ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+        result = recipe_create(cache, vka_pw_hash(r, kb), NULL, &ci, &p, bake);
     } else {
         vka_gkey k = {0};
         memcpy(&k, kb, r->klen);
         pstate *state = malloc(sizeof *state);
-        if (!state || !pstate_fill(state, sh, lay, &k)) { free(state); return; }
-        state->ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
-        result = vk.vkCreateGraphicsPipelines(V.dev, cache, 1, &state->ci, NULL, &p);
+        if (!state || !pstate_fill(state, sh, lay, &k)) { free(state); return 0; }
+        if (!bake) state->ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+        result = recipe_create(cache, vka_pw_hash(r, kb), &state->ci, NULL, &p, bake);
         free(state);
     }
     if (result == VK_SUCCESS && p) {
-        g_sample[cs].ready++;
+        if (!bake) g_sample[cs].ready++;
         vk.vkDestroyPipeline(V.dev, p, NULL);
+        return 1;
     }
+    return 0;
 }
 
 // Build one record at byte offset off in g_pw_load. order: DM_VK_PREWARM_ORDER active (heavy-compute lane handles compute gating; vkpo_compiling marks compile start).
@@ -2017,7 +2112,7 @@ static void pw_process(size_t off, int order, int me, VkPipelineCache probe) {
                                                           r.kind == VKA_PW_CS ? "a compute" : r.kind == VKA_PW_MESH ? "a mesh" : "a graphics", (unsigned long long)key);
             return;
         }
-        if (probe) { disk_try(probe, &r, kb, sh, &lay); return; }
+        if (probe) { disk_record(0, probe, &r, kb, sh, &lay); return; }
         int cs_lane = order && r.kind == VKA_PW_CS;
         // Yield before admission, without occupying a compiler slot. This
         // also works on single-slot drivers. Replay can claim this key.
@@ -2035,6 +2130,15 @@ static void pw_process(size_t off, int order, int me, VkPipelineCache probe) {
     }
     int made = 0;
     if (bad) { atomic_fetch_add(&g_pw_bad, 1); pw_mark_bad(off); }
+    else if (g_bake) {
+        VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+        VkPipelineCache scratch;
+        if (!vk.vkCreatePipelineCache(V.dev, &ci, NULL, &scratch)) {
+            made = disk_record(1, scratch, &r, kb, sh, &lay);
+            vk.vkDestroyPipelineCache(V.dev, scratch, NULL);
+        }
+        if (!made) atomic_fetch_add(&g_rc_failed, 1);
+    }
     else if (r.kind == VKA_PW_CS) {   // (with its retype masks: the module its dispatches use)
         uint64_t m[2] = {0, 0}; if (r.klen == VKA_PW_CS_MASKS) memcpy(m, kb, sizeof m);
         cs_obtain(sh[5], &lay, 1, &made, m[0], m[1], 0);
@@ -2051,9 +2155,9 @@ static void pw_process(size_t off, int order, int me, VkPipelineCache probe) {
     }
     if (!bad) spec_end(key);
     gate_leave(tok);
-    if (made) atomic_fetch_add(&g_pw_made, 1); else if (!bad) atomic_fetch_add(&g_pw_had, 1);
+    if (made) atomic_fetch_add(&g_pw_made, 1); else if (!bad && !g_bake) atomic_fetch_add(&g_pw_had, 1);
     // During the boot hold the replay thread is waiting, so the workers also request periodic cache saves.
-    if (made && atomic_load(&g_prep)) vka_pso_save(0);
+    if (made && !g_bake && atomic_load(&g_prep)) vka_pso_save(0);
 }
 
 static void pw_run_record(size_t off, int order, int me) {
@@ -2061,8 +2165,7 @@ static void pw_run_record(size_t off, int order, int me) {
     pw_process(off, order, me, VK_NULL_HANDLE);
 }
 
-// Sample across each class of this driver's persisted history. Never use
-// speculative seeds, another driver's records or an already imported blob.
+// Probe compatible recipes before importing the application file. Exclude speculative manifest seeds.
 static int disk_reuse(void) {
     int probe_limit = (g_pw_read_ahead && g_pw_exact > g_pw_read_ahead ? 4 : 2) * VKPO_DISK_SAMPLE;
     if (!V.cache_ctl || V.pexec || !g_pw_load || !g_pw_exact ||
@@ -2324,7 +2427,7 @@ static void *pw_main(void *a) {
             uint64_t avail = vka_mem_available_mb();
             if (avail < g_pw_reserve || avail < VKPG_REPEAT_RESERVE_MB + VKPG_REPEAT_KEY_MB) break;
         }
-        if (atomic_load(&g_pw_pressure)) break;
+        if (atomic_load(&g_pw_pressure) || (g_bake && g_prep_ran && !atomic_load(&g_prep))) break;
         size_t off = 0;
         if (!g_pw_order) {
             uint32_t i = me == 0 ? atomic_fetch_add(&g_pw_next_mesh, 1) : nm;   // the mesh thread: the next mesh record while there is one
@@ -2379,7 +2482,10 @@ static void *pw_main(void *a) {
         if (g_parts.end)
             VLOG("graphics library preparation: %u pairs tried, %u already covered, %u parts built in %.0f ms on %d threads", (unsigned)atomic_load(&g_pair_tried),
                  (unsigned)atomic_load(&g_parts_covered), (unsigned)atomic_load(&g_parts_built), (now_ns() - g_parts.start) / 1e6, g_pw_threads);
-        if (g_pw_probe) for (int i = 0; i < 2; i++) {
+        if (g_bake || atomic_load(&g_rc_hits))
+            VLOG("recipe cache: %u compiled, %u saved, %u restored, %u failed", atomic_load(&g_rc_compiled),
+                 atomic_load(&g_rc_saved), atomic_load(&g_rc_hits), atomic_load(&g_rc_failed));
+        if (!g_bake && g_pw_probe) for (int i = 0; i < 2; i++) {
             pw_cost *c = &g_cost[i];
             VLOG("prewarm probe %s: %u ready, %u compile required, %u errors, worker time %.1f ms probing, %.1f ms compiling",
                  i ? "compute" : "graphics", atomic_load(&c->ready), atomic_load(&c->compile), atomic_load(&c->error),
@@ -2433,7 +2539,7 @@ static void pw_start(void) {
     g_pw_max = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", V.qcom_old ? VKPO_DEFAULT : vkpo_auto_limit(g_pw_load_n));
     // A cold bundled list can contain thousands of recipes absent from local
     // history. Auto retains normal preparation until both sources are warm.
-    int demand = automatic && V.turnip_disk && (g_disk_verified || VKA_ENV("DM_VK_TURNIP_DISK", -1) > 0);
+    int demand = automatic && !g_bake && V.turnip_disk && (g_disk_verified || VKA_ENV("DM_VK_TURNIP_DISK", -1) > 0);
     int repeat = automatic && g_repeat_cache && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
     if (!demand) g_pw_read_ahead = 0;
     unsigned gfx_budget = g_pw_load_n, cs_budget = g_pw_load_n;
@@ -2452,11 +2558,11 @@ static void pw_start(void) {
     // The automatic extension and Strong startup hold share the explicit reserve, including zero.
     int headroom = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_REPEAT_RESERVE_MB);
     if (headroom > 0) {
-        if (VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) g_pw_boot_reserve = (unsigned)headroom;
+        if (g_bake || VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) g_pw_boot_reserve = (unsigned)headroom;
         if (automatic && g_pw_max > VKPO_DEFAULT) g_pw_extended_reserve = (unsigned)headroom;
     }
     int nt = VKA_ENV("DM_VK_PREWARM", V.qcom_old ? (g_repeat_keys ? 1 : 0) : 4);
-    if (!demand && nt > 0 && dm_vk_graphics_count && g_pw_load && !V.qcom_old && !g_repeat_keys && gpl_on() && !vka_classic_rp() &&
+    if (!g_bake && !demand && nt > 0 && dm_vk_graphics_count && g_pw_load && !V.qcom_old && !g_repeat_keys && gpl_on() && !vka_classic_rp() &&
         VKA_ENV("DM_VK_PREWARM_SEED", 1) && VKA_ENV("DM_VK_PREPARE", 1)) {
         int limit = VKA_ENV("DM_VK_PREWARM_GRAPHICS", 256);
         int max = VKA_ENV("DM_VK_PREWARM_MAX", 8192);
@@ -2868,7 +2974,7 @@ static gval *gfx_obtain(const gkey_full *fk, uint64_t h, size_t len, vka_shader 
         if (P && gpl_on() && pstate_fill(P, sh, lay, k)) {   // (the cache-only try needs pipelineCreationCacheControl, which GPL is on with)
             P->ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
             uint64_t t0 = now_ns();
-            VkResult r = vk.vkCreateGraphicsPipelines(V.dev, g_pc, 1, &P->ci, NULL, &p);
+            VkResult r = recipe_graphics(P, &p);
             uint64_t dns = now_ns() - t0;
             if (r != VK_SUCCESS) p = VK_NULL_HANDLE;
             if (r < 0) vka_rp_refused(P->ci.renderPass, r);   // (a refusal, not VK_PIPELINE_COMPILE_REQUIRED)
@@ -2935,7 +3041,7 @@ static void gfx_build(gval *g, size_t len, vka_shader *const sh[VKA_NSTAGE], con
             P->ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
             uint64_t t0 = now_ns();
             int bs = build_begin("graphics pipeline (cache probe)", 0, 0);
-            VkResult r = vk.vkCreateGraphicsPipelines(V.dev, g_pc, 1, &P->ci, NULL, &p);
+            VkResult r = recipe_graphics(P, &p);
             build_end(bs);
             P->ci.flags &= ~VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
             if (r < 0) vka_rp_refused(P->ci.renderPass, r);   // (a refusal, not VK_PIPELINE_COMPILE_REQUIRED)
@@ -3231,7 +3337,7 @@ static VkPipeline cs_obtain(vka_shader *cs, const vka_layout *lay, int prewarm, 
             VkComputePipelineCreateInfo ci = cs_create_info(cs, lay, csm, &rsg);
             ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
             VkPipeline p = VK_NULL_HANDLE; uint64_t t0 = now_ns();
-            VkResult r = vk.vkCreateComputePipelines(V.dev, g_pc, 1, &ci, NULL, &p);
+            VkResult r = recipe_create(g_pc, cs_recipe_key(cs->key, umask, smask), NULL, &ci, &p, 0);
             uint64_t dns = now_ns() - t0;
             if (r != VK_SUCCESS) p = VK_NULL_HANDLE;
             pthread_mutex_lock(&g_mu);
@@ -3272,7 +3378,7 @@ static void cs_build(gval *g, vka_shader *cs, const vka_layout *lay, VkShaderMod
         uint64_t before = V.qcom_old ? kgsl_allocated() : 0;
         int bs = build_begin("compute pipeline", cs->key, 0);
         if (g_pw_probe && prewarm) ci.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
-        r = vk.vkCreateComputePipelines(V.dev, g_pc, 1, &ci, NULL, &p);
+        r = recipe_create(g_pc, cs_recipe_key(cs->key, umask, smask), NULL, &ci, &p, 0);
         if (g_pw_probe && prewarm) {
             uint64_t t = now_ns();
             VkResult first = r;

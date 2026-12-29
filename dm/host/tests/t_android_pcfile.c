@@ -154,10 +154,29 @@ static void other_library(void) { clean(); size_t n; char *l = list(0x999, 2, &n
 static void wrong_file(void) { start(0); put(path, blob(7), BLOB); }
 static void no_stamp(void) { clean(); put(path, blob(7), BLOB); }
 
+#include "../../gfx/vk_android/vka_recipe_cache.h"
+static void test_recipe(void) {
+    uint8_t bytes[64 + 8] = {32, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3};
+    uint8_t uuid[16] = {0}, other[16] = {1};
+    size_t n = 0;
+    CHECK(vkrc_write(path, btmp, 7, bytes, 64), "recipe write");
+    void *data = vkrc_read(path, 7, 2, 3, uuid, &n);
+    CHECK(data && n == 64 && !memcmp(data, bytes, n), "return the untouched Vulkan data without our checksum");
+    free(data);
+    CHECK(!vkrc_read(path, 6, 2, 3, uuid, &n), "wrong recipe");
+    CHECK(!vkrc_read(path, 7, 2, 3, other, &n), "driver changed");
+    CHECK(!vkrc_read(path, 7, 2, 4, uuid, &n), "device changed");
+    bytes[44]++;
+    CHECK(!vkrc_valid(bytes, 64, 7, 2, 3, uuid), "damaged recipe");
+    CHECK(!vkrc_write(path, btmp, 7, bytes, VKRC_MAX + 1), "reject oversized recipe");
+    CHECK(!truncate(path, 57) && !vkrc_read(path, 7, 2, 3, uuid, &n), "truncated backup");
+    clean();
+}
+
 int main(void) {
     if (!mkdtemp(dir)) return 1;
     snprintf(path, sizeof path, "%s/c.bin", dir); snprintf(lib, sizeof lib, "%s.lib", path); snprintf(ltmp, sizeof ltmp, "%s.lib.tmp", path); snprintf(btmp, sizeof btmp, "%s.tmp", path);
-    test_text(); test_saves(); test_damage(); fflush(stdout);
+    test_recipe(); test_text(); test_saves(); test_damage(); fflush(stdout);
     crash("good pair", 0, good, 0, 0); crash("good pair, a stamp not written", 0, good, 1, 0); crash("good pair, a file not written", 0, good, 0, 1); crash("older host's pair", 0, legacy, 0, 0);
     crash("nothing", -1, none, 0, 0); crash("another library's file", -1, other_library, 0, 0); crash("a file its stamp does not name", -1, wrong_file, 0, 0); crash("a file without a stamp", -1, no_stamp, 0, 0);
     clean(); rmdir(dir);
