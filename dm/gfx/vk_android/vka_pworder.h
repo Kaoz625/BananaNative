@@ -107,6 +107,38 @@ typedef struct { unsigned expected, ready; } vkpo_sample;
 static inline int vkpo_probe_index(unsigned count, unsigned index, unsigned picked) {
     return count <= VKPO_DISK_SAMPLE || index == (uint64_t)picked * (count - 1) / (VKPO_DISK_SAMPLE - 1);
 }
+// The saved history also contains the previous launch's bundled recipes.
+// Keep their identities separately while probing, before history deduplication.
+typedef struct { uint64_t *keys; size_t cap, count; } vkpo_set;
+static inline size_t vkpo_slot_for(const vkpo_set *set, uint64_t h) {
+    size_t i = h & (set->cap - 1);
+    while (set->keys[i] && set->keys[i] != h) i = (i + 1) & (set->cap - 1);
+    return i;
+}
+static inline int vkpo_contains(const vkpo_set *set, uint64_t h) {
+    return set->cap && set->keys[vkpo_slot_for(set, h ? h : 1)];
+}
+// 1 new, 0 duplicate, -1 out of memory
+static inline int vkpo_insert(vkpo_set *set, uint64_t h) {
+    if (!h) h = 1;
+    if (set->count >= set->cap / 2) {
+        vkpo_set next = {.cap = set->cap ? 2 * set->cap : 1024, .count = set->count};
+        next.keys = calloc(next.cap, sizeof *next.keys);
+        if (!next.keys) return -1;
+        for (size_t i = 0; i < set->cap; i++) {
+            uint64_t key = set->keys[i];
+            if (key) next.keys[vkpo_slot_for(&next, key)] = key;
+        }
+        free(set->keys);
+        *set = next;
+    }
+    size_t i = vkpo_slot_for(set, h);
+    if (set->keys[i]) return 0;
+    set->keys[i] = h;
+    set->count++;
+    return 1;
+}
+
 // One cursor per source and class so a large bundled list cannot crowd out local history.
 typedef struct { unsigned count, seen, picked; } vkpo_cursor;
 static inline int vkpo_sample_record(vkpo_cursor *cursor, int pass) {

@@ -371,6 +371,13 @@ static inline int vkpg_write_paced(const char *path, const char *tmp, const void
 // A repeat start can speculate only with room for the first scene as well as
 // the compiler. Unknown headroom, borrowed lists and cold caches stay demand-only.
 enum { VKPG_REPEAT_RESERVE_MB = 4096, VKPG_REPEAT_KEY_MB = 32 };
+// An explicit import never owns its source. Refusing an import before
+// driver enumeration must also prevent the ordinary cache path reading it.
+enum { VKPG_BULK_NORMAL, VKPG_BULK_CHECK, VKPG_BULK_READ_ONLY, VKPG_BULK_SKIP };
+static inline int vkpg_bulk_policy(int importing, uint64_t bytes, uint64_t limit) {
+    if (!limit || bytes > limit) return VKPG_BULK_SKIP;
+    return importing ? VKPG_BULK_READ_ONLY : VKPG_BULK_CHECK;
+}
 // During import the file buffer, driver objects and Mesa write queue coexist.
 // Budget four times the file size (R4 used about 2.5 times after freeing the buffer).
 static inline uint64_t vkpg_import_limit(uint64_t available_mb, unsigned reserve_mb) {

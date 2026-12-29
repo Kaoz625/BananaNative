@@ -158,6 +158,7 @@ typedef struct {
     // feature queries, never on the driver's name; each such default keeps its DM_VK_* switch (android/README.md "Custom GPU drivers")
     int driver_id;
     int pipeline_disk, disk_auto;   // 1 reuse, 2 import, 3 prepare disk entries
+    int bulk_policy;   // VKPG_BULK_* survives a failed disk backend setup
     char disk_root[1024];
     int qcom_old;                                   // Qualcomm's own driver before 512.800 (512.676 on the Adreno 740): per-driver defaults key on it (vka_dev.c DM_VK_VIN_DYN, vka_pso.c DM_VK_PREWARM)
     VkDeviceSize ub_align, sb_align, ub_range, sb_range;

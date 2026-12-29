@@ -503,7 +503,29 @@ static void test_large_history(void) {
     }
 }
 
+// Save merges all 100 bundled recipes into local history. Only the last
+// bundled recipe is warm. Sampling by file offset would see eight hits.
+static void test_saved_seed(void) {
+    vkpo_set history = {0}, bundled = {0};
+    for (unsigned i = 1; i <= 1100; i++) {
+        CHECK(vkpo_insert(&history, i) == 1, "saved history");
+        if (i > 1000) CHECK(vkpo_insert(&bundled, i) == 1 && !vkpo_insert(&history, i), "seed duplicate");
+    }
+    vkpo_cursor cursor[2] = {0};
+    vkpo_sample sample[2] = {0};
+    for (int pass = 0; pass < 2; pass++) for (unsigned i = 1; i <= 1100; i++) {
+        CHECK(vkpo_contains(&history, i), "history survives resize");
+        if (!vkpo_sample_record(&cursor[vkpo_contains(&bundled, i)], pass)) continue;
+        sample[0].expected++;
+        sample[0].ready += i <= 1000 || i == 1100;
+    }
+    CHECK(sample[0].expected == 16 && sample[0].ready == 9 && !vkpo_verified(sample), "saved seed stays separate");
+    free(history.keys);
+    free(bundled.keys);
+}
+
 int main(void) {
+    test_saved_seed();
     test_large_history();
     test_contributions();
     test_imports();

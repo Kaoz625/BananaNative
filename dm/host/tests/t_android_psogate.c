@@ -141,6 +141,13 @@ int main(void) {
     CHECK(vkpg_pressure_slots(4, 1, 0, 9, 10) == 4, "frame compiles keep their slots");
     CHECK(vkpg_pressure_slots(4, 0, 1, 9, 10) == 4, "startup hold keeps its slots");
     CHECK(vkpg_pressure_slots(4, 0, 0, 10, 10) == 4, "restore after pressure");
+    uint64_t limit = vkpg_import_limit(4096, 4096);
+    CHECK(!limit && vkpg_bulk_policy(1, 1u << 20, limit) == VKPG_BULK_SKIP, "deferred import cannot fall back to bulk IO");
+    CHECK(vkpg_bulk_policy(0, 1u << 20, limit) == VKPG_BULK_SKIP, "Auto also preserves a deferred file");
+    limit = vkpg_import_limit(4100, 4096);
+    CHECK(limit == 1u << 20 && vkpg_bulk_policy(1, limit, limit) == VKPG_BULK_READ_ONLY, "import never replaces its source");
+    CHECK(vkpg_bulk_policy(1, limit + 1, limit) == VKPG_BULK_SKIP, "oversized import");
+    CHECK(vkpg_bulk_policy(0, limit, limit) == VKPG_BULK_CHECK, "Auto rechecks headroom before reading");
     CHECK(vkpg_disk_workers((unsigned[]){2016,2016,2016,2803,2803,2803,2803,3187}, 8) == 5, "four performance cores plus prime");
     CHECK(vkpg_disk_workers((unsigned[]){1500,2400,3200}, 3) == 2, "include cores at the threshold");
     CHECK(vkpg_disk_workers((unsigned[]){3,3,3,3,3,3,3,3}, 8) == 5, "bound equal-clock clusters");

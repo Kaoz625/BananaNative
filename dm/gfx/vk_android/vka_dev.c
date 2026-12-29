@@ -126,25 +126,27 @@ static int offer_disk_cache(int custom) {
     V.disk_auto = mode == -1;
     if (V.disk_auto) mode = VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
     const char *dir = getenv("TMPDIR"), *temp = getenv("DM_TEMP");
-    if ((mode < 1 || mode > 3) || !dir || *dir != '/' || !temp || !*temp || vka_fp_guest() ||
+    if (mode < 1 || mode > 3 || vka_fp_guest() ||
         getenv("DM_VK_PCACHE") || getenv("MESA_SHADER_CACHE_DIR") || getenv("MESA_SHADER_CACHE_DISABLE")) return 0;
 
+    if (mode == 2) V.bulk_policy = VKPG_BULK_READ_ONLY;
+    if (!temp || !*temp) return 0;
     // Enabling Mesa makes even an ordinary vkCreatePipelineCache import enqueue
     // disk writes. Decide before driver enumeration, including for manual import.
     char path[1024];
     int n;
     struct stat st;
     if (mode == 2 || V.disk_auto) {
+        V.bulk_policy = VKPG_BULK_SKIP;
         n = vka_pcache_name(path, sizeof path, temp, vka_driver_tag(), VKA_PCACHE_GEN);
         if (n < 0 || (size_t)n >= sizeof path) return 0;
         int exists = !stat(path, &st);
         if (!exists && errno != ENOENT) return 0;
-        uint64_t limit = vka_disk_import_limit();
-        if (!limit || (exists && (!S_ISREG(st.st_mode) || (uint64_t)st.st_size > limit))) {
-            VLOG("Turnip disk cache: migration deferred for memory headroom");
-            return 0;
-        }
+        if (exists && !S_ISREG(st.st_mode)) return 0;
+        V.bulk_policy = vkpg_bulk_policy(mode == 2, exists ? (uint64_t)st.st_size : 0, vka_disk_import_limit());
+        if (V.bulk_policy == VKPG_BULK_SKIP) return 0;
     }
+    if (!dir || *dir != '/') return 0;
     n = snprintf(path, sizeof path, "%s/vk-%s", dir, DM_GAME_ID);
     if (n < 0 || (size_t)n >= sizeof path || (mkdir(path, 0700) && errno != EEXIST) ||
         lstat(path, &st) || !S_ISDIR(st.st_mode)) return 0;
@@ -481,6 +483,10 @@ static int init_once(void) {
     VLOG("driver: %s (%s), driver ID %d, conformance %u.%u.%u.%u, driver version %#x; %s", pdr.driverName, pdr.driverInfo, pdr.driverID, pdr.conformanceVersion.major,
          pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch, V.props.driverVersion, vka_driver_tag() ? "custom (DM_VK_DRIVER)" : "the system's");
     V.driver_id = (int)pdr.driverID;
+    if (V.disk_auto && V.driver_id != VK_DRIVER_ID_QUALCOMM_PROPRIETARY && V.driver_id != VK_DRIVER_ID_MESA_TURNIP)
+        V.bulk_policy = VKPG_BULK_NORMAL;
+    if (V.bulk_policy == VKPG_BULK_SKIP)
+        VLOG("pipeline disk cache: import deferred, leaving the application cache untouched");
     if (disk) {
         int mapped = V.driver_id == VK_DRIVER_ID_MESA_TURNIP && disk_index_mapped();
         V.pipeline_disk = vka_disk_mode(V.driver_id, f13.pipelineCreationCacheControl, V.pexec, mapped, disk);
