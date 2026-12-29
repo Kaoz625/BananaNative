@@ -20,7 +20,7 @@ static _Atomic uint64_t g_target;                              // the logged fra
 static uint64_t g_from;   // the frame the phase or step began (vka_scan_frame only)
 static vksc_list g_l;
 static pthread_mutex_t g_lm = PTHREAD_MUTEX_INITIALIZER;   // the list while the frame is collected, the tiles and g_asked; a picture is taken in, and the scan ended, whole under it
-static int g_asked;   // a picture was asked for and has not come: one that comes without it is of a scan that ended
+static uint32_t g_asked, g_nasked;   // the request whose picture has not come (0 = none), and the last number given: a picture of any other request is of a scan that ended
 static uint8_t *g_sheet, *g_base, *g_tile; static int g_nsheet;
 static uint32_t g_id;
 enum { TILES = VKSC_COLS * VKSC_ROWS };
@@ -57,9 +57,9 @@ static void sheet_out(int last) {
     VLOG("scan: sheet %d%s %s", g_nsheet + 1, last ? " (the last)" : "", ok ? "written to the album folder" : "NOT written");
     g_nsheet++; g_ntile = 0; memset(g_sheet, 0, (size_t)TILES * VKSC_TW * VKSC_TH * 3);
 }
-void vka_scan_shot(const uint8_t *rgb, int w, int h) {   // present thread: the picture asked for
+void vka_scan_shot(uint32_t id, const uint8_t *rgb, int w, int h) {   // present thread: the picture of request id
     pthread_mutex_lock(&g_lm);
-    if (atomic_load(&g_phase) != SC_RUN || !g_asked) { pthread_mutex_unlock(&g_lm); return; }   // under the lock: done() frees the tiles
+    if (atomic_load(&g_phase) != SC_RUN || !g_asked || id != g_asked) { pthread_mutex_unlock(&g_lm); return; }   // under the lock: done() frees the tiles
     g_asked = 0;
     int s = atomic_load(&g_step);
     vksc_tile(rgb, w, h, g_tile);
@@ -102,7 +102,7 @@ void vka_scan_frame(uint64_t f) {   // vka_ctl_frame: frame f begins
         if (!n) { done("the frame drew nothing"); return; }
         g_from = f; atomic_store(&g_step, 0); atomic_store(&g_got, 0); atomic_store(&g_phase, SC_RUN); return;
     }
-    if (f == g_from + SC_SETTLE) { pthread_mutex_lock(&g_lm); g_asked = 1; pthread_mutex_unlock(&g_lm); dm_gfx_shot_at(1, VKA_SCAN_SHOT); return; }
+    if (f == g_from + SC_SETTLE) { pthread_mutex_lock(&g_lm); if (!++g_nasked) g_nasked = 1; uint32_t id = g_asked = g_nasked; pthread_mutex_unlock(&g_lm); vka_ctl_shot_scan(id); return; }
     if (atomic_load(&g_got)) {
         int s = atomic_load(&g_step) + 1;
         if (s > g_l.n + 1) { done("finished"); return; }   // the step after the last shader: the whole picture again
