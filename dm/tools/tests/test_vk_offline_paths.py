@@ -58,6 +58,52 @@ int main(void) {
 }
 """)
 
+    def test_encoder_payload(self):
+        src = (VK / "vka_enc.c").read_text()
+        pieces = [line for line in src.splitlines() if line.startswith(
+            ("#define A8(", "static inline uint8_t *cpy(", "static int is_img(", "static int is_texel("))
+            or line.endswith(("} r_vb;", "} r_push;"))]
+        self.run_c("""
+#include <vulkan/vulkan_core.h>
+#define CB_FIELD
+#define DIRECT(...)
+#define FALLBACK(...) abort()
+static _Alignas(16) uint8_t record[4096];
+#define BEGIN(type, op, size) type *r = (void *)record; uint8_t *at = record + sizeof *r, *end = at + (size)
+#define END() assert(at == end && end <= record + sizeof record)
+""" + "\n".join(pieces) + "\n" + function(src, "static void VKAPI_CALL e_vkCmdBindVertexBuffers2") +
+                   function(src, "static inline void *copy_descriptors(") +
+                   function(src, "static void VKAPI_CALL e_vkCmdPushDescriptorSetKHR") + """
+int main(void) {
+    VkBuffer b[2] = {0};
+    VkDeviceSize a[] = {7, 9};
+    for (unsigned mask = 0; mask < 4; mask++) {
+        e_vkCmdBindVertexBuffers2(NULL, 0, 2, b, a, mask & 1 ? a : NULL, mask & 2 ? a : NULL);
+        r_vb *v = (void *)record;
+        assert(v->o != a && v->o[1] == 9);
+        assert(mask & 1 ? v->sz && v->sz[0] == 7 : !v->sz);
+        assert(mask & 2 ? v->st && v->st[1] == 9 : !v->st);
+    }
+    VkDescriptorImageInfo im[2] = {0};
+    VkDescriptorBufferInfo buf[2] = {0};
+    VkBufferView view[2] = {0};
+    for (int n = 1; n <= 2; n++) {
+        im[n-1].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        buf[n-1].range = 42;
+        view[n-1] = (VkBufferView)(uintptr_t)12;
+        VkWriteDescriptorSet w[] = {
+            {.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,.descriptorCount=n,.pImageInfo=im},
+            {.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,.descriptorCount=n,.pBufferInfo=buf},
+            {.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER,.descriptorCount=n,.pTexelBufferView=view}};
+        e_vkCmdPushDescriptorSetKHR(NULL, 0, NULL, 0, 3, w);
+        const VkWriteDescriptorSet *out = ((r_push *)record)->w;
+        assert(out != w && out[0].pImageInfo != im && out[1].pBufferInfo != buf && out[2].pTexelBufferView != view);
+        assert(out[0].pImageInfo[n-1].imageLayout == VK_IMAGE_LAYOUT_GENERAL);
+        assert(out[1].pBufferInfo[n-1].range == 42 && out[2].pTexelBufferView[n-1] == view[n-1]);
+    }
+}
+""")
+
     def test_lz4b_windows(self):
         self.run_c("""
 typedef struct { uint64_t off, stored, size; } nup_z;
