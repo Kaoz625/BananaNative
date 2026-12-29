@@ -137,6 +137,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - the log of the pack step ends with `done: <pack>` and then `pausing: game: a game started (from launcher)` in the same second. When deleting the working files takes longer than 20 s, `the tool did not stop within 20 s of the game pause: ending the process` follows and the finished job shows as paused. Queued games do not go on after the game. → [A finished Prepare is paused by the game it starts](../reference/packing.md#a-finished-prepare-is-paused-by-the-game-it-starts)
 - An Edition fails to initialize its heap when launched from NX with a folder-prepared pack. → [Duplicate program trees in an NX archive](../reference/packing.md#duplicate-program-trees-in-an-nx-archive)
 - Prepare offers a decoder retry for the same unreadable shader archive on every attempt. → [A rejected compressed block starts with zeros](../reference/packing.md#a-rejected-compressed-block-starts-with-zeros)
+- A request spanning 129 LZ4B blocks makes 129 reads of adjacent offset pairs in addition to the header, endpoints and payload reads. → [Repeated offset reads across NUP blocks](../reference/packing.md#repeated-offset-reads-across-nup-blocks)
 
 ## Rewriter
 

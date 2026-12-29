@@ -1572,8 +1572,9 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
             dm_guest_write_prepare(buf, sz);
             memcpy(buf, src + off, sz);
             nup_z_put(m, x->a);
-            *out = sz; fs_stat_note(1, f0, sz);
-            return RES_OK;
+            // Keep compressed entries in the same read trace as raw and
+            // block-compressed entries, including the optional content hash.
+            got = sz; nxdone = 1; fst0 = f0;
         }
     }
     if (!nxdone) fst0 = now_ns();
