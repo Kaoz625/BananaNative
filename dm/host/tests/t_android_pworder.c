@@ -441,6 +441,13 @@ static void test_large_history(void) {
           repeat.items[1919].cs_key == gfx + 384, "first dispatches survive graphics compaction");
     CHECK(!vkpo_fit_cache(&repeat, 0, 0), "unbounded cache keeps every claim");
     vkpo_free(&repeat);
+    CHECK(vkpo_disk_target(-1) == 64 && vkpo_disk_target(0) == 64 &&
+          vkpo_disk_target(32) == 32 && vkpo_disk_target(4096) == 64, "disk startup respects smaller live targets");
+    if (!vkpo_init(&repeat, buf, n, n, 1, 1, 0)) { CHECK(0, "disk queue allocation"); return; }
+    CHECK(vkpo_fit_cache(&repeat, vkpo_disk_target(-1), vkpo_disk_target(0)) == n - 128, "disk startup bounds both classes");
+    CHECK(repeat.n == 128 && repeat.limit == 128 && repeat.items[64].off == dispatch &&
+          repeat.items[127].cs_key == gfx + 64, "disk startup reaches dispatches beyond the graphics prefix");
+    vkpo_free(&repeat);
     CHECK(vkpo_auto_limit(8016) == 8192 && vkpo_auto_limit(20000) == 16384, "automatic bounds");
     for (int automatic = 0; automatic <= 1; automatic++) {
         vkpo_queue q;

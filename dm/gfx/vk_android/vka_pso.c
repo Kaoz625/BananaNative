@@ -170,6 +170,7 @@ static int layout_slow(vka_shader *const sh[VKA_NSTAGE], int compute, vka_layout
 
 
 // ---------- The pipeline cache ----------
+// DM_VK_TURNIP_DISK (restart): see offer_disk_cache. 1 uses Mesa for persistence, 2 also reads the application file.
 // DM_VK_PCACHE (restart): unset = $DM_TEMP/vk_pipelines[-<driver>]-fp0.bin (-fp0: the cache's generation, vka_fpenv.h VKA_PCACHE_GEN); a path = that file, as named; 0 = no
 // file (the run starts empty and keeps nothing: a cold run). DM_VK_GUEST_FPCR=1 keeps no file either: its pipelines are compiled with the game's FPCR, and no later run
 // may read them (vka_fpenv.h). The files of the generation before (vk_pipelines[-<driver>].bin, pipelines compiled with the game's flush-to-zero FPCR before 2026-11-08)
@@ -258,8 +259,12 @@ static void pc_open_once(void) {
         vka_pwlist_name(g_pw_path, sizeof g_pw_path, dir, vka_driver_tag());
         snprintf(g_pw_dir, sizeof g_pw_dir, "%s", dir);
     }
+    // Retain the path for .heavy and unfinished-compile tracking in both modes.
+    int read_blob = g_pc_path[0] && V.turnip_disk != 1;
+    if (V.turnip_disk) VLOG("Turnip disk cache: %s, application cache writes off",
+                           read_blob ? "import through Vulkan" : "on demand");
     void *data = NULL; size_t n = 0;
-    FILE *f = g_pc_path[0] ? fopen(g_pc_path, "rb") : NULL;
+    FILE *f = read_blob ? fopen(g_pc_path, "rb") : NULL;
     if (f) {
         fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
         if (sz > 32 && (data = malloc((size_t)sz)) && fread(data, 1, (size_t)sz, f) == (size_t)sz) n = (size_t)sz;
@@ -269,11 +274,11 @@ static void pc_open_once(void) {
         if (n) { memcpy(&hl, data, 4); memcpy(&ver, (uint8_t *)data + 4, 4); memcpy(&vendor, (uint8_t *)data + 8, 4); memcpy(&devid, (uint8_t *)data + 12, 4); memcpy(uuid, (uint8_t *)data + 16, VK_UUID_SIZE);
                  if (hl < 32 || ver != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || vendor != V.props.vendorID || devid != V.props.deviceID || memcmp(uuid, V.props.pipelineCacheUUID, VK_UUID_SIZE)) { VLOG("pipeline cache %s is another driver's: started empty", g_pc_path); n = 0; } }
     }
-    g_pc_lib = g_pc_path[0] ? vka_shader_lib_id() : 0;
+    g_pc_lib = read_blob ? vka_shader_lib_id() : 0;
     int same_library = 0;
     memset(&g_pck, 0, sizeof g_pck);
     uint64_t hash = 0;
-    if (g_pc_path[0]) { char sp[1100]; snprintf(sp, sizeof sp, "%s.lib", g_pc_path); g_pc_disk.unchecked = !access(sp, F_OK); }   // (until it is read below: it may be an older host's)
+    if (read_blob) { char sp[1100]; snprintf(sp, sizeof sp, "%s.lib", g_pc_path); g_pc_disk.unchecked = !access(sp, F_OK); }   // (until it is read below: it may be an older host's)
     if (n) {   // the stamp: the library the file was saved with, the shaders it holds, and which file it belongs to
         char sp[1100]; snprintf(sp, sizeof sp, "%s.lib", g_pc_path);
         char *sb = NULL; long sl = 0; FILE *sf = fopen(sp, "rb"); int there = sf != NULL;
@@ -495,7 +500,7 @@ static void save_now(int paced, int force) {
     uint64_t t = now_ns();
     uint64_t made = __atomic_load_n(&g_made, __ATOMIC_RELAXED);
     size_t n = 0; void *d = NULL; uint64_t t_get = 0, t_hash = 0; memset(&g_save_t, 0, sizeof g_save_t);
-    if (g_pc && g_pc_path[0] && made != __atomic_load_n(&g_saved_at, __ATOMIC_RELAXED)) {
+    if (!V.turnip_disk && g_pc && g_pc_path[0] && made != __atomic_load_n(&g_saved_at, __ATOMIC_RELAXED)) {
         {
             // The cache grows between the size query and the copy while prewarm and optimizer threads add pipelines: the copy then answers VK_INCOMPLETE with a partial
             // blob. Tried up to 3 times with a quarter more room; only a complete copy (VK_SUCCESS) is written
@@ -526,6 +531,7 @@ static void save_now(int paced, int force) {
         }
     }
     int keys = pw_save();
+    if (V.turnip_disk && keys >= 0) __atomic_store_n(&g_saved_at, made, __ATOMIC_RELAXED);
     rank_save(force);
     g_pc_disk.pace = NULL;
     atomic_store(&g_sv_gap_s, vkpg_pace_gap_s(g_save_t.paced));
@@ -1638,7 +1644,7 @@ static int pw_take(const uint8_t *d, size_t len, uint32_t *skipped, const char *
 }
 // Keep speculative records out of the persistent history until the game requests them.
 static size_t g_pw_history_len;
-static uint32_t g_pw_max;
+static uint32_t g_pw_max, g_pw_read_ahead;
 static unsigned g_repeat_keys, g_repeat_own;   // published before the single repeat-start worker
 static int g_repeat_cache;
 static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
@@ -1757,6 +1763,7 @@ static void pw_load(int matching_cache) {
     else if ((own = d ? pw_take(d, (size_t)sz, &skipped, &why) : -1) < 0) { VLOG("prewarm list %s: %s, not used (rewritten as this run makes pipelines)", g_pw_path, d ? why : "unreadable"); g_pw_dirty = 1; }
     if (skipped) { VLOG("prewarm list %s: %u records with impossible values skipped (dropped at the next save)", g_pw_path, skipped); g_pw_dirty = 1; }
     free(d);
+    if (V.turnip_disk && own_file && own > 0) g_pw_read_ahead = (uint32_t)own;
     if (dm_vk_prewarm_seed_len && VKA_ENV("DM_VK_PREWARM_SEED", 1)) {
         uint32_t sk = 0; const char *sw = NULL;
         seed = pw_take(dm_vk_prewarm_seed, dm_vk_prewarm_seed_len, &sk, &sw);
@@ -2295,6 +2302,23 @@ static void *pw_main(void *a) {
              (unsigned)(atomic_load(&g_pw_made) + atomic_load(&g_pw_had) + atomic_load(&g_pw_bad)), n - g_pw_filtered, (now_ns() - g_pw_t0) / 1e9, g_pw_threads, (unsigned)atomic_load(&g_pw_made),
              (unsigned)atomic_load(&g_pw_had), (unsigned)atomic_load(&g_pw_bad), atomic_load(&g_pw_wait_ns) / 1e6, atomic_load(&g_pw_memwait_ns) / 1e9,
              atomic_load(&g_pw_heavywait_ns) / 1e9, (unsigned)atomic_load(&g_pw_unf));
+        // After releasing the startup hold, use this worker to hint only local
+        // history. Never walk the speculative imports or exhaust the reserve.
+        if (g_pw_read_ahead > g_pw_max && !atomic_load(&g_pw_pressure)) {
+            size_t left = 64u << 20, off = 0;
+            uint64_t recent[1024] = {0};
+            for (uint32_t i = 0; i < g_pw_read_ahead && left; i++) {
+                if (!(i % 64) && g_pw_reserve && mem_avail_mb() <= g_pw_reserve + 64) break;
+                pwrec r; memcpy(&r, g_pw_load + off, sizeof r);
+                for (int j = 0; j < 5; j++) {
+                    uint64_t *slot = &recent[r.key[j] % 1024];
+                    if (*slot == r.key[j]) r.key[j] = 0;
+                    else if (r.key[j]) *slot = r.key[j];
+                }
+                vka_shader_read_ahead(r.key, &left);
+                off += pw_size(&r);
+            }
+        }
     }
     return NULL;
 }
@@ -2309,6 +2333,10 @@ static void pw_start(void) {
     char override_max[32];
     int automatic = !vka_env_str("DM_VK_PREWARM_MAX", override_max, sizeof override_max);
     g_pw_max = (uint32_t)VKA_ENV("DM_VK_PREWARM_MAX", V.qcom_old ? VKPO_DEFAULT : vkpo_auto_limit(g_pw_load_n));
+    int demand = automatic && V.turnip_disk;
+    if (!demand) g_pw_read_ahead = 0;
+    // Also bound the unordered path and the queue allocation fallback.
+    if (demand) g_pw_max = 2 * VKPO_DISK_PER_KIND;
     int reserve = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_MEM_FREE_MB);
     g_pw_reserve = reserve > 0 ? (unsigned)reserve : 0;
     // The automatic extension and Strong startup hold share the explicit reserve, including zero.
@@ -2318,7 +2346,7 @@ static void pw_start(void) {
         if (automatic && g_pw_max > VKPO_DEFAULT) g_pw_extended_reserve = (unsigned)headroom;
     }
     int nt = VKA_ENV("DM_VK_PREWARM", V.qcom_old ? (g_repeat_keys ? 1 : 0) : 4);
-    if (nt > 0 && dm_vk_graphics_count && g_pw_load && !V.qcom_old && !g_repeat_keys && gpl_on() && !vka_classic_rp() &&
+    if (!demand && nt > 0 && dm_vk_graphics_count && g_pw_load && !V.qcom_old && !g_repeat_keys && gpl_on() && !vka_classic_rp() &&
         VKA_ENV("DM_VK_PREWARM_SEED", 1) && VKA_ENV("DM_VK_PREPARE", 1)) {
         int limit = VKA_ENV("DM_VK_PREWARM_GRAPHICS", 256);
         int max = VKA_ENV("DM_VK_PREWARM_MAX", 8192);
@@ -2343,14 +2371,20 @@ static void pw_start(void) {
     g_pw_heavy_lanes = VKA_ENV("DM_VK_PREWARM_HEAVY_LANES", 1);
     if (g_pw_heavy_lanes < 1) g_pw_heavy_lanes = 1;
     if (g_pw_order) {
-        uint32_t max = g_pw_max;
+        uint32_t max = demand ? g_pw_load_n : g_pw_max;
         if (!vkpo_init(&g_pw_q, g_pw_load, g_pw_load_n, max, 1, g_pw_heavy_lanes, pso_heavy_ns())) {   // no memory for the queue: the list's own order
             VRED("prewarm order: no memory for the queue of %u keys; prewarm keeps the list's order", g_pw_load_n); g_pw_order = 0;
         } else {
             g_pw_filtered = vkpr_filter(&g_pw_q, g_pw_load, !V.vin_dyn, V.memu);
             if (g_pw_filtered) VLOG("prewarm: %u records for other vertex input or mesh modes left out before scheduling", g_pw_filtered);
             uint32_t matched = vkpr_order(&g_pw_q, g_pw_load, g_prior);
-            if (automatic && g_repeat_cache && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) {
+            if (demand) {
+                int gfx = vkpo_disk_target(VKA_ENV("DM_VK_GFX_CACHE_MAX", -1));
+                int cs = vkpo_disk_target(VKA_ENV("DM_VK_CS_CACHE_MAX", -1));
+                uint32_t deferred = vkpo_fit_cache(&g_pw_q, gfx, cs);
+                g_pw_max = g_pw_q.limit;
+                VLOG("Turnip disk cache: %u startup records, %u left for first use", g_pw_max, deferred);
+            } else if (automatic && g_repeat_cache && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) {
                 int gfx = VKA_ENV("DM_VK_GFX_CACHE_MAX", -1);
                 int cs = VKA_ENV("DM_VK_CS_CACHE_MAX", 384);
                 uint32_t deferred = vkpo_fit_cache(&g_pw_q, gfx < 0 ? 1536 : gfx, cs);
@@ -2391,7 +2425,7 @@ static void pw_start(void) {
     if (g_repeat_keys) VLOG("prewarm: repeat cache, up to %u compatible local graphics records, one worker, %u MiB reserve", g_repeat_keys, VKPG_REPEAT_RESERVE_MB);
     else if (g_pw_order) VLOG("prewarm: %u pipeline keys scheduled on %d background threads (graphics first, %d heavy compute lane%s; DM_VK_PREWARM=0 off, DM_VK_PREWARM_ORDER=0 off)",
                          prep_total(), g_pw_threads, g_pw_heavy_lanes, g_pw_heavy_lanes == 1 ? "" : "s");
-    else VLOG("prewarm: %u pipeline keys of earlier runs made ahead on %d background threads (DM_VK_PREWARM=0 off)", g_pw_load_n, g_pw_threads);
+    else VLOG("prewarm: %u pipeline keys of earlier runs made ahead on %d background threads (DM_VK_PREWARM=0 off)", prep_total(), g_pw_threads);
 }
 // The game's first memory pool: the device is there and its modules are loaded, but the first pipeline is seconds away. The prewarm threads start now, on a thread of
 // their own (the pipeline cache and the shader library are read first). Not on Qualcomm drivers that prewarm nothing by default, nor without the hold (DM_VK_PREPARE=0)

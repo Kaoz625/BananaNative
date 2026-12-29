@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/mman.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -1186,6 +1187,25 @@ int vka_shader_variant_key(uint64_t key) {
     uint64_t base = key ^ VKA_INST_KEY_XOR;
     return vka_shlib_find(&g_lib, base) || mod_find(base) || sibling_find(base);
 }
+// A driver cache hit still needs the SPIR-V bytes. Hint only the base library's
+// file-backed pages. They stay reclaimable and no VkShaderModule is created.
+void vka_shader_read_ahead(const uint64_t *keys, size_t *left) {
+    if (!lib_ready() || g_lib.mapped != 1) return;
+    size_t mask = (size_t)getpagesize() - 1;
+    for (unsigned i = 0; i < 5 && *left; i++) {
+        const dmsh_vk_entry *e = keys[i] ? vka_shlib_find(&g_lib, keys[i]) : NULL;
+        if (!e) continue;
+        for (unsigned j = 0; j < e->mod_count; j++) {
+            const dmsh_vk_module *m = g_lib.mod + e->mod + j;
+            uintptr_t start = (uintptr_t)(g_lib.blob + vka_shlib_mod_off(m));
+            size_t bytes = ((start & mask) + m->stored + mask) & ~mask;
+            if (bytes > *left) { *left = 0; return; }
+            madvise((void *)(start & ~mask), bytes, MADV_WILLNEED);
+            *left -= bytes;
+        }
+    }
+}
+
 // Match vka_prog_shaders: when one stage needs repair, prefer the layer for the entire
 // program. Its vertex outputs can be padded specifically for the repaired pixel shader.
 // Keep one mapping for the lookup so a publication cannot split a pair across generations.

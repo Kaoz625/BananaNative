@@ -2282,6 +2282,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Fix:** On older Qualcomm drivers, use the change in KGSL process allocation during pipeline creation as a hint. Under memory pressure retire idle compute handles with growth of at least 8 MiB, deferring destruction until the submission fence. Keep the last eight frames above the compile reserve and two below it. Concurrent allocations can skew the estimate. An explicit compute cache limit retains the count policy.
 - **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
 
+### Turnip pipeline preparation under memory pressure
+
+- **Symptom:** Loading a saved Vulkan cache and preparing thousands of pipelines leaves little memory for gameplay.
+- **Cause:** Importing the complete file materializes driver data before the first scene. A cache hit still needs shader input pages and a live pipeline handle.
+- **Fix:** The [Turnip pipeline cache setting](../../android/README.md#custom-gpu-drivers) enables Mesa persistence before device enumeration. The host requires Turnip's driver ID and a shared writable mapping of the index in the launcher cache directory. Guest FPCR, explicit cache configuration or a missing mapping retain the original path. Disk mode keeps an in-process Vulkan cache and the existing per-driver history. It skips whole-file saves and only imports the application file on explicit request. Auto ranks the full compatible list, selects up to 64 graphics including mesh and 64 compute records, and skips speculative library pairs. A smaller live target further limits each class. Unordered preparation uses a combined limit of 128. An explicit `DM_VK_PREWARM_MAX` overrides this selection. After the startup hold a worker hints up to 64 MiB of reclaimable shader pages from local history while the memory reserve allows. Disk eviction or a driver change can still require compilation.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
 ### Large prewarm lists starved synchronous compute
 
 - **Symptom:** A memory-limited preparation run could finish thousands of pipelines without preparing a single recorded dispatch. Additional graphics history displaced compute records at the launch limit.

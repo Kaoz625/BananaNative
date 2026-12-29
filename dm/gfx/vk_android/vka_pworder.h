@@ -100,6 +100,13 @@ static inline uint32_t vkpo_auto_limit(uint32_t n) {
     return n < VKPO_DEFAULT ? VKPO_DEFAULT : n > VKPO_EXACT ? VKPO_EXACT : n;
 }
 
+// Demand mode ranks the full list before selecting a small startup set.
+// Keep room for dispatches even behind thousands of graphics records.
+enum { VKPO_DISK_PER_KIND = 64 };
+static inline int vkpo_disk_target(int live) {
+    return live > 0 && live < VKPO_DISK_PER_KIND ? live : VKPO_DISK_PER_KIND;
+}
+
 // A warm driver cache still needs live handles. On repeat, avoid rebuilding
 // more than the trim targets before the first scene can use them. Compact
 // only the scheduled prefix, preserving rank, mesh priority and file offsets.

@@ -16,8 +16,13 @@ int main(void) {
     vka_auto_rule r[16]; int n;
     const char *v;
 
+    n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_TURNIP, .disk = 1}, r, 16);
+    CHECK((v = val(r, n, "DM_VK_TURNIP_DISK")) && !strcmp(v, "1"), "Turnip: mapped disk cache selected");
+    n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .disk = 1}, r, 16);
+    CHECK(!val(r, n, "DM_VK_TURNIP_DISK"), "Qualcomm: no Mesa override");
     // Turnip: the Turnip rules only
     n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_TURNIP, .mesh_ext = 1, .vin_dyn_ext = 1, .prof_one_lane = 1, .prof_prepass_cut = 1, .prof_oq_split = 1}, r, 16);
+    CHECK(!val(r, n, "DM_VK_TURNIP_DISK"), "Turnip: no disk override without a mapping");
     CHECK((v = val(r, n, "DM_VK_PSO_SLOTS")) && !strcmp(v, "1"), "Turnip: one compile slot");
     CHECK((v = val(r, n, "DM_VK_PRESENT_GATE_WAIT")) && !strcmp(v, "30"), "Turnip: 30 ms present gate wait");
     CHECK((v = val(r, n, "DM_VK_ZSHARE_MAX_MB")) && !strcmp(v, "0"), "Turnip: no color zero-share limit");
