@@ -443,6 +443,7 @@ Current test on the AYN Thor. The two imports produced seven and 47 files respec
 
 ## Found on this game
 
+- [GPU timestamps drift from the game's ticks](../../../docs/reference/frame-rate.md#gpu-timestamps-drift-from-the-games-ticks-and-a-dynamic-interval-drops-to-30-fps-after-some-minutes) (resolved, 2026-12-29): races started at 60 fps and fell to about 51 in 12 minutes on an AYN Odin 3; now 60 for the whole run.
 - [Early prewarm built incomplete pipeline layouts](../../../docs/reference/rendering.md#early-prewarm-built-incomplete-pipeline-layouts-android) (resolved, 2026-12-27). With two copies of a 225.2 MB Turnip R4 cache and the same queue, the fix reduced compile-required requests from 704 graphics and 113 compute to 67 graphics and zero compute. Preparation fell from 22.3 to 5.7 s and the hold from 17.1 to 0.1 s. The next launch read 230.0 MB. All 3,149 graphics and 254 compute requests were ready without compilation. Preparation took 4.3 s including 2.47 s on speculative library parts, with 0.0 s of hold.
   - In a separate trace with identical copies of a 281.6 MB cache, early preparation changed the number of sets for 2,523 of 3,149 graphics pipelines compared with starting at the first draw. Both shader modules and set 0 matched throughout. All 165 changes in compile requirement fell in that group. After the fix, early preparation and first-draw preparation used the same layouts and required the same 29 graphics builds.
 
