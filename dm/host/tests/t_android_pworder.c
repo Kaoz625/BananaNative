@@ -449,7 +449,12 @@ static void test_large_history(void) {
     vkpo_queue repeat;
     if (!vkpo_init(&repeat, buf, n, n, 1, 1, 0)) { CHECK(0, "repeat queue allocation"); return; }
     size_t dispatch = repeat.items[gfx].off;
-    CHECK(vkpo_fit_cache(&repeat, 1536, 384) == n - 1920, "repeat fits cache capacity");
+    CHECK(vkpo_guard_boot(0, 1, 8157) && vkpo_guard_boot(0, 1, 8814), "protect either side of the extension threshold");
+    CHECK(!vkpo_guard_boot(0, 0, n) && !vkpo_guard_boot(0, 1, 5120) && vkpo_guard_boot(2, 0, 100), "manual, small and Strong queues");
+    CHECK(vkpo_graphics_limit(0, 0) == 0 && vkpo_graphics_limit(1, 200) == 200, "respect explicit cache sizes");
+    CHECK(vkpo_fit_cache(&repeat, vkpo_graphics_limit(0, -1), vkpo_compute_default(0)) == n - 5120 &&
+          repeat.items[4096].off == dispatch && repeat.items[5119].cs_key == gfx + 1024, "normal repeat keeps both live budgets");
+    CHECK(vkpo_fit_cache(&repeat, vkpo_graphics_limit(2, -1), vkpo_compute_default(2)) == 5120 - 1920, "repeat fits cache capacity");
     CHECK(repeat.n == 1920 && repeat.limit == 1920 && repeat.items[1536].off == dispatch &&
           repeat.items[1919].cs_key == gfx + 384, "first dispatches survive graphics compaction");
     CHECK(!vkpo_fit_cache(&repeat, 0, 0), "unbounded cache keeps every claim");
@@ -524,7 +529,48 @@ static void test_saved_seed(void) {
     free(bundled.keys);
 }
 
+static void test_compute_recipes(void) {
+    // Exercise both overlapping and non-overlapping moves, including a
+    // short exact list followed by speculative compute imports.
+    for (unsigned local = 0; local <= 12; local++) for (unsigned fresh = 0; fresh <= 8; fresh++) {
+        vkpo_item items[64] = {0};
+        unsigned gfx = 40, n = gfx + local + fresh + 3;
+        vkpo_queue q = {.items = items, .limit = n, .n = n, .heavy_lanes = 1};
+        for (unsigned i = 0; i < n; i++)
+            items[i] = (vkpo_item){.off = i, .kind = i < gfx ? VKA_PW_GFX : VKA_PW_CS};
+        unsigned pairs = local < fresh ? local : fresh;
+        if (pairs > 3) pairs = 3;
+        CHECK(vkpo_mix_compute(&q, gfx + local, gfx + local + fresh, 12) == pairs, "recipe count");
+        unsigned seen[64] = {0};
+        for (unsigned i = 0; i < n; i++) {
+            size_t off = items[i].off;
+            CHECK(off < n && !seen[off]++, "each record once");
+            if (i < gfx || i >= gfx + local + pairs) CHECK(off == i, "unmixed record");
+            else if (i < gfx + 2 * pairs)
+                CHECK(off == gfx + (i - gfx) / 2 + ((i - gfx) % 2 ? local : 0), "alternate sources");
+            else CHECK(off == i - pairs, "remaining history in order");
+        }
+        vkpo_fit_cache(&q, 32, 12);
+        vkpo_imports(&q, 0);
+        unsigned draws = 0, cs = 0, count = 0;
+        uint32_t i;
+        int wait;
+        while (vkpo_pick(&q, 0, 0, NULL, NULL, &i, &wait)) {
+            if (items[i].kind == VKA_PW_GFX) draws++;
+            else {
+                if (cs < pairs * 2) CHECK(draws == 4 * (cs + 1), "mixed dispatch cadence");
+                else if (cs == pairs * 2) CHECK(draws == 8 * (pairs + 1), "resume normal cadence");
+                cs++;
+            }
+            count++;
+            vkpo_done(&q, 0);
+        }
+        CHECK(count == q.limit && !wait && draws == 32 && cs <= 12, "respect fitted budgets");
+    }
+}
+
 int main(void) {
+    test_compute_recipes();
     test_saved_seed();
     test_large_history();
     test_contributions();
