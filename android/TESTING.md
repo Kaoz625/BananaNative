@@ -176,6 +176,12 @@ The `chmod` is needed: a file `adb shell` writes there belongs to the shell user
 
 **A test crash** (test app only): `DM_TEST_CRASH=java` throws an exception on the game's main thread 10 s after the start, `DM_TEST_CRASH=native` faults on a thread of its own; the game's screen goes and the launcher shows "The game stopped unexpectedly" with the cause and Share log ([README, When the game stops unexpectedly](README.md#the-launcher)). The log has `[RED] crash:` lines (java) or `CRASH sig=11` (native); `adb shell run-as dev.nxnative.android cat files/last-exit.txt` shows the record. Remove the line afterwards.
 
+### File reads during a loading stall
+
+Set `DM_FSLOG` to a writable trace file in the test app's folder. After copying the TSV to the game's work folder, run `python3 scripts/fs_read_stats.py "$trace" --start 55 --end 75` with the trace path and time window in seconds. The start is inclusive and the end exclusive. The optional hash column is accepted.
+
+The report counts overlapping byte ranges per guest path within the window. A sequential read starts where the previous logged read of that path ended. Multiple threads may finish out of order. Unknown paths are counted separately. Repeated ranges can come from the OS cache, so use the frame log's read times and faults to evaluate storage cost. Tracing itself adds overhead.
+
 ## Frame capture and replay on the phone
 
 A graphics test that boots the game and plays into the first level takes 1–3 minutes. Instead: capture one level frame once, then replay it on the phone without the game, as often as needed, in about half a minute a run (a tenth of a second of it the frame itself). The replay runs the current build's NVN → Vulkan replay (`dm/gfx/vk_android`) on the frame's recorded commands, pool memory and textures, and reports the CPU recording time, the GPU time and the picture.

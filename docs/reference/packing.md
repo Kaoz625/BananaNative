@@ -1046,3 +1046,10 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** A hole in the file supplied zeros where a compressed stream should begin.
 - **Fix:** After a decoder refusal, distinguish a nonempty all-zero block or a 16-byte zero prefix. Name its container in Prepare and keep the member and decoder details in the log. Other failures retain the decoder diagnosis.
 - **Found on:** Demon Slayer The Hinokami Chronicles 2 in [Peanuts Native #2706](https://github.com/igawa6/peanuts-native/issues/2706).
+
+### Repeated offset reads across NUP blocks
+
+- **Symptom:** A request spanning 129 LZ4B blocks makes 129 reads of adjacent offset pairs in addition to the header, endpoints and payload reads.
+- **Cause:** Each pair repeats the previous block's end offset.
+- **Fix:** Fetch up to 65 consecutive offsets at once for up to 64 requested blocks. Keep the extent endpoint checks, validate every block before use and retain the scratch copy into guest memory.
+- **Found on:** Synthetic mixed raw and compressed extents in `test_vk_offline_paths.py`. The 129-block request uses three offset windows.
