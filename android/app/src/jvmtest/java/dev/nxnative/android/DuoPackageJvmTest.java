@@ -64,8 +64,33 @@ public final class DuoPackageJvmTest {
         reject(zip(",\"layouts\":{}"), TITLE);
     }
 
+    private static void presses() {
+        DuoButtons b = new DuoButtons();
+        b.press(2, false);
+        assert !b.frame() && b.frame() && !b.frame() && !b.lift() && !b.cancel();
+        b.press(1, true);   // held longer than its frames
+        assert !b.frame() && b.lift() && !b.lift();
+        b.press(3, true);   // lifted early: the frames still run
+        assert !b.frame() && !b.lift() && !b.frame() && b.frame();
+        b.press(600, true);   // the display goes away, before or after the lift
+        assert !b.lift() && b.cancel() && !b.cancel() && !b.frame();
+        b.press(1, true);
+        assert !b.frame() && b.cancel() && !b.lift();
+    }
+
+    private static void config() throws IOException {
+        java.util.Map<?, ?> m = (java.util.Map<?, ?>)Json.parse(parse(zip("", FILE, "{\"points\":{}}")).config(FULL.toLowerCase(java.util.Locale.ROOT)));
+        assert Boolean.TRUE.equals(m.get("_build_match")) && FULL.equals(m.get("_build_id"));
+        assert m.get("pages") instanceof java.util.List && !m.containsKey("points");
+        assert parse(zip("", FILE.toLowerCase(java.util.Locale.ROOT), "{}")).config(FULL).startsWith("{\"_build_match\":true,");
+        for (byte[] shared : new byte[][]{zip(""), zip("", "dualscreen/data.json", "{}")})
+            assert parse(shared).config(FULL).startsWith("{\"_build_match\":false,");
+    }
+
     public static void main(String[] args) throws IOException {
         layouts();
+        presses();
+        config();
         assert DuoButtons.mask("L") == 64 && DuoButtons.mask("X") == 4;
         assert DuoButtons.mask("Minus") == 2048 && DuoButtons.mask("DUp") == 8192;
         assert DuoButtons.mask("unknown") == 0;

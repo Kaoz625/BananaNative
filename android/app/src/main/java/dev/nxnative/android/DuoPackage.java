@@ -152,6 +152,16 @@ final class DuoPackage {
         return "{}";
     }
 
+    /** What a module's create() receives: the manifest as packaged, with the running build and whether a data file names exactly that build. */
+    String config(String build) {
+        String text = new String(entries.get("dualscreen/manifest.json"), StandardCharsets.UTF_8);
+        String full = build.toUpperCase(Locale.ROOT), key = full.substring(0, 16);
+        boolean match = entries.containsKey("dualscreen/" + key + ".json")
+                || entries.containsKey("dualscreen/" + key.toLowerCase(Locale.ROOT) + ".json");
+        int at = text.indexOf('{') + 1;
+        return text.substring(0, at) + "\"_build_match\":" + match + ",\"_build_id\":\"" + full + "\"," + text.substring(at);
+    }
+
     void install(File file) throws IOException {
         File dir = file.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException();

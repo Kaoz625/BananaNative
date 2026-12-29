@@ -47,17 +47,11 @@ final class DuoRuntime {
     private String bound;
     private boolean failed;
     private DuoCanvas renderer;
-    private int release;
-    private boolean holding;
+    private final DuoButtons press = new DuoButtons();
     private DuoFrame picture;
     Bitmap frameBitmap() { return picture == null ? null : picture.bitmap(); }
     RectF frameArea() { return picture.area(); }
-    void lift() {
-        if (holding) {
-            holding = false;
-            if (release == 0) button(0);
-        }
-    }
+    void lift() { if (press.lift()) button(0); }
     private long nextDraw;
 
     DuoRuntime(Context app, String title) {
@@ -93,7 +87,10 @@ final class DuoRuntime {
     /** The game left the screen: nothing is drawn or read until the next show(). */
     void park() {
         show(null, 0, 0, null);
-        worker.post(() -> worker.removeCallbacks(frame));
+        worker.post(() -> {
+            worker.removeCallbacks(frame);
+            if (press.cancel()) button(0);
+        });
     }
 
     private void drop() {
@@ -144,7 +141,7 @@ final class DuoRuntime {
                     stream.write(p.module());
                 }
             }
-            if (!open(Long.parseUnsignedLong(title, 16), lib == null ? null : lib.getPath(), json))
+            if (!open(Long.parseUnsignedLong(title, 16), lib == null ? null : lib.getPath(), p.config(build)))
                 throw new IOException("Module ABI, capabilities or build");
             ready = true;
             Native.note("companion: " + title + " " + p.version + " main " + build);
@@ -192,7 +189,7 @@ final class DuoRuntime {
                 if (id == null) { worker.postDelayed(frame, 150); return; }
                 start(id);
             }
-            if (release > 0 && --release == 0 && !holding) button(0);
+            if (press.frame()) button(0);
             sample();
             for (Map.Entry<String, JSONObject> e : points.entrySet()) point(e.getKey(), e.getValue());
             for (JSONObject d : derived) set(d.optString("name"), evaluate(d));
@@ -376,14 +373,14 @@ final class DuoRuntime {
             case "button":
                 long mask = DuoButtons.mask(a.optString("button"));
                 if (mask == 0) return;
-                holding = down;
+                press.press(a.optInt("frames", 5), down);
                 button(mask);
                 if (a.has("show_page")) change(a.optString("show_page"));
-                release = Math.max(1, Math.min(600, a.optInt("frames", 5)));
                 break;
             default: return;
         }
-        try { if (feedback != null) feedback.send(Message.obtain(null, SecondScreenActivity.HAPTIC)); }
+        Messenger panel = feedback;   // the main thread clears it when the panel goes
+        try { if (panel != null) panel.send(Message.obtain(null, SecondScreenActivity.HAPTIC)); }
         catch (RemoteException ignored) { }
     }
 }

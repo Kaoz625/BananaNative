@@ -77,6 +77,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         SecondScreenActivity.open(this, secondScreenMode);
     }
 
+    /** A companion moves to a display connected during play. Without one, the other screen is chosen at the start and on return only. */
+    private void followDisplays() {
+        if (started && onScreen && DuoUi.enabled(this, titleId())) updateSecondScreen();
+    }
+
     private TouchControls controls;
     private SidePanel panel;
     private View handle;   // the panel's strip along the right edge (clean mode hides it too; Back still opens the menu, and the panel from it)
@@ -98,11 +103,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Display display = getDisplay();
             if (motionDisplays != null && display != null && display.getDisplayId() == id) syncMotionRotation(display);
         }
-        @Override public void onDisplayAdded(int id) { syncDisplay(); if (started && onScreen) updateSecondScreen(); }
+        @Override public void onDisplayAdded(int id) { syncDisplay(); followDisplays(); }
         @Override public void onDisplayRemoved(int id) {
             syncDisplay();
             SecondScreenActivity.removed(id);
-            if (started && onScreen) updateSecondScreen();
+            followDisplays();
         }
     };
     private PadMotion padMotion;   // a gamepad's own gyroscope and accelerometer as its player's six-axis sensor (PadMotion), the phone's own sensors stay the host's
