@@ -972,6 +972,7 @@
     <string name="err_the_game_reached_something_the">The game reached something the app cannot handle yet, so it was stopped.</string>
     <string name="err_the_game_ran_into_an">The game ran into an error and crashed.</string>
     <string name="err_the_app_ran_into_an">The app ran into an error and had to close the game.</string>
+    <string name="err_pool_storage_full">Internal storage is full. Free space so RAM saver can use it.</string>
     <string name="err_the_game_stopped_unexpectedly">The game stopped unexpectedly</string>
     <string name="ready_missing_degraded">"missing (degraded): "</string>
     <string name="ready_status_on_android">Status on Android</string>

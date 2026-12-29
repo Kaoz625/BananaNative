@@ -919,6 +919,7 @@
     <string name="err_the_game_reached_something_the">Das Spiel hat etwas erreicht, das die App noch nicht verarbeiten kann, daher wurde es gestoppt.</string>
     <string name="err_the_game_ran_into_an">Im Spiel ist ein Fehler aufgetreten und es ist abgestürzt.</string>
     <string name="err_the_app_ran_into_an">In der App ist ein Fehler aufgetreten und sie musste das Spiel schließen.</string>
+    <string name="err_pool_storage_full">Der interne Speicher ist voll. Gib Platz für den RAM-Sparmodus frei.</string>
     <string name="err_the_game_stopped_unexpectedly">Das Spiel wurde unerwartet beendet</string>
     <string name="ready_missing_degraded">"fehlt (eingeschränkt): "</string>
     <string name="ready_status_on_android">Status auf Android</string>

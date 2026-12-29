@@ -915,6 +915,7 @@
     <string name="err_the_game_reached_something_the">게임이 앱에서 아직 처리할 수 없는 부분에 도달해서 중지됐어요.</string>
     <string name="err_the_game_ran_into_an">게임에서 오류가 발생해 충돌했어요.</string>
     <string name="err_the_app_ran_into_an">앱에서 오류가 발생해 게임을 종료해야 했어요.</string>
+    <string name="err_pool_storage_full">내부 저장 공간이 가득 찼습니다. RAM 절약 기능을 사용하려면 공간을 확보하세요.</string>
     <string name="err_the_game_stopped_unexpectedly">게임이 예기치 않게 중지됨</string>
     <string name="ready_missing_degraded">"없음(기능 저하): "</string>
     <string name="ready_status_on_android">Android 지원 상태</string>

@@ -935,6 +935,7 @@
     <string name="err_the_game_reached_something_the">وصلت اللعبة إلى شيء لا يستطيع التطبيق التعامل معه بعد، فتوقفت.</string>
     <string name="err_the_game_ran_into_an">واجهت اللعبة خطأً وتعطلت.</string>
     <string name="err_the_app_ran_into_an">واجه التطبيق خطأً واضطر إلى إغلاق اللعبة.</string>
+    <string name="err_pool_storage_full">مساحة التخزين الداخلية ممتلئة. حرّر بعض المساحة ليعمل موفّر الذاكرة.</string>
     <string name="err_the_game_stopped_unexpectedly">توقفت اللعبة بشكل غير متوقع</string>
     <string name="ready_missing_degraded">"مفقود (أداء منخفض): "</string>
     <string name="ready_status_on_android">الحالة على Android</string>

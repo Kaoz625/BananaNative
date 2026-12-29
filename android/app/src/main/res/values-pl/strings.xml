@@ -927,6 +927,7 @@
     <string name="err_the_game_reached_something_the">Gra dotarła do czegoś, czego aplikacja jeszcze nie obsługuje, więc ją zatrzymano.</string>
     <string name="err_the_game_ran_into_an">Gra napotkała błąd i uległa awarii.</string>
     <string name="err_the_app_ran_into_an">Aplikacja napotkała błąd i musiała zamknąć grę.</string>
+    <string name="err_pool_storage_full">Pamięć wewnętrzna jest pełna. Zwolnij miejsce, aby korzystać z oszczędzania RAM.</string>
     <string name="err_the_game_stopped_unexpectedly">Gra nieoczekiwanie się zatrzymała</string>
     <string name="ready_missing_degraded">"brak (ograniczone): "</string>
     <string name="ready_status_on_android">Stan na Androidzie</string>

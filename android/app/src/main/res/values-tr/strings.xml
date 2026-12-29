@@ -919,6 +919,7 @@
     <string name="err_the_game_reached_something_the">Oyun, uygulamanın henüz işleyemediği bir noktaya geldi, bu yüzden durduruldu.</string>
     <string name="err_the_game_ran_into_an">Oyun bir hatayla karşılaştı ve çöktü.</string>
     <string name="err_the_app_ran_into_an">Uygulama bir hatayla karşılaştı ve oyunu kapatmak zorunda kaldı.</string>
+    <string name="err_pool_storage_full">Dahili depolama dolu. RAM tasarrufu için yer açın.</string>
     <string name="err_the_game_stopped_unexpectedly">Oyun beklenmedik şekilde durdu</string>
     <string name="ready_missing_degraded">"eksik (düşük): "</string>
     <string name="ready_status_on_android">Android\'deki durum</string>
