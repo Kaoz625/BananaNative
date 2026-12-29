@@ -974,11 +974,65 @@ public final class LauncherJvmTest {
         r = SaveMigrate.migrate(old6, app6);
         check(r.state == SaveMigrate.State.FAILED && !SaveStore.hasFiles(app6) && text(new File(SaveStore.device(app6), "dev.bin")).equals("another device save"),
                 "a foreign device save: refused, kept, nothing copied: " + r);
+        interrupted(new File(t, "interrupted"));
         // the old save in use (a backup of it works in this process): refused, nothing copied
         File t7 = new File(t, "locked"), old7 = save(new File(t7, "Switch2"), "seven"), app7 = new File(t7, "appdata/saves/040074A01BF12000");
         try (SaveStore.Lock l = SaveStore.lock(old7)) {
             r = SaveMigrate.migrate(old7, app7);
         }
         check(r.state == SaveMigrate.State.FAILED && !SaveMigrate.hasSave(app7), "the old save in use: not copied, " + r);
+    }
+
+    /** The state a process that dies between the last rename and the receipt's removal leaves: the whole copy in the app, and the receipt. {old, app} */
+    static File[] published(File t, String name) throws Exception {
+        File old = save(new File(t, name + "/Switch2"), name), app = new File(t, name + "/appdata/saves/040074A01BF12000");
+        write(new File(SaveStore.device(old), "dev.bin"), "device " + name);
+        SaveMigrate.Result r = SaveMigrate.migrate(old, app);
+        check(r.state == SaveMigrate.State.COPIED && SaveMigrate.staging(app).mkdirs(), "set up " + name + ": " + r);
+        SaveStore.writeManifest(r.copied, SaveMigrate.receipt(app));
+        return new File[] {old, app};
+    }
+
+    static boolean copyOf(File old, File app) throws IOException {
+        return SaveStore.scanParts(SaveStore.parts(app)).diff(SaveStore.scanParts(SaveStore.parts(old))) == null;
+    }
+
+    static void interrupted(File t) throws Exception {
+        // the old folder is gone at the next start: the copy is whole by its receipt, and it is the only save there is
+        File[] p = published(t, "gone");
+        Map<String, String> before = snapshot(p[1]);
+        SaveStore.deleteTree(p[0].getParentFile());
+        SaveMigrate.Result r = SaveMigrate.migrate(p[0], p[1]);
+        check(r.state == SaveMigrate.State.COPIED && r.copied.files == 3 && snapshot(p[1]).equals(before), "the old folder gone: the published copy is played, " + r);
+        check(!SaveMigrate.staging(p[1]).exists() && !p[0].getParentFile().exists(), "no staging left, nothing made where the old folder was");
+        check(SaveMigrate.migrate(p[0], p[1]).state == SaveMigrate.State.APP_HAS_SAVE, "and it is the app's save from then on");
+        // gone, and the copy is not the receipt's: nothing certifies it
+        p = published(t, "damaged");
+        SaveStore.deleteTree(p[0].getParentFile());
+        write(new File(p[1], "slot0.bin"), "damaged");
+        check(SaveMigrate.migrate(p[0], p[1]).state == SaveMigrate.State.FAILED && SaveMigrate.receipt(p[1]).exists() && text(new File(p[1], "slot0.bin")).equals("damaged"),
+                "a damaged copy without its source stays pending, untouched");
+
+        // the old save changed (played, or restored into): it is the newer one, copied again whole, its device save too
+        p = published(t, "changed");
+        write(new File(p[0], "slot0.bin"), "played since");
+        write(new File(SaveStore.device(p[0]), "dev.bin"), "device since");
+        before = snapshot(p[0].getParentFile());
+        r = SaveMigrate.migrate(p[0], p[1]);
+        check(r.state == SaveMigrate.State.COPIED && text(new File(p[1], "slot0.bin")).equals("played since") && copyOf(p[0], p[1]), "a changed old save is copied again: " + r);
+        check(!SaveMigrate.staging(p[1]).exists() && snapshot(p[0].getParentFile()).equals(before), "no staging left; the old folder untouched");
+        // stopped again between taking back the main save and the device save: the next start goes on
+        p = published(t, "again");
+        write(new File(SaveStore.device(p[0]), "dev.bin"), "device since");
+        check(p[1].renameTo(new File(SaveMigrate.staging(p[1]), "withdrawn-main")), "set up: only the main save taken back");
+        r = SaveMigrate.migrate(p[0], p[1]);
+        check(r.state == SaveMigrate.State.COPIED && copyOf(p[0], p[1]), "a taking back that stopped half way is finished: " + r);
+        // changed, and the app save is not the receipt's either: both kept, the main save not moved for a device save that differs
+        p = published(t, "both");
+        write(new File(p[0], "slot0.bin"), "played since");
+        write(new File(SaveStore.device(p[1]), "dev.bin"), "another device save");
+        before = snapshot(p[1].getParentFile());
+        r = SaveMigrate.migrate(p[0], p[1]);
+        check(r.state == SaveMigrate.State.FAILED && SaveMigrate.needed(p[0], p[1]) && snapshot(p[1].getParentFile()).equals(before), "two different saves: neither is touched, " + r);
     }
 }

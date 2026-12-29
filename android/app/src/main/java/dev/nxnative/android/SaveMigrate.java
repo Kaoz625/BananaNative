@@ -18,7 +18,9 @@ import java.util.Map;
  * <li>The copy goes into a staging folder beside the app save (&lt;saves&gt;/.&lt;id&gt;.migrate/main, device), is checked file by file (path, size, SHA-256) against
  *     the old save, the old save is scanned again (a save that changed during the copy fails), and only then is it renamed into place: the device save first, the
  *     main save last. A manifest in staging marks publication until verification succeeds. After an interruption,
- *     reuse a verified device tree or recheck both saves against the manifest. A conflict leaves both copies intact and the caller uses the old save.</li>
+ *     reuse a verified device tree or recheck both saves against the manifest. When the old folder is gone by then, the manifest alone certifies the copy; when the
+ *     old save has changed since, the copy, which no game has played, is taken back and made again. An app save that is not the manifest's is never touched: both
+ *     stay intact and the caller uses the old save.</li>
  * </ul>
  */
 final class SaveMigrate {
@@ -85,9 +87,32 @@ final class SaveMigrate {
         if (!dir.delete()) throw new IOException("cannot remove empty folder " + dir);
     }
 
-    private static Result missingSource(File app) {
-        if (receipt(app).exists()) return new Result(State.FAILED, "missing source for pending migration of " + app, null);
-        return new Result(State.NO_OLD_SAVE, null, null);
+    /** No old save to read. Caller holds the app save's lock when a receipt exists */
+    private static Result missingSource(File old, File app) throws IOException {
+        if (!receipt(app).exists()) return new Result(State.NO_OLD_SAVE, null, null);
+        if (!SaveStore.hasFiles(app)) return new Result(State.FAILED, "missing source for pending migration of " + app, null);
+        return verify(old, app, SaveStore.readManifest(receipt(app)));   // published whole: its hashes say so without the old folder
+    }
+
+    /**
+     * Takes back a copy published for an old save that has changed since. Only one that is still the receipt's, so never a save a game has written: with a receipt
+     * there the old save is the one played. Both parts are checked before either moves. The main save goes first: without it the app has no save, whenever this stops,
+     * and the next start takes the device save back too. The receipt stays until the new copy clears the staging folder
+     */
+    private static void withdraw(File app, SaveStore.Manifest pending) throws IOException {
+        Map<String, File> published = new java.util.LinkedHashMap<>();
+        published.put(SaveStore.MAIN, app);
+        published.put(SaveStore.DEVICE, SaveStore.device(app));
+        published.values().removeIf(f -> !SaveStore.hasFiles(f));
+        for (Map.Entry<String, File> e : published.entrySet())
+            if (!pending.entries.containsKey(e.getKey()) || pending.sub(e.getKey()).diff(SaveStore.scan(e.getValue())) != null)
+                throw new IOException("original save changed during migration of " + app);
+        for (Map.Entry<String, File> e : published.entrySet()) {
+            File to = new File(staging(app), "withdrawn-" + e.getKey());
+            if (to.exists()) SaveStore.deleteTree(to);
+            if (!e.getValue().renameTo(to)) throw new IOException("cannot take back " + e.getValue());
+            SaveStore.dirSync(e.getValue());
+        }
     }
 
     private static Result verify(File old, File app, SaveStore.Manifest want) throws IOException {
@@ -107,21 +132,30 @@ final class SaveMigrate {
     static Result migrate(File old, File app) {
         if (SaveStore.same(old, app)) return new Result(State.APP_HAS_SAVE, null, null);
         if (useApp(app)) return new Result(State.APP_HAS_SAVE, null, null);
-        if (!hasSave(old) && !recoveryPending(old)) return missingSource(app);
         File stage = staging(app);
+        if (!hasSave(old) && !recoveryPending(old)) {
+            if (!receipt(app).exists()) return new Result(State.NO_OLD_SAVE, null, null);
+            try (SaveStore.Lock la = SaveStore.lock(app)) {   // (no lock beside the old save: its folder may be gone)
+                Result r = missingSource(old, app);
+                if (!receipt(app).exists() && stage.exists()) SaveStore.deleteTree(stage);
+                return r;
+            } catch (IOException | RuntimeException e) {
+                return new Result(State.FAILED, e.getMessage(), null);
+            }
+        }
         try (SaveStore.Lock la = SaveStore.lock(app); SaveStore.Lock lo = SaveStore.lock(old)) {
             try {
                 // again under the locks: a restore or a game may have written either before they were taken
                 if (useApp(app)) return new Result(State.APP_HAS_SAVE, null, null);
                 if (recoveryPending(old)) return new Result(State.FAILED, "the save in " + old + " has an unfinished commit or restore: it is finished at this start, and copied at the next", null);
-                if (!hasSave(old)) return missingSource(app);
+                if (!hasSave(old)) return missingSource(old, app);
                 Map<String, File> parts = SaveStore.parts(old);
                 if (!old.isDirectory()) parts.remove(SaveStore.MAIN);
                 SaveStore.Manifest want = SaveStore.scanParts(parts);
-                if (receipt(app).exists() && app.isDirectory()) {
+                if (receipt(app).exists()) {
                     SaveStore.Manifest pending = SaveStore.readManifest(receipt(app));
-                    if (pending.diff(want) != null) throw new IOException("original save changed during migration of " + app);
-                    return verify(old, app, pending);
+                    if (pending.diff(want) != null) withdraw(app, pending);
+                    else if (app.isDirectory()) return verify(old, app, pending);
                 }
                 want.source = old.getAbsolutePath();
                 File appDevice = SaveStore.device(app);
