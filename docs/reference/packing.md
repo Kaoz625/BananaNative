@@ -873,6 +873,13 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** `DuoCanvas.shown` checks the animation binding before adding a widget to the visible list. Verify one map and one set of buttons with both short and long rankings in both themes.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#second-screen).
 
+### A companion imports but is refused when the game starts
+
+- **Symptom:** The import succeeds, then the game shows "The companion could not start" and the log has `[RED] companion: module needs host capabilities 0x8, not offered here`.
+- **Cause:** The module requires a service that this loader does not have. `0x8` is Eden Duo's map output. A module states its requirements in its own code, which the import does not run.
+- **Fix:** Open. `duo.c` refuses the module and logs the missing capability. The game keeps running. Offering map output needs a renderer for its fog, water, walls and points.
+- **Found on:** the 1.0.1 package for [Metroid Dread](../../dm/games/010093801237C000/README.md#found-on-this-game), by reading its module table.
+
 ### Controller focus overlaps a choice label
 
 - **Symptom:** In Frame generation, the focus ring cuts through the last letter of Off. Round controls and inset buttons get a different outline when focused than when pressed.

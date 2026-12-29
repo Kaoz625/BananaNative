@@ -192,7 +192,7 @@ reads the running game, your latest save or both.
 
 Find packages and supported game versions in [BananaNative-Companions](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions).
 Compatibility with [Eden Duo Companions](https://github.com/igawa6/eden-duo-companions) is **best effort**.
-Some widgets and actions may be unavailable.
+Some packages, widgets and actions may be unavailable, even after a successful import.
 
 Choose the game, open **Options → Game → More → Companions → Import ZIP** and select a `.dsmod.zip` that matches
 your edition and build. The companion opens on the other built-in display the next time you play.

@@ -66,7 +66,7 @@ For Switch 2, import a ZIP built for that edition. Portable panels magnify parts
 - [Mario Kart 8 Deluxe companion 1.0.3](https://github.com/igawa6/eden-duo-companions/releases/tag/mario-kart-8-deluxe-1.0.3) supports game builds 4.0.0 and 4.0.1. Tap the map to switch to the horn. Hold the map to change the theme.
 - [Link’s Awakening companion 1.0.1](https://github.com/igawa6/eden-duo-companions/releases/tag/links-awakening-1.0.1) is experimental. The map and inventory reader still need device testing. Equipping gear and changing map pins are unavailable.
 
-These are examples. Packages requiring a runtime newer than 13 or an unverifiable build are rejected. Some widgets and actions are unsupported. The game still runs without a second display.
+These are examples. Packages requiring a runtime newer than 13 or an unverifiable build are rejected. Some widgets and actions are unsupported. A few native packages, such as Metroid Dread 1.0.1, can be imported but do not start because they need a map feature this app does not have. The game still runs without a second display.
 
 ### Mods (experimental)
 - **What it does:** imports a mod (a .zip of replacement files) and lays it over the game's data at the start. See [Mods](Mods).
