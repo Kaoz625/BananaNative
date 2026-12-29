@@ -4463,11 +4463,14 @@ VkSampler vka_samp_pool_zero(void) {
     return s;
 }
 
-void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {
+void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence, int continuation) {
     // A re-upload may be the only reference in this submission. Stamp
     // both sides of each transfer while g_tmu still excludes finalization.
     // The encoder and GPU can both run after the pool has been dropped.
     g_tex_fence = fence;
+    // Another queue may have recorded while this one was parked. Restore
+    // the descriptor memo's fence even when uploads were already recorded.
+    if (continuation) return;
     nvn_pool_use(1);   // the re-uploads below read guest storage: no pool is finalized (and unmapped) under them. Taken before g_tmu, as write_tex does
     pthread_mutex_lock(&g_tmu);
     pfb_consume_locked();   // the texture IDs read through the pool in submissions done: their images stamped used, null slots written again with their images ("Texture pool reads")

@@ -18,8 +18,8 @@
 // - Safety valves, each counted (the stats line): a present, a queue finalization, a CPU wait (SyncWait, Finish, a pool's release) for a fence a park holds once the
 //   worker has nothing else to replay (the producer is not coming while that thread waits), a parked queue's
 //   backlog past QS_BACKLOG_MAX, and QS_DEFER_MAX unsignalled submissions (their completion effects wait for a covering signal) release every parked queue in
-//   fence order with their waits passed, as the replay ran before. A park longer than the park time (DM_VK_EVENT_PARK_MS, default 200) is released too, with a [RED] line:
-//   its producer did not come.
+//   fence order with their waits passed, as the replay ran before. When idle, only the oldest expired wait (DM_VK_EVENT_PARK_MS, default 200)
+//   passes with a [RED] line. Later waits in the same submission are still checked.
 // - Waits for the CPU (gates): a wait whose event is set by the CPU (nvnEventSignal, or a store through mapped memory) has no producer in the replay. Parking it held the
 //   replay of the waiting queue, and of every queue waiting on it, until the CPU's signal: Ocarina of Time begins each frame's main submission (queue 1) with a wait on an
 //   event its CPU sets right after its SyncWait on the previous frame's main fence, so the next frame's 20 ms of recording began only once the GPU had finished the last one
@@ -65,7 +65,7 @@ typedef struct qs_sub {
     void *blk;                                            // the record block the handles point into (owned: freed with the submission; hle_nvn.c rec_linear)
     qs_wsnap *ws; int nws, wsi;                           // its WAIT_SYNC snapshots in replay order (owned), the next one
     uint64_t wait_fence;                                  // nvnQueueWaitSync: the fence its queue's later work waits for
-    int hi, resumed; qs_cont cont;                        // replay goes on at handle hi (at cont when resumed)
+    int hi, resumed, expired_first; qs_cont cont;                        // replay goes on at handle hi (at cont when resumed)
     int wkind; volatile uint32_t *word; uint32_t mode, value; uint64_t wfence, t_park;   // the wait it is parked at: 1 event, 2 fence
     uint32_t sig_value; int sig;   // the last signal of the awaited word replayed since this wait parked (qs_event_replayed; gate learning)
     int w0kind; volatile uint32_t *w0word; uint32_t w0mode, w0value; uint64_t w0fence;   // its first wait when no event signal comes before it (1 event, 2 sync; 0 none): asked before replay
@@ -282,6 +282,12 @@ static inline void qs_event_replayed(qs *sc, volatile uint32_t *w, uint32_t mode
 static inline int qs_wait_event(qs *sc, volatile uint32_t *w, uint32_t mode, uint32_t value) {
     qs_sub *s = sc->cur;
     if (!s || sc->force) return 1;
+    // A whole submission tests its first wait twice. Consume the recovery
+    // permission at that record, even when the next record uses the same word.
+    if (s->expired_first == 1 && s->word == w && s->mode == mode && s->value == value) {
+        s->expired_first = 0;
+        return 1;
+    }
     int again = s->aword == w && s->amode == mode && s->avalue == value;   // asked before (parked there, or passed as its first wait before the replay)
     s->aword = w; s->amode = mode; s->avalue = value;
     if (qs_pred(qs_ev_value(sc, w), mode, value)) {
@@ -306,6 +312,10 @@ static inline int qs_wait_event(qs *sc, volatile uint32_t *w, uint32_t mode, uin
 }
 static inline int qs_fence_wait(qs *sc, uint64_t f) {
     qs_sub *s = sc->cur;
+    if (s && s->expired_first == 2 && s->wfence == f) {
+        s->expired_first = 0;
+        return 1;
+    }
     if (!s || sc->force || !f || (s->fence && f >= s->fence) || qs_whole(sc, f)) return 1;
     s->wkind = 2; s->wfence = f; s->t_park = sc->now(sc->ctx);
     return 0;
@@ -315,8 +325,9 @@ static inline int qs_wait_sync(qs *sc, const uint8_t *rec) {
     int i = s->wsi < s->nws && s->ws[s->wsi].rec == rec ? s->wsi : -1;
     for (int k = 0; i < 0 && k < s->nws; k++) if (s->ws[k].rec == rec) i = k;
     if (i < 0) return 1;   // not snapshotted (a replay outside a worker job): passes, as before
-    if (!qs_fence_wait(sc, s->ws[i].fence)) return 0;
-    s->wsi = i + 1; return 1;
+    // The continuation starts after this record, including when it parks.
+    s->wsi = i + 1;
+    return qs_fence_wait(sc, s->ws[i].fence);
 }
 static inline int qs_released(qs *sc, const qs_sub *s) {   // the wait s is parked at holds now
     if (s->wkind == 1) {
@@ -356,7 +367,7 @@ static inline int qs_run_one(qs *sc, qs_queue *q, qs_sub *s) {
     else if (!s->hi && !s->resumed && s->w0kind && !sc->force &&
              !(s->w0kind == 1 ? qs_wait_event(sc, s->w0word, s->w0mode, s->w0value) : qs_fence_wait(sc, s->w0fence))) { parked = 1; sc->n_whole++; }   // parked whole: no cut, no commit
     else parked = sc->run(sc->ctx, s);
-    sc->cur = NULL;
+    sc->cur = NULL; s->expired_first = 0;
     if (parked) { s->next = q->head; q->head = s; if (!q->tail) q->tail = s; q->n++; sc->n_park++; if (sc->note) sc->note(sc->ctx, 0, s); return 1; }
     qs_free(sc, s); return 0;
 }
@@ -382,33 +393,51 @@ static inline void qs_submit(qs *sc, qs_sub *s) {
     if (!q) { int f = sc->force; sc->force = 1; qs_queue tmp = {0}; qs_run_one(sc, &tmp, s); sc->force = f; return; }   // (cannot happen: QS_NQ queues all parked)
     qs_run_one(sc, q, s);
 }
-// Parked queues whose wait holds now go on (in turn, until nothing more moves); a park past park_ns is released with its wait passed. Returns how many went on
-static inline int qs_poll(qs *sc) {
-    int n = 0; qs_gp_look(sc);
-    for (int moved = 1; moved;) {
-        moved = 0;
-        for (int i = 0; i < sc->nq; i++) {
-            qs_queue *q = &sc->q[i]; qs_sub *s = q->head; if (!s) continue;
-            int ok = qs_released(sc, s);
-            if (!ok && sc->park_ns && sc->now(sc->ctx) - s->t_park > sc->park_ns) {
-                if (!qs_room(sc)) { n++; moved = 1; continue; }
-                if (sc->timeout) sc->timeout(sc->ctx, s);
-                if (s->wkind == 1) { qs_gw_note(sc, s->word, 0); qs_gp *g = qs_gp_find(sc, s->word, s->mode, s->value); if (g) g->watch = g->n = 0; }
-                sc->n_force[QS_WHY_TIMEOUT]++;
-                // Released: the rest of this submission runs with its waits passed, then its queue goes on (a later submission's wait may park it again)
-                q->head = s->next; if (!q->head) q->tail = NULL; q->n--; s->next = NULL;
-                int f = sc->force; sc->force = 1; qs_run_one(sc, q, s); sc->force = f;
+// Drain signalled heads to a fixed point before considering recovery.
+// A queued worker job can itself contain the missing producer.
+static inline int qs_progress(qs *sc, int idle) {
+    qs_gp_look(sc);
+    int n = 0, before;
+    qs_queue *oldest;
+    do {
+        before = n;
+        oldest = NULL;
+        for (int i = 0; i < sc->nq; ++i) {
+            qs_queue *q = &sc->q[i];
+            qs_sub *s = q->head;
+            if (!s) continue;
+            if (qs_released(sc, s)) {
+                if (sc->note) sc->note(sc->ctx, 1, s);
+                sc->n_release++;
                 qs_drain_queue(sc, q);
-                n++; moved = 1; continue;
+                ++n;
+            } else if (n == before && (!oldest || s->t_park < oldest->head->t_park)) {
+                oldest = q;
             }
-            if (!ok) continue;
-            sc->n_release++; n++; moved = 1;
-            if (sc->note) sc->note(sc->ctx, 1, s);
-            qs_drain_queue(sc, q);
         }
+    } while (n != before);
+    if (n || !idle || !oldest || !sc->park_ns) return n;
+    qs_sub *s = oldest->head;
+    uint64_t now = sc->now(sc->ctx);
+    if (now <= s->t_park || now - s->t_park <= sc->park_ns) return 0;
+    if (!qs_room(sc)) return 1;
+    if (sc->timeout) sc->timeout(sc->ctx, s);
+    if (s->wkind == 1) {
+        qs_gw_note(sc, s->word, 0);
+        qs_gp *g = qs_gp_find(sc, s->word, s->mode, s->value);
+        if (g) g->watch = g->n = 0;
     }
-    return n;
+    sc->n_force[QS_WHY_TIMEOUT]++;
+    // A cut already points beyond the wait. Queue waits and preflight
+    // checks still have to consume it once, without forcing the replay.
+    if (!s->resumed) {
+        s->expired_first = s->wkind;
+        s->w0kind = 0;
+    }
+    qs_drain_queue(sc, oldest);
+    return 1;
 }
+static inline int qs_poll(qs *sc) { return qs_progress(sc, 1); }
 // Every parked submission replayed now, lowest fence first, with its waits passed: the order the replay had before waits were honoured
 static inline void qs_force_all(qs *sc, int why) {
     if (why == QS_WHY_PRESENT && !sc->force) qs_gp_present(sc);

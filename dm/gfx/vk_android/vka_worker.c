@@ -199,7 +199,7 @@ static void qs_note_cb(void *c, int what, const qs_sub *s) {
 static int qs_run_cb(void *c, qs_sub *s) {
     (void)c;
     vka_rp_queue_activate(s->serial); vka_rp_set_queue_origin(s->origin_ll);
-    vka_gp_sub_frame(s->frame); vka_exec_sub_frame(s->frame); vka_rp_sub_cont(s->resumed || s->hi > 0); vka_rp_sub_begin();
+    vka_gp_sub_frame(s->frame); vka_exec_sub_frame(s->frame); vka_rp_sub_cont(s->resumed || s->hi > 0); vka_rp_sub_begin(s->fence);
     int parked = 0;
     while (s->hi < s->nh) {
         int r = s->resumed ? vka_rp_resume(&s->cont, s->fence, &s->cont) : vka_rp_exec_pk(s->h[s->hi], s->fence, &s->cont);
@@ -270,7 +270,7 @@ void vka_worker_cpu_wait_end(int was) {
 }
 static void qs_step(int have) {   // the parked queues whose waits hold now; with nothing to replay, a CPU wait's release once stuck
     if (!qs_parked(&g_qs)) { qs_gp_look(&g_qs); g_stuck_t = 0; return; }
-    int moved = qs_poll(&g_qs);
+    int moved = qs_progress(&g_qs, !have);
     uint64_t want = vka_worker_cpu_blocked();
     if (moved || have || !qs_parked(&g_qs) || !want || want < qs_park_min(&g_qs)) g_stuck_t = 0;
     else if (!g_stuck_t) g_stuck_t = vka_pso_active_ns();
@@ -316,6 +316,7 @@ static void *worker_main(void *arg) {
             // Parked with nothing to replay: a word may change through a plain store to mapped pool memory, and the park time runs: looked at every millisecond
             struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_nsec += 1000000; if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; }
             pthread_cond_timedwait(&g_cv, &g_mu, &dl);
+            if (g_qout != g_qin) continue;
             break;
         }
         g_kick = 0;
@@ -329,10 +330,10 @@ static void *worker_main(void *arg) {
             q->serial = j.serial; q->fence = j.fence; q->frame = j.frame; q->origin_ll = j.origin_ll; q->h = j.h; q->nh = j.nh; q->ws = j.ws; q->nws = j.nws; q->blk = j.blk;
             q->w0kind = j.w0kind; q->w0word = j.w0word; q->w0mode = j.w0mode; q->w0value = j.w0value; q->w0fence = j.w0fence;
             vka_qtrace(QT_SUB, j.serial, j.fence, j.frame, (uint32_t)j.w0kind, j.w0mode, j.w0value, 0, j.w0word);
-            qs_submit(&g_qs, q); qs_poll(&g_qs); qs_publish();
+            qs_submit(&g_qs, q); qs_progress(&g_qs, 0); qs_publish();
         } else if (j.kind == J_SUB) {
             vka_rp_queue_activate(j.serial); vka_rp_set_queue_origin(j.origin_ll);
-            vka_gp_sub_frame(j.frame); vka_exec_sub_frame(j.frame); vka_rp_sub_begin();
+            vka_gp_sub_frame(j.frame); vka_exec_sub_frame(j.frame); vka_rp_sub_begin(j.fence);
             for (int i = 0; i < j.nh; i++) vka_rp_exec(j.h[i], j.fence);
             vka_rp_sub_commit(j.fence);
             free(j.h); free(j.ws); nvn_rec_blk_free(j.blk);
@@ -431,7 +432,7 @@ void mtl_queue_forget(uint64_t serial) { if (up()) { job_t j = {J_FORGET}; j.ser
 void mtl_event_forget(const volatile void *a, uint64_t size) { if (g_up <= 0) return; job_t j = {J_EVENT_FORGET}; j.serial = (uint64_t)(uintptr_t)a; j.ticket = size; push(&j); }   // (no worker yet: nothing learned)
 void mtl_prog_forget(const prog_t *p) { if (up()) { job_t j = {J_PROG_FORGET}; j.serial = (uint64_t)(uintptr_t)p; push(&j); } else { uint64_t f = vka_fp_host(NULL); vka_rp_prog_forget(p); vka_fp_back(f); } }
 void mtl_sub_begin(void) {
-    if (!up()) { uint64_t f = vka_fp_host(NULL); vka_rp_sub_begin(); vka_fp_back(f); return; }
+    if (!up()) { uint64_t f = vka_fp_host(NULL); vka_rp_sub_begin(0); vka_fp_back(f); return; }
     g_in_sub = 1; g_cur.nh = 0;
 }
 void mtl_exec(const uint8_t *handle) {

@@ -328,6 +328,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A frame stalls while placing a pool even when the copy time is short. → [Repeated placements and give-back waits](../reference/memory.md#repeated-placements-and-give-back-waits)
 - Repeated lookups outside placed segments take the segment lock and aligned pool requests repeatedly scan every pool. → [Repeated misses on unmapped Vulkan addresses](../reference/memory.md#repeated-misses-on-unmapped-vulkan-addresses)
 - A single CPU write can make texture preparation inspect thousands of clean page generations. → [Checking clean textures after a distant write](../reference/memory.md#checking-clean-textures-after-a-distant-write)
+- Small placements reread the process map after nearby texture writes. Repeated pool layouts also repeat the same joins. → [Unrelated page changes invalidate pool placement information](../reference/memory.md#unrelated-page-changes-invalidate-pool-placement-information)
+- A pool return can wait for GPU work submitted after its segments left the lookup table. A texture uploaded before the first replay handle can also stay alive through a fence that has yet to be reserved. → [Pool returns can wait for later submissions](../reference/memory.md#pool-returns-can-wait-for-later-submissions)
 
 ## Threads
 
@@ -870,6 +872,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - with a 30 fps frame limit (`DM_FPS_LIMIT=30`) the game runs at half speed: the player walks 12 m in 3 s where 60 fps gives 24. The in-game panel's cap says `present cap 30 fps not applied: this main has neither a frame step nor an engine frame limit …`. → [A frame limit ran a game that counts frames at half speed (Android)](../reference/frame-rate.md#a-frame-limit-ran-a-game-that-counts-frames-at-half-speed-android)
 - A menu advances one tick per present while battles use elapsed time. → [Read the live frame limit without enabling engine frame steps](../reference/frame-rate.md#read-the-live-frame-limit-without-enabling-engine-frame-steps)
 - Evicting a batch holds the texture lock for time proportional to the map capacity per texture. → [Texture eviction scans the entire serial map](../reference/frame-rate.md#texture-eviction-scans-the-entire-serial-map)
+- The pace cost log shows a long queue lock wait overlapping presentation. → [Queue submission waits behind a presentation copy](../reference/frame-rate.md#queue-submission-waits-behind-a-presentation-copy)
 
 ## Native FG: frame generation from the game's own motion vectors and depth
 
