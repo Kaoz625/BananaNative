@@ -849,6 +849,37 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** The launcher selects a bundled profile recipe by path and optional input CRC. It maps files or changes selected members in a copy of the active dump's archives. For compressed archives it preserves unrelated resource sizes and collision records, and accounts for archive growth. Converted trees live under `.bn-layers/main=<build ID>`. Both shader preparation and game startup select only the active build. No mod code runs.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#romfs-mods) and [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#romfs-mods).
 
+### Switch 1 companion rejects the Switch 2 edition
+
+- **Symptom:** A companion for the original game fails the title or build check on the related edition.
+
+- **Cause:** Identical labels can come from different native readers and memory layouts. Replacing the title ID leaves those dependencies in place.
+
+- **Fix:** Keep the package checks. Use [portable panels](../../android/README.md#portable-panels) to map visible fields to the target picture and reuse selected controller actions. Hidden data still needs a reader for that build.
+
+- **Found on:** [Wonder](../../dm/games/040015100B514001/README.md#second-screen) and [Odyssey](../../dm/games/0400000000010000/README.md#second-screen).
+
+### Companion text sits below the centre of its row
+
+- **Symptom:** Ranking numbers cross the bottom of their rows. The last number clips and the loading caption and item button text sit too low.
+- **Cause:** The panel added the full Android font ascent to each point label’s top coordinate. The space above the glyphs displaced the visible text.
+- **Fix:** `DuoCanvas.drawLabel` centres the measured ink bounds in the widget or the estimated line height for point labels. The centre stays fixed when long labels shrink to fit.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#second-screen).
+
+### Companion layouts overlap on the second screen
+
+- **Symptom:** The race track, racer markers and bottom controls appear twice, with the two copies offset horizontally.
+- **Cause:** Companion widgets can use `anim.bind` to select mutually exclusive layouts. The panel checked only `need_bind` and `hide_bind`, so both sets of widgets reached drawing and touch handling.
+- **Fix:** `DuoCanvas.shown` checks the animation binding before adding a widget to the visible list. Verify one map and one set of buttons with both short and long rankings in both themes.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#second-screen).
+
+### A companion imports but is refused when the game starts
+
+- **Symptom:** The import succeeds, then the game shows "The companion could not start" and the log has `[RED] companion: module needs host capabilities 0x8, not offered here`.
+- **Cause:** The module requires a service that this loader does not have. `0x8` is Eden Duo's map output. A module states its requirements in its own code, which the import does not run.
+- **Fix:** Open. `duo.c` refuses the module and logs the missing capability. The game keeps running. Offering map output needs a renderer for its fog, water, walls and points.
+- **Found on:** the 1.0.1 package for [Metroid Dread](../../dm/games/010093801237C000/README.md#found-on-this-game), by reading its module table.
+
 ### Controller focus overlaps a choice label
 
 - **Symptom:** In Frame generation, the focus ring cuts through the last letter of Off. Round controls and inset buttons get a different outline when focused than when pressed.

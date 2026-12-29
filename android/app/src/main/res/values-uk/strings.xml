@@ -1695,4 +1695,12 @@
     <string name="home_pipeline_empty">Даних ще немає. Пограйте з увімкненим навчанням конвеєрів і повторіть спробу.</string>
     <string name="home_pipeline_error">Не вдалося експортувати конвеєри.</string>
     <string name="home_pipeline_saved">Список збережено.</string>
+    <string name="duo_title">Помічники</string>
+    <string name="duo_note">Використовуйте другий екран. Імпортуйте файл Eden Duo .dsmod.zip (%1$s). Нативні модулі мають дозволи застосунку й можуть змінювати пам’ять гри. Зміни діятимуть із наступного запуску.</string>
+    <string name="duo_native">Помічник для %1$s (v%2$s) виконує нативний код із дозволами застосунку. Він може читати або змінювати ваші файли й збереження. Імпортуйте лише з надійного джерела.</string>
+    <string name="duo_install">Імпортувати ZIP</string>
+    <string name="duo_error">Перевірте гру та версію помічника.</string>
+    <string name="duo_build">Ця збірка гри не підтримується.</string>
+    <string name="duo_installed">Помічника встановлено</string>
+    <string name="duo_failed">Не вдалося запустити помічника. Перевірте журнал гри.</string>
 </resources>

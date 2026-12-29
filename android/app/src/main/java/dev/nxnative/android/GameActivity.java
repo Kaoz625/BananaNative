@@ -77,6 +77,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         SecondScreenActivity.open(this, secondScreenMode);
     }
 
+    /** A companion moves to a display connected during play. Without one, the other screen is chosen at the start and on return only. */
+    private void followDisplays() {
+        if (started && onScreen && DuoUi.enabled(this, titleId())) updateSecondScreen();
+    }
+
     private TouchControls controls;
     private SidePanel panel;
     private View handle;   // the panel's strip along the right edge (clean mode hides it too; Back still opens the menu, and the panel from it)
@@ -98,8 +103,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Display display = getDisplay();
             if (motionDisplays != null && display != null && display.getDisplayId() == id) syncMotionRotation(display);
         }
-        @Override public void onDisplayAdded(int id) { syncDisplay(); }
-        @Override public void onDisplayRemoved(int id) { syncDisplay(); }
+        @Override public void onDisplayAdded(int id) { syncDisplay(); followDisplays(); }
+        @Override public void onDisplayRemoved(int id) {
+            syncDisplay();
+            SecondScreenActivity.removed(id);
+            followDisplays();
+        }
     };
     private PadMotion padMotion;   // a gamepad's own gyroscope and accelerometer as its player's six-axis sensor (PadMotion), the phone's own sensors stay the host's
     private volatile Rumble rumble;   // the game's vibration on the controller's or the phone's vibrator
@@ -1686,7 +1695,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         stopFollowingMotionRotation();
         if (lsfgFollow != null) { lsfgFollow.run(); lsfgFollow = null; }
         if (layer != null) { layer.stop(); layer = null; }
-        if (isFinishing()) SecondScreenActivity.close();
+        if (isFinishing()) { SecondScreenActivity.close(); SecondScreenActivity.end(); }
         TextInput.gone(this);
         UserPicker.gone(this);
         CtrlScreen.gone(this);
@@ -1868,6 +1877,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
     private void hostSetup() {
+        if (secondScreenMode != SecondScreenPolicy.ANY && DuoUi.enabled(this, titleId()))
+            secondScreenMode = SecondScreenPolicy.BUILT_IN;
         if (lsfgFollow == null) lsfgFollow = Lsfg.follow(this, ui, titleId());   // the screen's refresh set higher or lower while the game runs: frame generation's choices follow
         updateSecondScreen();
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
@@ -2201,7 +2212,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override public void surfaceCreated(SurfaceHolder h) { Native.setSurface(h.getSurface()); modeKick(); }
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); modeKick(); syncDisplay(); }
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); DuoFrame.source(h.getSurface(), w, ht); modeKick(); syncDisplay(); }
 
     // ---- Frame generation's display mode: while it runs, the window asks for the display mode whose refresh is its output rate (or a whole multiple of it) ----
     // The surface's own request (vka_present.c frame_rate: ANativeWindow_setFrameRate, with CHANGE_FRAME_RATE_ALWAYS while frame generation runs) did not win everywhere:
@@ -2272,7 +2283,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         ui.postDelayed(modeTick, 2000);
     }
-    @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
+    @Override public void surfaceDestroyed(SurfaceHolder h) { DuoFrame.detach(h.getSurface()); Native.setSurface(null); }
 
     private static boolean gamepad(int source) {
         return (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
