@@ -2969,7 +2969,7 @@ static int twb_tgt_kind(const vka_img *im, int color_level) {
     if (!vka_twb_tgt_shape(&t, twb_tgt_on(), im->w, im->h, (uint32_t)im->d.format, im->d.flags)) return 0;
     unsigned flags = im->d.flags, pf = 0;
     int sparse = 0, live = im->pgen && nvn_pool_live(im->pool, &pf, &sparse) == im->pgen;
-    const vka_twb_tgt_in in = {V.push_desc != 0, color_level, im->par != NULL, im->track != 0, im->mem != NULL, im->samples, im->layers,
+    const vka_twb_tgt_in in = {color_level, im->par != NULL, im->track != 0, im->mem != NULL, im->samples, im->layers,
         im->d.target == NVN_TEXTURE_TARGET_2D, im->w == im->d.width && im->h == im->d.height,
         im->f.kind < 3 && im->f.bw == 1 && im->f.bh == 1 && im->f.bpb && !(im->f.bpb & (im->f.bpb - 1)),
         (flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) != 0, (flags & NVN_TEXTURE_FLAGS_SPARSE) != 0,
@@ -2979,44 +2979,48 @@ static int twb_tgt_kind(const vka_img *im, int color_level) {
 
 static VkPipeline g_tiled_wb_pipe;
 static VkPipelineLayout g_tiled_wb_layout;
+static VkDescriptorSetLayout g_tiled_wb_dsl;
+static int g_tiled_wb_push;
 static int tiled_wb_pipeline(void) {
     static int attempted;
     if (attempted) return g_tiled_wb_pipe != VK_NULL_HANDLE;
     attempted = 1;
+    g_tiled_wb_push = vka_push_draw_for(2);
     VkDescriptorSetLayoutBinding bindings[2] = {
         {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL},
         {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL},
     };
     VkDescriptorSetLayoutCreateInfo di = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+        .flags = g_tiled_wb_push ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0,
         .bindingCount = 2, .pBindings = bindings};
-    VkDescriptorSetLayout set;
-    if (vk.vkCreateDescriptorSetLayout(V.dev, &di, NULL, &set)) return 0;
+    if (vk.vkCreateDescriptorSetLayout(V.dev, &di, NULL, &g_tiled_wb_dsl)) return 0;
     VkPushConstantRange push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 9 * sizeof(uint32_t)};
     VkPipelineLayoutCreateInfo li = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1, .pSetLayouts = &set, .pushConstantRangeCount = 1, .pPushConstantRanges = &push};
+        .setLayoutCount = 1, .pSetLayouts = &g_tiled_wb_dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &push};
     VkResult rc = vk.vkCreatePipelineLayout(V.dev, &li, NULL, &g_tiled_wb_layout);
-    vk.vkDestroyDescriptorSetLayout(V.dev, set, NULL);
-    if (rc) return 0;
+    if (rc) {
+        vk.vkDestroyDescriptorSetLayout(V.dev, g_tiled_wb_dsl, NULL);
+        g_tiled_wb_dsl = VK_NULL_HANDLE;
+        return 0;
+    }
     VkShaderModuleCreateInfo si = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
         .codeSize = sizeof SPV_BLOCK_LINEAR, .pCode = SPV_BLOCK_LINEAR};
     VkShaderModule module;
     rc = vk.vkCreateShaderModule(V.dev, &si, NULL, &module);
-    if (rc) {
-        vk.vkDestroyPipelineLayout(V.dev, g_tiled_wb_layout, NULL);
-        g_tiled_wb_layout = VK_NULL_HANDLE;
-        return 0;
+    if (!rc) {
+        VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                      .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = module, .pName = "main"},
+            .layout = g_tiled_wb_layout};
+        rc = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &g_tiled_wb_pipe);
+        vk.vkDestroyShaderModule(V.dev, module, NULL);
     }
-    VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-        .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                  .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = module, .pName = "main"},
-        .layout = g_tiled_wb_layout};
-    rc = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &g_tiled_wb_pipe);
-    vk.vkDestroyShaderModule(V.dev, module, NULL);
     if (rc) {
         g_tiled_wb_pipe = VK_NULL_HANDLE;
         vk.vkDestroyPipelineLayout(V.dev, g_tiled_wb_layout, NULL);
         g_tiled_wb_layout = VK_NULL_HANDLE;
+        vk.vkDestroyDescriptorSetLayout(V.dev, g_tiled_wb_dsl, NULL);
+        g_tiled_wb_dsl = VK_NULL_HANDLE;
     }
     return rc == VK_SUCCESS;
 }
@@ -3077,7 +3081,7 @@ static int tiled_wb_record(VkCommandBuffer cb, vka_img *im, uint32_t levels) {
         writes[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i,
             .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &buffers[i]};
     vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_tiled_wb_pipe);
-    vk.vkCmdPushDescriptorSetKHR(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_tiled_wb_layout, 0, 2, writes);
+    if (!vka_sub_bind_set0(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_tiled_wb_layout, g_tiled_wb_dsl, g_tiled_wb_push, 2, writes)) return 0;
     for (uint32_t i = 0; i < count; i++) {
         vk.vkCmdPushConstants(cb, g_tiled_wb_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof geometry[i], geometry[i]);
         vk.vkCmdDispatch(cb, (geometry[i][7] + 63) / 64, 1, 1);
@@ -3166,7 +3170,7 @@ void vka_img_written_lv_at(vka_img *im, uint32_t lv, int color_level, const char
         if (!im->wb_pending) { wb_queue_locked(im); if (im->wb_pending) im->wb_gob = wbk == 2; }
         if (wbk == 2) { place = im->mem; place_len = im->L.size > 512 ? im->L.size : 512; }
     }
-    else if (color_level >= 0 && color_level < 32 && V.push_desc
+    else if (color_level >= 0 && color_level < 32
              && ((tiled_wb_mode() == 1 && tiled_wb_kind(im))   // only for a profile with tiled_wb (Tears of the Kingdom's terrain tiles), or with DM_VK_TILED_WB=1
                  || twb_tgt_kind(im, color_level))) {                  // the profile's target (tiled_wb_target, DM_VK_TILED_WB_TARGET), whatever DM_VK_TILED_WB is
         wb_queue_locked(im);
@@ -3817,7 +3821,7 @@ static void release_view_locked(vka_img *im) {
     if (im->refs > 1) im->refs--;
     else unref_locked(im);
 }
-static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial) {   // caller holds g_tmu; it is let go while the image is made. serial: the image's (0: the null view)
+static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, int sampled, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial) {   // caller holds g_tmu; it is let go while the image is made. serial: the image's (0: the null view)
     treg_ent ent = *treg_lookup(id), *e = &ent;
     if (e->img && VKA_ENV("DM_VK_IMG_UPGRADE", 1)) e->t.d.flags |= NVN_TEXTURE_FLAGS_IMAGE;   // an image registration is image intent (nvn_mtl.m image_prepare), with or without the texture's IMAGE flag
     // DM_VK_EAGER_TEX=1: the slot's image is made here (and uploaded) when it is not made yet. A texture a shader reads only through the pool (a bindless handle from a
@@ -3827,7 +3831,7 @@ static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, VkWriteDescrip
     // Ocarina of Time 6,000 images and 3.1-3.6 GiB of them in Link's house instead of 1,400 and 1.6 GiB, up to 4.5 GiB on a roam, and Android's low-memory killer closed it
     // (docs/reference/rendering.md "Textures read only through the pool were never made", issue #97). Open: make such a texture at its first read through the pool
     // A slot the GPU read through the pool while it held the null view (PFB_WANT, "Texture pool reads") is made here as a first use: the image the read asked for
-    int want = g_pfb_st && (g_pfb_st[id] & PFB_WANT), eager = want || VKA_ENV("DM_VK_EAGER_TEX", 0);
+    int want = g_pfb_st && (g_pfb_st[id] & PFB_WANT), eager = sampled || want || VKA_ENV("DM_VK_EAGER_TEX", 0);
     if (want) g_pfb_st[id] &= (uint8_t)~PFB_WANT;
     vka_img *im;
     if (eager) {
@@ -3901,6 +3905,24 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
 VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage, VkImageLayout *layout) {
     if (layout) *layout = VK_IMAGE_LAYOUT_GENERAL;
     return id_view(id, cb, dim, storage, NULL, VK_FORMAT_UNDEFINED, NULL);
+}
+// Resolve only registered sampled slots still holding the null view. Use the same
+// upload, view and lifetime rules as feedback, before recording the first consumer.
+void vka_tex_handle_table(const uint64_t *handles, size_t count, VkCommandBuffer cb) {
+    if (!g_set) return;
+    // A texture handle uses the low 32 bits. Do not treat interleaved data as handles.
+    for (size_t i = 0; i < count; i++) if (handles[i] >> 32) return;
+    pthread_mutex_lock(&g_tmu);
+    for (size_t i = 0; i < count; i++) {
+        int id = (int)(handles[i] & 0xfffff);
+        if (!id || (uint32_t)id >= g_ntex_slots || ((uint32_t)id < g_sv[0].n && g_sv[0].e[id].serial)) continue;
+        const treg_ent *e = treg_lookup(id);
+        if (!e->t.serial || e->img || treg_dead(id, e)) continue;
+        VkWriteDescriptorSet w; VkDescriptorImageInfo ii; uint64_t serial;
+        write_tex(id, cb, g_tex_fence, 1, &w, &ii, &serial);
+        if (serial && slot_put_locked(0, id, ii.imageView, serial, 2)) vk.vkUpdateDescriptorSets(V.dev, 1, &w, 0, NULL);
+    }
+    pthread_mutex_unlock(&g_tmu);
 }
 static int in_fb(const vka_img *im) { for (int i = 0; i < g_nfb; i++) if (g_fb_im[i] == im) return 1; return 0; }   // (a view of a pass's own target is cut to its other levels: view_of)
 // Texture ID id stands for an image the open pass draws into (any level): 1 = colour attachment, 2 = depth / stencil attachment, 0 = neither. A draw sampling it after a
@@ -4556,7 +4578,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {
     for (int k = 0; k < g_ntd; k++) {
         int id = g_tdirty[k]; g_tdflag[id] = 0;
         if (id >= (int)(treg_lookup(id)->img ? g_nimg_slots : g_ntex_slots)) { VRED_ONCE("texture ID %d beyond the table", id); continue; }
-        uint64_t ser = 0; write_tex(id, cb, fence, &w[nw], &ii[nw], &ser);
+        uint64_t ser = 0; write_tex(id, cb, fence, 0, &w[nw], &ii[nw], &ser);
         if (w[nw].pImageInfo->imageView && slot_put_locked((int)w[nw].dstBinding, id, w[nw].pImageInfo->imageView, ser, 2)) nw++;   // (a slot that holds that view already: not written again)
         if (nw == BATCH) { vk.vkUpdateDescriptorSets(V.dev, (uint32_t)nw, w, 0, NULL); nw = 0; }
     }
