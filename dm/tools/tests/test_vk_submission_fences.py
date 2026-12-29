@@ -10,6 +10,61 @@ VK = Path(__file__).resolve().parents[2] / "gfx/vk_android"
 
 class SubmissionFences(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_release_during_synchronous_finalization(self):
+        src = (VK / "vka_mem.c").read_text()
+        release = src.split("int vka_mem_release(", 1)[1].split("\n}", 1)[0]
+        pending = src.split("static struct { uintptr_t lo, hi; } *g_pend;", 1)[1].split("// Caller holds g_pl", 1)[0]
+        wait = src.split("static void pend_wait_range(uintptr_t lo, uintptr_t hi) {", 1)[1].split("\n}", 1)[0]
+        code = r"""
+#include <assert.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdatomic.h>
+static pthread_mutex_t g_pl = PTHREAD_MUTEX_INITIALIZER;
+static pthread_rwlock_t g_rw = PTHREAD_RWLOCK_INITIALIZER;
+static struct { uintptr_t lo, hi; } g_pend[] = {{10,20}};
+""" + pending + r"""
+static int waits;
+static void complete(pthread_cond_t *cv, pthread_mutex_t *mu) {
+    assert(cv == &g_pendcv && mu == &g_pendmu);
+    assert(!pthread_mutex_trylock(&g_pl));
+    assert(!pthread_rwlock_trywrlock(&g_rw));
+    pthread_rwlock_unlock(&g_rw);
+    pthread_mutex_unlock(&g_pl);
+    waits++;
+    g_npend = 0;
+}
+#define pthread_cond_wait complete
+static void pend_wait_range(uintptr_t lo, uintptr_t hi) {
+""" + wait + r"""
+}
+typedef int segvec;
+static int g_nsg;
+static struct { uintptr_t lo, hi; } g_sg[1];
+#define vka_ok() 1
+#define sg_find(lo) (-1)
+#define VRED(...) assert(0)
+#define detach(...) 0
+#define seal_detached(v) ((void)0)
+#define unplace_all(v) ((void)0)
+#define lazy_release_note(lo,hi) assert(!pend_overlaps(lo,hi))
+#define fb_gone(lo,hi,back) assert(!pend_overlaps(lo,hi))
+int vka_mem_release(""" + release + r"""
+}
+int main(void) {
+    // A finalizer has detached its only segment and dropped the table locks.
+    g_npend = 1;
+    assert(!vka_mem_release(0,10) && !vka_mem_release(20,30) && waits == 0);
+    assert(!vka_mem_release(19,30) && waits == 1);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "release"
+            subprocess.run(["cc", "-std=gnu11", "-pthread", "-x", "c", "-", "-o", str(exe)],
+                           input=code, text=True, check=True)
+            subprocess.run([str(exe)], check=True)
+
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
     def test_detached_batch(self):
         src = (VK / "vka_mem.c").read_text()
         batch = src[src.index("static void seal_detached("):src.index("// The segments one pool holds")]

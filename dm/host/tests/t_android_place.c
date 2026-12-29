@@ -77,22 +77,28 @@ static void test_batch(void) {
 
 static void test_restore(void) {
     enum { PAGE = 4096, PAGES = 301, N = PAGE * PAGES };
-    uint8_t *src = calloc(1, N), *dst = calloc(1, N);
+    uint8_t *src = calloc(1, N), *dst = calloc(1, N), *tmp = calloc(1, N);
     for (int step = 0; step <= 16; step++) {
         memset(src, 0, N); memset(dst, 0, N);
         vkp_saved saved = {0};
         if (step) for (int i = 0; i < PAGES; i += step) {
             src[i * PAGE + PAGE - 1] = (uint8_t)(1 + i % 255);
-            vkp_save_run(&saved, i * PAGE, (i + 1) * PAGE);
         }
-        size_t bytes = vkp_restore(&saved, dst, src);
+        memset(tmp, 0, N);
+        vkp_save_pages(&saved, tmp, src, 0, N);
+        size_t bytes = vkp_restore(&saved, dst, tmp);
         CHECK(!memcmp(src, dst, N), "pool return contents, step %d", step);
         if (!step) CHECK(!bytes, "zero pages materialized");
         if (step == 1) CHECK(bytes == N && saved.n == 1, "dense copy split");
         if (step == 2) CHECK(saved.n == VKP_RUNS, "overflow fallback untested");
         if (step == 16) CHECK(bytes == 19 * PAGE, "sparse copy includes gaps");
     }
-    free(src); free(dst);
+    memset(src, 1, N); memset(tmp, 0, N);
+    vkp_saved split = {0};
+    vkp_save_pages(&split, tmp, src, 0, PAGE);
+    vkp_save_pages(&split, tmp, src, 2 * PAGE, N);
+    CHECK(split.n == 2 && tmp[PAGE] == 0 && tmp[2 * PAGE] == 1, "copied through protection gap");
+    free(src); free(dst); free(tmp);
 }
 int main(void) {
     test_restore();

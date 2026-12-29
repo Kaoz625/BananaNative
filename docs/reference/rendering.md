@@ -2746,3 +2746,17 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** The replay always ordered work after texture preparation, even when it only updated host state. The descriptor cache copied a temporary array into a second array after comparing them.
 - **Fix:** Keep the opening barrier. Omit the second only when the encoder recorded nothing between them and barrier timestamps are disabled. Direct replay retains the barrier. Exchange the scratch key with the selected graphics or compute key after a push. An unrepresentable binding or array element invalidates the cache for that bind point.
 - **Found on:** Offline inspection and host tests in `test_vk_buffer_texture.py` and `test_vulkan_cache_keys.py`. The cost of identical descriptor sets can increase. Android performance remains open.
+
+### CPU work in texture preparation and Vulkan command recording
+
+- **Symptom:** A large texture can lengthen the search for unrelated completed GPU writes. Small tiled levels repeat column arithmetic for each 16-byte segment. Vertex bindings reserve ring space for absent arrays.
+- **Cause:** The backward scan used one maximum size for all images and recomputed it at each prepare. The small-level loop indexed all four segments of a GOB row separately. The encoder sized every vertex record for four arrays and used variable-length copies even for single descriptors.
+- **Fix:** Cache the furthest storage end up to each position in address order. Stop when that end is at or below the write start. Check ownership and upload state on use. Copy whole 64-byte row spans with four fixed-size copies, preserving both tile orders and the tail. Reserve only the arrays supplied and specialize single descriptor copies.
+- **Found on:** Offline replay inspection, synthetic overlap and encoder tests in `test_vk_offline_paths.py` and the texture suite. The search still covers the full recorded GPU write.
+
+### Partial CPU uploads can hide a completed GPU write
+
+- **Symptom:** A texture can keep stale bytes if the GPU finishes writing one area while the CPU changes another.
+- **Cause:** The band upload advanced the sequence for the entire image even when it copied only CPU-dirty bands. A fence could complete after the completed-write scan and before that upload. The linear row path also read guest storage directly when pending updates required an overlay.
+- **Fix:** Both paths keep the last full upload's sequence or lower it for pending opaque writes. Use the full upload path for known pending bytes or holes in storage. If the completed-write index cannot grow, scan live images directly and keep the existing allocation for reuse.
+- **Found on:** Offline review. Tests in `test_vk_offline_paths.py` exercise a fence transition and allocation failure before and after the index first grows.

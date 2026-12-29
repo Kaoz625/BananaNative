@@ -35,6 +35,10 @@ int main(void) {
     assert(gw_direct(&ix, log, 5, 8, 12, 4, 5, &seen) && seen == 5);
     assert(!gw_direct(&ix, log, 5, 7, 24, 5, 5, &seen));
     assert(!gw_direct(&ix, log, 5, 8, 25, 5, 5, &seen));
+    // Fence 4 completed after the prepare scan. A partial upload at
+    // sequence 0 must leave the fill eligible on the following scan.
+    assert(gw_direct(&ix, log, 5, 8, 12, 4, 0, &seen) && seen == 0);
+    assert(gw_direct(&ix, log, 5, 8, 24, 5, 1, &seen) && seen == 1);
     gw_index_reset(&ix);
     int count = 0;
     for (int round = 0; round < 32; round++) {
