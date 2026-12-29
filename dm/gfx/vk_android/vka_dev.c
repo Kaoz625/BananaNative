@@ -2,6 +2,7 @@
 // Feature and extension choices follow the probe of android/spike (results/honor-pnm-n49.md): placed memory maps, buffer device addresses, update-after-bind arrays, display timing
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "game_profile.h"
 #include <dlfcn.h>
 #include <sys/mman.h>
 #include <errno.h>
@@ -78,6 +79,11 @@ uint32_t vka_mem_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropert
 
 static int has_ext(const VkExtensionProperties *e, uint32_t n, const char *name) { for (uint32_t i = 0; i < n; i++) if (!strcmp(e[i].extensionName, name)) return 1; return 0; }
 
+uint64_t vka_disk_import_limit(void) {
+    int reserve = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_REPEAT_RESERVE_MB);
+    return vkpg_import_limit(vka_mem_available_mb(), reserve > 0 ? (unsigned)reserve : VKPG_REPEAT_RESERVE_MB);
+}
+
 static void *completion_main(void *arg);
 static void tl_host_init(void);   // "Host-signalled timelines" below
 // ---------- The host's floating-point environment (vka_fpenv.h) ----------
@@ -117,20 +123,27 @@ static void fp_wrap_compiles(void) {
 // application or Mesa settings and guest FPCR take precedence.
 static int offer_disk_cache(void) {
     int mode = VKA_ENV("DM_VK_TURNIP_DISK", -1);
-    if (mode == -1) {
-        // Auto is for a new cache with Strong RAM saver. An existing blob
-        // may be expensive both to import and to rebuild from scratch.
-        const char *temp = getenv("DM_TEMP");
-        if (VKA_ENV("DM_VK_RAM_SAVER", 0) < 2 || !temp || !*temp) return 0;
-        char path[1024];
-        int n = vka_pcache_name(path, sizeof path, temp, vka_driver_tag(), VKA_PCACHE_GEN);
-        if (n < 0 || (size_t)n >= sizeof path || !access(path, F_OK) || errno != ENOENT) return 0;
-        mode = 1;
-    }
-    const char *dir = getenv("TMPDIR");
-    if ((mode != 1 && mode != 2) || !dir || *dir != '/' || vka_fp_guest() ||
+    if (mode == -1) mode = VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
+    const char *dir = getenv("TMPDIR"), *temp = getenv("DM_TEMP");
+    if ((mode != 1 && mode != 2) || !dir || *dir != '/' || !temp || !*temp || vka_fp_guest() ||
         getenv("DM_VK_PCACHE") || getenv("MESA_SHADER_CACHE_DIR") || getenv("MESA_SHADER_CACHE_DISABLE")) return 0;
-    if (setenv("MESA_SHADER_CACHE_DIR", dir, 0)) return 0;
+
+    // Enabling Mesa makes even an ordinary vkCreatePipelineCache import enqueue
+    // disk writes. Decide before driver enumeration, including for manual import.
+    char path[1024];
+    int n = vka_pcache_name(path, sizeof path, temp, vka_driver_tag(), VKA_PCACHE_GEN);
+    if (n < 0 || (size_t)n >= sizeof path) return 0;
+    struct stat st;
+    int exists = !stat(path, &st);
+    if (!exists && errno != ENOENT) return 0;
+    uint64_t limit = vka_disk_import_limit();
+    if (!limit || (exists && (!S_ISREG(st.st_mode) || (uint64_t)st.st_size > limit))) {
+        VLOG("Turnip disk cache: migration deferred for memory headroom");
+        return 0;
+    }
+    n = snprintf(path, sizeof path, "%s/vk-%s", dir, DM_GAME_ID);
+    if (n < 0 || (size_t)n >= sizeof path || (mkdir(path, 0700) && errno != EEXIST) ||
+        lstat(path, &st) || !S_ISDIR(st.st_mode) || setenv("MESA_SHADER_CACHE_DIR", path, 0)) return 0;
     if (setenv("MESA_SHADER_CACHE_DISABLE", "false", 0)) {
         unsetenv("MESA_SHADER_CACHE_DIR");
         return 0;

@@ -355,6 +355,12 @@ static inline int vkpg_write_paced(const char *path, const char *tmp, const void
 // A repeat start can speculate only with room for the first scene as well as
 // the compiler. Unknown headroom, borrowed lists and cold caches stay demand-only.
 enum { VKPG_REPEAT_RESERVE_MB = 4096, VKPG_REPEAT_KEY_MB = 32 };
+// During import the file buffer, driver objects and Mesa write queue coexist.
+// Budget four times the file size (R4 used about 2.5 times after freeing the buffer).
+static inline uint64_t vkpg_import_limit(uint64_t available_mb, unsigned reserve_mb) {
+    if (available_mb <= reserve_mb) return 0;
+    return ((available_mb - reserve_mb) / 4) << 20;
+}
 // During a startup hold the first scene has yet to allocate its textures
 // and buffers. Strong RAM saver preserves the same headroom as repeat starts.
 static inline unsigned vkpg_active_reserve(unsigned boot, int holding, unsigned extra, int extended) {

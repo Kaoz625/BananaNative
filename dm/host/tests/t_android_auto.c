@@ -13,6 +13,8 @@ static const char *val(const vka_auto_rule *r, int n, const char *key) {
 }
 
 int main(void) {
+    CHECK(!vkpg_import_limit(0, 4096) && !vkpg_import_limit(4096, 4096), "unknown or low available memory defers migration");
+    CHECK(vkpg_import_limit(4352, 4096) == (64ull << 20), "budget covers four concurrent copies above reserve");
     vka_auto_rule r[16]; int n;
     const char *v;
 

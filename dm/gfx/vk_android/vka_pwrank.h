@@ -149,6 +149,27 @@ static inline int vkpr_compatible(const pwrec *r, const uint8_t *kb, int vin_sta
     memcpy(&mode, kb + offsetof(vka_gkey, vin_static), sizeof mode);
     return mode == (uint32_t)vin_static;
 }
+// Share one immutable offset list across unordered workers, including queue allocation fallback.
+static inline uint32_t vkpo_unordered(size_t *offs, uint32_t *mesh, const uint8_t *buf, uint32_t n,
+                                      unsigned gfx, unsigned cs, int vin_static, int memu) {
+    const uint8_t rank[] = {VKA_PW_MESH, VKA_PW_CS, VKA_PW_GFX};
+    uint32_t count = 0;
+    for (unsigned k = 0; k < 3; k++) {
+        unsigned *left = k == 1 ? &cs : &gfx;
+        size_t off = 0;
+        for (uint32_t j = 0; j < n && *left; j++) {
+            pwrec r; memcpy(&r, buf + off, sizeof r);
+            if (r.kind == rank[k] && vkpr_compatible(&r, buf + off + sizeof r, vin_static, memu)) {
+                offs[count++] = off;
+                --*left;
+            }
+            off += vka_pw_size(&r);
+        }
+        if (!k) *mesh = count;
+    }
+    return count;
+}
+
 static inline uint32_t vkpr_filter(vkpo_queue *q, const uint8_t *buf, int vin_static, int memu) {
     uint32_t w = 0, mesh = 0;
     for (uint32_t i = 0; i < q->n; i++) {

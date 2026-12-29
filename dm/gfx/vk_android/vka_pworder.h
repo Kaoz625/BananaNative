@@ -100,11 +100,21 @@ static inline uint32_t vkpo_auto_limit(uint32_t n) {
     return n < VKPO_DEFAULT ? VKPO_DEFAULT : n > VKPO_EXACT ? VKPO_EXACT : n;
 }
 
-// Demand mode ranks the full list before selecting a small startup set.
-// Keep room for dispatches even behind thousands of graphics records.
-enum { VKPO_DISK_PER_KIND = 64 };
-static inline int vkpo_disk_target(int live) {
-    return live > 0 && live < VKPO_DISK_PER_KIND ? live : VKPO_DISK_PER_KIND;
+// Cold starts keep the Strong live limits. Only shrink the scheduled share
+// for the class whose exact pipelines the driver could supply without compiling.
+enum { VKPO_DISK_SAMPLE = 8, VKPO_DISK_WARM = 64 };
+typedef struct { unsigned expected, ready; } vkpo_sample;
+static inline int vkpo_probe_index(unsigned count, unsigned index, unsigned picked) {
+    return count <= VKPO_DISK_SAMPLE || index == (uint64_t)picked * (count - 1) / (VKPO_DISK_SAMPLE - 1);
+}
+static inline int vkpo_verified(const vkpo_sample samples[2]) {
+    return (samples[0].expected || samples[1].expected) &&
+           samples[0].expected == samples[0].ready && samples[1].expected == samples[1].ready;
+}
+static inline unsigned vkpo_disk_target(int live, int cs, vkpo_sample sample) {
+    unsigned cold = cs ? 384 : 1536;
+    unsigned target = sample.expected ? cold - (cold - VKPO_DISK_WARM) * sample.ready / sample.expected : cold;
+    return live > 0 && (unsigned)live < target ? (unsigned)live : target;
 }
 
 // A warm driver cache still needs live handles. On repeat, avoid rebuilding

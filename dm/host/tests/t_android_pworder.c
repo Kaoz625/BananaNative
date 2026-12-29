@@ -441,10 +441,23 @@ static void test_large_history(void) {
           repeat.items[1919].cs_key == gfx + 384, "first dispatches survive graphics compaction");
     CHECK(!vkpo_fit_cache(&repeat, 0, 0), "unbounded cache keeps every claim");
     vkpo_free(&repeat);
-    CHECK(vkpo_disk_target(-1) == 64 && vkpo_disk_target(0) == 64 &&
-          vkpo_disk_target(32) == 32 && vkpo_disk_target(4096) == 64, "disk startup respects smaller live targets");
+    vkpo_sample warm = {8, 8}, cold = {0}, partial = {8, 4};
+    CHECK(vkpo_disk_target(-1, 0, cold) == 1536 && vkpo_disk_target(0, 1, cold) == 384, "cold class keeps Strong budgets");
+    CHECK(vkpo_disk_target(-1, 0, partial) == 800 && vkpo_disk_target(-1, 1, partial) == 224, "partial coverage");
+    CHECK(vkpo_disk_target(32, 1, warm) == 32 && vkpo_disk_target(4096, 0, warm) == 64, "smaller live targets");
+    CHECK(!vkpo_verified((vkpo_sample[]){cold, cold}) && !vkpo_verified((vkpo_sample[]){warm, partial}), "unverified keeps blob");
+    CHECK(vkpo_verified((vkpo_sample[]){warm, warm}) && vkpo_verified((vkpo_sample[]){cold, warm}), "all represented classes ready");
+    for (unsigned count = 1; count <= 100; count++) {
+        unsigned picked = 0, last = 0;
+        for (unsigned i = 0; i < count; i++) if (vkpo_probe_index(count, i, picked)) { picked++; last = i; }
+        CHECK(picked == (count > 8 ? 8 : count) && last == count - 1, "sample through end of %u records", count);
+    }
+    size_t offsets[128]; unsigned mesh;
+    CHECK(vkpo_unordered(offsets, &mesh, buf, n, 64, 64, 0, 0) == 128 && !mesh &&
+          offsets[0] == dispatch && offsets[64] == 0, "legacy order cannot spend graphics slots on compute");
+    CHECK(vkpo_unordered(offsets, &mesh, buf, n, 64, 64, 1, 0) == 64, "skip incompatible graphics before budgeting");
     if (!vkpo_init(&repeat, buf, n, n, 1, 1, 0)) { CHECK(0, "disk queue allocation"); return; }
-    CHECK(vkpo_fit_cache(&repeat, vkpo_disk_target(-1), vkpo_disk_target(0)) == n - 128, "disk startup bounds both classes");
+    CHECK(vkpo_fit_cache(&repeat, vkpo_disk_target(-1, 0, warm), vkpo_disk_target(0, 1, warm)) == n - 128, "disk startup bounds both classes");
     CHECK(repeat.n == 128 && repeat.limit == 128 && repeat.items[64].off == dispatch &&
           repeat.items[127].cs_key == gfx + 64, "disk startup reaches dispatches beyond the graphics prefix");
     vkpo_free(&repeat);
