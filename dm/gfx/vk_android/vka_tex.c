@@ -3821,7 +3821,7 @@ static void release_view_locked(vka_img *im) {
     if (im->refs > 1) im->refs--;
     else unref_locked(im);
 }
-static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial) {   // caller holds g_tmu; it is let go while the image is made. serial: the image's (0: the null view)
+static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, int sampled, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial) {   // caller holds g_tmu; it is let go while the image is made. serial: the image's (0: the null view)
     treg_ent ent = *treg_lookup(id), *e = &ent;
     if (e->img && VKA_ENV("DM_VK_IMG_UPGRADE", 1)) e->t.d.flags |= NVN_TEXTURE_FLAGS_IMAGE;   // an image registration is image intent (nvn_mtl.m image_prepare), with or without the texture's IMAGE flag
     // DM_VK_EAGER_TEX=1: the slot's image is made here (and uploaded) when it is not made yet. A texture a shader reads only through the pool (a bindless handle from a
@@ -3831,7 +3831,7 @@ static void write_tex(int id, VkCommandBuffer cb, uint64_t fence, VkWriteDescrip
     // Ocarina of Time 6,000 images and 3.1-3.6 GiB of them in Link's house instead of 1,400 and 1.6 GiB, up to 4.5 GiB on a roam, and Android's low-memory killer closed it
     // (docs/reference/rendering.md "Textures read only through the pool were never made", issue #97). Open: make such a texture at its first read through the pool
     // A slot the GPU read through the pool while it held the null view (PFB_WANT, "Texture pool reads") is made here as a first use: the image the read asked for
-    int want = g_pfb_st && (g_pfb_st[id] & PFB_WANT), eager = want || VKA_ENV("DM_VK_EAGER_TEX", 0);
+    int want = g_pfb_st && (g_pfb_st[id] & PFB_WANT), eager = sampled || want || VKA_ENV("DM_VK_EAGER_TEX", 0);
     if (want) g_pfb_st[id] &= (uint8_t)~PFB_WANT;
     vka_img *im;
     if (eager) {
@@ -3905,6 +3905,24 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
 VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage, VkImageLayout *layout) {
     if (layout) *layout = VK_IMAGE_LAYOUT_GENERAL;
     return id_view(id, cb, dim, storage, NULL, VK_FORMAT_UNDEFINED, NULL);
+}
+// Resolve only registered sampled slots still holding the null view. Use the same
+// upload, view and lifetime rules as feedback, before recording the first consumer.
+void vka_tex_handle_table(const uint64_t *handles, size_t count, VkCommandBuffer cb) {
+    if (!g_set) return;
+    // A texture handle uses the low 32 bits. Do not treat interleaved data as handles.
+    for (size_t i = 0; i < count; i++) if (handles[i] >> 32) return;
+    pthread_mutex_lock(&g_tmu);
+    for (size_t i = 0; i < count; i++) {
+        int id = (int)(handles[i] & 0xfffff);
+        if (!id || (uint32_t)id >= g_ntex_slots || ((uint32_t)id < g_sv[0].n && g_sv[0].e[id].serial)) continue;
+        const treg_ent *e = treg_lookup(id);
+        if (!e->t.serial || e->img || treg_dead(id, e)) continue;
+        VkWriteDescriptorSet w; VkDescriptorImageInfo ii; uint64_t serial;
+        write_tex(id, cb, g_tex_fence, 1, &w, &ii, &serial);
+        if (serial && slot_put_locked(0, id, ii.imageView, serial, 2)) vk.vkUpdateDescriptorSets(V.dev, 1, &w, 0, NULL);
+    }
+    pthread_mutex_unlock(&g_tmu);
 }
 static int in_fb(const vka_img *im) { for (int i = 0; i < g_nfb; i++) if (g_fb_im[i] == im) return 1; return 0; }   // (a view of a pass's own target is cut to its other levels: view_of)
 // Texture ID id stands for an image the open pass draws into (any level): 1 = colour attachment, 2 = depth / stencil attachment, 0 = neither. A draw sampling it after a
@@ -4560,7 +4578,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {
     for (int k = 0; k < g_ntd; k++) {
         int id = g_tdirty[k]; g_tdflag[id] = 0;
         if (id >= (int)(treg_lookup(id)->img ? g_nimg_slots : g_ntex_slots)) { VRED_ONCE("texture ID %d beyond the table", id); continue; }
-        uint64_t ser = 0; write_tex(id, cb, fence, &w[nw], &ii[nw], &ser);
+        uint64_t ser = 0; write_tex(id, cb, fence, 0, &w[nw], &ii[nw], &ser);
         if (w[nw].pImageInfo->imageView && slot_put_locked((int)w[nw].dstBinding, id, w[nw].pImageInfo->imageView, ser, 2)) nw++;   // (a slot that holds that view already: not written again)
         if (nw == BATCH) { vk.vkUpdateDescriptorSets(V.dev, (uint32_t)nw, w, 0, NULL); nw = 0; }
     }

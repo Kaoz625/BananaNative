@@ -334,6 +334,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
   - **Expected:** images close to the counts without eager slots (about 1,400 and 1.6 GiB in the house, about 2,000 and 2.2 GiB in the forest, flat) plus the lightmaps and other pool-only textures actually read. Turnip V39 (2026-11-10): 39,721 IDs in 3,601 readbacks. Qualcomm's driver read none while the bitmap was set 1 binding 3 ([Texture pool reads report nothing on Qualcomm's driver](#texture-pool-reads-report-nothing-on-qualcomms-driver-android)); pending the phone check with the bitmap in set 2 (open).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) (Forgejo issue #97 for the memory). Donkey Kong Bananza is unchanged by the first fix (about 100 evictions a run, as before).
 
+### Compute lighting maps were black on first use (Android)
+
+- **Symptom:** A scene loads with dark surfaces. Replaying the same submission a second time produces valid lighting maps.
+- **Cause:** A compute kernel selects sampled textures through a uniform array of handles. Their pool descriptors can still point at the null view. GPU feedback makes the images available only after the submission completes. A kernel that runs once per scene has already stored black in its outputs.
+- **Fix:** On compute module creation, follow the translated handle lookup from a dynamic uniform array through the texture ID mask to the sampled pool. Before dispatch, read those bound arrays with pending updates applied and populate missing registered sampled slots through the normal upload path. Skip fixed-field blocks and arrays with nonzero upper words. Other pool reads still use [GPU feedback](#textures-read-only-through-the-pool-were-never-made-android).
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md#found-on-this-game).
+
 ### Texture pool reads report nothing on Qualcomm's driver (Android)
 
 - **Symptom:** on Qualcomm's driver every "texture pool reads:" line says `N readbacks (0 put off, ...), 0 IDs read in them, 0 slots made for a read`, and the modules line says they report (`... modules report the pool IDs they read ..., 0 refused`); image counts are the same with `DM_VK_POOL_FB=0`, and textures read only through the pool stay unmade (Ocarina of Time's black walls in Link's house). On Turnip the same build reads tens of thousands of IDs.

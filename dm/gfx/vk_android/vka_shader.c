@@ -640,7 +640,13 @@ static void resolve_uniform_images(vka_shader *s, uint32_t *w, size_t nw, int on
 static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, vka_shader *compute, VkShaderModule *depth_color, uint8_t *discards) {
     size_t nb = 0; uint32_t *w = lib_words(L, e, m, &nb, err, errn);
     if (!w) { *why = err; return VK_NULL_HANDLE; }
-    if (compute) resolve_uniform_images(compute, w, nb / 4, 0);
+    if (compute) {
+        for (unsigned i = 0; i < e->bind_count; i++) if (compute->b[i].set == DMSH_VK_SET_POOL && compute->b[i].binding == DMSH_VK_POOL_TEX_BINDING) {
+            compute->handle_tables = vka_spv_handle_tables(w, nb / 4, DMSH_VK_SET_POOL, DMSH_VK_POOL_TEX_BINDING);
+            break;
+        }
+        resolve_uniform_images(compute, w, nb / 4, 0);
+    }
     if (fcomp && vka_spv_fout_comps(w, nb / 4, fcomp)) memset(fcomp, 0xf, 8);   // a pixel shader's output components (the colour write mask: vka_draw.c)
     if (discards) *discards = (uint8_t)vka_spv_discards(w, nb / 4);
     prep_words(e, key, &w, &nb);
