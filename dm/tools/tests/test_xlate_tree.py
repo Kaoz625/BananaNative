@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 REPO = Path(__file__).resolve().parents[3]
@@ -112,6 +113,8 @@ class CheckArchive(unittest.TestCase):
         tools = 'dm/gfx/tools/'
         lock = tools + 'dmsh_chain.lock'
         names.update(tools + f for f in ('dmsh_chain.py', 'xlate_tree.py', 'vk_android_build.py', 'dmsh_chain.lock'))
+        names.add('dm/gfx/nvn/dmsh_chain.h')
+        names.update(Path(os.path.normpath('dm/gfx/' + f)).as_posix() for f in dmsh_chain.FILES)
         missing = {name for name in names if name.endswith(('.glsl', '.props'))}
         self.assertTrue(missing)
         with tempfile.TemporaryDirectory() as d:
@@ -119,7 +122,12 @@ class CheckArchive(unittest.TestCase):
             with ZipFile(path, 'w') as archive:
                 for name in names:
                     archive.write(REPO / name, name)
-            self.assertEqual(xlate_tree.check_archive(path), [])
+            # Even identical files in the tree and archive can carry a stale header.
+            header_version = Path(dmsh_chain.HEADER).read_text().split('#define DMSH_CHAIN "')[1].split('"')[0]
+            with patch.object(dmsh_chain, 'version', return_value=header_version):
+                self.assertEqual(xlate_tree.check_archive(path), [])
+            with patch.object(dmsh_chain, 'version', return_value='000000000000'):
+                self.assertIn('dmsh_chain.h is stale', xlate_tree.check_archive(path)[0])
             with ZipFile(path, 'w') as archive:
                 for name in names - missing - {lock}:
                     archive.write(REPO / name, name)

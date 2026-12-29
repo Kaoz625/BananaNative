@@ -76,10 +76,11 @@ def check_archive(path):
     import dmsh_chain
 
     repo = Path(REPO)
-    lock = 'dm/gfx/tools/dmsh_chain.lock'
-    tools = {'dm/gfx/tools/' + name for name in ('dmsh_chain.py', 'xlate_tree.py', 'vk_android_build.py')}
+    header = 'dm/gfx/nvn/dmsh_chain.h'
+    tools = {'dm/gfx/tools/xlate_tree.py', 'dm/gfx/tools/vk_android_build.py', header}
+    tools.update(Path(os.path.normpath('dm/gfx/' + f)).as_posix() for f in dmsh_chain.FILES)
     source = lambda root: {p.relative_to(root).as_posix() for p in dmsh_chain.xlate_source_files(root / 'dm/gfx')}
-    expected = set(files()) | source(repo) | tools | {lock}
+    expected = set(files()) | source(repo) | tools
     prefixes = ('dm/third_party/ryujinx/', 'dm/gfx/tools/dmsh_xlate_android/')
     with ZipFile(path) as archive, TemporaryDirectory(prefix='nxpack-tools-') as tmp:
         root = Path(tmp)
@@ -92,11 +93,17 @@ def check_archive(path):
                 return [f'invalid or duplicate entry: {name}']
             seen.add(name)
             archive.extract(member, root)
-        packaged = set(files(str(root))) | source(root) | (seen & (tools | {lock}))
+        packaged = set(files(str(root))) | source(root) | (seen & tools)
         bad = [f'missing translator input: {name}' for name in sorted(expected - seen)]
         bad += [f'unexpected translator input: {name}' for name in sorted(packaged - expected)]
         bad += [f'translator input differs from checkout: {name}' for name in sorted(expected & seen)
                 if open_bytes(root / name) != open_bytes(repo / name)]
+        # The Vulkan digest uses the computed base version. It can match even
+        # when the base header is stale and every on-device layer build fails.
+        if not bad:
+            version = dmsh_chain.version()
+            if f'#define DMSH_CHAIN "{version}"' not in (root / header).read_text().splitlines():
+                bad.append(f'{header} is stale (expected {version}). Run dmsh_chain.py --header then vk_android_build.py --header.')
         return bad
 
 
