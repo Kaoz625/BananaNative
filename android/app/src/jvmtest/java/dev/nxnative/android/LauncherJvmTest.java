@@ -884,6 +884,27 @@ public final class LauncherJvmTest {
         check(snapshot(oldRoot).equals(before), "the old folder is untouched (files, sizes, hashes, times)");
         check(!SaveMigrate.staging(app).exists(), "no staging folder left");
         check(!SaveMigrate.needed(old, app), "not needed again");
+        // Interrupted after the final rename. Incomplete data must never
+        // count as an unrelated existing app save, or be deleted in place.
+        check(SaveMigrate.staging(app).mkdirs(), "recreate migration workspace");
+        SaveStore.writeManifest(r.copied, SaveMigrate.receipt(app));
+        try (SaveStore.Lock busy = SaveStore.lock(app)) {
+            check(SaveMigrate.migrate(old, app).state == SaveMigrate.State.FAILED && SaveMigrate.receipt(app).exists(),
+                  "a competing migration leaves the owner's receipt intact");
+        }
+        check(SaveMigrate.migrate(old, app).state == SaveMigrate.State.COPIED && !SaveMigrate.receipt(app).exists(),
+              "verify both published trees after a restart");
+        check(SaveMigrate.staging(app).mkdirs(), "stage a failed verification");
+        SaveStore.writeManifest(r.copied, SaveMigrate.receipt(app));
+        write(new File(app, "slot0.bin"), "unexpected content");
+        check(SaveMigrate.migrate(old, app).state == SaveMigrate.State.FAILED && SaveMigrate.needed(old, app),
+              "a failed verification remains pending");
+        check(text(new File(app, "slot0.bin")).equals("unexpected content") && snapshot(oldRoot).equals(before),
+              "neither save is destroyed");
+        File missing = new File(oldRoot, "unavailable");
+        check(SaveMigrate.migrate(missing, app).state == SaveMigrate.State.FAILED && SaveMigrate.receipt(app).exists(),
+              "a missing source cannot certify an interrupted publication");
+        check(SaveMigrate.receipt(app).delete(), "clear synthetic receipt");
         // never over a save: the app's own save stays as it is, however the old one changes
         write(new File(app, "slot0.bin"), "slot0 played in the app");
         write(new File(old, "slot0.bin"), "slot0 played by an older version");
@@ -914,6 +935,16 @@ public final class LauncherJvmTest {
         check(r.state == SaveMigrate.State.FAILED && r.message.contains("unfinished"), "an old save with a journal is not copied: " + r);
         check(!SaveMigrate.hasSave(app4) && snapshot(old4.getParentFile()).equals(before), "nothing in the app, the old folder untouched");
 
+        // A swap can leave the live path absent between the two renames.
+        File swapRoot = new File(t, "between-renames");
+        File src = new File(swapRoot, "source"), dst = new File(swapRoot, "destination");
+        write(new File(src.getPath() + ".old/slot"), "recover me");
+        check(SaveMigrate.needed(src, dst) && SaveMigrate.migrate(src, dst).state == SaveMigrate.State.FAILED,
+              "an interrupted source swap must recover before starting an empty app save");
+        write(new File(dst.getPath() + ".old/slot"), "newer app save");
+        check(!SaveMigrate.needed(old2, dst) && SaveMigrate.migrate(old2, dst).state == SaveMigrate.State.APP_HAS_SAVE
+              && !dst.exists(), "an interrupted app swap takes precedence over migration");
+
         // a copy that fails part way leaves no save to play from, and the next start copies it whole
         File t5 = new File(t, "fail"), old5 = save(new File(t5, "Switch2"), "five"), app5 = new File(t5, "appdata/saves/040074A01BF12000");
         write(new File(SaveStore.device(old5), "dev.bin"), "device five");
@@ -932,6 +963,10 @@ public final class LauncherJvmTest {
             check(r.state == SaveMigrate.State.COPIED && SaveStore.scanParts(SaveStore.parts(app5)).diff(SaveStore.scanParts(SaveStore.parts(old5))) == null,
                     "the next start copies it whole (the device save left in the app was the old one's copy): " + r);
         } else System.err.println("a failed move: not checked, this host cannot make a folder unwritable");
+        File conflict = new File(t, "save-path-is-a-file");
+        write(conflict, "preserve");
+        check(SaveMigrate.migrate(old2, conflict).state == SaveMigrate.State.FAILED && text(conflict).equals("preserve"),
+              "never remove a file at a supposed empty directory");
         // a device save in the app that is not the old one's copy: not played as half a save
         File t6 = new File(t, "foreigndevice"), old6 = save(new File(t6, "Switch2"), "six"), app6 = new File(t6, "appdata/saves/040074A01BF12000");
         write(new File(SaveStore.device(old6), "dev.bin"), "device six");

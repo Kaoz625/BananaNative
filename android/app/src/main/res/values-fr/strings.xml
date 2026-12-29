@@ -923,6 +923,7 @@
     <string name="err_the_game_reached_something_the">Le jeu a atteint quelque chose que l\'app ne sait pas encore gérer, il a donc été arrêté.</string>
     <string name="err_the_game_ran_into_an">Le jeu a rencontré une erreur et a planté.</string>
     <string name="err_the_app_ran_into_an">L\'app a rencontré une erreur et a dû fermer le jeu.</string>
+    <string name="err_pool_storage_full">Le stockage interne est plein. Libérez de la place pour économiser la RAM.</string>
     <string name="err_the_game_stopped_unexpectedly">Le jeu s\'est arrêté de manière inattendue</string>
     <string name="ready_missing_degraded">"manquant (dégradé) : "</string>
     <string name="ready_status_on_android">État sur Android</string>
