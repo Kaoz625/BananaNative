@@ -582,6 +582,7 @@ VkSampler vka_samp_pool_zero(void);                 // a sampler pool's slot 0, 
 #include "vka_memu.h"
 uint64_t vka_tbuf_mask(const dmsh_vk_entry *e, const dmsh_vk_bind *b);   // vka_shader.tb_mask of a library entry with bindings b (0 where the device needs none)
 typedef struct vka_shader {
+    uint32_t vin_bank, vout;  // indexed input locations (VS or FS), matching vec4 vertex outputs
     uint64_t key; const dmsh_vk_entry *e; const dmsh_vk_bind *b;
     uint64_t handle_tables;             // dedicated uniform texture tables read by compute, by draw-set binding
     dmsh_vk_bind *resolved_binds;       // replay-derived bindings when the library holds an unresolved image array
@@ -608,6 +609,9 @@ typedef struct vka_shader {
     uint8_t memu;                       // such a form itself: 1 a task / mesh shader as compute (the arena, records and push constant in its layout), 2 a generated vertex shader (the arena)
     uint64_t chash;                     // its library entry's hash (vka_shlib_entry_hash), for the pipeline cache's stamp (vka_pso.c); 0 = not in the library
 } vka_shader;
+static inline uint32_t vka_vertex_inputs(const vka_shader *s) {
+    return s->e->vin_mask | (s->e->stage == DMSH_VK_STAGE_VS ? s->vin_bank : 0);
+}
 // An instanced variant's key (vka_draw.c's instanced runs): its base shader's key XOR this. It is no key of the shader library, and the variant depends on the uniform
 // binding it was made for, which a pipeline key does not record: the prewarm list records the base key and the binding instead (pwrec.inst)
 #define VKA_INST_KEY_XOR 0x494e5354494e5354ull
@@ -659,7 +663,7 @@ VkShaderModule vka_shader_gs_link_module(vka_shader *gs, vka_shader *vs, vka_sha
 #define VKA_TB_SKIP_BYTES 256   // (its block: uvec4 skip[16])
 #define VKA_GS_CLAIM_BINDING (DMSH_VK_STAGE_GS * DMSH_VK_STAGE_BINDINGS + DMSH_VK_STAGE_BINDINGS - 1)   // set 0: the claim words of such a shader (the stage's last binding)
 VkShaderModule vka_shader_fout_module(vka_shader *s, uint32_t umask, uint32_t smask);
-typedef struct { int variant; uint32_t vin_u, vin_s, fout_u, fout_s; int frz; uint64_t tex_u, tex_s; unsigned tess_mode, early_bounds; } vka_texmod_key;   // variant: DMSH_VK_MOD_*; frz: -1 or the folded GL depth
+typedef struct { int variant; uint32_t vin_u, vin_s, fout_u, fout_s; int frz; uint64_t tex_u, tex_s; unsigned tess_mode, early_bounds, varyings; } vka_texmod_key;   // variant: DMSH_VK_MOD_*; frz: -1 or the folded GL depth
 uint16_t vka_program_tess_decl(const prog_t *p, unsigned stage);
 VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *k);   // that stage module (vin / fout retypes, the fold) with its textures at tex_u / tex_s retyped; VK_NULL_HANDLE = refused (logged)
 int vka_shader_tex_range(const vka_shader *s);   // the stage's binding range (set 0 bindings range * DMSH_VK_STAGE_BINDINGS + n)
