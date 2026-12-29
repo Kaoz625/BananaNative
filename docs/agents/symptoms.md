@@ -327,6 +327,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A memory allocation failure can replace a live tracking array with a null pointer or leave a segment reference without an owner. → [A failed placement table allocation loses live entries](../reference/memory.md#a-failed-placement-table-allocation-loses-live-entries)
 - A frame stalls while placing a pool even when the copy time is short. → [Repeated placements and give-back waits](../reference/memory.md#repeated-placements-and-give-back-waits)
 - Repeated lookups outside placed segments take the segment lock and aligned pool requests repeatedly scan every pool. → [Repeated misses on unmapped Vulkan addresses](../reference/memory.md#repeated-misses-on-unmapped-vulkan-addresses)
+- A single CPU write can make texture preparation inspect thousands of clean page generations. → [Checking clean textures after a distant write](../reference/memory.md#checking-clean-textures-after-a-distant-write)
 
 ## Threads
 
