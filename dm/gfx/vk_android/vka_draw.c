@@ -797,8 +797,7 @@ static uint8_t draw_rast_colors(const vka_shader *fs, const vka_dstate *d) {
     return writes;
 }
 
-static int depth_color_format(VkFormat f) { return f == VK_FORMAT_D16_UNORM || f == VK_FORMAT_D32_SFLOAT; }
-// On Qualcomm 512.676 a D16 or D32F pass writing only FragDepth can lose its interpolants.
+// On Qualcomm 512.676 a depth pass writing only FragDepth can lose its interpolants.
 // Both a live colour output and a writable attachment are needed. Reuse an R8 image
 // by size class so changing dynamic resolution does not allocate a new image each frame.
 // The replay thread records these passes in order. The image is never sampled.
@@ -841,7 +840,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     int depth_color = has_rt && rt->depth && fs && fs->depth_color && d->ds.dt && d->ds.dw && !d->rast_discard;
     if (depth_color && n) {
         vka_img *z = vka_tex_get(rt->depth, g_cb);
-        if (z && depth_color_format(z->f.vk) && z->samples == 1) {
+        if (z && (z->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && z->samples == 1) {
             uint32_t lv, l0, nl;
             rt_range(z, &rt->dview, rt->has_dview, &lv, &l0, &nl);
             if (nl == 1) {
@@ -991,7 +990,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     #undef INAREA
     #undef WHOLE
     int mask_color = V.qcom_old && has_rt && !rt->n && mask_color_draw(fs, d);
-    if ((depth_color || mask_color) && !n && depth_color_format(R.df) && layers == 1 && samples == 1) {
+    if ((depth_color || mask_color) && !n && R.df != VK_FORMAT_UNDEFINED && layers == 1 && samples == 1) {
         if (depth_color) R.depth_color = s_im[8]->fragdepth = 1;   // restore guest targets on the next colour draw even if allocation fails
         else R.mask_color = 1;
         vka_img *im = depth_color_image(w, h);
@@ -3314,7 +3313,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     }
     int vp_unbound = mesh || sh[2] || sh[4] || d->poly.mode != NVN_POLYGON_MODE_FILL || topo_class(topo) != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST || vka_vertex_hook != NULL;   // (the scissor still bounds it)
     // Switch back to the guest attachments before any later colour draw.
-    if (R.on && depth_color_format(R.df) && R.layers == 1 && R.samples == 1) {
+    if (R.on && R.df != VK_FORMAT_UNDEFINED && R.layers == 1 && R.samples == 1) {
         int need = sh[1] && sh[1]->depth_color && d->ds.dt && d->ds.dw && !d->rast_discard;
         if (need != R.depth_color) vka_rp_end();
         else if (V.qcom_old && !R.ncolor && !R.mask_color && has_rt && !rt->n && mask_color_draw(sh[1], d)) vka_rp_end();   // the rest of the pass with the target

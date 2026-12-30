@@ -1018,6 +1018,7 @@ DM_VK_VRS	developer	Graphics			text			both
 DM_VK_VRS_COARSE	developer	Graphics			text			both							
 DM_VK_VRS_PASSES	developer	Graphics			text			both							
 DM_VK_VRS_RATE	developer	Graphics			text			both							
+DM_VK_VS_CBUF_LOAD	developer	Graphics			text		1 with Qualcomm drivers before 512.800, 0 with others	both							
 DM_VK_WB_FOLLOW	developer	Graphics			text			both							
 DM_VK_WORKER	developer	Graphics			text			both							
 DM_VK_WORKER_FRAMES	developer	Memory			text			both							
