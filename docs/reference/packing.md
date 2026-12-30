@@ -578,6 +578,13 @@ The rewriter is unchanged: 48 s of rewriting in both runs of Mario Kart 8 Deluxe
 - **Fix:** Resolve a unique main build, remove its version prefix and compare map records by package, stage and key. Require all facts and pairs. Only explicit optional rows for other versions excuse missing keys. Ambiguous builds retain the original comparison.
 - **Found on:** [Peanuts Native targeted scans](https://github.com/igawa6/peanuts-native/commit/6048f949), reproduced with a synthetic two-build profile.
 
+### Targeted split repeats the scan after a single-stage input cover changes
+
+- **Symptom:** The targeted split reports a different `shader_pairs.tsv` and scans the full archive. Both scans select the same pixel shaders for vertex padding.
+- **Cause:** Older splits read the pixel input mask at offset `0x48` for every shader. NVN2 omits the 48-byte NVN header, so its mask starts at `0x18`. The corrected splitter can select a different set of pixel shaders to cover all inputs.
+- **Fix:** On a pair mismatch, `shader_split.py` reconstructs the older cover from the scanned pixel code for comparison only. The entire historical pair table must match, including explicit variations. The output keeps the corrected cover. The map, facts and supplemental pairs still have to pass their usual checks.
+- **Found on:** [Star Fox](../../dm/games/0400E88025B1A000/README.md#found-on-this-game).
+
 ### Prepare reads every RomFS file to find the shaders
 
 - **Symptom:** Prepare's "Finding the shaders" step takes long on the phone, and its count reads like shaders but is files: The Legend of Zelda: Ocarina of Time showed "Finding the shaders 186,583" for a game with 42,898 shaders.
