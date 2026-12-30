@@ -173,25 +173,23 @@ final class DumpLayout {
     /**
      * Program n &gt; 0 of an .nx (NX.md "Programs"), as programDir finds it in a folder: the package root of the newest version of program n that has its
      * exefs/main.npdm (&lt;file&gt;.nx:program&lt;n&gt;/update/&lt;v&gt;, …/base), else, in program 0's newest version that has it, its program&lt;n&gt;/ folder
-     * (&lt;file&gt;.nx:update/&lt;v&gt;/program&lt;n&gt;). In the .nx or the files beside it (Nup.companions). A .nup with several base packages (NUP.md
-     * "Programs") has the first form: &lt;file&gt;.nup:program&lt;n&gt;/base. null when none has it, and for any other dump
+     * (&lt;file&gt;.nx:update/&lt;v&gt;/program&lt;n&gt;). A .nup with several base packages (NUP.md "Programs") has the first form:
+     * &lt;file&gt;.nup:program&lt;n&gt;/base. null when none has it, and for any other dump. Reads this file only, never the files beside it: an .nx has no
+     * companions, and a .nup beside this one holds no program n of it (Nup.programs). MainActivity.launch asks on the UI thread (Edition.offered)
      */
     static String programSpec(File dump, int n) {
         if (n <= 0 || !Nup.hasPrograms(dump)) return null;
         try {
-            List<Nup> all = new ArrayList<>();
-            all.add(Nup.open(dump));
-            all.addAll(Nup.companions(dump));
+            Nup x = Nup.open(dump);
             for (int pass = 0; pass < (Nx.isNx(dump.getName()) ? 2 : 1); pass++) {   // program n's own packages first, else (an .nx) the program<n>/ folder in program 0's
                 long best = -1;
                 String found = null;
                 String sub = pass == 0 ? "" : "program" + n;
-                for (Nup x : all)
-                    for (Nup.Pkg p : x.packages) {
-                        if (p.kind != Nup.BASE && p.kind != Nup.UPDATE || p.program != (pass == 0 ? n : 0)) continue;
-                        long v = p.kind == Nup.BASE ? 0 : p.version;
-                        if (v > best && isFile(x, p, (sub.isEmpty() ? "" : sub + "/") + "exefs/main.npdm")) { best = v; found = Nup.spec(x.file, p.selector(), sub); }
-                    }
+                for (Nup.Pkg p : x.packages) {
+                    if (p.kind != Nup.BASE && p.kind != Nup.UPDATE || p.program != (pass == 0 ? n : 0)) continue;
+                    long v = p.kind == Nup.BASE ? 0 : p.version;
+                    if (v > best && isFile(x, p, (sub.isEmpty() ? "" : sub + "/") + "exefs/main.npdm")) { best = v; found = Nup.spec(x.file, p.selector(), sub); }
+                }
                 if (found != null) return found;
             }
         } catch (IOException | RuntimeException e) {

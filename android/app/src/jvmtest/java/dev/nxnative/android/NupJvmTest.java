@@ -161,6 +161,30 @@ public final class NupJvmTest {
         File one = new File(file.getParentFile(), "original.nup");
         check(!Nup.hasPrograms(one) && DumpLayout.programSpec(one, 1) == null, "a .nup of one base has no other program");
         programMeta(file, nup);
+        programAlone(file);
+    }
+
+    /** Program 1 is looked up in its own .nup: the files beside it are not listed (the launcher asks on the UI thread, Edition.offered) */
+    static void programAlone(File file) throws IOException {
+        File f = file.getAbsoluteFile();
+        int[] listed = {0};
+        Nup.Opener was = Nup.opener;
+        Nup.opener = new Nup.Opener() {
+            public boolean owns(File x) { return f.equals(x.getAbsoluteFile()); }
+            public Nup.Source open(File x) throws IOException {
+                java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r");
+                return new Nup.Source(r.getChannel(), r.length(), "content://alone|" + r.length(), r);
+            }
+            public List<File> siblings(File x) { listed[0]++; return List.of(f); }
+        };
+        try {
+            Nup.companions(f);
+            check(listed[0] == 1, "the test sees a listing of the folder: " + listed[0]);
+            check((f + ":program1/base").equals(DumpLayout.programSpec(f, 1)), "program 1 of the file alone");
+            check(listed[0] == 1, "the files beside it are not listed: " + (listed[0] - 1));
+        } finally {
+            Nup.opener = was;
+        }
     }
 
     /** The card's details of a .nup with two base packages: each program's own packages give them, whichever comes first in the file or has the highest version */

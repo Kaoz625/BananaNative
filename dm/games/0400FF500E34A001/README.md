@@ -22,7 +22,7 @@ No `languages` key: the program's control data has an American English icon, so 
 
 - Program 1's own RomFS holds only `dummy.bin`. `main` mounts its own RomFS (`rom:`) and each add-on (`aoc%d:`); it imports no program-indexed `MountRom`, so it never reads program 0's RomFS. All its data is in the add-on `0100FF500E34B001` (21.4 GB). Without the add-on the game has no data.
 - One `.nup` can hold both programs, each as a base package, and the add-on: [NUP.md, Programs](../../../android/NUP.md#programs).
-- The pack is made on a computer: `scripts/pack_android.py <file>.nup --program 1 --out <folder>`. The phone's Prepare makes it too in an APK that has this profile and not the original game's; the whole Prepare finished on an Android 15 emulator (x86_64 with ARM translation): all 16,990 shaders, and the same four modules as a computer's pack.
+- The pack is made by the phone's Prepare (in an APK that also has the original game's profile, with the card's edition switch on), or on a computer: `scripts/pack_android.py <file>.nup --program 1 --out <folder>`. In an APK with this profile alone, the whole Prepare finished on an Android 15 emulator (x86_64 with ARM translation): all 16,990 shaders, and the same four modules as a computer's pack.
 - Shaders (`shader_map.tsv` and the tables beside it): 16,990 (compute 33, geometry 3, pixel 11,428, vertex 5,526), 6 of them in `main`, the others in the add-on. All of them translate (Vulkan library `20511c5d0b50`, 17,015 modules, every one valid for spirv-val). The tables leave out program 0's shaders, which this program never loads. The split leaves out six control sections of `main` that have no code area (`main+0xa0e928` and on), as in Xenoblade Chronicles 3's edition.
 
 ## First run on a phone

@@ -47,9 +47,10 @@ packages holds several programs of one game: a Switch 2 Edition whose package is
 - **Refused** when the file is opened, by every reader: bases of more than one game (the title IDs may differ only in the platform
   byte and the index), two bases of one index, no base of index 0, an update of a program that has no base.
 - **Use.** The card is program 0's, with the edition switch when this APK has program 1's profile (`Edition.java`). Program 1
-  has its own pack, made on a computer: `scripts/pack_android.py <file>.nup --program 1 --out <folder>`. Its `DM_ROMFS` is program
-  1's RomFS and `DM_ROMFS_PROGRAM_0` is program 0's. The phone's Prepare packs the card's program: program 0, or program 1 in an APK
-  that has only the edition's profile. With both profiles in the APK, program 1's pack is still made on a computer.
+  has its own pack: its `DM_ROMFS` is program 1's RomFS and `DM_ROMFS_PROGRAM_0` is program 0's. The phone's Prepare makes it: with
+  both profiles in the APK, for the program the edition switch selects (Play offers Prepare when that program has no pack yet); in an
+  APK that has only the edition's profile, for the card itself, which is then program 1's. On a computer:
+  `scripts/pack_android.py <file>.nup --program 1 --out <folder>`.
 - **Readers.** `Nup._programs` (`dm/tools/nup.py`), `Nup.programs` (`Nup.java`), `nup_image_open` (`dm/host/nup_image.h`). Tests: `test_nup.py`
   `Programs`, `NupJvmTest` `programs`, `t_fs.c`.
 
