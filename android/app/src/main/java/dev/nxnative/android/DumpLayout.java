@@ -540,6 +540,16 @@ final class DumpLayout {
         return s == null ? null : s + "/" + sub;
     }
 
+    /**
+     * The RomFS the shaders of program n are read from, as shader_split.py, shader_seed.py and shader_sample.py take it: the version's own; for n &gt; 0 a list (parted by
+     * shader_split.py's LIST_SEP) of program 0's newest, which program n mounts too, then its own, as pack_android.py --program splits. null when the dump has no program n
+     */
+    static String shaderRomfs(File dump, int program, long version) {
+        if (program <= 0) return path(dump, version, "romfs");
+        String own = programPath(dump, program, "romfs");
+        return own == null ? null : path(dump, newest(dump), "romfs") + "\u001f" + own;
+    }
+
     /** The version of program n's package: its updates/&lt;version&gt;/ folder's or its update package's number, 0 for the base's (pack_android.py --program writes the same into pack.tsv) */
     static long programVersion(File dump, int n) {
         File d = programDir(dump, n);

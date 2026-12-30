@@ -36,6 +36,7 @@ final class DuoUi {
             DumpLayout.Found f = DumpLayout.find(new File(g.gameDir), true, g.titleId);
             main = f.buildIds.get("main");
             if (main == null && f.error != null) throw new NoBuild(f.error);
+            main = DuoPackage.hostBuild(main);
         }
         return p.data(main) != null;
     }

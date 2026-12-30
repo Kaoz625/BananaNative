@@ -569,6 +569,15 @@ final class Ondevice {
                 || Edition.cardOf(g, j.dump().getPath(), j.titleId()) && Edition.on(panel.a, g.titleId);
     }
 
+    /**
+     * Whether the progress card's job reads this game's files, whichever of the dump's programs it prepares and whatever the card's edition switch says: the game must
+     * not be removed under it (GameDelete)
+     */
+    static boolean holds(Game g) {
+        Job j = panel != null && panel.view.getVisibility() == View.VISIBLE ? panel.job : null;
+        return j != null && GameList.samePath(g.gameDir, j.dump().getPath());
+    }
+
     /** Android's answer to the notification question (MainActivity.onRequestPermissionsResult), yes or no: a Prepare whose start was lost as the question came up starts now */
     static void permissionResult(MainActivity a, int request) { if (request == ASK_NOTIFY && panel != null && panel.a == a) panel.startAgain("the notification question answered"); }
 

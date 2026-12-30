@@ -419,6 +419,9 @@ public final class NxJvmTest {
         check(new File(con, "updates/327680/program/1/romfs").getPath().equals(DumpLayout.programPath(con, 1, "romfs")), "programPath in a folder: " + DumpLayout.programPath(con, 1, "romfs"));
         check((abs + ":program1/update/327680/exefs/main").equals(DumpLayout.programPath(ed, 1, "exefs/main")), "programPath in an .nx: " + DumpLayout.programPath(ed, 1, "exefs/main"));
         check(DumpLayout.programPath(ed, 2, "romfs") == null && DumpLayout.programPath(con, 2, "romfs") == null, "no path in a program the dump does not have");
+        for (File d : new File[] {ed, con})
+            check((DumpLayout.path(d, DumpLayout.newest(d), "romfs") + "\u001f" + DumpLayout.programPath(d, 1, "romfs")).equals(DumpLayout.shaderRomfs(d, 1, 327680L))
+                    && DumpLayout.shaderRomfs(d, 2, 0) == null && DumpLayout.shaderRomfs(d, 0, 0).equals(DumpLayout.path(d, 0, "romfs")), "the RomFS a program's shaders are read from: " + DumpLayout.shaderRomfs(d, 1, 327680L));
         check(DumpLayout.programVersion(ed, 1) == 327680L && DumpLayout.programVersion(con, 1) == 327680L, "program 1's version, from its package or folder");
         // a program 1 of a build the app does not list: refused with Try anyway, taken with it
         File other = new File(t, "OtherBuild");
