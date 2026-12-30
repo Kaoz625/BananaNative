@@ -990,6 +990,12 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     #undef INAREA
     #undef WHOLE
     int mask_color = V.qcom_old && has_rt && !rt->n && mask_color_draw(fs, d);
+    // From the pass's first draw where an earlier pass on this depth image came to need it: taken in the middle, it splits the depth pass, and the driver then
+    // runs the colour pass that tests against that depth slower (Yoshi and the Mysterious Book, Chapter 1's page: 23.8 ms, 20.2 with the pass whole)
+    if (V.qcom_old && has_rt && !rt->n && s_im[8] && layers == 1 && samples == 1) {
+        if (mask_color) s_im[8]->maskcolor = 1;
+        else mask_color = s_im[8]->maskcolor && !depth_color && VKA_ENV("DM_VK_MASK_COLOR_FIRST", 1);
+    }
     if ((depth_color || mask_color) && !n && R.df != VK_FORMAT_UNDEFINED && layers == 1 && samples == 1) {
         if (depth_color) R.depth_color = s_im[8]->fragdepth = 1;   // restore guest targets on the next colour draw even if allocation fails
         else R.mask_color = 1;
@@ -2116,7 +2122,7 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
         if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 16) VRED("shader %016llx: %s; skipped", (unsigned long long)s->key, g_wk.why[st]); return 0; }
         any_pool |= g_wk.pool[st];
         int depth_copy = st == 1 && V.qcom_old && s->key == DM_GAME_DEPTH_COPY_FS &&
-                         sh[0] && sh[0]->key == DM_GAME_DEPTH_COPY_VS && !sh[2] && !sh[3] && !sh[4] && (!R.ncolor || R.depth_color) && R.df &&
+                         sh[0] && sh[0]->key == DM_GAME_DEPTH_COPY_VS && !sh[2] && !sh[3] && !sh[4] && (!R.ncolor || R.depth_color || R.mask_color) && R.df &&
                          vka_depth_copy_module(s->lib, s->e);
         if (!stage_writes(d, st, s, g_wk.r[st], n, g_wk.pool[st], st == 5 ? c0 : NULL, depth_copy)) return 0;
     }
