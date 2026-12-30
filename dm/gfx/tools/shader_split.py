@@ -6725,7 +6725,7 @@ def split_main():
                     out = None; why = 'the targeted scan ' + why
                     if failed:
                         with open(failed, 'w') as f: f.write(dg + '\n')
-                elif out.get('legacy_cover'): print('targeted split: matched the legacy single-stage input cover, keeping the current cover', flush=True)
+                elif out is not None and out.get('legacy_cover'): print('targeted split: matched the legacy single-stage input cover, keeping the current cover', flush=True)
                 elif version: print(f'targeted split: its tables match the profile for {version}', flush=True)
                 else: print('targeted split: its tables are the profile\'s, byte for byte', flush=True)
         if out is None: print(f'targeted split: not taken, {why}: every file is scanned', flush=True)

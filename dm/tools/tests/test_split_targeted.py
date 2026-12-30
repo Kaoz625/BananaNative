@@ -347,7 +347,7 @@ class Targeted(unittest.TestCase):
             self.assertTrue(t['legacy_cover'])
             self.assertIn('v\tb', t['pairs'])
             t['pso'] = ''
-            self.assertIn('pso_pairs.tsv', ss.profile_differs(t, True, True))
+            self.assertIn('pso_pairs.tsv', ss.profile_differs(t, True, True) or '')
         del a[0x38:]
         self.assertFalse(ss.matches_legacy_cover(['v\ta', 'x\tb'], t))
 
