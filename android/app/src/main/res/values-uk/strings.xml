@@ -1058,7 +1058,9 @@
     <string name="game_auto">Авто</string>
     <string name="game_memory_the_game_s_and">Пам\'ять: гри та телефона</string>
     <string name="game_build_tag">Тег збірки</string>
+    <string name="game_battery_degrees">батарея %1$s°C</string>
     <string name="game_battery_temperature_and_level">Температура та рівень заряду батареї</string>
+    <string name="game_chip_temperature">Температура чипа (CPU і GPU)</string>
     <string name="game_cpu_clock_caps">Обмеження частот CPU</string>
     <string name="game_gpu_time_a_frame">Час GPU на кадр</string>
     <string name="game_throttle_dot_green_yellow_red">Індикатор тротлінгу (зелений / жовтий / червоний)</string>

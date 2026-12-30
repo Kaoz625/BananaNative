@@ -1070,7 +1070,9 @@
     <string name="game_auto">تلقائي</string>
     <string name="game_memory_the_game_s_and">الذاكرة: للعبة وللهاتف</string>
     <string name="game_build_tag">وسم الإصدار</string>
+    <string name="game_battery_degrees">البطارية %1$s°C</string>
     <string name="game_battery_temperature_and_level">حرارة البطارية ومستواها</string>
+    <string name="game_chip_temperature">حرارة الشريحة (CPU وGPU)</string>
     <string name="game_cpu_clock_caps">حدود تردد CPU</string>
     <string name="game_gpu_time_a_frame">زمن GPU لكل إطار</string>
     <string name="game_throttle_dot_green_yellow_red">نقطة التقييد (أخضر / أصفر / أحمر)</string>

@@ -1046,7 +1046,9 @@
     <string name="game_auto">Otomatik</string>
     <string name="game_memory_the_game_s_and">Bellek: oyunun ve telefonun</string>
     <string name="game_build_tag">Sürüm etiketi</string>
+    <string name="game_battery_degrees">pil %1$s°C</string>
     <string name="game_battery_temperature_and_level">Pil sıcaklığı ve seviyesi</string>
+    <string name="game_chip_temperature">Yonga sıcaklığı (CPU ve GPU)</string>
     <string name="game_cpu_clock_caps">CPU saat sınırları</string>
     <string name="game_gpu_time_a_frame">Kare başına GPU süresi</string>
     <string name="game_throttle_dot_green_yellow_red">Kısma noktası (yeşil / sarı / kırmızı)</string>

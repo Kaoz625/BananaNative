@@ -1040,7 +1040,9 @@
     <string name="game_auto">자동</string>
     <string name="game_memory_the_game_s_and">메모리: 게임 및 휴대폰</string>
     <string name="game_build_tag">빌드 태그</string>
+    <string name="game_battery_degrees">배터리 %1$s°C</string>
     <string name="game_battery_temperature_and_level">배터리 온도와 잔량</string>
+    <string name="game_chip_temperature">칩 온도(CPU 및 GPU)</string>
     <string name="game_cpu_clock_caps">CPU 클럭 제한</string>
     <string name="game_gpu_time_a_frame">프레임당 GPU 시간</string>
     <string name="game_throttle_dot_green_yellow_red">스로틀 점(초록 / 노랑 / 빨강)</string>

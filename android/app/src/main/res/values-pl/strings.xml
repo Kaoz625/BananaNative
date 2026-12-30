@@ -1058,7 +1058,9 @@
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Pamięć: gry i telefonu</string>
     <string name="game_build_tag">Znacznik wersji</string>
+    <string name="game_battery_degrees">bateria %1$s°C</string>
     <string name="game_battery_temperature_and_level">Temperatura i poziom baterii</string>
+    <string name="game_chip_temperature">Temperatura układu (CPU i GPU)</string>
     <string name="game_cpu_clock_caps">Limity taktowania CPU</string>
     <string name="game_gpu_time_a_frame">Czas GPU na klatkę</string>
     <string name="game_throttle_dot_green_yellow_red">Kropka throttlingu (zielona / żółta / czerwona)</string>
