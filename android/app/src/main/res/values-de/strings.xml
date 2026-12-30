@@ -1046,7 +1046,9 @@
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Speicher: der des Spiels und der des Handys</string>
     <string name="game_build_tag">Build-Tag</string>
+    <string name="game_battery_degrees">Akku %1$s°C</string>
     <string name="game_battery_temperature_and_level">Akkutemperatur und -stand</string>
+    <string name="game_chip_temperature">Chiptemperatur (CPU und GPU)</string>
     <string name="game_cpu_clock_caps">CPU-Takt-Limits</string>
     <string name="game_gpu_time_a_frame">GPU-Zeit pro Bild</string>
     <string name="game_throttle_dot_green_yellow_red">Drosselungspunkt (grün / gelb / rot)</string>

@@ -1052,7 +1052,9 @@
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Memoria: la del juego y la del móvil</string>
     <string name="game_build_tag">Etiqueta de versión</string>
+    <string name="game_battery_degrees">batería %1$s°C</string>
     <string name="game_battery_temperature_and_level">Temperatura y nivel de la batería</string>
+    <string name="game_chip_temperature">Temperatura del chip (CPU y GPU)</string>
     <string name="game_cpu_clock_caps">Límites de reloj de la CPU</string>
     <string name="game_gpu_time_a_frame">Tiempo de GPU por fotograma</string>
     <string name="game_throttle_dot_green_yellow_red">Punto de limitación (verde / amarillo / rojo)</string>

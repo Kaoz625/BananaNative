@@ -1040,7 +1040,9 @@
     <string name="game_auto">自動</string>
     <string name="game_memory_the_game_s_and">記憶體：遊戲的和手機的</string>
     <string name="game_build_tag">版本標籤</string>
+    <string name="game_battery_degrees">電池 %1$s°C</string>
     <string name="game_battery_temperature_and_level">電池溫度和電量</string>
+    <string name="game_chip_temperature">晶片溫度（CPU 和 GPU）</string>
     <string name="game_cpu_clock_caps">CPU 頻率上限</string>
     <string name="game_gpu_time_a_frame">每影格 GPU 耗時</string>
     <string name="game_throttle_dot_green_yellow_red">降頻指示點（綠 / 黃 / 紅）</string>
