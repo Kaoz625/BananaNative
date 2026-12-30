@@ -438,6 +438,32 @@ static void submit_c(uint64_t serial, const list_t *l, volatile uint32_t *w, uin
 static void consumer(list_t *l, volatile uint32_t *w, uint32_t mode, uint32_t v, uint32_t id, int whole) {
     memset(l, 0, sizeof *l); if (!whole) work(l, id + 5); ev(l, T_WAIT, w, mode, v); work(l, id); end(l);
 }
+static void test_isolated_timeout(void) {
+    reset(); g_fence = 0;
+    volatile uint32_t gate = 0, ready = 0;
+    list_t consumer = {0}, producer = {0};
+    ev(&consumer, T_WAIT, &ready, 0, 1); work(&consumer, 2); end(&consumer);
+    ev(&producer, T_WAIT, &gate, 0, 1); work(&producer, 1); ev(&producer, T_SIGNAL, &ready, 0, 1); end(&producer);
+    submit1(1, &consumer); submit1(2, &producer);
+    g_now = sc.park_ns + 1;
+    gate = 1;
+    qs_poll(&sc);
+    CHECK(!g_timeouts && g_norder == 2 && g_order[0] == 1 && g_order[1] == 2, "ready producer precedes expired consumer");
+    for (int whole = 0; whole <= 1; whole++) {
+        reset(); g_fence = 0;
+        volatile uint32_t a = 0, b = 0;
+        list_t l = {0};
+        ev(&l, T_WAIT, &a, 0, 1); work(&l, 11);
+        ev(&l, T_WAIT, &b, 0, 1); work(&l, 12); end(&l);
+        submit_c(3, &l, &a, 0, 1, whole);
+        g_now = sc.park_ns + 1;
+        CHECK(!qs_progress(&sc, 0) && !g_norder && !g_timeouts, "producer may be queued");
+        qs_poll(&sc);
+        CHECK(g_timeouts == 1 && g_norder == 1 && g_order[0] == 11 && qs_parked(&sc), "only expired wait advances");
+        b = 1; qs_poll(&sc);
+        CHECK(!qs_parked(&sc) && g_norder == 2 && g_order[1] == 12 && g_timeouts == 1, "second wait observes signal");
+    }
+}
 static int learned(volatile uint32_t *w) { return qs_gw_cpu(&sc, w) || qs_gp_cpu(&sc, w, 0, 1); }   // by either evidence, a wait for == 1
 static int after(uint32_t b, uint32_t a) {   // work b was recorded, and after work a
     int ia = -1, ib = -1; for (int i = 0; i < g_norder; i++) { if (g_order[i] == a) ia = i; if (g_order[i] == b) ib = i; }
@@ -798,7 +824,7 @@ static void test_pass_sources(void) {
 }
 int main(void) {
     test_producer_completion(); test_stale_producer();
-    test_many_words(); test_pred(); test_wait_event(); test_whole(); test_queued_values(); test_backlog(); test_nested(); test_wait_sync(); test_valves(); test_pingpong(); test_gate(); test_gate_present(); test_gate_evidence(); test_gate_predicate(); test_gate_queued_reset(); test_gate_storage_reuse(); test_gate_off(); test_pass_sources();
+    test_isolated_timeout(); test_many_words(); test_pred(); test_wait_event(); test_whole(); test_queued_values(); test_backlog(); test_nested(); test_wait_sync(); test_valves(); test_pingpong(); test_gate(); test_gate_present(); test_gate_evidence(); test_gate_predicate(); test_gate_queued_reset(); test_gate_storage_reuse(); test_gate_off(); test_pass_sources();
     if (g_fail) { printf("t_android_qsched: %d FAILED\n", g_fail); return 1; }
     printf("PASS: GPU waits across NVN queues (vka_qsched.h): parks, producers, predicates, syncs, signals, valves, gates\n");
     return 0;

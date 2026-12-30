@@ -201,7 +201,7 @@ static const int g_devinfo2[] = {
 };
 // The NVN API version the game's own driver would report follows its SDK: games check it and create no device on a mismatch. SDK 10 and older are API 53 (Super Mario 3D World 10.4,
 // Age of Calamity 9.6, Link's Awakening 8, Odyssey 7.3, Three Houses 6.5); SDK 11 and later take 55.15
-__attribute__((weak)) int dm_sdk_major(void) { return 0; }   // loader.c; graphics unit tests have no loader
+__attribute__((weak)) int dm_sdk_major(void) { return -1; }   // loader.c; graphics unit tests have no loader
 __attribute__((weak)) int dm_sdk_ounce(void) { return 0; }
 __attribute__((weak)) int dm_sdk_nvn1_minor(void) { return -1; }
 __attribute__((weak)) int dm_sdk_nvn2_item(unsigned item, int *out) { (void)item; (void)out; return 0; }
@@ -1042,15 +1042,18 @@ NVN(nvnTextureGetMemoryPool, NVNmemoryPool *, const NVNtexture *t) { return (NVN
 NVN(nvnTextureGetMemoryOffset, ptrdiff_t, const NVNtexture *t) { return (ptrdiff_t)CTX(t)->off; }
 // The GPU address of the texture's storage (DRAGON QUEST XI S, Unreal Engine 4.18, asks for it at start): pool address + offset, the same address space as nvnMemoryPoolGetBufferAddress
 NVN(nvnTextureGetTextureAddress, NVNtextureAddress, const NVNtexture *t) { const tex_t *o = CTX(t); if (o->pool && o->pool->mem) mtl_pool_need(o->pool->mem + o->off, o->L.size, "a texture's address"); return o->pool ? (NVNtextureAddress)(o->pool->mem + o->off) : 0; }
-// The size of a texture's ZCull save area (SaveZCullData / RestoreZCullData). The host does no ZCull and never touches the area, but games allocate it from their own pools, and NVN
-// does not report 0. Cuphead (Unity 2017.4) allocates one per depth target (main+0x1948060) from its pool allocator, which gives a zero-size request the offset of a live block; its
+// The size of a texture's ZCull save area (SaveZCullData / RestoreZCullData). The host does no ZCull and never touches the area, but games allocate it from their own pools, and depth targets
+// require a nonzero allocation. Cuphead (Unity 2017.4) allocates one per depth target (main+0x1948060) from its pool allocator, which gives a zero-size request the offset of a live block; its
 // map of allocations then loses that block (the zero-size one's size overwrites it, and freeing the zero-size one deletes it), and the block's own free later pushes a garbage-sized
 // range onto the free list (main+0x1945b10). Buffers allocated after that overlap live ones: copies read staging bytes other copies had overwritten, and sprites broke into slivers,
-// went missing, or flickered every fourth frame (the upload ring's period). The hardware's formula is not known; this one grows with the texture: 8 bytes per 32x32 tile and layer,
-// at least 256
+// went missing, or flickered every fourth frame (the upload ring's period). The nonadaptive layout uses seven 32-byte header units
+// plus a unit per 32x32 tile per layer, independent of sample count.
 static size_t zcull_size(const nvn_texdesc *d) {
-    uint64_t tiles = (uint64_t)((d->width + 31) / 32) * ((d->height + 31) / 32) * (d->depth ? d->depth : 1);
-    return tiles ? (size_t)((tiles * 8 + 0xff) & ~0xffull) : 0x100;
+    if (d->format < NVN_FORMAT_DEPTH16 || d->format > NVN_FORMAT_DEPTH32F_STENCIL8) {
+        if (d->format != NVN_FORMAT_STENCIL8 || !(d->flags & NVN_TEXTURE_FLAGS_ZCULL_SUPPORT_STENCIL)) return 0;
+    }
+    size_t columns = ((size_t)d->width + 31) / 32, rows = ((size_t)d->height + 31) / 32;
+    return 32 * (7 + columns * rows * (d->depth ? d->depth : 1));
 }
 NVN(nvnTextureGetZCullStorageSize, size_t, const NVNtexture *t) { return zcull_size(&CTX(t)->d); }
 static unsigned tex_swz(const tex_t *t) { return t->set_swz ? t->swz : 2u | 3u << 3 | 4u << 6 | 5u << 9; }   // the channel mapping: identity R G B A when TextureBuilderSetSwizzle was not called
@@ -2626,12 +2629,12 @@ NVN(nvnWindowInitialize, NVNboolean, NVNwindow *w, const NVNwindowBuilder *b) {
 }
 // The framework mirrors its simulation count into the window. Keep the requested
 // interval for readback, but don't wait or log each change caused by catch-up.
-static int g_steps_fast_stub;
-__attribute__((weak)) int dm_fps_steps_fast(void) { return g_steps_fast_stub; }
+static int g_steps_interval_stub;
+__attribute__((weak)) int dm_fps_steps_interval(void) { return g_steps_interval_stub; }
 static int window_interval(const win_t *o);
 NVN(nvnWindowGetPresentInterval, int, const NVNwindow *w) { return window_interval((const win_t *)w); }   // Link's Awakening reads it back every frame
 NVN(nvnWindowSetPresentInterval, void, NVNwindow *w, int v) {
-    if (((win_t *)w)->interval != v && !dm_fps_steps_fast()) { module_t *m = module_of(__builtin_return_address(0));
+    if (((win_t *)w)->interval != v && !dm_fps_steps_interval()) { module_t *m = module_of(__builtin_return_address(0));
         LOG("[nvn] the game sets present interval %d → %d (from %s+%#llx)", ((win_t *)w)->interval, v, m ? m->name : "?", m ? (unsigned long long)((uint64_t)__builtin_return_address(0) - (uint64_t)m->base) : 0ULL); }
     ((win_t *)w)->interval = v;
 }
@@ -3202,7 +3205,7 @@ static void present_cfg(const win_t *o) {
     LOG("[nvn] present tick %d Hz, interval mode %s (%s; present interval set by the game %d; %s)", g_hz, g_display_mode ? "display (one frame per tick, a cut)" : "game (original semantics)",
         m ? "DM_PRESENT_INTERVAL" : "game profile present_interval", o->interval, scr > 0 ? "window, fixed 60 Hz" : "no window, fixed 60 Hz");
 }
-static int game_interval(const win_t *o) { return o->interval > 1 && !dm_fps_steps_fast() ? o->interval : 1; }
+static int game_interval(const win_t *o) { int forced = dm_fps_steps_interval(); return forced ? forced : o->interval > 1 ? o->interval : 1; }
 static int present_itv(const win_t *o) {
     int c = fps_present_cap(), k = atomic_load(&g_fs_k);
     return c ? (k && fstep_on() ? k : 60 / c) : g_display_mode ? 1 : game_interval(o);
@@ -3305,7 +3308,7 @@ __attribute__((weak)) int dm_fps_hold60(void);   // hle_fpslock.c (weak: the gfx
 static int fstep_hold(void) {
     static int h = -1, h60 = -1;
     int o = dm_fps_hold60 ? dm_fps_hold60() : 0;
-    if (o != h60) { if (h60 >= 0 || o) LOG("[nvn] frame step: hold 60 fps %s: frames %s", o ? "on" : "off", o ? "are shown as soon as they are ready, late time paid back one extra step a frame" : "may be held longer than the cap's vsyncs again"); h60 = o; }
+    if (o != h60) { if (h60 >= 0 || o) LOG("[nvn] frame step: hold 60 fps %s: frames %s", o ? "on" : "off", o ? "are shown as soon as they are ready, late time paid back within the engine step range" : "may be held longer than the cap's vsyncs again"); h60 = o; }
     if (o) return 0;
     if (h < 0) {
         const char *e = getenv("DM_FPS_HOLD"); h = e ? strcmp(e, "off") != 0 : DM_GAME_FPS_HOLD;

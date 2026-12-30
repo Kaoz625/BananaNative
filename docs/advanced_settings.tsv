@@ -618,12 +618,14 @@ DM_VK_BIND_FRAMES	developer	Diagnostics			text			both
 DM_VK_BIND_FROM	developer	Diagnostics			text			both							
 DM_VK_BIND_LOG	developer	Diagnostics			text			both							
 DM_VK_BISECT	developer	Diagnostics			text			both							
+DM_VK_CACHE_LAYERS	developer	Diagnostics			text			both							
 DM_VK_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only	
 DM_VK_CB_RELEASE	developer	Diagnostics			text			both							
 DM_VK_CHUNK	developer	Graphics			text			both							
 DM_VK_CHUNK_PASS	developer	Graphics			text			both							
 DM_VK_CLASSIC_RP	advanced	Performance	Classic render passes		toggle			game		Game settings > Classic render passes					
 DM_VK_COALESCE_PCT	developer	Graphics			text			both							
+DM_VK_COPY_AHEAD_WAIT	developer	Diagnostics			text			both							
 DM_VK_CRUMBS	developer	Diagnostics			text			both							
 DM_VK_CS_ASYNC	developer	Graphics			text			both							
 DM_VK_CS_CACHE_MAX	developer	Memory			text			both							
@@ -746,6 +748,9 @@ DM_VK_HOOKDIR	developer	Diagnostics			text			both
 DM_VK_HOSTMEM	developer	Diagnostics			text			both							
 DM_VK_HOSTMEM_ARENA	developer	Memory			text		1 with Qualcomm's driver, 0 with others	both							
 DM_VK_HOSTMEM_ARENA_MB	developer	Memory			text			both							
+DM_VK_IMAGE_GAPS_MB	developer	Memory			text			both							
+DM_VK_IMAGE_REUSE	developer	Diagnostics			text			both							
+DM_VK_IMAGE_TEST_RAM_MB	developer	Diagnostics			text			both							
 DM_VK_IMGMEM	developer	Memory			text			both							
 DM_VK_IMG_AGE	developer	Memory			text			both							
 DM_VK_IMG_DEFICIT	developer	Memory			text			both							
@@ -852,6 +857,7 @@ DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both
 DM_VK_POOL_EAGER	developer	Graphics			text			both							
 DM_VK_POOL_FB	developer	Memory			text			both							
 DM_VK_POOL_FB_EARLY	developer	Diagnostics			text			both							
+DM_VK_POOL_HISTORY	developer	Diagnostics			text			both							
 DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both							
 DM_VK_PREFAULT	developer	Diagnostics			text			both							
 DM_VK_PREPARE	developer	Graphics			text		1: the game waits at its start until the pipelines of earlier runs are made	both							
@@ -956,6 +962,7 @@ DM_VK_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_SPV_OVERRIDE	developer	Diagnostics			text			both							
 DM_VK_STATS	developer	Diagnostics			text			both							
 DM_VK_STORAGE_FIRST_USE	developer	Graphics			text			both							
+DM_VK_STORAGE_HISTORY	developer	Diagnostics			text			both							
 DM_VK_STRETCH	developer	Graphics			text			both							
 DM_VK_SUBGROUP_GS	developer	Graphics			text		0 (one-lane geometry subgroups) with Turnip, 1 with other drivers	both							
 DM_VK_SUBGROUP_PIN	developer	Performance			text			both							
@@ -1000,6 +1007,7 @@ DM_VK_UPLOAD_BATCH_MB	developer	Graphics			text			both
 DM_VK_UPLOAD_INFLIGHT_MB	developer	Graphics			text			both							
 DM_VK_UPLOAD_MT	developer	Graphics			text			both							
 DM_VK_UPLOAD_MT_MIN	developer	Graphics			text			both							
+DM_VK_UPLOAD_PIPELINE	developer	Graphics			text			both							
 DM_VK_VALIDATE	developer	Diagnostics			text			both							
 DM_VK_VATTR_CLEAR	developer	Graphics			text			both							
 DM_VK_VB_FILTER	developer	Graphics			text			both							
@@ -1011,6 +1019,7 @@ DM_VK_VRS	developer	Graphics			text			both
 DM_VK_VRS_COARSE	developer	Graphics			text			both							
 DM_VK_VRS_PASSES	developer	Graphics			text			both							
 DM_VK_VRS_RATE	developer	Graphics			text			both							
+DM_VK_VS_CBUF_LOAD	developer	Graphics			text		1 with Qualcomm drivers before 512.800, 0 with others	both							
 DM_VK_WB_FOLLOW	developer	Graphics			text			both							
 DM_VK_WORKER	developer	Graphics			text			both							
 DM_VK_WORKER_FRAMES	developer	Memory			text			both							

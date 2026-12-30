@@ -85,8 +85,8 @@ uint32_t vka_shader_sg_pin(int stage) { return stage >= 0 && stage < 8 ? g_sg_pi
 // arbitrary-index shuffle instruction: ir3 makes each OpGroupNonUniformShuffle a loop of rotates, one pass per distinct (index - lane) in the subgroup, and the translator's
 // LDSM / MOVM gathers take up to 24 (agl's upscaler network in DKB, 14a8aaf3e0a9edbd: 10.7 ms a dispatch on the Adreno 840, 2.0 ms with the module through workgroup
 // memory). Qualcomm's driver shuffles natively and runs the base module faster (1.7 ms against 1.9). DM_VK_SHUFFLE_LDS (restart): 1 = those modules, 0 = the base ones;
-// 2 = multi-subgroup workgroups except HMMA. Old Qualcomm drivers can spend hundreds of milliseconds on a full-screen tile kernel with native shuffles,
-// while their single-subgroup kernels compile faster and HMMA runs faster with native shuffles. Default 1 on Turnip, 2 on old Qualcomm, 0 otherwise. Needs DMSH_VK_SHARED_MAX bytes of shared memory (the library keeps the modules within it).
+// 2 = workgroups of at least one subgroup except HMMA. Old Qualcomm drivers can spend hundreds of milliseconds on a full-screen tile kernel with native shuffles,
+// while smaller kernels compile faster and HMMA runs faster with native shuffles. Default 1 on Turnip, 2 on old Qualcomm, 0 otherwise. Needs DMSH_VK_SHARED_MAX bytes of shared memory (the library keeps the modules within it).
 // Those modules index workgroup memory by SubgroupId * SubgroupSize + lane. A shader whose subgroup operations run as one-invocation subgroups (single_lane) takes the
 // base module instead (cs_variant): the rewrite makes SubgroupSize 1 and the lane 0 but leaves SubgroupId, so every invocation of a subgroup would share one slot
 static int g_shuffle_lds = -1;
@@ -95,7 +95,7 @@ static void shuffle_plan(void) {
     int want = ev && *ev ? atoi(ev) : V.driver_id == VK_DRIVER_ID_MESA_TURNIP ? 1 : V.qcom_old ? 2 : 0;
     int fits = V.props.limits.maxComputeSharedMemorySize >= DMSH_VK_SHARED_MAX;
     g_shuffle_lds = !fits || !want ? 0 : want == 2 ? 2 : 1;
-    VLOG("compute subgroup shuffles: %s", g_shuffle_lds == 2 ? "through workgroup memory for multi-subgroup kernels except HMMA" : g_shuffle_lds ? "through workgroup memory where the library has the module (DM_VK_SHUFFLE_LDS=0: the instruction)"
+    VLOG("compute subgroup shuffles: %s", g_shuffle_lds == 2 ? "through workgroup memory from one full subgroup up except HMMA" : g_shuffle_lds ? "through workgroup memory where the library has the module (DM_VK_SHUFFLE_LDS=0: the instruction)"
          : want ? "the instruction (the device's shared memory is under DMSH_VK_SHARED_MAX)" : "the instruction (DM_VK_SHUFFLE_LDS=1: through workgroup memory)");
 }
 // DM_VK_ONE_LANE_BASE (restart; default 1): 1 = a one-lane compute shader takes the base module, and single_lane leaves a module that addresses whole subgroups as built;
@@ -516,6 +516,16 @@ static void gs_fill(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("geometry shader %016llx: emits a degenerate primitive where it would emit none (DM_VK_GS_FILL)", (unsigned long long)key);
     free(*w); *w = o; *nb = on * 4;
 }
+// A vertex shader's constant uniform rows loaded in the shader (vka_spv_cbuf_load: Qualcomm's driver before 512.800 preloads some of them wrong for the binning pass, and the
+// tiles lose the draw). DM_VK_VS_CBUF_LOAD (restart): 1 on that driver, 0 elsewhere; 0 / 1 to choose. Logged for the first few shaders
+static void cbuf_load(uint64_t key, int stage, uint32_t **w, size_t *nb) {
+    if (stage != DMSH_VK_STAGE_VS) return;
+    if (!VKA_ENV("DM_VK_VS_CBUF_LOAD", V.qcom_old)) return;
+    size_t on = 0; int reads = 0; char e[256] = ""; uint32_t *o = vka_spv_cbuf_load(*w, *nb / 4, &on, &reads, e, sizeof e);
+    if (!o) { if (e[0]) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vertex shader %016llx: its constant uniform rows are left to the driver to preload: %s", (unsigned long long)key, e); } return; }
+    static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("vertex shader %016llx: %d constant uniform reads loaded in the shader (DM_VK_VS_CBUF_LOAD=0: as built)", (unsigned long long)key, reads);
+    free(*w); *w = o; *nb = on * 4;
+}
 // A pixel shader's shuffles within the quad (Maxwell's derivatives) read through quad operations, in which helper invocations take part (vka_spv_quad_shuffle). After
 // single_lane, which leaves no shuffle where the stage runs as one lane (but in a pixel shader with nothing else). DM_VK_QUAD_SHUFFLE=0 (restart): as built. Logged for the first few shaders
 static void quad_shuffle(uint64_t key, int stage, uint32_t **w, size_t *nb) {
@@ -537,7 +547,7 @@ static void kill_demote(uint64_t key, uint32_t **w, size_t *nb) {
     free(*w); *w = o; *nb = on_ * 4;
 }
 // The library's words for a module, made ready for this device: subgroups of one lane where the stage has none (single_lane), quad shuffles of a pixel shader (quad_shuffle),
-// a geometry shader's empty runs filled (gs_fill)
+// a geometry shader's empty runs filled (gs_fill), a vertex shader's constant uniform rows loaded in the shader (cbuf_load)
 static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_t *nb) {
     if (e->stage == DMSH_VK_STAGE_FS) {   // a pixel shader's arithmetic into FragDepth keeps its rounding (vka_spv_precise_depth); done here, so libraries already on the phone get it too
         size_t count = 0;
@@ -546,6 +556,7 @@ static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_
     }
     if (e->flags & DMSH_VK_F_SUBGROUP) { single_lane(key, e->stage, w, nb); quad_shuffle(key, e->stage, w, nb); }
     gs_fill(key, e->stage, w, nb);
+    cbuf_load(key, e->stage, w, nb);
     vka_tf_prep(key, w, nb);   // a transform feedback capture variant's words get their capture (vka_tf.c; a key of no variant, every library key among them: untouched)
 }
 // A library module's words. With the mesh draws drawn through compute (V.memu, vka_memu.c), a pixel shader of per-primitive inputs is only ever drawn behind the generated

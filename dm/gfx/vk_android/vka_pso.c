@@ -25,6 +25,7 @@
 #include <fcntl.h>
 #include <sys/resource.h>
 #include <sched.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <errno.h>
 #include <time.h>
@@ -201,10 +202,87 @@ static vka_pcf_disk g_pc_disk = {.path = g_pc_path};   // the cache file and sta
 // save writes the blob. The stamp is written when its text changes. DM_VK_PCACHE_SYNC (restart; default 0) 1: every save waits for the storage, as from 2026-12-20 to 2026-12-22
 static int pc_skip_on(void) { return VKA_ENV("DM_VK_PCACHE_SKIP_UNCHANGED", 1) != 0; }
 
+// Keep the published writable cache stable for compilers and the saver.
+// Only historical probes borrow the old handle. Memory pressure may retire
+// it between probes without waiting for a compile or changing the disk file.
+static pthread_rwlock_t g_history_lock = PTHREAD_RWLOCK_INITIALIZER;
+static VkPipelineCache g_history;
+static _Atomic int g_have_history;
+static VkResult pc_graphics(const VkGraphicsPipelineCreateInfo *info, VkPipeline *out) {
+    if (atomic_load(&g_have_history)) {
+        VkGraphicsPipelineCreateInfo probe = *info;
+        probe.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+        pthread_rwlock_rdlock(&g_history_lock);
+        VkResult r = g_history ? vk.vkCreateGraphicsPipelines(V.dev, g_history, 1, &probe, NULL, out) : VK_PIPELINE_COMPILE_REQUIRED;
+        pthread_rwlock_unlock(&g_history_lock);
+        if (r != VK_PIPELINE_COMPILE_REQUIRED) return r;
+    }
+    return vk.vkCreateGraphicsPipelines(V.dev, g_pc, 1, info, NULL, out);
+}
+static VkResult pc_compute(const VkComputePipelineCreateInfo *info, VkPipeline *out) {
+    if (atomic_load(&g_have_history)) {
+        VkComputePipelineCreateInfo probe = *info;
+        probe.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+        pthread_rwlock_rdlock(&g_history_lock);
+        VkResult r = g_history ? vk.vkCreateComputePipelines(V.dev, g_history, 1, &probe, NULL, out) : VK_PIPELINE_COMPILE_REQUIRED;
+        pthread_rwlock_unlock(&g_history_lock);
+        if (r != VK_PIPELINE_COMPILE_REQUIRED) return r;
+    }
+    return vk.vkCreateComputePipelines(V.dev, g_pc, 1, info, NULL, out);
+}
+
+// Cache files are replaced by rename. The old inode stays readable through
+// driver initialization without an anonymous copy of the complete file.
+static void *pc_map(FILE *f, size_t *len) {
+    struct stat st;
+    if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode) || st.st_size <= 0) return NULL;
+    void *p = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fileno(f), 0);
+    if (p == MAP_FAILED) return NULL;
+    *len = st.st_size;
+    return p;
+}
+static void pc_layer_open(void) {
+    static char path[1100];
+    char stamp[1150];
+    snprintf(path, sizeof path, "%s.session", g_pc_path);
+    snprintf(stamp, sizeof stamp, "%s.lib", path);
+    FILE *f = fopen(path, "rb"), *sf = fopen(stamp, "rb");
+    size_t n = 0, len = 0;
+    void *blob = f ? pc_map(f, &n) : NULL;
+    char *text = sf ? pc_map(sf, &len) : NULL;
+    if (f) fclose(f);
+    if (sf) fclose(sf);
+    vka_pcf_disk disk = {.path = path};
+    vka_pck_stamp session = {0};
+    VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    if (blob && text && len < (64u << 20) &&
+        vkpg_pcache_header_ok(blob, n, V.props.vendorID, V.props.deviceID, V.props.pipelineCacheUUID)) {
+        uint64_t hash = vkpg_hash64(blob, n);
+        if (vka_pcf_layer(text, len, g_pc_lib, n, hash, &session)) {
+            vkpg_lib_known(&disk.lib, text, len);
+            ci.pInitialData = blob;
+            ci.initialDataSize = n;
+            vkpg_pcache_mark(&disk.kept, n, V.props.vendorID, V.props.deviceID, V.props.pipelineCacheUUID, hash);
+        }
+    }
+    VkPipelineCache active;
+    if (!vk.vkCreatePipelineCache(V.dev, &ci, NULL, &active)) {
+        g_history = g_pc;
+        g_pc = active;
+        g_pc_disk = disk;
+        vka_pck_free(&g_pck);
+        g_pck = session;
+        atomic_store(&g_have_history, 1);
+        VLOG("pipeline cache: historical probes enabled, %zu bytes in writable layer", ci.initialDataSize);
+    } else vka_pck_free(&session);
+    if (blob) munmap(blob, n);
+    if (text) munmap(text, len);
+}
+
 // Use the game's pipeline cache for the ray-query kernels too. As with ordinary
 // compute pipelines, hold the stats lock only while publishing the counters.
 VkResult vka_rt_compile(const VkComputePipelineCreateInfo *info, VkPipeline *out) {
-    VkResult r = vk.vkCreateComputePipelines(V.dev, pc_ready() ? g_pc : VK_NULL_HANDLE, 1, info, NULL, out);
+    VkResult r = pc_ready() ? pc_compute(info, out) : vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, info, NULL, out);
     if (!r) {
         pthread_mutex_lock(&g_mu);
         g_made++;
@@ -318,6 +396,9 @@ static void recipe_export(VkPipelineCache cache, uint64_t key, int bake) {
 
 static VkResult recipe_call(VkPipelineCache cache, const VkGraphicsPipelineCreateInfo *gfx,
                             const VkComputePipelineCreateInfo *cs, VkPipeline *out) {
+    // Only the shared application cache can borrow the historical layer.
+    // Recipe imports and isolated bake caches must probe their own contents.
+    if (cache && cache == g_pc) return cs ? pc_compute(cs, out) : pc_graphics(gfx, out);
     return cs ? vk.vkCreateComputePipelines(V.dev, cache, 1, cs, NULL, out)
               : vk.vkCreateGraphicsPipelines(V.dev, cache, 1, gfx, NULL, out);
 }
@@ -436,7 +517,7 @@ static void pc_open_once(void) {
     int read_blob = g_pc_path[0] && !g_disk_only && V.bulk_policy != VKPG_BULK_SKIP;
     // Keep an explicit source read-only even when the disk backend failed to start.
     if (V.bulk_policy == VKPG_BULK_SKIP || V.bulk_policy == VKPG_BULK_READ_ONLY) g_disk_only = 1;
-    void *data = NULL; size_t n = 0;
+    void *data = NULL; size_t n = 0, mapped = 0;
     FILE *f = read_blob ? fopen(g_pc_path, "rb") : NULL;
     if (!f && read_blob && V.bulk_policy == VKPG_BULK_CHECK && errno != ENOENT) g_disk_only = 1;
     if (f) {
@@ -445,7 +526,15 @@ static void pc_open_once(void) {
             VLOG("pipeline disk cache: cannot safely import the application cache, preserving it");
             g_disk_only = 1;
         } else if (sz > 32) {
-            if (!fseek(f, 0, SEEK_SET) && (data = malloc((size_t)sz)) && fread(data, 1, (size_t)sz, f) == (size_t)sz)
+            // Respect the checked import size even if the file changed.
+            data = pc_map(f, &mapped);
+            if (data && mapped != (size_t)sz) {
+                munmap(data, mapped);
+                data = NULL;
+                mapped = 0;
+            }
+            if (data) n = mapped;
+            else if (!fseek(f, 0, SEEK_SET) && (data = malloc((size_t)sz)) && fread(data, 1, (size_t)sz, f) == (size_t)sz)
                 n = (size_t)sz;
             else if (V.bulk_policy == VKPG_BULK_CHECK) {
                 VLOG("pipeline disk cache: incomplete application cache read, preserving it");
@@ -521,7 +610,10 @@ static void pc_open_once(void) {
         }
     }
     uint64_t driver_end = now_ns();
-    free(data);
+    if (mapped) munmap(data, mapped);
+    else free(data);
+    if (!g_disk_only && !r && n && same_library && V.cache_ctl && !V.pexec && VKA_ENV("DM_VK_CACHE_LAYERS", 0))
+        pc_layer_open();
     if (!g_disk_active) unf_load();
     rank_load();
     if (!g_disk_active) pw_load(!r && n && same_library);
@@ -696,7 +788,7 @@ static void save_now(int paced, int force) {
             VkResult gr = VK_INCOMPLETE;
             for (int tr = 0; tr < 3 && gr == VK_INCOMPLETE; tr++) {
                 size_t q = 0; if (vk.vkGetPipelineCacheData(V.dev, g_pc, &q, NULL) || !q) { gr = VK_ERROR_UNKNOWN; break; }
-                n = q + q / 4; free(d); d = malloc(n); if (!d) { gr = VK_ERROR_OUT_OF_HOST_MEMORY; break; }
+                n = tr && q <= SIZE_MAX - q / 4 ? q + q / 4 : q; free(d); d = malloc(n); if (!d) { gr = VK_ERROR_OUT_OF_HOST_MEMORY; break; }
                 gr = vk.vkGetPipelineCacheData(V.dev, g_pc, &n, d);
             }
             if (gr != VK_SUCCESS) { free(d); d = NULL; n = 0; static _Atomic int k; if (atomic_fetch_add(&k, 1) < 4) VRED("pipeline cache not saved: vkGetPipelineCacheData %d after 3 tries (pipelines being added meanwhile); the next save tries again", (int)gr); }
@@ -710,7 +802,7 @@ static void save_now(int paced, int force) {
                 char *txt = g_pc_lib ? vka_pck_format(g_pc_lib, g_pck.dead, g_pck.ent, g_pck.n, run, nr, &tl) : NULL; free(run);
                 int r = vka_pcf_save(&g_pc_disk, txt, tl, d, &dev, !pc_skip_on(), pc_sync_on(), &g_save_t);
                 free(txt);
-                if (r & VKA_PCF_FAILED) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 2) VRED("pipeline cache not written to %s: the file there stays, the next save tries again", g_pc_path); }
+                if (r & VKA_PCF_FAILED) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 2) VRED("pipeline cache not written to %s: the file there stays, the next save tries again", g_pc_disk.path); }
                 else __atomic_store_n(&g_saved_at, made, __ATOMIC_RELAXED);
                 if (r & VKA_PCF_UNCHANGED)
                     VLOG("pipeline cache: save skipped (the %zu-byte blob matches the size, device and hash of the one last read or written, %llu pipelines made this run)%s", n, (unsigned long long)made,
@@ -725,7 +817,7 @@ static void save_now(int paced, int force) {
     g_pc_disk.pace = NULL;
     atomic_store(&g_sv_gap_s, vkpg_pace_gap_s(g_save_t.paced));
     uint64_t dt = now_ns() - t - g_save_t.paced; atomic_fetch_add(&g_save_ns_total, dt);
-    if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines made this run), prewarm list %d keys, %.0f ms (on the saver thread; extract %.0f, hash %.0f, write %.0f, sync %.0f) + %.0f paced", n, g_pc_path[0] ? g_pc_path : "(none)",
+    if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines made this run), prewarm list %d keys, %.0f ms (on the saver thread; extract %.0f, hash %.0f, write %.0f, sync %.0f) + %.0f paced", n, g_pc_path[0] ? g_pc_disk.path : "(none)",
                             (unsigned long long)made, keys, dt / 1e6, t_get / 1e6, t_hash / 1e6, g_save_t.write / 1e6, g_save_t.sync / 1e6, g_save_t.paced / 1e6);
     free(d);
 }
@@ -1895,7 +1987,7 @@ static int pw_take(const uint8_t *d, size_t len, int bundled, uint32_t *skipped,
     return (int)took;
 }
 // Keep speculative records out of the persistent history until the game requests them.
-static size_t g_pw_history_len;
+static size_t g_pw_history_len, g_pw_exact_len;
 static uint32_t g_pw_max;
 static unsigned g_repeat_keys, g_repeat_own;   // published before the single repeat-start worker
 static int pw_in_history(const pwrec *r, const void *kb) {   // under g_pw_mu
@@ -2113,6 +2205,7 @@ static void pw_load(int matching_cache) {
         own = (int)local;
         if (g_disk_active && own_file) g_pw_read_ahead = local;
         g_pw_exact = g_pw_load_n;   // exclude speculative manifest imports
+        g_pw_exact_len = g_pw_load_len;
         if (seeds) pw_compute_imports();
     }
     pthread_mutex_unlock(&g_pw_mu);
@@ -2780,7 +2873,9 @@ static void pw_start(void) {
     // A cold bundled list can contain thousands of recipes absent from local
     // history. Auto retains normal preparation until both sources are warm.
     int demand = automatic && !g_bake && g_disk_active && (g_disk_verified || !V.disk_auto);
-    int repeat = automatic && g_repeat_cache && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2;
+    int saver = VKA_ENV("DM_VK_RAM_SAVER", 0);
+    // Disk preparation releases the handles. Only bound live repeat work.
+    int repeat = automatic && !g_bake && g_repeat_cache && (!V.qcom_old || saver >= 2);
     if (!demand) g_pw_read_ahead = 0;
     unsigned gfx_budget = g_pw_load_n, cs_budget = g_pw_load_n;
     if (demand) {
@@ -2788,17 +2883,16 @@ static void pw_start(void) {
         cs_budget = vkpo_disk_target(VKA_ENV("DM_VK_CS_CACHE_MAX", -1), 1, g_sample[1]);
         g_pw_max = gfx_budget + cs_budget;
     } else if (repeat) {
-        int gfx = VKA_ENV("DM_VK_GFX_CACHE_MAX", -1);
-        int cs = VKA_ENV("DM_VK_CS_CACHE_MAX", 384);
-        gfx_budget = gfx < 0 ? 1536 : gfx;
+        int cs = VKA_ENV("DM_VK_CS_CACHE_MAX", vkpo_compute_default(saver));
+        gfx_budget = vkpo_graphics_limit(saver, VKA_ENV("DM_VK_GFX_CACHE_MAX", -1));
         cs_budget = cs > 0 ? cs : 0;
     }
     int reserve = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_MEM_FREE_MB);
     g_pw_reserve = reserve > 0 ? (unsigned)reserve : 0;
-    // The automatic extension and Strong startup hold share the explicit reserve, including zero.
+    // The automatic extension and startup hold share the explicit reserve, including zero.
     int headroom = VKA_ENV("DM_VK_PREWARM_MEM_MB", VKPG_REPEAT_RESERVE_MB);
     if (headroom > 0) {
-        if (g_bake || VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2) g_pw_boot_reserve = (unsigned)headroom;
+        if (g_bake || vkpo_guard_boot(saver, automatic && !V.qcom_old && !demand, g_pw_load_n)) g_pw_boot_reserve = (unsigned)headroom;
         if (automatic && g_pw_max > VKPO_DEFAULT) g_pw_extended_reserve = (unsigned)headroom;
     }
     if (parallel_bake()) g_bake_workers = bake_workers();
@@ -2836,6 +2930,11 @@ static void pw_start(void) {
             g_pw_filtered = vkpr_filter(&g_pw_q, g_pw_load, !V.vin_dyn, V.memu);
             if (g_pw_filtered) VLOG("prewarm: %u records for other vertex input or mesh modes left out before scheduling", g_pw_filtered);
             uint32_t matched = vkpr_order(&g_pw_q, g_pw_load, g_prior);
+            int sync_compute = !VKA_ENV("DM_VK_CS_ASYNC", 0);
+            if (repeat && !demand && sync_compute) {
+                unsigned mixed = vkpo_mix_compute(&g_pw_q, g_pw_history_len, g_pw_exact_len, cs_budget);
+                if (mixed) VLOG("prewarm: interleaving %u new compute recipes with local dispatches", mixed);
+            }
             if (demand) {
                 uint32_t deferred = vkpo_fit_cache(&g_pw_q, gfx_budget, cs_budget);
                 g_pw_max = g_pw_q.limit;
@@ -2846,7 +2945,7 @@ static void pw_start(void) {
                 if (deferred) VLOG("prewarm: deferred %u records beyond the live cache targets on repeat", deferred);
             }
             // Memory pressure can end preparation before the graphics bucket drains.
-            if (!VKA_ENV("DM_VK_CS_ASYNC", 0)) vkpo_imports(&g_pw_q, 0);
+            if (sync_compute) vkpo_imports(&g_pw_q, 0);
             if (g_prior) {
                 if (g_repeat_cache && g_pair_limit) {
                     int budget = vkpr_prediction_ms(matched, g_prior->header.n);
@@ -3875,10 +3974,19 @@ void vka_pso_trim(void) {
     if (frame - previous < 30) return;
     previous = frame;
     uint64_t epoch = atomic_fetch_add_explicit(&g_pso_epoch, 1, memory_order_relaxed) + 1;
+    if (atomic_load(&g_have_history) && vkpg_gfx_pressure(vka_mem_available_mb()) &&
+        !pthread_rwlock_trywrlock(&g_history_lock)) {
+        VkPipelineCache retired = g_history;
+        g_history = VK_NULL_HANDLE;
+        atomic_store(&g_have_history, 0);
+        pthread_rwlock_unlock(&g_history_lock);
+        vk.vkDestroyPipelineCache(V.dev, retired, NULL);
+        VLOG("pipeline cache: released historical cache under memory pressure");
+    }
     int saver = VKA_ENV("DM_VK_RAM_SAVER", 0);
-    if (!pressure) trim_pipelines(&g_gfx, limit < 0 ? (saver ? 1536 : 4096) : limit,
+    if (!pressure) trim_pipelines(&g_gfx, vkpo_graphics_limit(saver, limit),
                                   V.qcom_old ? frame : epoch, V.qcom_old ? 30 : 1, 2, "graphics", 0);
-    trim_pipelines(&g_cs, VKA_ENV("DM_VK_CS_CACHE_MAX", saver ? 384 : 1024), V.qcom_old ? frame : epoch, V.qcom_old ? 30 : 1, 2, "compute", 0);
+    trim_pipelines(&g_cs, VKA_ENV("DM_VK_CS_CACHE_MAX", vkpo_compute_default(saver)), V.qcom_old ? frame : epoch, V.qcom_old ? 30 : 1, 2, "compute", 0);
     trim_libraries(VKA_ENV("DM_VK_GPL_CACHE_MAX", saver ? 1024 : 3072), epoch);
 }
 #endif

@@ -742,7 +742,7 @@ public final class PackService extends Service {
     private String step(Job j, int i) throws IOException {
         String s = Job.STEPS[i];
         if (s.equals("identify")) {
-            DumpCheck.Result r = DumpCheck.check(j.dump(), false, j.tryAnyway());
+            DumpCheck.Result r = DumpCheck.check(j.dump(), false, j.tryAnyway(), j.titleId());
             if (!r.ok()) {
                 failure = new PrepareText.Failure(r.error, r.detail, r.otherBuild ? PrepareText.FIX_ANYWAY : PrepareText.FIX_RETRY);
                 return r.error;
@@ -783,8 +783,8 @@ public final class PackService extends Service {
                 Outputs.begin(split);
                 Job.deleteTree(splitTmp);   // left by an older build, which wrote into split.tmp/ and renamed it
                 tool = "dm/gfx/tools/shader_split.py";
-                if (j.program() > 0) {   // program 0's newest RomFS, which program n mounts too, then its own, each with program n's main, as pack_android.py --program splits (shader_split.py LIST_SEP)
-                    upRomfs = DumpLayout.path(dump, DumpLayout.newest(dump), "romfs") + "\u001f" + upRomfs;
+                if (j.program() > 0) {   // two RomFS, each with program n's main
+                    upRomfs = DumpLayout.shaderRomfs(dump, j.program(), j.version());
                     upMain = upMain + "\u001f" + upMain;
                 }
                 argv = new String[] {upRomfs, upMain, new File(split, "pkg").getPath(),
@@ -1018,6 +1018,7 @@ public final class PackService extends Service {
                 if (ShaderLibs.scanPackage(want.getParentFile(), split, j.version())) return null;
                 if (!want.isFile() || j.tryAnyway()) return null;
                 if (ShaderLibs.sameMap(want, have)) return null;   // compare rows, ignoring the split tool's header comments
+                if (j.program() > 0 && ShaderLibs.holdsKeys(want, have)) return null;   // a Switch 2 Edition: the rows name the folders of the dump they were read from
                 if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;
             }
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
