@@ -2670,6 +2670,8 @@ extern uint32_t mtl_present_qos(void);
 static uint64_t g_frame;
 static _Atomic uint64_t g_acq_wait_ns, g_pq_wait_ns;   // Accumulated acquire pacing wait / wait for the present queue to return the texture, recorded per frame at present (there can be several acquires within one frame)
 static uint64_t g_fs_start, g_fs_wait;   // frame step (fstep_tick): when the first acquire wait after a present finished (the frame's start, 0 = none yet), and its pacing wait (under g_acq.mu)
+static _Atomic uint64_t g_hold_tk;   // the last present the game's next frame has not been held for yet (acq_pace_do; 0: none)
+__attribute__((weak)) uint64_t mtl_present_hold(uint64_t ticket, uint64_t deadline) { (void)ticket; (void)deadline; return 0; }
 static uint64_t g_fs_settle_at;   // g_fs_settle_seq at the frame's start: a resume between the acquire and the present belongs to the next frame's span, not this one's
 uint64_t dm_nvn_frame_count(void) { return g_frame; }
 extern uint64_t g_t0_ns;   // Host process start point (main.c; same base as the UIMSG timestamps)
@@ -2710,6 +2712,9 @@ static int acq_pace_do(void *w, uint64_t at, uint64_t timeout_ns, uint64_t deadl
             else if (!link_wait(o, lt) && at > now_ns()) { *waited = 1; if (!sleep_until_or(at, deadline)) return 0; }
         }
         else if (wait) { *waited = 1; if (!sleep_until_or(at, deadline)) return 0; }   // Android (no display link): the slot's time
+        // While the GPU is the limit: until it needs the next frame (vka_present.c), once a present. Not for a poll, which leaves it to the wait after it
+        uint64_t tk = timeout_ns ? atomic_exchange(&g_hold_tk, 0) : 0, held = tk ? mtl_present_hold(tk, deadline) : 0;
+        if (held) { *waited = 1; atomic_fetch_add(&g_acq_wait_ns, held); }
         pace_ns = now_ns() - p0;
     } else {   // DM_DETCLOCK_PACE=1 (used by the screenshot gate): while the guest clock advances per frame, each frame's wall clock is no shorter than one step -- frame count and in-game time are deterministic, and the background loading thread has at least one step of wall clock available per frame;
                // When the machine is fully loaded frames only get slower and the background only gets more wall clock, so the picture captured at "the Nth frame after the message" is independent of load
@@ -3482,7 +3487,7 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
         o->ticket[idx] = tk;
         o->pfence[idx] = pf;
         pthread_mutex_unlock(&g_acq.mu);
-        presented = 1; dm_vi_frame_ticket(g_frame + 1, tk);   // the layer's frame history (hle_vi.c): this frame's own ticket; dump_frame below counts the frame
+        presented = 1; atomic_store(&g_hold_tk, tk); dm_vi_frame_ticket(g_frame + 1, tk);   // the layer's frame history (hle_vi.c): this frame's own ticket; dump_frame below counts the frame
     }
     gfx_leave();
     atomic_fetch_add(&g_nvn_ns, now_ns() - t0);

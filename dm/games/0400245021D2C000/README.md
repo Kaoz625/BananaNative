@@ -110,6 +110,8 @@ The v131072 Thor scan found 133,154 shaders in the [pak and IoStore container](s
 
 - [Masked depth prepasses on older Qualcomm drivers](../../../docs/reference/rendering.md#masked-depth-prepasses-on-older-qualcomm-drivers-android) (resolved there too): a checkerboard over the page in single frames; its depth is D24S8, which the workaround left out.
 
+- [Input that waits in the queue](../../../docs/reference/frame-rate.md#the-game-reads-the-controller-frames-before-a-gpu-that-is-the-limit-draws-them-android) (resolved on the AYN Thor's system driver, v131072, 2026-12-30): moving the monocle over Chapter 1's page answered after 226 ms, now after 124 ms, at 14.3 instead of 13.6 fps.
+
 - [RAM saver and mip copies](../../../docs/reference/memory.md#ram-saver-also-trims-the-texture-cache-and-the-finest-texture-level-android) applies to the Chapter 1 transition on both drivers.
 
 - [Slow native shuffles on older Qualcomm drivers](../../../docs/reference/shaders.md#slow-native-shuffles-on-older-qualcomm-drivers). On Qualcomm 512.676, timing dispatches separately with `DM_VK_DISPATCH_ORDER=1` showed 53.2 ms for the 14,400 groups of `147079e0bcb404b7`, 1.4 ms with the shared-memory variant. Each 8×8 tile fills one 64-lane subgroup. With normal barriers, including full subgroups in mode 2 raised the median from 8.6 to 15.2 FPS and cut GPU busy p50 from 115.8 to 63.9 ms. These measurements predate the colour attachment fix.
