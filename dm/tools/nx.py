@@ -930,7 +930,7 @@ def main():
     if not args or args[0] in ('-h', '--help'): print(__doc__); return
     try:
         n = nup.open_nup(args[0]); cmd = args[1] if len(args) > 1 else 'packages'
-        if not getattr(n, 'programs_inside', False): raise Error(f'{args[0]}: not an NX archive')   # nup.py's nx.Nx (this file run as __main__ is another module)
+        if not is_nx(args[0]): raise Error(f'{args[0]}: not an NX archive')   # by its magic: programs_inside is also true of a .nup with several base packages
         if cmd == 'packages':
             if n.app: print(f'# application {n.app["id"]:016X}' + (f' {n.title}' if n.title else '') + (f' ({n.publisher})' if n.publisher else '')
                             + f', program {n.program_id:016X}, generation {n.header.generation}, version (0,{n.header.minor})')

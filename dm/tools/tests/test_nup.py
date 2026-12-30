@@ -266,6 +266,13 @@ class Programs(unittest.TestCase):
                 p = self.root / f'bad{k}.nup'; p.write_bytes(d)
                 self.assertEqual(verify(p), (1, sum(c for _, c, _ in each), 1)); self.assertEqual(verify(p, sel), (1, each[k][1], 1))
 
+    def test_nx_tool_refuses_it(self):   # several programs do not make a file an NX archive: nx.py went on to NX-only fields and raised
+        for path in (self.path, self.root / 'original.nup'):
+            for cmd in ('packages', 'verify', 'ls'):
+                with self.subTest(path.name, cmd=cmd):
+                    r = subprocess.run([sys.executable, str(REPO / 'dm/tools/nx.py'), str(path), cmd], capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 1); self.assertIn('not an NX archive', r.stderr); self.assertNotIn('Traceback', r.stderr)
+
     def test_scan_and_program_dir(self):
         app, vers, dlc = pack_dump.scan(self.path)
         self.assertEqual((app, vers, list(dlc)), (TID, {}, [DLC]))

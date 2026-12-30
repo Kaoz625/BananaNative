@@ -160,6 +160,51 @@ public final class NupJvmTest {
         check(m.exists() && m.label.equals("program1/base/exefs/main") && !Arrays.equals(m.head(0x60), BuildCheck.mod(file, "0", "main").head(0x60)), "program 1's code " + m.label);
         File one = new File(file.getParentFile(), "original.nup");
         check(!Nup.hasPrograms(one) && DumpLayout.programSpec(one, 1) == null, "a .nup of one base has no other program");
+        programMeta(file, nup);
+    }
+
+    /** The card's details of a .nup with two base packages: each program's own packages give them, whichever comes first in the file or has the highest version */
+    static void programMeta(File file, Nup nup) throws IOException {
+        byte[] icon0 = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0}, icon1 = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1};
+        byte[] base0 = tlvs(3, icon0, 4, "1.0.0", 5, "Game", 6, "Publisher"), base1 = tlvs(3, icon1, 4, "2.0.0", 5, "Edition", 6, "Edition's publisher"), up = tlvs(4, "1.1.2");
+        Nup.Pkg p0 = nup.base(), p1 = nup.newest(1), add = nup.of(Nup.ADDON).get(0);
+        long tid = Long.parseUnsignedLong(TID, 16);
+        for (int newer = 0; newer < 2; newer++) {   // the third package made an update of program 0, then of program 1
+            File f = withMeta(file, "meta" + newer + ".nup", new Nup.Pkg[] {p0, p1, add}, new byte[][] {base0, base1, up}, add, tid + newer);
+            Nup n = Nup.open(f);
+            details(n.gameMeta(0), icon0, newer == 0 ? "1.1.2" : "1.0.0", "Game", "Publisher");
+            details(n.gameMeta(1), icon1, newer == 1 ? "1.1.2" : "2.0.0", "Edition", "Edition's publisher");
+        }
+        // an Edition without details of its own shows none, not the game's
+        Nup.Meta none = Nup.open(withMeta(file, "meta2.nup", new Nup.Pkg[] {p0}, new byte[][] {base0}, null, 0)).gameMeta(1);
+        check(none.icon == null && none.version == null && none.title == null && none.publisher == null, "no details of another program: " + none.title);
+    }
+
+    static void details(Nup.Meta m, byte[] icon, String version, String title, String publisher) {
+        check(Arrays.equals(icon, m.icon) && version.equals(m.version) && title.equals(m.title) && publisher.equals(m.publisher), title + "'s own details: " + m.title + " / " + m.version + " / " + m.publisher);
+    }
+
+    /** A copy of a .nup with meta blocks for some packages (appended) and, when update is given, that package's record made an update of title */
+    static File withMeta(File from, String name, Nup.Pkg[] of, byte[][] blocks, Nup.Pkg update, long title) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(bytes(from));
+        long[] at = new long[of.length];
+        for (int i = 0; i < of.length; i++) { at[i] = out.size(); out.write(blocks[i]); }
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int toc = (int) b.getLong(8), size = (int) b.getLong(0x10);
+        b.putLong(0x40, out.size());
+        for (int i = 0; i < of.length; i++) {
+            int o = toc + 0x30 + 0x40 * of[i].index;
+            b.putLong(o + 0x20, at[i]);
+            b.putInt(o + 0x28, blocks[i].length);
+            if (of[i] == update) { b.putLong(o, title); b.putInt(o + 0x14, 65536); b.put(o + 0x18, (byte) Nup.UPDATE); }
+        }
+        java.security.MessageDigest h = Nup.sha256();
+        h.update(b.array(), toc, size);
+        System.arraycopy(h.digest(), 0, b.array(), 0x18, 32);
+        File f = new File(from.getParentFile(), name);
+        write(f, b.array());
+        return f;
     }
 
     public static void main(String[] args) throws Exception {

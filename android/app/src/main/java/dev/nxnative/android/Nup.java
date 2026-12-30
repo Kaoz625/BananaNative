@@ -928,7 +928,8 @@ final class Nup {
 
     /**
      * The game's details as the cards show them. The icon, title and publisher come from the base package (or the first package if there's no base, as the spec
-     * says), the version from the newest update (or the base). If one package lacks something, the other one is used.
+     * says), the version from the newest update (or the base). If one package lacks something, the other one is used. program: which of the file's programs
+     * (programs above), a Switch 2 Edition's 1 for its own details; another program's packages are never read for it.
      */
     Meta gameMeta() throws IOException { return gameMeta(0); }
 
@@ -940,10 +941,11 @@ final class Nup {
         }
         Pkg app = null, upd = null;
         for (Pkg p : packages) {
+            if (p.program != program) continue;
             if (p.kind == BASE && app == null) app = p;
             if (p.kind == UPDATE && (upd == null || p.version > upd.version)) upd = p;
         }
-        if (app == null && !packages.isEmpty()) app = packages.get(0);
+        if (app == null && program == 0 && !packages.isEmpty()) app = packages.get(0);   // a file of several programs has a base of program 0 (programs)
         byte[] ab = app == null ? null : metaBlock(app), ub = upd == null || upd == app ? null : metaBlock(upd);
         boolean shifted = Meta.shifted(ab) || Meta.shifted(ub);   // the shifted numbering applies to the whole file, also to blocks without a type 0 record
         Meta out = new Meta(), a = ab == null ? null : Meta.parse(ab, shifted), u = ub == null ? null : Meta.parse(ub, shifted);

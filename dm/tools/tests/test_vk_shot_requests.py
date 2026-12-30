@@ -21,6 +21,7 @@ HEAD = r'''
 #include <sys/stat.h>
 #include <vulkan/vulkan_core.h>
 #include "vka_scan.h"
+int vka_swap_rb(void);   // vka.h's, which the code below calls
 #define VLOG(...) ((void)0)
 #define VRED(...) ((void)0)
 #define VKA_ENV(key, def) (!strcmp(key, "DM_VK_FS_SCAN") ? 1 : (def))
@@ -109,7 +110,7 @@ class ShotRequests(unittest.TestCase):
                 + cut(scan, 'enum { SC_IDLE', '#endif') + MAIN)
         with tempfile.TemporaryDirectory() as td:
             exe = Path(td) / 'shots'
-            r = subprocess.run(['cc', '-std=gnu11', '-I', str(ROOT / 'dm/third_party/vulkan-headers/include'), '-I', str(VK), '-x', 'c', '-', '-o', str(exe), '-pthread', '-lm'],
+            r = subprocess.run(['cc', '-std=gnu11', '-Werror=implicit-function-declaration', '-I', str(ROOT / 'dm/third_party/vulkan-headers/include'), '-I', str(VK), '-x', 'c', '-', '-o', str(exe), '-pthread', '-lm'],
                                input=code, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
