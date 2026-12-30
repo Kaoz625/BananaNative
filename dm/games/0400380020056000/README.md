@@ -41,7 +41,7 @@ Game resolution (launcher, 2026-11-10): the profile's `graphics_scale` rows map 
 
 The GPU snapshots showed several fragment programs in flight during the main colour/depth pass. A command capture matched all 81 draw counts of the pass at frame 2812. Three shader bases matched `b341b9e5902e9697`, `5668dc7972d31c7a` and `3b7b5d482be531bd`. The snapshots did not establish which instruction stalled.
 
-The profile sets `TU_DEBUG=syncdraw` through [`turnip_env`](../README.md#keys) to make Turnip wait for idle between draws. All draws still run. An explicit `TU_DEBUG` value takes precedence. Remove the workaround once the driver runs these scenes reliably with overlapping draws.
+The profile sets `TU_DEBUG=syncdraw` through [`turnip_env`](../README.md#keys) to make Turnip wait for idle between draws. All draws still run. Fast FP16 shader math keeps both flags (`TU_DEBUG=syncdraw,fp16`). An explicit `TU_DEBUG` value takes precedence. Remove the workaround once the driver runs these scenes reliably with overlapping draws.
 
 **Check.** The investigation build also included experimental shader fixes and a larger prewarm table. With those changes alone the hangs recurred. Two runs with `syncdraw` set externally and two using the profile (cold and warm) reached frame 5700 without a recovery attributed to Raiders. In the first run the kernel attributed a recovery to the Android launcher. Neither profile run had a device recovery. The longest main-thread fence waits in frames 1801–5700 were 22.35 ms cold and 21.76 ms warm. Median five-second frame rates over the same section of the opening (windows ending in frames 2100–5700) fell from 38.4–38.7 fps in two clean control runs to 36.4–36.9 fps. A separate 200 ms startup event wait persisted on the cold run. The system driver reached frame 5922 without a recovery.
 
@@ -88,6 +88,7 @@ The work folder's `run/drive.sh <name> <secs> "<sec> <control line>"…` boots i
 
 ## Found on this game
 
+- [Fast FP16 drops Turnip profile flags](../../../docs/reference/rendering.md#fast-fp16-drops-turnip-profile-flags) (resolved).
 - [Full barriers around replay writes on Android](../../../docs/reference/rendering.md#full-barriers-around-replay-writes-on-android).
 
 - [Absent vertex attributes lose W on the Vulkan replay (Android)](../../../docs/reference/rendering.md#absent-vertex-attributes-lose-w-on-the-vulkan-replay-android): the Slosher's airborne ink, invisible while its depth pass read zero opacity ([Rendering](#rendering)); fixed in code, phone check open.
