@@ -561,7 +561,7 @@
     <string name="home_no_pack_for_this_what">此 %1$s 尚未配置</string>
     <string name="home_pick_a_pack_folder_hint">%1$s\n\n如果你有专为此 %2$s 制作的配置文件夹（包含 pack.tsv），可以选择它。</string>
     <string name="home_remove_entry_message">通过“添加游戏”可将其找回。</string>
-    <string name="home_edition_needs_pack">%1$s 需要自己的配置（专属的代码和着色器），手机目前还无法生成。要玩 Switch 版，请在游戏页面关闭 Switch 2 Edition 开关。要玩此 Edition，请在电脑上使用 scripts/pack_android.py --program 1 生成其配置，并放入应用的 packs/%2$s。</string>
+    <string name="home_edition_needs_pack">%1$s 需要自己的配置（专属的代码和着色器）。现在就用同一份游戏文件进行配置，或在游戏页面关闭 Switch 2 Edition 开关来玩 Switch 版。</string>
     <string name="game_title_for">%1$s · %2$s</string>
     <string name="game_show_n">显示 %1$d</string>
     <plurals name="game_show_advanced_n_settings">

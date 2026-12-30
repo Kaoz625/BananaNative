@@ -6765,9 +6765,18 @@ def dump_addons(dump):
     import pack_dump
     try: app, _, dlc = pack_dump.scan(pack_dump.Path(dump))
     except pack_dump.Error as e: red(f'DM_SPLIT_DUMP: {e}')
+    app = split_program(app)
     roots = [str(r) for r in pack_dump.split_addons(app, dlc)]
     if roots: print(f'split: program {app:016X} keeps shaders in its application\'s add-ons: {", ".join(roots)}', flush=True)
     return roots
+
+def split_program(app):
+    """The program this split is of: DM_GAME's when it is another program of the dump's application app (scan() names program 0 of a dump that also holds a
+    Switch 2 Edition's program 1), else app"""
+    try: want = int(os.environ.get('DM_GAME', ''), 16)
+    except ValueError: return app
+    import pack_dump   # pyright: ignore[reportMissingImports]   # in scripts/, which dump_addons puts on sys.path
+    return want if (want ^ app) & pack_dump.TITLE_NUMBER & ~0xFF == 0 else app
 
 class Fallback(Exception): pass   # the targeted scan cannot give the full scan's outputs (split_tables)
 

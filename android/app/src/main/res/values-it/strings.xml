@@ -563,7 +563,7 @@
     <string name="home_no_pack_for_this_what">Questo %1$s non è configurato</string>
     <string name="home_pick_a_pack_folder_hint">%1$s\n\nSe hai una cartella di configurazione creata proprio per questo %2$s (con pack.tsv), puoi sceglierla.</string>
     <string name="home_remove_entry_message">«Aggiungi gioco» lo riporta.</string>
-    <string name="home_edition_needs_pack">%1$s richiede una configurazione propria (codice e shader propri), e il telefono non può ancora crearla. Per giocare alla versione Switch, disattiva l\'interruttore «Switch 2 Edition» nella pagina del gioco. Per giocare alla Edition, crea la sua configurazione su un computer con scripts/pack_android.py --program 1 e mettila in packs/%2$s dell\'app.</string>
+    <string name="home_edition_needs_pack">%1$s richiede una configurazione propria (codice e shader propri). Configurala ora dagli stessi file del gioco, oppure disattiva l\'interruttore «Switch 2 Edition» nella pagina del gioco per giocare alla versione Switch.</string>
     <string name="game_title_for">%1$s · %2$s</string>
     <string name="game_show_n">Mostra %1$d</string>
     <plurals name="game_show_advanced_n_settings">
