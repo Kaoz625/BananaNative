@@ -2629,12 +2629,12 @@ NVN(nvnWindowInitialize, NVNboolean, NVNwindow *w, const NVNwindowBuilder *b) {
 }
 // The framework mirrors its simulation count into the window. Keep the requested
 // interval for readback, but don't wait or log each change caused by catch-up.
-static int g_steps_fast_stub;
-__attribute__((weak)) int dm_fps_steps_fast(void) { return g_steps_fast_stub; }
+static int g_steps_interval_stub;
+__attribute__((weak)) int dm_fps_steps_interval(void) { return g_steps_interval_stub; }
 static int window_interval(const win_t *o);
 NVN(nvnWindowGetPresentInterval, int, const NVNwindow *w) { return window_interval((const win_t *)w); }   // Link's Awakening reads it back every frame
 NVN(nvnWindowSetPresentInterval, void, NVNwindow *w, int v) {
-    if (((win_t *)w)->interval != v && !dm_fps_steps_fast()) { module_t *m = module_of(__builtin_return_address(0));
+    if (((win_t *)w)->interval != v && !dm_fps_steps_interval()) { module_t *m = module_of(__builtin_return_address(0));
         LOG("[nvn] the game sets present interval %d → %d (from %s+%#llx)", ((win_t *)w)->interval, v, m ? m->name : "?", m ? (unsigned long long)((uint64_t)__builtin_return_address(0) - (uint64_t)m->base) : 0ULL); }
     ((win_t *)w)->interval = v;
 }
@@ -3205,7 +3205,7 @@ static void present_cfg(const win_t *o) {
     LOG("[nvn] present tick %d Hz, interval mode %s (%s; present interval set by the game %d; %s)", g_hz, g_display_mode ? "display (one frame per tick, a cut)" : "game (original semantics)",
         m ? "DM_PRESENT_INTERVAL" : "game profile present_interval", o->interval, scr > 0 ? "window, fixed 60 Hz" : "no window, fixed 60 Hz");
 }
-static int game_interval(const win_t *o) { return o->interval > 1 && !dm_fps_steps_fast() ? o->interval : 1; }
+static int game_interval(const win_t *o) { int forced = dm_fps_steps_interval(); return forced ? forced : o->interval > 1 ? o->interval : 1; }
 static int present_itv(const win_t *o) {
     int c = fps_present_cap(), k = atomic_load(&g_fs_k);
     return c ? (k && fstep_on() ? k : 60 / c) : g_display_mode ? 1 : game_interval(o);
@@ -3308,7 +3308,7 @@ __attribute__((weak)) int dm_fps_hold60(void);   // hle_fpslock.c (weak: the gfx
 static int fstep_hold(void) {
     static int h = -1, h60 = -1;
     int o = dm_fps_hold60 ? dm_fps_hold60() : 0;
-    if (o != h60) { if (h60 >= 0 || o) LOG("[nvn] frame step: hold 60 fps %s: frames %s", o ? "on" : "off", o ? "are shown as soon as they are ready, late time paid back one extra step a frame" : "may be held longer than the cap's vsyncs again"); h60 = o; }
+    if (o != h60) { if (h60 >= 0 || o) LOG("[nvn] frame step: hold 60 fps %s: frames %s", o ? "on" : "off", o ? "are shown as soon as they are ready, late time paid back within the engine step range" : "may be held longer than the cap's vsyncs again"); h60 = o; }
     if (o) return 0;
     if (h < 0) {
         const char *e = getenv("DM_FPS_HOLD"); h = e ? strcmp(e, "off") != 0 : DM_GAME_FPS_HOLD;
