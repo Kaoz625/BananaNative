@@ -12,6 +12,7 @@
 #include "../nvn/dmsh_chain.h"
 #include "../nvn/dmsh_chain_vk.h"
 #include "game_profile.h"
+#include "vka_wordindex.h"
 #include "vka_spvpatch.h"
 #include "vka_layerreq.h"
 #include "plat/plat.h"
@@ -589,6 +590,10 @@ static uint32_t *lib_words_bank(const vka_shlib *L, const dmsh_vk_entry *e, cons
         return copy;
     }
     uint32_t *w = vka_shlib_spirv(L, m, nb, err, errn);
+    if (w && e && e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_SB_WORD_INDEX", 0)) {
+        unsigned changed = vka_word_indices(w, *nb / sizeof *w);
+        if (changed) VLOG("shader %016llx reused %u word indices", (unsigned long long)e->key, changed);
+    }
     if (w && e && (e->stage == DMSH_VK_STAGE_VS || (bank && V.qcom_old && e->stage == DMSH_VK_STAGE_FS))) {
         size_t count; uint32_t mask = 0;
         uint32_t *split = vka_spv_input_bank(w, *nb / 4, &count, &mask, e->stage == DMSH_VK_STAGE_VS ? 0xffff : 0);
