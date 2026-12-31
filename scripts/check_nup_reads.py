@@ -8,17 +8,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dm/tools"))
 import nup
 
 
-def recent(lines, limit):
-    """Keep distinct successful read paths in completion order with bounded memory."""
+def recent(lines, limit, mount="rom", others=None):
+    """Keep distinct successful read paths of a mount in completion order with bounded memory. others: a set that gets the other mounts read from."""
     paths = {}
     for number, line in enumerate(lines, 1):
         fields = line.rstrip("\r\n").split("\t")
-        if len(fields) not in (5, 6):
-            raise ValueError(f"invalid DM_FSLOG row {number}")
-        path = fields[1].replace("\\", "/")
-        if not path.startswith("rom:/") or int(fields[3]) <= 0:
+        try:
+            if len(fields) not in (5, 6):
+                raise ValueError
+            length = int(fields[3])
+        except ValueError:
+            raise ValueError(f"invalid DM_FSLOG row {number}") from None
+        head, colon, name = fields[1].replace("\\", "/").partition(":/")
+        if not colon or length <= 0:
             continue
-        name = path[5:]
+        if head != mount:
+            if others is not None:
+                others.add(head)
+            continue
         paths.pop(name, None)
         paths[name] = None
         if len(paths) > limit:
@@ -51,6 +58,7 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("trace", type=Path)
     parser.add_argument("selector", help="base or update/<version> used for this run")
+    parser.add_argument("--mount", default="rom", help="the name the game mounts its RomFS under (default: rom)")
     parser.add_argument("--files", type=int, default=32)
     parser.add_argument("--mib", type=int, default=256, help="maximum uncompressed MiB to verify")
     args = parser.parse_args()
@@ -62,9 +70,11 @@ def main():
                 parser.error("expected a NUP archive with per-file hashes")
         image = nup.Nup(str(args.archive))
         with args.trace.open(encoding="utf-8", errors="surrogateescape") as stream:
-            paths = list(recent(stream, args.files))
+            others = set()
+            paths = list(recent(stream, args.files, args.mount, others))
         if not paths:
-            parser.error("no rom:/ reads in the trace")
+            seen = f"; it reads from {', '.join(sorted(others))} (--mount)" if others else ""
+            parser.error(f"no {args.mount}:/ reads in the trace{seen}")
         failed = False
         for name, result in check(image, args.selector, paths, args.mib << 20):
             failed |= result != "ok"

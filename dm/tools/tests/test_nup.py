@@ -255,6 +255,11 @@ class TraceChecks(Fixture):
                  ("rom:/old", "rom:/a.txt", "save:/file", "rom:/random.bin", "rom:/a.txt")]
         names = list(trace.recent(lines, 2))
         self.assertEqual(names, ["a.txt", "random.bin"])
+        others = set()   # the game names its RomFS mount
+        self.assertEqual(list(trace.recent(["0\tcontent:\\b\\c\t0\t1\t0\n", *lines], 2, "content", others)), ["b/c"])
+        self.assertEqual(others, {"rom", "save"})
+        with self.assertRaisesRegex(ValueError, "row 2"):
+            list(trace.recent([lines[0], "0\trom:/a.txt\t0\tx\t0\n"], 2))
         path = self.root / "damaged.nup"
         shutil.copyfile(self.nup, path)
         image = nup.Nup(str(path))
