@@ -156,7 +156,7 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
                     }
                 }
 
-                // Ray tracing bypasses SSA construction. A register may be reassigned there.
+                // Reuse requires SSA and a dominator tree. Ray tracing builds both before hit-context lowering.
                 if (flushCount > 1 && blocks[0].ImmediateDominator != null)
                 {
                     modified |= ReuseDominatingFlushes(blocks);
