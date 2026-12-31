@@ -172,7 +172,8 @@ void vka_perf_frame(double period_s) {
     pthread_mutex_unlock(&g_mu);
 }
 // ---------- The pace line (vka_pace.h) ----------
-// DM_VK_PACE_LOG=<ms> (live; default 5000, 0 off): every that many ms, on the replay thread at a present, one line with what decides a dynamic interval's frame rate:
+// DM_VK_PACE_LOG=<ms> (live; default 5000, 0 off): every that many ms, counted on the replay thread at a present, one line with what decides a dynamic interval's frame rate
+// (written by the vk-pace thread once it has read the clocks and the thermal status, so it can follow the same window's pace cost line):
 //   [vk] pace up to frame F (5.0 s): interval 2 60 %, 3 40 %; 24.1 fps; GPU busy p50/p90 31.2/40.3 ms, recording start to GPU end p50/p90 48.0/60.1 ms; replay recording
 //   32.0 ms a frame (its CPU 21.0), 21000 draws; GPU clock floor KGSL 100 % (0); ADPF span against 16.7 ms; window 30 fps, panel 30.00 Hz; thermal 3, headroom nan; CPU MHz 2745/3628 3129/4608; GPU MHz 680/680
 // The game's controller (DKB main+0x204a18) steps up only once its measure of a frame (start to GPU end, about the span here) fits the faster interval, so the line tells
@@ -258,7 +259,7 @@ static pthread_mutex_t sensor_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sensor_ready = PTHREAD_COND_INITIALIZER;
 static vkpace_line pending_line;
 static void *pace_sensors(void *unused) {
-    (void)unused;
+    (void)unused; pthread_setname_np(pthread_self(), "vk-pace");
     for (;;) {
         vkpace_line line;
         pthread_mutex_lock(&sensor_lock);
