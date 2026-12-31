@@ -958,6 +958,7 @@ DM_VK_SPARSE_DENSE_MB	developer	Graphics			text			both
 DM_VK_SPARSE_LEVELS	developer	Graphics			text			both							
 DM_VK_SPARSE_RES	developer	Graphics			text			both							
 DM_VK_SPARSE_RES_MB	developer	Graphics			text			both							
+DM_VK_SPARSE_VIEW_BASE	developer	Graphics			text			both							
 DM_VK_SPEC_FOLD	developer	Graphics			text			both							
 DM_VK_SPEC_MAPS_PCT	developer	Graphics			text			both							
 DM_VK_SPV_DIR	internal	Diagnostics			text			both						test harness	
