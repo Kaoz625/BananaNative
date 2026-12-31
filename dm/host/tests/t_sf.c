@@ -5,6 +5,10 @@
 #undef HLE_FORCE
 #define HLE_FORCE(mangled, why, ret, cname, ...) static ret cname(__VA_ARGS__)
 #include "../hle_sf.c"
+static int low_module, matches;
+module_t *module_of(const void *p) { (void)p; return low_module ? (module_t *)1 : NULL; }
+int dm_guest_as_contains(uintptr_t a) { (void)a; return 0; }
+int dm_guest_as_resolve_36(uint64_t a, uint64_t n, uint64_t *out) { (void)n; *out = a | (1ull << 36); return matches; }
 #include "../hle_irs.c"
 
 static int checks, fails, events;
@@ -205,7 +209,20 @@ static void test_shared_session(void) {
     CHECK(session.closes == 1, "closing the last handle destroys the service once");
 }
 
+static int major_version = -1;
+int dm_sdk_major(void) { return major_version; }
 int main(void) {
+    uint64_t ptr;
+    matches = 1;
+    CHECK(!sf_desc_addr(42, 0, 0, 8, &ptr) && ptr == 42, "unknown SDK retains address");
+    major_version = 0;
+    CHECK(!sf_desc_addr(42, 0, 0, 8, &ptr) && ptr == (1ull << 36) + 42, "SDK 0 unique");
+    low_module = 1;
+    CHECK(sf_desc_addr(42, 0, 0, 8, &ptr) < 0, "module collision");
+    low_module = 0; matches = -1;
+    CHECK(sf_desc_addr(42, 0, 0, 8, &ptr) < 0, "multiple mappings");
+    CHECK(!sf_desc_addr(42, 0, 2, 8, &ptr) && ptr == (2ull << 36) + 42, "explicit high bits");
+    matches = 0; major_version = -1;
     test_shared_session();
     uint32_t m[0x40], h = 0;
     CHECK(h_sf_Connect(&h, "olsc:u") == RES_OK && h, "olsc:u is served");

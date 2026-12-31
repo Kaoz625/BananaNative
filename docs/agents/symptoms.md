@@ -649,6 +649,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A handheld game sizes the swapchain for 720p or docked output stays at 1080p. → [The Switch 2 Vulkan surface disagrees with the selected display](../reference/services.md#the-switch-2-vulkan-surface-disagrees-with-the-selected-display)
 - A game opens a socket through the SDK but libc cannot set its flags or close it. Offline calls leave libc errno unchanged. → [POSIX operations on host socket descriptors](../reference/services.md#posix-operations-on-host-socket-descriptors)
 - On the aarch64 Linux host, Star Fox ends when the device wakes from sleep: `System vgame_sim appears dead: last reported in 182576 ms ago` (its own watchdog, `vwatchdog.c`), then `FATAL game aborted`. The number is the time the device slept. → [A game is ended when the Linux system wakes](../reference/services.md#a-game-is-ended-when-the-linux-system-wakes)
+- Thread stack mapping fails with 0xdc01 or an IPC descriptor points below the actual buffer. → [SDK 0 thread creation and truncated IPC addresses](../reference/services.md#sdk-0-thread-creation-and-truncated-ipc-addresses)
 
 ## Movies
 

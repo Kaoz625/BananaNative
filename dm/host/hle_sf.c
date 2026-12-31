@@ -190,7 +190,22 @@ HLE_FORCE("_ZN2nn2sf4hipc6client18DuplicateSessionExEPNS_3svc6HandleES4_j", "con
 // A request on a host session. The message (Atmosphère / libnx): HIPC header {u16 type, X / A / B / W descriptor counts; data word count, special header flag}, the special header (process ID,
 // copied and moved handles) and the descriptors, then the data words, whose CMIF part starts 16-byte aligned to the buffer. X descriptors are 2 words {index:6, address 36..41:6, address
 // 32..35:4, size:16; address low}, A / B / W 3 words {size low; address low; mode:2, address 36..57:22, size 32..35:4, address 32..35:4}
-static uint64_t sf_desc_addr(uint32_t lo, uint32_t mid4, uint32_t hi) { return lo | (uint64_t)mid4 << 32 | (uint64_t)hi << 36; }
+// SDK 0 writes only the low 36 address bits. A matching live mapping
+// must be unique, including possible direct module and thread pointers.
+static int sf_desc_addr(uint32_t lo, uint32_t mid4, uint32_t hi, uint64_t size, uint64_t *out) {
+    uint64_t a = lo | (uint64_t)mid4 << 32 | (uint64_t)hi << 36;
+    *out = a;
+    if (!a || hi || dm_sdk_major() != 0) return 0;
+    uint64_t candidate;
+    int match = dm_guest_as_resolve_36(a, size, &candidate);
+    if (match <= 0) return match;
+    if (candidate == a) return 0;
+    uint64_t top = 0, len = 0;
+    plat_thread_stack(&top, &len);
+    if (dm_guest_as_contains(a) || module_of((void *)(uintptr_t)a) || (a < top && top - a <= len)) return -1;
+    *out = candidate;
+    return 0;
+}
 HLE_FORCE("_ZN2nn2sf4hipc15SendSyncRequestENS_3svc6HandleEPvm", "send a request on a session (svcSendSyncRequest) → answered by the host for its sessions", Result, h_sf_Send,
           uint32_t h, uint32_t *m, uint64_t size) {
     pthread_mutex_lock(&g_sf_mu);
@@ -220,10 +235,15 @@ HLE_FORCE("_ZN2nn2sf4hipc15SendSyncRequestENS_3svc6HandleEPvm", "send a request 
         for (unsigned k = 0; k < (sh >> 5 & 15); k++, p++) if (q.nmove < 4) q.move[q.nmove++] = *p;
     }
     if ((uint64_t)(p - m + 2 * nx + 3 * (na + nb + nw)) * 4 > size) { ret = 0xe401u; goto out; }
-    for (unsigned k = 0; k < nx; k++, p += 2)
-        if (q.nx < 4) { q.x[q.nx].p = (uint8_t *)(uintptr_t)sf_desc_addr(p[1], p[0] >> 12 & 15, p[0] >> 6 & 63); q.x[q.nx++].size = p[0] >> 16; }
+    for (unsigned k = 0; k < nx; k++, p += 2) {
+        uint64_t addr, n = p[0] >> 16;
+        if (sf_desc_addr(p[1], p[0] >> 12 & 15, p[0] >> 6 & 63, n, &addr)) { ret = 0xe401u; goto out; }
+        if (q.nx < 4) { q.x[q.nx].p = (uint8_t *)(uintptr_t)addr; q.x[q.nx++].size = n; }
+    }
     for (unsigned k = 0; k < na + nb + nw; k++, p += 3) {
-        uint8_t *a = (uint8_t *)(uintptr_t)sf_desc_addr(p[1], p[2] >> 28, p[2] >> 2 & 0x3fffff); uint64_t n = p[0] | (uint64_t)(p[2] >> 24 & 15) << 32;
+        uint64_t addr, n = p[0] | (uint64_t)(p[2] >> 24 & 15) << 32;
+        if (sf_desc_addr(p[1], p[2] >> 28, p[2] >> 2 & 0x3fffff, n, &addr)) { ret = 0xe401u; goto out; }
+        uint8_t *a = (uint8_t *)(uintptr_t)addr;
         if (k < na) { if (q.na < 4) { q.a[q.na].p = a; q.a[q.na++].size = n; } }
         else if (k < na + nb) { if (q.nb < 4) { q.b[q.nb].p = a; q.b[q.nb++].size = n; } }
     }
