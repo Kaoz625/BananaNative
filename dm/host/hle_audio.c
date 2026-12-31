@@ -639,6 +639,8 @@ static uint64_t wd_stall_ns(void) {
     }
     return ns;
 }
+// The watchdog itself did not run for the stall time: the whole process stood still and its callbacks with it, which says nothing about the stream
+static int wd_late(uint64_t last, uint64_t now) { return last && now > last && now - last > wd_stall_ns(); }
 typedef struct { audio_stats stats; int id, ch, xruns; } audio_report;
 // Both consumers hold g_aos_lock. A local copy owns every log argument, so a slow log cannot hold up registry changes or retain a closed output.
 static int stats_take(aout *a, audio_report *r) {
@@ -679,11 +681,11 @@ static void stats_drain(void) {
     for (int i = 0; i < n; i++) stats_log(&reports[i]);
 }
 static void *au_watchdog(void *p) {
-    (void)p;
+    (void)p; uint64_t last = 0;
     for (;;) {
         usleep((dm_guest_suspended() ? 10 : 1) * WD_TICK_MS * 1000);   // suspended (dm_guest_suspend): every 0.5 s, the outputs stand still
         pthread_mutex_lock(&g_aos_lock);
-        uint64_t t = now_ns();
+        uint64_t t = now_ns(); int late = wd_late(last, t); last = t;
         for (int i = 0; i < AOMAX; i++) {
             aout *a = g_aos[i]; if (!a || !a->au) continue;
             uint64_t n = atomic_load_explicit(&a->cb_n, memory_order_relaxed);
@@ -691,6 +693,7 @@ static void *au_watchdog(void *p) {
 #if PLAT_ANDROID
             if (a->au && atomic_load(&((struct aa_out *)a->au)->lost)) lost = 1;
 #endif
+            if (late && !lost) { a->wd_n = n; a->wd_t = t; }
             if (a->backend != BK_AU || g_suspended) {
                 if (g_suspended) { a->wd_n = n; a->wd_t = t; }
             } else if (lost || (n == a->wd_n && t - a->wd_t > wd_stall_ns())) {

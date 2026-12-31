@@ -110,6 +110,8 @@ int main(void) {
     assert(!aa_change_mode(&stalled, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, 0));
     aa_error(NULL, &routed, AAUDIO_ERROR_TIMEOUT);
     assert(aa_change_mode(&routed, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, 1));
+    assert(!wd_late(0, wd_stall_ns() * 2) && !wd_late(5, 5 + wd_stall_ns()));   // the first look, and one in time
+    assert(wd_late(5, 6 + wd_stall_ns()) && !wd_late(9, 5));   // the process stood still; a look stamped before the last one
     struct aa_out probe = {.ch = 2};
     int16_t wave[] = {20000, -20000, 20001, -20001};
     int16_t zero[4] = {0};
