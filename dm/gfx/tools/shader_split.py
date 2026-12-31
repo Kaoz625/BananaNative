@@ -6188,7 +6188,8 @@ class ScanBudget:
             # At most two readers including a parent retry. A smaller budget
             # than one file gives that file exclusive access.
             need = total if size is None else min(total, max(size, total // 2))
-            if need <= free:
+            # The budget is from the pool's start, and other apps and the scan's own results use memory since: beside another reader, look again
+            if need <= free and (free == total or (now := available_mib()) is None or now >= 1024 + (need >> 20)):
                 self.held = need
                 self.q.put((free - need, total))
                 return

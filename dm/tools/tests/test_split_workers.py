@@ -189,6 +189,20 @@ class Workers(unittest.TestCase):
         self.assertEqual(parent.held, budget)
         parent.release()
         self.assertEqual(q.get(), (budget, budget))
+        # The budget is from the pool's start. Memory that ran short since then keeps a second reader out, never the only one
+        q.put((budget, budget))
+        a.acquire(256 << 20)
+        for free in (1, 1024, 1024 + (budget >> 21) - 1):
+            with mock.patch.object(ss, 'available_mib', return_value=free), mock.patch.object(ss, 'STOPPED', side_effect=[False, True]):
+                with self.assertRaises(KeyboardInterrupt): b.acquire(300 << 20)
+            self.assertEqual((b.held, q.get()), (0, (budget - a.held, budget))); q.put((budget - a.held, budget))
+        with mock.patch.object(ss, 'available_mib', return_value=1024 + (budget >> 21)): b.acquire(300 << 20)
+        self.assertEqual(a.held + b.held, budget)
+        b.release()
+        a.release()
+        with mock.patch.object(ss, 'available_mib', return_value=1): a.acquire(6 << 30)
+        self.assertEqual(a.held, budget)
+        a.release()
         for free in (None, 1024, 3072):
             with mock.patch.object(ss, 'available_mib', return_value=free):
                 self.assertEqual(ss.scan_budget(4), 1)

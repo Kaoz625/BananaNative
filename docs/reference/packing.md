@@ -1080,5 +1080,5 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 
 - **Symptom:** Several independent large scans wait for one worker.
 - **Cause:** A single lock also covered mapped inputs that fit together in available memory.
-- **Fix:** Share a byte budget between Android worker interpreters and the parent fallback. Reserve 1 GiB plus 512 MiB per worker before using up to a quarter of the remainder, capped at 1 GiB. At most two readers share the budget. Oversized files, whole gzip and UnityFS scans take it exclusively. Keep the existing desktop lock and return results in file order.
+- **Fix:** Share a byte budget between Android worker interpreters and the parent fallback. Reserve 1 GiB plus 512 MiB per worker before using up to a quarter of the remainder, capped at 1 GiB. At most two readers share the budget, and the second starts only while the memory available then still covers it beside the 1 GiB. Oversized files, whole gzip and UnityFS scans take it exclusively. Keep the existing desktop lock and return results in file order.
 - **Found on:** [Asterwake's Metroid Dread investigation](https://github.com/Link-248/asterwake/commit/c6c6ea820). Banana already schedules large files in workers. The Android speedup remains unmeasured.
