@@ -577,6 +577,10 @@ static uint32_t sparse_base(const void *pool, const uint8_t *mem, const nvn_texd
         if (full) r--;
     }
     if (vmin) *vmin = r < n ? r : n - 1;
+    // Both initial creation and mapping updates come through here. If
+    // another mip becomes fully resident, sparse_refresh grows the image.
+    if (d->target == NVN_TEXTURE_TARGET_2D_ARRAY && vksoft_drop_prefix(b, r, n, layers) &&
+        VKA_ENV("DM_VK_SPARSE_VIEW_BASE", 0)) return r;
     return b;
 }
 // A sparse residency image (vka_sparse.c) instead of a dense one: a sampled sparse pool texture, 2D or 2D array, single-sampled, with NVN tiled levels from base on, whose dense
