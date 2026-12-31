@@ -707,6 +707,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A movie stalls before the audio packets that advance playback. → [Match the CPU AVC decoder input capacity](../reference/movies.md#match-the-cpu-avc-decoder-input-capacity)
 - The opening movie stops at a missing SDK symbol. → [SDK 1.3.1's movie::Buffer getters without const](../reference/movies.md#sdk-131s-moviebuffer-getters-without-const)
 - A movie thread can fail inside Start before decoding a frame. → [Movie startup exhausts a small guest stack](../reference/movies.md#movie-startup-exhausts-a-small-guest-stack)
+- A movie has no sound even after playback restarts. → [AAC stays silent after an Android decoder refusal](../reference/movies.md#aac-stays-silent-after-an-android-decoder-refusal)
 
 ## Audio
 
