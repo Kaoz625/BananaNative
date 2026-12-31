@@ -338,6 +338,8 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Transient targets may need a second image and a copy on their first storage binding. Sparse occupancy keeps memory blocks allocated. → [Repeated storage upgrades and partially occupied image blocks](../reference/memory.md#repeated-storage-upgrades-and-partially-occupied-image-blocks)
 - A recently evicted image can be uploaded again while older residents remain available for eviction. → [Rapid returns after texture eviction](../reference/memory.md#rapid-returns-after-texture-eviction)
 - Returning an almost empty pool checks every word on every zero page. Dense pools issue a separate temporary copy for every page. → [Page scanning during pool return](../reference/memory.md#page-scanning-during-pool-return)
+- A concurrent texture upload can retain old pixels. → [A CPU write during unprotection can leave an upload stale](../reference/memory.md#a-cpu-write-during-unprotection-can-leave-an-upload-stale)
+- A populated part of a shader or texture pool can be skipped during migration. → [File-backed pools can lose data on 16 KiB hosts](../reference/memory.md#file-backed-pools-can-lose-data-on-16-kib-hosts)
 
 ## Threads
 

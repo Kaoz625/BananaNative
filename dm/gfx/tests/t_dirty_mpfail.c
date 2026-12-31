@@ -25,11 +25,17 @@ static int g_fail;
 } while (0)
 
 // 0 = pass through; 1 = fail calls asking for that protection with no effect; 2 = change the first page, then fail
+static _Atomic uint64_t before_release;
+static _Atomic int observed;
 static int g_mode, g_mode_prot;
 int t_mprotect(void *a, size_t n, int prot) {
     if (g_mode && prot == g_mode_prot) {
         if (g_mode == 2 && n > (size_t)getpagesize()) mprotect(a, (size_t)getpagesize(), prot);
         errno = ENOMEM; return -1;
+    }
+    if (before_release && (prot & PROT_WRITE)) {
+        for (size_t i = 0; i < n; i += (size_t)getpagesize())
+            observed += nvn_dirty_since((char *)a + i, 1, before_release);
     }
     return mprotect(a, n, prot);
 }
@@ -74,7 +80,10 @@ int main(void) {
     EXPECT("2 counts as written once (pages restamped)", 1, nvn_dirty_since(m, len, s));
     s = nvn_dirty_now();
     EXPECT("2 clean afterwards", 0, nvn_dirty_since(m, len, s));
-    m[pg + 8] = 2;   // faults, unprotected and stamped by the handler
+    before_release = s;
+    m[pg + 8] = 2;
+    before_release = 0;
+    EXPECT("dirty before the kernel permits writes", 4 - count_state(m, len, PG_PROT), observed);   // faults, unprotected and stamped by the handler
     EXPECT("2 a CPU write is seen", 1, nvn_dirty_since(m, len, s));
 
     // 3. Protection fails after changing the first page (partial): every page writable again, the texture counts as written

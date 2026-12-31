@@ -1985,6 +1985,10 @@ static int fb_kinds(void) {   // bit 1 shader, bit 2 texture; 0 off
     const char *e = getenv("DM_MEM_FILEBACK"), *k = getenv("DM_MEM_FILEBACK_KINDS");
     int on = e && *e ? atoi(e) > 0 : DM_GAME_MEM_FILEBACK; v = 0;   // (default on: the shader kind; game.tsv mem_fileback off turns the default off)
     if (!on && !(e && *e)) VLOG("file-backed pools off (game profile mem_fileback off; DM_MEM_FILEBACK=1 turns them on)");
+    if (on && !vkfb_supported(sysconf(_SC_PAGESIZE))) {
+        VLOG("file-backed pools require 4 KiB host pages, retaining anonymous storage");
+        return v;
+    }
     if (on) { const char *ks = k && *k ? k : "shader"; v = (strstr(ks, "shader") ? 1 : 0) | (strstr(ks, "texture") ? 2 : 0);
               if ((v & 1) && !nvn_shader_pools_deferred()) { v &= ~1; VLOG("file-backed pools: shader kind off: DM_VK_PLACE_SHADER_POOLS=1 places shader-code pools for their address"); }
               if (v) VLOG("file-backed pools (DM_MEM_FILEBACK): %s%s%s (DM_MEM_FILEBACK_KINDS=%s), an unlinked file for each pool in %s", v & 1 ? "shader-code pools" : "", v == 3 ? " and " : "",
