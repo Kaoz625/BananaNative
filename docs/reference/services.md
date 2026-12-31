@@ -1997,5 +1997,5 @@ The controller must therefore come already turned for the sideways grip, buttons
 
 - **Symptom:** Thread stack mapping fails with 0xdc01 or an IPC descriptor points below the actual buffer.
 - **Cause:** SDK 0 hardcodes its allocator bounds and encodes only 36 bits of a buffer address.
-- **Fix:** Translate the two known allocator ranges to the host reservation. Restore a truncated descriptor only from a unique backed guest range. Reject collisions with modules, the calling stack or other guest ranges. Unknown SDK versions retain normal addressing.
+- **Fix:** Translate the two known allocator ranges to the host reservation. Restore a truncated descriptor from the one mapping that holds those low 36 bits: backed guest memory, a loaded module or the calling thread's stack (Android maps modules and host stacks above bit 36 too, so their own low bits are compared). Two of them fail the request, with a `[RED] sf:` line. Unknown SDK versions retain normal addressing.
 - **Found on:** [Cars 3 and ARMS on nxnative](https://github.com/seedds/nxnative/commit/23cbb7212), with [collision checks](https://github.com/seedds/nxnative/commit/7933fa7eb).

@@ -5,10 +5,8 @@
 #undef HLE_FORCE_BIG
 #define HLE_FORCE_BIG HLE_FORCE
 #include "../hle_sf.c"
-static int low_module, matches;
-module_t *module_of(const void *p) { (void)p; return low_module ? (module_t *)1 : NULL; }
-int dm_guest_as_contains(uintptr_t a) { (void)a; return 0; }
-int dm_guest_as_resolve_36(uint64_t a, uint64_t n, uint64_t *out) { (void)n; *out = a | (1ull << 36); return matches; }
+module_t *g_mod; int g_nmod;
+int dm_guest_as_resolve_36(uint64_t a, uint64_t n, uint64_t *out) { (void)n; *out = a; return 0; }
 #include "../hle_audren_svc.c"
 #include <math.h>
 
