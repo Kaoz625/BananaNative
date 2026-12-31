@@ -169,6 +169,16 @@ final class Prefs {
     static void rumbleDefault(Context c, boolean on) { of(c).edit().putBoolean("rumble", on).commit(); }
     static boolean rumble(Context c, String titleId) { return of(c).getBoolean(gameKey("rumble", titleId), rumble(c)); }
     static void rumble(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("rumble", titleId), on).commit(); }
+    /** Faster starts (FasterStart): a .nup game's large files stay unpacked between starts; the game's own choice, else the one for all games. A choice like that one is none.
+     *  Game settings › Reset to defaults leaves it: the switch is on the game's own page, and off asks before it deletes files */
+    static boolean fasterStart(Context c) { return of(c).getBoolean("faster_start", true); }
+    static void fasterStart(Context c, boolean on) { of(c).edit().putBoolean("faster_start", on).commit(); }
+    static boolean fasterStart(Context c, String titleId) { return of(c).getBoolean(gameKey("faster_start", titleId), fasterStart(c)); }
+    static void fasterStart(Context c, String titleId, boolean on) {
+        if (on == fasterStart(c)) of(c).edit().remove(gameKey("faster_start", titleId)).commit();
+        else of(c).edit().putBoolean(gameKey("faster_start", titleId), on).commit();
+    }
+    static boolean ownFasterStart(Context c, String titleId) { return of(c).contains(gameKey("faster_start", titleId)); }
     static boolean ownRumble(Context c, String titleId) { return of(c).contains(gameKey("rumble", titleId)); }
     /** null: back to the default (the main screen's value) */
     static void rumbleOwn(Context c, String titleId, Boolean on) {

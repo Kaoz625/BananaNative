@@ -726,6 +726,15 @@ public final class BuildConfig {
                 r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', mode, str(path)],
                                    capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            if have_zstd():   # the space Faster starts names is what nup_unpack.py writes
+                import nup_unpack
+                dump(t / 'large'); f = write_nup(t / 'large', t / 'large.nup')
+                for least in (1000, 300000, 1 << 30):
+                    want = sum(v[2] for v in nup_unpack.large_files([f'{f}:update/{VER}/romfs', *nup_unpack.addon_roots(f)], least).values())
+                    self.assertEqual(want == 0, least == 1 << 30)
+                    r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', 'large', str(f), '0', str(least)], capture_output=True, text=True)
+                    self.assertEqual(r.stdout.strip(), f'large {want}', r.stderr)
+                nup.forget(f)
 
         finally: shutil.rmtree(t, ignore_errors=True)
 

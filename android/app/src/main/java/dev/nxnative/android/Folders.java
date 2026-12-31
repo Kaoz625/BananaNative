@@ -22,7 +22,7 @@ import java.util.List;
  * or moved.
  */
 final class Folders {
-    static final int PICK_PACK = 20, PICK_SAVE = 21, PICK_SAVES_ROOT = 22;
+    static final int PICK_PACK = 20, PICK_SAVE = 21, PICK_SAVES_ROOT = 22, PICK_UNPACKED = 23;
 
     /** The game whose folders the dialog shows: the pickers' results (activityResult) are for it */
     private static Game current;
@@ -283,6 +283,7 @@ final class Folders {
     static boolean activityResult(MainActivity a, int request, File dir) {
         if (request == PICK_PACK) { packPicked(a, dir); return true; }
         if (request == PICK_SAVE) { savePicked(a, dir); return true; }
+        if (request == PICK_UNPACKED) { Unpacked.folderPicked(a, dir); return true; }
         if (request == PICK_SAVES_ROOT) { savesRootPicked(a, dir); return true; }
         return false;
     }
@@ -318,7 +319,7 @@ final class Folders {
         applySavesRoot(a, dir.getPath(), dir);
     }
 
-    private static String validationError(SavesRoot.Validation v, File dir) {
+    static String validationError(SavesRoot.Validation v, File dir) {
         if (v == SavesRoot.Validation.NOT_WRITABLE) return Tx.s(R.string.saves_root_err_not_writable, dir.getPath());
         if (v == SavesRoot.Validation.INSIDE_APP_OTHER) return Tx.s(R.string.saves_root_err_in_app, dir.getPath());
         if (v == SavesRoot.Validation.INSIDE_GAME) return Tx.s(R.string.saves_root_err_in_game, dir.getPath());

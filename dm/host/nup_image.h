@@ -15,6 +15,10 @@
 // touched), not anonymous memory, and it is decompressed once for the image's life. Pokemon Pokopia's 0x38f972af.fdata is 2.38 GiB: decompressed
 // into memory it took 2.38 GiB of anonymous memory for as long as it was open, and the extent's 2.4 GiB buffer beside it while it was decompressed
 // (12.5 GB resident at boot with the placed pools, killed by the low-memory killer). Without a temporary file it falls back to memory, as before.
+// The large files are kept between starts (DM_NUP_KEEP, default on where DM_TEMP is set): Xenoblade Chronicles X's 9.5 GiB sts.ard took 110-120 s of every start to
+// decompress. A kept file is $DM_NUP_DIR/<SHA-256 of its content, from the .nup's TOC> (default folder $DM_TEMP/nup; dm/tools/nup_unpack.py writes the same files in
+// Prepare), so a changed .nup never reads another one's bytes. It is written under a name of its own (.part-<pid>-...), synced and only then renamed, so a run stopped part way leaves no file that looks whole. It is not kept when that would leave less than
+// NUP_KEEP_FREE on the storage. Files no start has used for NUP_KEEP_DAYS go when a new one is written (an earlier version of the game's).
 #pragma once
 #include <errno.h>
 #include <fcntl.h>
@@ -24,7 +28,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 #include "romfs_image.h"
 #include "nsp_toc.h"
@@ -53,6 +60,7 @@ static inline uint64_t dm_now_ns_nup(void) { struct timespec t; clock_gettime(CL
 
 typedef struct {
     uint64_t off, stored, size;
+    uint8_t sha[32];       // the content's SHA-256 as the TOC records it (names a kept file)
     uint8_t *buf;          // the decompressed file, or NULL
     uint8_t mapped;        // buf is a read-only map of a temporary file (a large file): kept for the image's life, not in the cache's budget
     uint32_t refs;         // opens holding buf
@@ -353,7 +361,7 @@ static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
               else {
                   x->type = 1; x->b = nup_u64(r + 8);
                   if (r[0x40]) {
-                      nup_z *z = &aux->z[zi]; z->off = nup_u64(r + 0x10); z->stored = nup_u64(r + 0x18); z->size = x->b;
+                      nup_z *z = &aux->z[zi]; z->off = nup_u64(r + 0x10); z->stored = nup_u64(r + 0x18); z->size = x->b; memcpy(z->sha, r + 0x20, sizeof z->sha);
                       x->a = zi++; x->flags = r[0x40] == 2 ? IMG_ENT_LZ4B : IMG_ENT_ZSTD;
                   }
                   else x->a = nup_u64(r + 0x10);
@@ -381,15 +389,56 @@ static void nup_z_trim(nup_aux *a) {
     }
 }
 #ifdef DM_NUP_ZSTD
-// A large file: its frame decompressed by streaming (8 MiB at a time) into an unlinked temporary file, mapped read-only. NULL when there is no
-// temporary file (the caller falls back to memory) or the frame is bad (*bad set, the reason in why)
-static uint8_t *nup_z_disk(int fd, const nup_z *z, int *bad, char *why, size_t wn) {
-    const char *td = getenv("TMPDIR"); char path[512];
-    snprintf(path, sizeof path, "%s/nup-XXXXXX", td && *td ? td : "/tmp");
-    int t = mkstemp(path); if (t < 0) { LOG("[RED] fs NUP: no temporary file in %s (errno %d): a %llu MiB compressed file is decompressed into memory", td && *td ? td : "/tmp", errno, (unsigned long long)(z->size >> 20)); return NULL; }
-    unlink(path);
+#define NUP_KEEP_FREE (4ull << 30)   // what must stay free on the storage once a file is kept
+#define NUP_KEEP_DAYS 30
+// The folder of the kept files and z's name in it; 0 when none are kept (DM_NUP_KEEP=0, no DM_NUP_DIR or DM_TEMP, or a TOC without the file's SHA-256)
+static int nup_keep_names(const nup_z *z, char *dir, size_t dn, char *path, size_t pn) {
+    const char *on = getenv("DM_NUP_KEEP"), *own = getenv("DM_NUP_DIR"), *t = own && *own ? own : getenv("DM_TEMP"); char hex[65]; uint8_t any = 0;
+    if ((on && !strcmp(on, "0")) || !t || !*t) return 0;
+    for (int i = 0; i < 32; i++) { any |= z->sha[i]; snprintf(hex + 2 * i, 3, "%02x", z->sha[i]); }
+    return any && snprintf(dir, dn, t == own ? "%s" : "%s/nup", t) < (int)dn && snprintf(path, pn, "%s/%s", dir, hex) < (int)pn;
+}
+// z's kept file, mapped read-only; NULL when there is none. One of another size is removed. Its time is set to now: the time of its last use (nup_keep_sweep)
+static uint8_t *nup_z_kept(const nup_z *z) {
+    char dir[1024], path[1100]; struct stat st; void *p = MAP_FAILED;
+    if (!z->size || !nup_keep_names(z, dir, sizeof dir, path, sizeof path)) return NULL;
+    int t = open(path, O_RDONLY | O_CLOEXEC); if (t < 0) return NULL;
+    if (fstat(t, &st) || !S_ISREG(st.st_mode) || (uint64_t)st.st_size != z->size) { LOG("fs NUP: the kept file %s is not the %llu bytes it should be: written again", path, (unsigned long long)z->size); unlink(path); }
+    else { p = mmap(NULL, (size_t)z->size, PROT_READ, MAP_SHARED, t, 0); futimens(t, NULL); }
+    close(t);
+    return p == MAP_FAILED ? NULL : p;
+}
+// Removes what no start will use: the part files of other processes (runs stopped while they wrote) and kept files unused for NUP_KEEP_DAYS. Only names this file gives
+static void nup_keep_sweep(const char *dir) {
+    DIR *d = opendir(dir); if (!d) return;
+    char mine[40]; int mn = snprintf(mine, sizeof mine, ".part-%ld-", (long)getpid()); time_t now = time(NULL);
+    for (struct dirent *x; (x = readdir(d));) {
+        struct stat st; int part = !strncmp(x->d_name, ".part-", 6);
+        if (part ? !strncmp(x->d_name, mine, (size_t)mn) : strlen(x->d_name) != 64 || strspn(x->d_name, "0123456789abcdef") != 64) continue;
+        if (fstatat(dirfd(d), x->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
+        if (part || now - st.st_mtime > (time_t)NUP_KEEP_DAYS * 86400) unlinkat(dirfd(d), x->d_name, 0);
+    }
+    closedir(d);
+}
+// A large file: its frame decompressed by streaming (8 MiB at a time) into a temporary file, mapped read-only: with *keep one that stays for the next start
+// (nup_z_kept; *keep is cleared when it could not), else an unlinked one. NULL when there is no temporary file (the caller falls back to memory) or the frame is
+// bad (*bad set, the reason in why)
+static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *why, size_t wn) {
+    const char *td = getenv("TMPDIR"); char path[1200], dir[1024], kept[1100]; struct statvfs vs; int t = -1;
+    if (*keep) {
+        *keep = 0;
+        if (nup_keep_names(z, dir, sizeof dir, kept, sizeof kept) && (!mkdir(dir, 0700) || errno == EEXIST)) {
+            nup_keep_sweep(dir);
+            uint64_t room = statvfs(dir, &vs) ? 0 : (uint64_t)vs.f_bavail * vs.f_frsize;
+            if (room < z->size + NUP_KEEP_FREE) LOG("fs NUP: a %llu MiB file is not kept for the next start: %llu MiB free", (unsigned long long)(z->size >> 20), (unsigned long long)(room >> 20));
+            else { snprintf(path, sizeof path, "%s/.part-%ld-XXXXXX", dir, (long)getpid()); if ((t = mkstemp(path)) >= 0) *keep = 1; }
+        }
+    }
+    if (t < 0) { snprintf(path, sizeof path, "%s/nup-XXXXXX", td && *td ? td : "/tmp"); t = mkstemp(path); }
+    if (t < 0) { LOG("[RED] fs NUP: no temporary file in %s (errno %d): a %llu MiB compressed file is decompressed into memory", td && *td ? td : "/tmp", errno, (unsigned long long)(z->size >> 20)); return NULL; }
+    if (!*keep) unlink(path);
     enum { CH = 8 << 20 };
-    uint8_t *in = malloc(CH), *outb = malloc(CH); ZSTD_DStream *ds = ZSTD_createDStream(); uint64_t done = 0, rd = 0; int e = 0; size_t last = 0;
+    uint8_t *in = malloc(CH), *outb = malloc(CH); ZSTD_DStream *ds = ZSTD_createDStream(); uint64_t done = 0, rd = 0; int e = 0, wr = 0; size_t last = 0;
     if (!in || !outb || !ds) e = ENOMEM;
     while (!e && rd < z->stored) {
         size_t n = z->stored - rd < CH ? (size_t)(z->stored - rd) : CH;
@@ -403,12 +452,20 @@ static uint8_t *nup_z_disk(int fd, const nup_z *z, int *bad, char *why, size_t w
             if (ZSTD_isError(r)) { LOG("[RED] fs NUP: streaming zstd refused a %llu MiB file (%s): decompressed into memory", (unsigned long long)(z->size >> 20), ZSTD_getErrorName(r)); e = EIO; break; }   // (e.g. a frame window beyond the streaming limit: the one-shot decoder has none)
             more = ib.pos < ib.size || (rd == z->stored && r != 0 && ob.pos == ob.size);
             if (done + ob.pos > z->size) { snprintf(why, wn, "zstd: the frame is longer than the file's %llu bytes", (unsigned long long)z->size); e = EIO; *bad = 1; break; }
-            for (size_t w = 0; w < ob.pos;) { ssize_t k = pwrite(t, outb + w, ob.pos - w, (off_t)(done + w)); if (k <= 0) { e = errno ? errno : EIO; break; } w += (size_t)k; }
+            for (size_t w = 0; w < ob.pos;) { ssize_t k = pwrite(t, outb + w, ob.pos - w, (off_t)(done + w)); if (k <= 0) { e = errno ? errno : EIO; wr = 1; break; } w += (size_t)k; }
             done += ob.pos;
         }
     }
     if (!e && done != z->size) { snprintf(why, wn, "zstd: short frame (%llu of %llu bytes; %llu of %llu stored bytes read, the decoder %s)", (unsigned long long)done, (unsigned long long)z->size, (unsigned long long)rd, (unsigned long long)z->stored, last ? "still wanted input: the extent is cut short" : "ended its frame there"); e = EIO; *bad = 1; }
     free(in); free(outb); if (ds) ZSTD_freeDStream(ds);
+    if (!e && *keep && fsync(t)) { e = errno ? errno : EIO; wr = 1; }   // (synced before it takes its name: a power cut leaves no whole-looking file)
+    if (*keep && (e || rename(path, kept))) {
+        unlink(path); *keep = 0;
+        if (wr) {   // the folder does not take the file (a FAT32 card's 4 GiB limit, a full or removed card): as without one, a temporary file in $TMPDIR
+            LOG("fs NUP: a %llu MiB file cannot be kept in %s (errno %d): a temporary file for this start", (unsigned long long)(z->size >> 20), dir, e);
+            close(t); int no = 0; return nup_z_disk(fd, z, &no, bad, why, wn);
+        }
+    }
     void *p = MAP_FAILED;
     if (!e) p = mmap(NULL, z->size ? (size_t)z->size : 1, PROT_READ, MAP_SHARED, t, 0);
     close(t);   // (the map keeps the file; unlinked, it goes with the map)
@@ -430,8 +487,9 @@ static const uint8_t *nup_z_get(romfs_img *m, uint64_t zi, char *why, size_t wn)
 #else
     int bad = 0; uint8_t mapped = 0;
     if (a->disk_min && z->size >= a->disk_min) {
-        uint64_t t0 = dm_now_ns_nup();
-        if ((out = nup_z_disk(m->fd, z, &bad, why, wn))) { mapped = 1; LOG("fs NUP: a %.0f MiB compressed file of %s decompressed into a temporary file (%.1f s), mapped read-only", z->size / 1048576.0, a->what, (dm_now_ns_nup() - t0) / 1e9); }
+        uint64_t t0 = dm_now_ns_nup(); int keep = 1;
+        if ((out = nup_z_kept(z))) { mapped = 1; LOG("fs NUP: a %.0f MiB compressed file of %s: the file kept from an earlier start, mapped read-only", z->size / 1048576.0, a->what); }
+        else if ((out = nup_z_disk(m->fd, z, &keep, &bad, why, wn))) { mapped = 1; LOG("fs NUP: a %.0f MiB compressed file of %s decompressed into a temporary file (%.1f s), mapped read-only%s", z->size / 1048576.0, a->what, (dm_now_ns_nup() - t0) / 1e9, keep ? ", kept for the next start" : ""); }
         else if (bad) e = EIO;
     }
     if (mapped || e) {}

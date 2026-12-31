@@ -79,7 +79,7 @@ final class SavesRoot {
         }
     }
 
-    private static final String[] APP_SUBDIRS = {"packs", "games", "picked", "temp", "save-import", "save-backups"};
+    private static final String[] APP_SUBDIRS = {"packs", "games", "picked", "temp", "unpacked", "save-import", "save-backups"};
 
     private SavesRoot() {}
 

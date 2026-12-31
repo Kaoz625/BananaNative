@@ -104,7 +104,8 @@ class Grouping(unittest.TestCase):
 class Reset(unittest.TestCase):
     # what Reset to defaults leaves: the player's own work, facts a run noted, and what is a file or a save rather than a setting
     KEPT = {'pad_map': 'Button mapping', 'env': 'Extra environment', 'own_rate': 'a fact', 'render_wt': 'an old value was dropped once', 'save_migrated': 'a fact', 'ndsr_seen': 'a fact',
-            'layer_pack': 'a note shown once', 'shader_update_dismissed': 'a card closed', 'cheats_on': 'which cheats, for when Cheats is on again', 'mods_off': 'which mods', 'lp_': "Link Play's host and room"}
+            'layer_pack': 'a note shown once', 'shader_update_dismissed': 'a card closed', 'cheats_on': 'which cheats, for when Cheats is on again', 'mods_off': 'which mods', 'lp_': "Link Play's host and room",
+            'faster_start': "not on the Game settings page: the game's own page has it, and turning it off asks before it deletes the unpacked files"}
 
     def test_clears_every_per_game_key(self):
         p = raw('Prefs.java')

@@ -50,7 +50,7 @@ class OutputsThatWent(unittest.TestCase):
         self.assertLess(pack.index('dropMissing(j, "before the pack step")'), pack.index('"--keep-code"'), 'the pack step goes back instead of stopping')
         self.assertIn('return "interrupted"', pack)
         job = (SRC.parent / 'Job.java').read_text(encoding='utf-8')
-        self.assertIn('USES = {null, {PACK}, null, {PACK}, null}', job)
+        self.assertIn('USES = {null, {PACK}, null, {PACK}, null, null}', job)
         self.assertIn('Outputs.codeComplete(pack(), codeModules())', job)
         self.assertIn('Outputs.libraryComplete(shaderCache(), BuildConfig.NX_DMSH_VK_CHAIN)', job)
         fake = (SRC.parent / 'FakeEngine.java').read_text(encoding='utf-8')

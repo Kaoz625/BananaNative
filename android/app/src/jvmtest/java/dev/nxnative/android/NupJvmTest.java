@@ -135,6 +135,10 @@ public final class NupJvmTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("large")) {   // the space a game's large files take (Nup.largeFiles), for the caller to compare with nup_unpack.py
+            System.out.println("large " + Nup.largeFiles(new File(args[1]), Integer.parseInt(args[2]), Long.parseLong(args[3])));
+            return;
+        }
         if (args[0].equals("lz4b")) {
             Nup nup = Nup.open(new File(args[1]));
             Nup.Pkg selected = nup.of(Nup.UPDATE).get(0);

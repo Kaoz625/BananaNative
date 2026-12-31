@@ -865,6 +865,12 @@ public final class PackService extends Service {
                 }
                 break;
             }
+            case "unpack": {   // the large compressed files the game's first start would unpack (dm/host/nup_image.h keeps them), into the same folder
+                String roots = upRomfs;
+                tool = "dm/tools/nup_unpack.py";
+                argv = new String[] {roots, "--dump", dump.getPath(), "--out", Unpacked.dir(this, j.titleId()).getPath()};
+                break;
+            }
             default:
                 return "unknown step " + s;
         }
@@ -885,6 +891,11 @@ public final class PackService extends Service {
         int workers = PackPolicy.workers(Runtime.getRuntime().availableProcessors() - 2, thermal);   // heat: one worker, never a pause (PackPolicy)
         PackEngine.setenv("DM_GAME", j.titleId());
         PackEngine.setenv("DM_REWRITE_J", "1");
+        if (s.equals("unpack")) {   // the game's own lines for these two hold here too
+            PackEngine.setenv("DM_NUP_KEEP", Prefs.fasterStart(this, j.titleId()) ? "" : "0");
+            PackEngine.setenv("DM_NUP_DISK_MB", "");
+            for (String l : Prefs.gameEnv(this, j.titleId()).split("\n")) if (l.trim().matches("DM_NUP_(KEEP|DISK_MB)=.*")) PackEngine.setenv(l.trim().split("=")[0], l.substring(l.indexOf('=') + 1).trim());
+        }
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
         // the split's J: the worker interpreters that scan the game's files (shader_split.py Interpreters, fewer when memory is short), as many as the shaders step's
         PackEngine.setenv("J", String.valueOf(s.equals("split") ? PackPolicy.workers(CpuCores.shaderWorkers(), thermal) : workers));
@@ -964,6 +975,10 @@ public final class PackService extends Service {
         }
         Log.i(TAG, s + ": exit " + code);
         if (code == PackEngine.INTERRUPTED) return "interrupted";
+        if (code != 0 && s.equals("unpack")) {   // the game is ready without them: its start unpacks what is missing
+            Log.w(TAG, "unpack: code " + code + " (" + log + "): the game unpacks the missing files at its start");
+            code = 0;
+        }
         if (code != 0) {
             String why = tail.reason();   // the last [RED] line, or a traceback's last line after it (PrepareText.StopReason)
             failure = PrepareText.toolStopped(Job.stepText(i), code, why, log.getPath());
@@ -1299,7 +1314,7 @@ public final class PackService extends Service {
         if (waiting) {
             String why = Job.reasonText(j.reason()) + (j.reasonDetail().isEmpty() ? "" : "\n" + j.reasonDetail());
             b.setContentText(Job.reasonText(j.reason())).setStyle(new Notification.BigTextStyle().bigText(j.stepText() + " · " + pct + " %\n" + why))
-                    .setSubText(Tx.s(R.string.prepare_step_n_of_m_pct, i + 1, Job.STEPS.length, pct)).setOngoing(true).addAction(pauseAction);
+                    .setSubText(Tx.s(R.string.prepare_step_n_of_m_pct, i + 1, j.steps(), pct)).setOngoing(true).addAction(pauseAction);
             if (j.canGoOn()) {
                 Intent goOn = new Intent(this, PackService.class).setAction(ACTION_GO_ON).putExtra(EXTRA_FROM, "notification");
                 b.addAction(new Notification.Action.Builder(null, Tx.s(R.string.prepare_go_on_anyway),
@@ -1311,7 +1326,7 @@ public final class PackService extends Service {
             long d = j.stepDone(i), t = j.stepTotal(i);
             if (t > 1) b.setProgress((int) Math.min(t, Integer.MAX_VALUE), (int) Math.min(d, t), false);
             else b.setProgress(100, pct, false);
-            b.setContentText(j.stepText() + j.quietText()).setSubText(Tx.s(R.string.prepare_step_n_of_m_pct, i + 1, Job.STEPS.length, pct)).setOngoing(true).addAction(pauseAction);
+            b.setContentText(j.stepText() + j.quietText()).setSubText(Tx.s(R.string.prepare_step_n_of_m_pct, i + 1, j.steps(), pct)).setOngoing(true).addAction(pauseAction);
         } else {
             String why = state.equals("failed") ? j.error() : Job.reasonText(j.reason());
             b.setContentText(j.stepText() + " · " + pct + " %").setStyle(new Notification.BigTextStyle().bigText(j.stepText() + " · " + pct + " %\n" + why)).setOngoing(false);

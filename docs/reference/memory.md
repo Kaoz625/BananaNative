@@ -446,6 +446,14 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 
 ## Running out of memory
 
+### A large compressed file of a .nup decompressed again at every start (Android)
+
+- **Symptom:** a game played from a `.nup` takes one to two minutes to its first picture at every start, with `a <n> MiB compressed file of … decompressed into a temporary file (119.8 s)` in the log; the same game from a dump folder starts in seconds.
+- **Cause:** the large files are decompressed into an unlinked temporary file (the entry below), which goes with the process. A game that keeps its data in one archive pays for all of it each time: Xenoblade Chronicles X's `sts.ard` is 9.5 GiB, Xenoblade Chronicles 2's `bf2.ard` 14.1 GiB.
+- **Fix:** general (`nup_image.h` `nup_z_kept`, `nup_z_disk`): the file is written to `DM_NUP_DIR` (the launcher's `unpacked/<title ID>`, or the folder picked in Settings › Folders; default `<DM_TEMP>/nup`), synced, renamed to its SHA-256 from the TOC, and mapped from there by the next start (`the file kept from an earlier start` in the log). A changed `.nup` has other names. It is not kept when less than 4 GiB would stay free (the log says so) or the folder refuses it (a FAT32 card holds no file of 4 GiB): that start uses a temporary file as before. Files unused for 30 days go when a new one is written. Prepare's last step writes the same files beforehand, each checked against its SHA-256 (`dm/tools/nup_unpack.py`), and a failure there leaves the game ready. Settings › Storage › Unpacked game files removes them. **Faster starts** (Settings › Storage, and each game's page and setup) turns it off with `DM_NUP_KEEP=0` and shows the size first; each start then uses the temporary file, which takes the same space while the game runs. The storage it takes is the large files' own size, beside the `.nup`.
+- **Check:** `t_fs` (kept, used again, a cut-short file written again, leftovers removed, `DM_NUP_DIR`) and `dm/tools/tests/test_nup_unpack.py`. On a phone (AYN Odin 3, 2026-12), the sum of the log's times for the large files a start opened: Xenoblade Chronicles 2 154 s at every start before (14,401, 1,503, 1,098 and 315 MiB), Xenoblade Chronicles X 132 and 159 s (9,746, 825, 797, 453 and 179 MiB). Later starts map all of them as `the file kept from an earlier start`.
+- **Found on:** [Xenoblade Chronicles X: Definitive Edition - Nintendo Switch 2 Edition](../../dm/games/0400453019AA8001/README.md) and [Xenoblade Chronicles 2 - Nintendo Switch 2 Edition](../../dm/games/0400E95004038001/README.md), AYN Odin 3.
+
 ### Large compressed NUP files decompressed into memory (Android)
 
 - **Symptom:** on the phone, resident memory jumps by GBs at a game's start with a `.nup` package, most of it one `[anon:scudo:secondary]` mapping in `/proc/<pid>/smaps` the size of one of the game's files; the file thread is busy for seconds at a time while the game loads.
