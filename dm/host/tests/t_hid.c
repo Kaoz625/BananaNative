@@ -133,6 +133,14 @@ static void t_npads(void) {
     CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_X | DM_BTN_A) && lx_of(0) == -200, "keyboard and player 1's controller are ORed, the stick deflected more wins");
     dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_FULLKEY);
 
+    NpadState recent[16];
+    uint64_t before_taps = dm_input_samples();
+    dm_pad_set(DM_BTN_A, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0);
+    dm_pad_set(DM_BTN_B, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0);
+    CHECK(dm_input_samples() == before_taps, "publishing input is not a guest poll");
+    CHECK(states(recent, 16, 0, STYLE_FULLKEY) == 16 && !recent[0].buttons && recent[1].buttons == DM_BTN_B &&
+          !recent[2].buttons && recent[3].buttons == DM_BTN_A, "separate taps survive one poll");
+    CHECK(recent[0].sampling == recent[15].sampling + 15, "consecutive sampling numbers");
     // Two controllers: player 2 on No2 with its own input, the style event of No2 signalled
     static uint8_t ev1[0x40];
     h_hid_BindStyleEv(&(uint32_t){1}, ev1, 0);
@@ -179,11 +187,15 @@ static void t_npads(void) {
     CHECK(info[0] == 4, "the applet reports four players");
 
     // Player 2 goes away: No2 disconnected, its input released
+    dm_pad_set_player(1, DM_BTN_X, 0, 0, 0, 0);
     dm_pad_players(0x1);
     CHECK(h_hid_GetStyle(&(uint32_t){1}) == 0 && atomic_load(&g_pad_btn[1]) == 0, "a disconnected player's npad and input are cleared");
 
     // Handheld mode: player 1 on Handheld, player 2 on No2 (No1 stays empty)
-    g_mode = 0; dm_pad_players(0x3); dm_pad_set_player(1, DM_BTN_L, 0, 0, 0, 0);
+    g_mode = 0; dm_pad_players(0x3);
+    states(recent, 16, 1, STYLE_FULLKEY);
+    for (int i = 0; i < 16; i++) CHECK(!recent[i].buttons, "replacement pad has clean history");
+    dm_pad_set_player(1, DM_BTN_L, 0, 0, 0, 0);
     CHECK(dm_player_npad(0) == NPAD_HANDHELD && dm_player_npad(1) == 1, "handheld: player 1 on Handheld, player 2 on No2");
     CHECK(h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == STYLE_HANDHELD && h_hid_GetStyle(&(uint32_t){0}) == 0 && h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY, "handheld styles");
     CHECK(buttons_of(NPAD_HANDHELD, STYLE_HANDHELD) == DM_BTN_Y && buttons_of(1, STYLE_FULLKEY) == DM_BTN_L, "handheld: each player its own input");
