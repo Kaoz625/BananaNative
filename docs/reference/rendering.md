@@ -2444,6 +2444,13 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Fix:** the check gets the game's environment as `start` will set it: the launcher's settings (`GameActivity.settingsEnv`, which `start` uses too), then `env.txt`, the game's settings and `env-<id>.txt`, less the paths `start` sets (`Readiness.gameEnv`); `nxlaunch.c` sets all of it. The game's log says so (`[nxlaunch] readiness check: ran with the game's N environment lines …`). The same start also names any user line with a `DM_` variable that no part of the build reads (`docs/env_switches.tsv`, built into the APK as `NX_ENV_SWITCHES`): `[RED] <unknown-setting> (the game's settings, entry 1) is not a switch of this build: nothing reads it; did you mean DM_VK_PSO_ASYNC?` (the log never shows the unknown name, `Readiness.unknownLogLine`) and a toast that names it (`Readiness.unknownSwitches`, `closest`). Tests: `dm/tools/tests/test_android_readiness.py`.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md#found-on-this-game) on a Samsung Tab S9 (Adreno 740, Turnip, One UI; GitHub issue #40), whose settings also had DM_VK_PS0_ASYNC=1, a misspelling of `DM_VK_PSO_ASYNC` (a zero for the O) that no build reads. Applies to every game and driver.
 
+### Fast FP16 drops Turnip profile flags
+
+- **Symptom:** With Fast FP16 shader math enabled, the Turnip driver log shows only `TU_DEBUG=fp16` even when the profile requests other flags.
+- **Cause:** The launcher wrote the whole flag list. The host preserves existing environment values, so it skipped the profile default.
+- **Fix:** The APK carries the profile's `TU_DEBUG` and `FD_MESA_DEBUG` lists. `Profile.addFp16Env` adds `fp16` once to each list for both readiness and launch. Explicit user lines still replace the corresponding list.
+- **Found on:** [Splatoon Raiders](../../dm/games/0400380020056000/README.md#found-on-this-game) during review of the Turnip workaround.
+
 ### Report tables that dropped entries
 
 - **Symptom:** with `render_cond`, a 3D scene black or missing behind the HUD, only in scenes with many occlusion queries; a pass dump shows conditions reading `values 1 / 0` on a record a report of the same submission has just written, and clear-only passes on targets just drawn to. Scenes with fewer queries are fine. On the Vulkan replay also: objects under an occlusion query's condition missing.
