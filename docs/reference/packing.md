@@ -918,11 +918,18 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** the launcher asks GLES once at its start (`GpuGl`, a 1x1 pbuffer context, no host or Vulkan driver loaded) and, while nothing is kept for the system driver, keeps stand-in facts from its strings (`Recommend.glFacts`: `gpu.vendor` from `GL_VENDOR`; on Qualcomm's own driver `driver.id` 8 and the `driverVersion` its `GL_VERSION` carries as `V@<minor>.<patch>`, the same 512.minor.patch the readiness check reports; `Prefs.rememberGlFacts`). The first readiness answer replaces them. `Recommend.probedChoice` takes an explicit `DM_VK_DRIVER=system` (or empty) line as the system driver, so such a start keeps its facts. Checked by `dm/tools/tests/test_android_recommend.py` (`RecommendJvmTest`: GLES's facts equal the tested phone's readiness facts, Ocarina of Time's rows on them, no facts at all, the driver choice of a `system` line).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on the Adreno 840 phone (2026-11-12, branch ui-game-menu); a launcher mechanism, for every profile with `recommend` rows.
 
+### Controller input reaches Home behind the update page or skips paused actions (Android)
+
+- **Symptom:** A stick can steer Home while an update covers it. On Pause, the controller can only resume. A choice dialog in the in-game panel starts on Cancel.
+- **Cause:** The update page intercepted touch alone. The paused screen disabled its buttons for focus and consumed every gamepad key. The panel gave every dialog the same initial button, even when it had a list.
+- **Fix:** Hide the covered page and route keys to the update page until it closes. Use the same stick and hat directions on Pause as in the panel. Give a list its checked row and keep the safe button for confirmations. When a dialog cannot leave touch mode, let its controls take focus in that mode until a touch.
+- **Found on:** Android launcher and in-game panel, by code inspection. See `test_android_navigation.py` and `PadPanelJvmTest`.
+
 ### Focus surrounds an entire dialog button bar (Android)
 
 - **Symptom:** A white frame surrounds both dialog actions, or stays on a button underneath another window.
 - **Cause:** Android can focus the scroll view wrapping the dialog buttons. The launcher framed whichever view last gained focus, even when its window lost focus. Secondary buttons also had a permanent light border.
-- **Fix:** Leave the dialog content scrollable and remove the action bar scroller from focus navigation. The shared frame requires an enabled, focused control in the focused window. Secondary actions use a subtle fill at rest.
+- **Fix:** Leave the dialog content scrollable and remove the action bar scroller from focus navigation. The shared frame requires an enabled, focused control in the focused window. Secondary actions use a subtle fill at rest. Use `PadFocus.Builder` for launcher alerts. The two Companions dialogs used the platform builder directly, so they missed the focus frame and initial controller selection. The negative button gets focus first when only actions are available (Import ZIP in Companions, Cancel in the native module prompt).
 - **Found on:** Android 37 emulator, using the launcher buttons and dialog builder. Checked controller navigation, opening and dismissing the dialog, and returning to touch. See `test_android_navigation.py`.
 
 ### The app closes at launch with an OutOfMemoryError in `Zstd.decode` (Android)
