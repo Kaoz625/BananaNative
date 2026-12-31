@@ -83,6 +83,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c) | address space | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply |
 | `build` → `game` | unused 272-byte slot pool: 4,194,304 → 65,536 slots | address space | gap | judgement | 1 | [Mario + Rabbids® Sparks of Hope](../../dm/games/0100317013770000/README.md) | Sparks of Hope's own init (Kingdom Battle has none) |
 | `build` → `game` | Z-A's local Mystery Gift login completion | runtime | gap | checked: original words and completion branch in Z-A 2.0.2; gameplay verification open | 1 | [Pokémon Legends: Z-A](../../dm/games/0100F43008C44000/README.md) | the game's own request runs a publisher login before BCAT and the state and success branch are fixed for this build |
+| `build` → `engine` | Pokémon Sword and Shield interned path lifetime | race | blocked: only Sword 1.3.2 verified so far; Shield, Sword 1.0.0 and other Game Freak titles remain unchecked | checked: Sword 1.3.2 on Mac, including the path vtables, shared reference count, final release and both removal paths | 2 | [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md); [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) | The file loader can acquire a path whose last owner has already started destruction. Treat an expired entry as a miss and preserve any replacement. |
 | `build` → `game` | Game Freak's frame time of present interval 2 at a fixed address (Pokémon Sword and Shield) | frame rate | blocked: one version of each game on hand | checked: Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both | 2 | [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md); [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) | the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build |
 | `build` → `host` | resource heap size +16 KB (ExpHeap create size, main+0x130514) | memory | blocked: the native NVN2 sizes of a recorded indexed draw are not established (nxnative #1580) | judgement | 1 | [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md) | the shortfall comes from the host's NVN2 command-memory accounting (nxnative #1580); a correct host representation would make the cut unnecessary for every build |
 | `build` → `host` | Run the original Unreal allocator on Android | runtime | blocked: the writer of the invalid graphics-state pointer is unknown | checked: v262144 ran at Iwatodai Station on Qualcomm and Turnip with an offline shader library | 1 | [Persona 3 Reload (Nintendo Switch 2)](../../dm/games/040091C0232EE000/README.md) | the Android profile can reserve the native allocator pools |
@@ -192,9 +193,9 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Pokémon Legends: Arceus](#pokémon-legends-arceus) | 0 | 0 | 0 | 1 | 0 | `game` |
 | [Pokémon Legends: Z-A](#pokémon-legends-z-a) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
 | [Pokémon Mystery Dungeon: Rescue Team DX](#pokémon-mystery-dungeon-rescue-team-dx) | 131 | 0 | 0 | 0 | 0 | `build` → `engine` |
-| [Pokémon Shield](#pokémon-shield) | 4 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
+| [Pokémon Shield](#pokémon-shield) | 4 | 0 | 3 | 0 | 1 | `build` → `game` ×2, `build` → `engine` |
 | [Pokémon Shining Pearl](#pokémon-shining-pearl) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
-| [Pokémon Sword](#pokémon-sword) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
+| [Pokémon Sword](#pokémon-sword) | 0 | 0 | 3 | 0 | 1 | `build` → `engine`, `build` → `game` |
 | [South Park: The Stick of Truth](#south-park-the-stick-of-truth) | 0 | 0 | 0 | 1 | 0 | `game` |
 | [Stray](#stray) | 1 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [Super Mario 3D All-Stars: Super Mario Sunshine](#super-mario-3d-all-stars-super-mario-sunshine) | 2 | 0 | 0 | 0 | 0 | `build` → `game` |
@@ -962,6 +963,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md), `01008DB008C2C000`, [patches.py](../../dm/games/01008DB008C2C000/patches.py).
 
 - **`build` → `game`**, race, gap, judgement: dress-up slots: an empty slot skips the call that reads its handle. The game's own dress-up function: its four call sites can be found by the function's fingerprint in another build
+- **`build` → `engine`**, race, blocked: only Sword 1.3.2 verified so far; Shield, Sword 1.0.0 and other Game Freak titles remain unchecked, checked: Sword 1.3.2 on Mac, including the path vtables, shared reference count, final release and both removal paths: Pokémon Sword and Shield interned path lifetime. The file loader can acquire a path whose last owner has already started destruction. Treat an expired entry as a miss and preserve any replacement.
 - **`build` → `game`**, frame rate, blocked: one version of each game on hand, checked: Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both: Game Freak's frame time of present interval 2 at a fixed address (Pokémon Sword and Shield). The game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build
 
 - **1.3.2 `main`** `a1680262…` ([patches.py:10](../../dm/games/01008DB008C2C000/patches.py#L10))
@@ -970,6 +972,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0xcab224`: dress-up slot (part index) empty: skip main+0x64f970 (cbz x0 → main+0xcab244 instead of main+0xcab234)
   - cut `+0xcab274`: dress-up slot (part index + 7) empty: skip main+0x64f970 (cbz x0 → main+0xcab294 instead of main+0xcab284)
   - host [hle_fpslock.c:96](../../dm/host/hle_fpslock.c#L96): engine frame limit set to fps_target: Game Freak frame time of interval 2
+- **anchored stub** (`main` build `a16802625e7826bf83b6f9708e475b91`) for Pokémon Sword and Shield interned path lifetime checks 3 sites via path constructor, virtual retain/release and table removal under the lookup lock.
 
 ### Pokémon Shining Pearl
 
@@ -982,12 +985,14 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 ### Pokémon Sword
 
-[Pokémon Sword](../../dm/games/0100ABF008968000/README.md), `0100ABF008968000`.
+[Pokémon Sword](../../dm/games/0100ABF008968000/README.md), `0100ABF008968000`, [patches.py](../../dm/games/0100ABF008968000/patches.py).
 
+- **`build` → `engine`**, race, blocked: only Sword 1.3.2 verified so far; Shield, Sword 1.0.0 and other Game Freak titles remain unchecked, checked: Sword 1.3.2 on Mac, including the path vtables, shared reference count, final release and both removal paths: Pokémon Sword and Shield interned path lifetime. The file loader can acquire a path whose last owner has already started destruction. Treat an expired entry as a miss and preserve any replacement.
 - **`build` → `game`**, frame rate, blocked: one version of each game on hand, checked: Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both: Game Freak's frame time of present interval 2 at a fixed address (Pokémon Sword and Shield). The game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build
 
-- **1.3.2 `main`** `a3b75bcd…`
+- **1.3.2 `main`** `a3b75bcd…` ([patches.py](../../dm/games/0100ABF008968000/patches.py))
   - host [hle_fpslock.c:95](../../dm/host/hle_fpslock.c#L95): engine frame limit set to fps_target: Game Freak frame time of interval 2
+- **anchored stub** (`main` build `a3b75bcd3311385aeed67fbeeb79cbb7`) for Pokémon Sword and Shield interned path lifetime checks 3 sites via path constructor, virtual retain/release and table removal under the lookup lock.
 
 ### South Park: The Stick of Truth
 
