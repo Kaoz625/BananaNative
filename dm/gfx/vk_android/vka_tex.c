@@ -631,6 +631,43 @@ static vka_img *img_create(const tex_t *t, const vka_fmt *f, uint32_t base) {
         VRED("sparse texture serial %llu %ux%u format %#x: dense from level %u (levels %u-%u left out: the sparse address space is full)", (unsigned long long)t->serial, t->d.width, t->d.height, t->d.format, b, base, b - 1); }
     return im;
 }
+// Keep the optimal image until a smaller, fully bound alternative exists.
+// Linear resources cannot share the optimal-only allocation blocks.
+static void try_array_layout(vka_img *im, VkImageCreateInfo ci, VkMemoryRequirements *current) {
+    if (V.driver_id != VK_DRIVER_ID_MESA_PANVK || im->layers < 2 || im->samples != 1 ||
+        im->d.target != NVN_TEXTURE_TARGET_2D_ARRAY || im->fl.any || im->vpool || im->is_video ||
+        ci.usage != (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) ||
+        current->size < 8 * VKTL_MIB || !VKA_ENV("DM_VK_IMG_ARRAY_LINEAR", 0)) return;
+    for (uint32_t i = 0; i <= im->nvf; ++i) {
+        VkFormatProperties props;
+        vk.vkGetPhysicalDeviceFormatProperties(V.pd, i ? (VkFormat)im->vf[i - 1] : ci.format, &props);
+        VkFormatFeatureFlags needed = props.optimalTilingFeatures &
+            (VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+             VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_MINMAX_BIT | VK_FORMAT_FEATURE_BLIT_SRC_BIT |
+             VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT);
+        if ((props.linearTilingFeatures & needed) != needed) return;
+    }
+    ci.tiling = VK_IMAGE_TILING_LINEAR;
+    VkImageFormatProperties caps;
+    if (vk.vkGetPhysicalDeviceImageFormatProperties(V.pd, ci.format, ci.imageType, ci.tiling, ci.usage, ci.flags, &caps) ||
+        caps.maxArrayLayers < ci.arrayLayers || caps.maxMipLevels < ci.mipLevels || !(caps.sampleCounts & ci.samples) ||
+        caps.maxExtent.width < ci.extent.width || caps.maxExtent.height < ci.extent.height) return;
+    VkImage candidate;
+    if (vk.vkCreateImage(V.dev, &ci, NULL, &candidate)) return;
+    VkMemoryRequirements req;
+    vk.vkGetImageMemoryRequirements(V.dev, candidate, &req);
+    uint32_t type = vka_mem_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
+    if (type == UINT32_MAX || !vktl_layout_saves(current->size, req.size) ||
+        vka_imem_private(candidate, type, &req, &im->m)) {
+        vk.vkDestroyImage(V.dev, candidate, NULL);
+        return;
+    }
+    vk.vkDestroyImage(V.dev, im->img, NULL);
+    im->img = candidate;
+    VLOG("array layout saved %llu bytes across %u layers", (unsigned long long)(current->size - req.size), im->layers);
+    *current = req;
+}
+
 static int img_linear_zero(vka_img *im, VkImageCreateInfo ci, const uint32_t *formats, uint32_t nformats) {
     // Start with large sparse color targets in the tested UNORM formats.
     unsigned excluded = NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_DISPLAY;
@@ -779,6 +816,8 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     if (r && res) { VRED_ONCE("sparse residency image of serial %llu: vkCreateImage %d: dense images instead", (unsigned long long)t->serial, r); *why = 2; free(im); return NULL; }
     if (r) { VRED("texture serial %llu %ux%ux%u format %#x (VkFormat %d) levels %u layers %u samples %u: vkCreateImage %d", (unsigned long long)t->serial, im->w, im->h, im->depth, d->format, f->vk, im->levels, im->layers, im->samples, r); free(im); return NULL; }
     VkMemoryRequirements mr; vk.vkGetImageMemoryRequirements(V.dev, im->img, &mr);
+    if (!res && !zs && compressed(f) && !(d->flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_DISPLAY | NVN_TEXTURE_FLAGS_COMPRESSIBLE)))
+        try_array_layout(im, ci, &mr);
     uint32_t mt = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0); if (mt == UINT32_MAX) mt = vka_mem_type(mr.memoryTypeBits, 0, 0);
     if (res) {   // no memory of its own: tiles bound as the page table maps them (vks_tile), the rest now (vks_new)
         int ok = mt != UINT32_MAX && mr.alignment && 0x10000 % mr.alignment == 0;
