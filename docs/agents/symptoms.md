@@ -1361,6 +1361,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A submission with no intervening GPU commands records two full barriers at its start. Each changed push descriptor set copies its entire comparison key. → [Redundant Vulkan preparation and descriptor work](../reference/rendering.md#redundant-vulkan-preparation-and-descriptor-work)
 - A large texture can lengthen the search for unrelated completed GPU writes. Small tiled levels repeat column arithmetic for each 16-byte segment. Vertex bindings reserve ring space for absent arrays. → [CPU work in texture preparation and Vulkan command recording](../reference/rendering.md#cpu-work-in-texture-preparation-and-vulkan-command-recording)
 - A texture can keep stale bytes if the GPU finishes writing one area while the CPU changes another. → [Partial CPU uploads can hide a completed GPU write](../reference/rendering.md#partial-cpu-uploads-can-hide-a-completed-gpu-write)
+- NVN formats 0x3A and 0x3B are unbound and icons disappear. → [RGB5A1 artwork is missing on a driver without A1B5G5R5](../reference/rendering.md#rgb5a1-artwork-is-missing-on-a-driver-without-a1b5g5r5)
 
 ## Shaders
 

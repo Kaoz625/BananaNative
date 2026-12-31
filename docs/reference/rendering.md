@@ -2778,3 +2778,10 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Cause:** The band upload advanced the sequence for the entire image even when it copied only CPU-dirty bands. A fence could complete after the completed-write scan and before that upload. The linear row path also read guest storage directly when pending updates required an overlay.
 - **Fix:** Both paths keep the last full upload's sequence or lower it for pending opaque writes. Use the full upload path for known pending bytes or holes in storage. If the completed-write index cannot grow, scan live images directly and keep the existing allocation for reuse.
 - **Found on:** Offline review. Tests in `test_vk_offline_paths.py` exercise a fence transition and allocation failure before and after the index first grows.
+
+### RGB5A1 artwork is missing on a driver without A1B5G5R5
+
+- **Symptom:** NVN formats 0x3A and 0x3B are unbound and icons disappear.
+- **Cause:** A driver can lack the sampled or transfer destination features for A1B5G5R5.
+- **Fix:** When both features are available on A1R5G5B5, retain the original bytes and compose the red and blue exchange with sampled component selection and full clears. Cross-format conversions, storage images, shader color output and texel buffers cannot use this sampled-view substitution.
+- **Found on:** [Dome Keeper on Qualcomm, reported by Peanuts Native](https://github.com/igawa6/peanuts-native/commit/bfceea194). `t_android_fmtlist` checks each 16-bit pixel and selector.
