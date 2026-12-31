@@ -141,6 +141,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - An Edition fails to initialize its heap when launched from NX with a folder-prepared pack. → [Duplicate program trees in an NX archive](../reference/packing.md#duplicate-program-trees-in-an-nx-archive)
 - Prepare offers a decoder retry for the same unreadable shader archive on every attempt. → [A rejected compressed block starts with zeros](../reference/packing.md#a-rejected-compressed-block-starts-with-zeros)
 - A request spanning 129 LZ4B blocks makes 129 reads of adjacent offset pairs in addition to the header, endpoints and payload reads. → [Repeated offset reads across NUP blocks](../reference/packing.md#repeated-offset-reads-across-nup-blocks)
+- Several independent large scans wait for one worker. → [Large files serialize the end of an Android shader search](../reference/packing.md#large-files-serialize-the-end-of-an-android-shader-search)
 
 ## Rewriter
 
