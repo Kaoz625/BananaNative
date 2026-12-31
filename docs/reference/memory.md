@@ -1111,7 +1111,7 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 
 - **Symptom:** A concurrent texture upload can retain old pixels.
 - **Cause:** A second CPU can store before the protection syscall returns and before the tracker publishes the generation.
-- **Fix:** Publish all claimed pages before granting write access, including runs where the kernel might change only a prefix. A failed release keeps its actual protection and can cause one conservative recheck.
+- **Fix:** Publish all claimed pages before granting write access, including runs where the kernel might change only a prefix, and again once the pages are writable: a stamp another thread takes in between without protecting the pages is older than the store, and a writable page never faults again. A failed release keeps its actual protection and can cause one conservative recheck.
 - **Found on:** [Asterwake upload stress test](https://github.com/Link-248/asterwake/commit/20def2105). Covered by `t_dirty_mpfail`.
 
 ### File-backed pools can lose data on 16 KiB hosts

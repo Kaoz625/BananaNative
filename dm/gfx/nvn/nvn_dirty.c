@@ -160,10 +160,12 @@ static void stamp_page(range_t *r, uintptr_t p) {
 // The caller has already changed the state from PROT to BUSY. 0 = done; else the errno: the page is still read-only, so it stays PROT (NONE is always writable) and the caller
 // reports it as not released (a fault on it then reaches the crash handler, which says what it is, instead of re-executing the write forever)
 static int unprotect_page(range_t *r, uintptr_t p) {
-    // A competing CPU can store as soon as the kernel changes the PTE.
-    // Publish first. A failed release can conservatively dirty a protected page.
+    // Stamped on both sides of the mprotect. Before: another CPU can store as soon as the kernel changes the PTE, and a check then must see the page as written (a release that
+    // fails leaves a protected page stamped: one more upload). After: a stamp taken in between, by a reader that does not protect the page, is older than a store that comes
+    // after it, and the page, writable from now on, never faults to say so
     stamp_page(r, p);
     if (mp(r->base + (p << g_shift), g_pg, PROT_READ | PROT_WRITE)) { atomic_store(&r->state[p], PG_PROT); return 1; }
+    stamp_page(r, p);
     atomic_store(&r->state[p], PG_NONE);
     return 0;
 }
@@ -227,16 +229,16 @@ static void release_pages(range_t *r, uintptr_t p, uintptr_t q, _Atomic uint64_t
         int took = st == PG_PROT && atomic_compare_exchange_strong(&r->state[i], &st, PG_BUSY);
         if (took) { if (!open) { run = i; open = 1; } continue; }
         if (open) {
-            // Even a failed mprotect can open a prefix of this run.
+            // Before and after the mprotect, as unprotect_page. Even a failed one can open a prefix of this run
             for (uintptr_t k = run; k < i; k++) stamp_page(r, k);
             if (mp(r->base + (run << g_shift), (i - run) << g_shift, PROT_READ | PROT_WRITE)) {
                 // Linux changes protection mapping by mapping, so part of the run may have become writable: page by page, each page's state as it ends up
                 for (uintptr_t k = run; k < i; k++) {
                     if (mp(r->base + (k << g_shift), g_pg, PROT_READ | PROT_WRITE)) { atomic_store(&r->state[k], PG_PROT); continue; }   // still read-only: the write faults and is reported
-                    atomic_store(&r->state[k], PG_NONE); if (count) atomic_fetch_add(count, 1);
+                    stamp_page(r, k); atomic_store(&r->state[k], PG_NONE); if (count) atomic_fetch_add(count, 1);
                 }
             } else {
-                for (uintptr_t k = run; k < i; k++) atomic_store(&r->state[k], PG_NONE);
+                for (uintptr_t k = run; k < i; k++) { stamp_page(r, k); atomic_store(&r->state[k], PG_NONE); }
                 if (count) atomic_fetch_add(count, i - run);
             }
             open = 0;
