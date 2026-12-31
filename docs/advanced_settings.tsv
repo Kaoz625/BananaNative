@@ -753,6 +753,7 @@ DM_VK_IMAGE_REUSE	developer	Diagnostics			text			both
 DM_VK_IMAGE_TEST_RAM_MB	developer	Diagnostics			text			both							
 DM_VK_IMGMEM	developer	Memory			text			both							
 DM_VK_IMG_AGE	developer	Memory			text			both							
+DM_VK_IMG_ARRAY_LINEAR	developer	Memory			text			both							
 DM_VK_IMG_DEFICIT	developer	Memory			text			both							
 DM_VK_IMG_DIAG	developer	Diagnostics			text			both							
 DM_VK_IMG_GPU_AVAIL_MB	developer	Memory			text			both							
