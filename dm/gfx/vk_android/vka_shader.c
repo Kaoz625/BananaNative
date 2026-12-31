@@ -1370,8 +1370,9 @@ vka_pck_ent *vka_shader_made(size_t *n) {
         const shent *h = &g_sh[i];
         if (!h->sh || h->sh->bad || !h->sh->e || h->sh->e->key != h->key || !h->sh->chash) continue;
         if (h->lib == &g_ly_tag) {
+            // (as vka_shader_content answers for the key: a prepared or mod entry goes before the layer's)
             const dmsh_vk_entry *base = vka_shlib_find(&g_lib, h->key);
-            if (!g_kept && base && !repair_entry(base)) continue;
+            if (!g_kept && (base ? !repair_entry(base) : mod_find(h->key) != NULL)) continue;
         } else if (h->lib != &g_lib || repair_entry(h->sh->e) ||
                    (hold && vka_shlib_find(hold->obj, h->key))) continue;
         out[(*n)++] = (vka_pck_ent){h->key, h->sh->chash};
