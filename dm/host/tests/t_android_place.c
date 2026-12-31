@@ -101,6 +101,20 @@ static void test_restore(void) {
     free(src); free(dst); free(tmp);
 }
 int main(void) {
+    static vkp_pending pending;
+    const uint64_t edge = 1ull << VKP_SHIFT, alias = edge * VKP_BUCKETS;
+    vkp_track(&pending, edge - 1, 2, 1);
+    vkp_track(&pending, edge, 1, 1);
+    CHECK(vkp_possible(&pending, 0, edge), "request ends inside a lazy pool");
+    CHECK(!vkp_possible(&pending, 2 * edge, 1), "disjoint page");
+    vkp_track(&pending, edge - 1, 2, 0);
+    CHECK(vkp_possible(&pending, edge, 1), "nested owner survives retirement");
+    vkp_track(&pending, alias + edge, 0, 1);
+    vkp_track(&pending, edge, 1, 0);
+    CHECK(vkp_possible(&pending, alias + edge, 1), "address collision keeps other pool");
+    vkp_track(&pending, alias + edge, 0, 0);
+    CHECK(!vkp_possible(&pending, edge, 1), "all owners gone");
+    CHECK(vkp_possible(&pending, 0, UINT64_MAX), "large ranges use exact scan");
     test_restore();
     CHECK(vkp_mask(0, 1, 4096) == 1 && vkp_mask(4096, 4097, 16384) == 15, "host page rounding");
     CHECK(vkp_mask(131071, 131073, 4096) == 0x80000000u && vkp_mask(131072, 131073, 4096) == 1, "boundary");

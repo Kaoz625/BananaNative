@@ -6,8 +6,39 @@
 #ifndef VKA_PLACE_H
 #define VKA_PLACE_H
 #include <stddef.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
+
+// Conservative occupancy of 1 MiB guest pages modulo 64 GiB. Writers
+// serialize under g_pmu. Collisions only send more requests to the exact
+// scan. Keep partially placed pools counted until their last placement.
+enum { VKP_BUCKETS = 65536, VKP_SHIFT = 20 };
+typedef struct { _Atomic unsigned count[VKP_BUCKETS]; } vkp_pending;
+
+static inline unsigned vkp_span(uint64_t a, uint64_t bytes) {
+    uint64_t tail = bytes ? bytes - 1 : 0;
+    if (tail > UINT64_MAX - a) return VKP_BUCKETS;
+    uint64_t n = ((a + tail) >> VKP_SHIFT) - (a >> VKP_SHIFT) + 1;
+    return n < VKP_BUCKETS ? (unsigned)n : VKP_BUCKETS;
+}
+
+static inline void vkp_track(vkp_pending *p, uint64_t a, uint64_t bytes, int add) {
+    unsigned n = vkp_span(a, bytes);
+    for (unsigned j = 0; j < n; ++j) {
+        unsigned i = ((a >> VKP_SHIFT) + j) % VKP_BUCKETS;
+        unsigned old = atomic_load_explicit(&p->count[i], memory_order_relaxed);
+        atomic_store_explicit(&p->count[i], add ? old + 1 : old - 1, memory_order_release);
+    }
+}
+
+static inline int vkp_possible(const vkp_pending *p, uint64_t a, uint64_t bytes) {
+    unsigned n = vkp_span(a, bytes);
+    if (n > 64) return 1;   // bound work on a large request
+    for (unsigned j = 0; j < n; ++j)
+        if (atomic_load_explicit(&p->count[((a >> VKP_SHIFT) + j) % VKP_BUCKETS], memory_order_acquire)) return 1;
+    return 0;
+}
 
 // The temporary copy and the replacement anonymous mapping both start at
 // zero. Remember only runs we wrote. If the list fills, include all gaps
