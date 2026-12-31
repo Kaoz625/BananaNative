@@ -360,6 +360,13 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Fix:** Request at least 16 bytes from malloc and realloc on the host's default-alignment path. Larger alignments still use the existing aligned allocation path.
 - **Found on:** [Tetris Effect: Connected](../../dm/games/0100DE501433A000/README.md).
 
+### KIDS read-ahead exhausts the texture upload heap
+
+- **Symptom:** A battle can hang after its introductory movie while the loader waits for a texture.
+- **Cause:** Compressed resources queued ahead of decoding can fill the shared KTGL heap, leaving no contiguous space for uploads.
+- **Fix:** On a verified scheduler allocation path, query total and maximum contiguous space before speculative reads. Preserve the smaller of one third of the heap and 16 MiB by taking the existing direct-read path. No upload retry is installed. Whether transient shortages remain on Android is open.
+- **Found on:** [Age of Calamity](../../dm/games/01002B00111A2000/README.md) in [nxnative's investigation](https://github.com/seedds/nxnative/commit/678b7ebe1). The upstream live run included a separate retry.
+
 ## Mapping SVCs
 
 ### `svcQueryMemory` must report each module's real layout
