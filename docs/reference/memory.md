@@ -1106,3 +1106,17 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** The page loop stopped on the first nonzero word and copied that page immediately.
 - **Fix:** Check the first word, compare against a zero page when necessary and copy adjacent nonzero pages together within each readable range. The temporary mapping stays zero in gaps even when the restore list overflows.
 - **Found on:** Offline pool return audit and `t_android_place.c`. Fence waits and mapping lifetime are unchanged.
+
+### A CPU write during unprotection can leave an upload stale
+
+- **Symptom:** A concurrent texture upload can retain old pixels.
+- **Cause:** A second CPU can store before the protection syscall returns and before the tracker publishes the generation.
+- **Fix:** Publish all claimed pages before granting write access, including runs where the kernel might change only a prefix, and again once the pages are writable: a stamp another thread takes in between without protecting the pages is older than the store, and a writable page never faults again. A failed release keeps its actual protection and can cause one conservative recheck.
+- **Found on:** [Asterwake upload stress test](https://github.com/Link-248/asterwake/commit/20def2105). Covered by `t_dirty_mpfail`.
+
+### File-backed pools can lose data on 16 KiB hosts
+
+- **Symptom:** A populated part of a shader or texture pool can be skipped during migration.
+- **Cause:** The pool copier assumes 4 KiB pagemap entries and fixed mapping boundaries.
+- **Fix:** Keep anonymous storage when the kernel page size differs or cannot be queried, including when RAM saver is requested.
+- **Found on:** [Asterwake pool review](https://github.com/Link-248/asterwake/commit/13ac3628a). Covered by `t_android_fileback`.
