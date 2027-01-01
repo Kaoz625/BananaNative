@@ -1101,10 +1101,11 @@ void vka_rp_set_rt(const p_set_rt *rt) {
 // else the draws read was written before the pass began, behind the barrier that ended what wrote it. DM_VK_BAR_KEEP=1 takes such barriers inside the pass (live;
 // default 0 until phone-checked); the counts are in the replay statistics line either way
 int vka_rp_game_barrier(uint32_t bits) {
-    (void)bits;
     if (!R.on) return 0;
     g_bar_in++;
     if (R.swrite || !VKA_ENV("DM_VK_BAR_KEEP", 1)) return 0;
+    if (bits & (NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_ORDER_FRAGMENTS_TILED_BIT))
+        vka_tex_order_reads();
     R.bar_pending = 1; g_bar_kept++;
     if (R.df) g_zs.nbk++;
     if (g_zlog_pass && zlog_room()) VLOG("zlog game barrier %#x kept inside pass %llu", bits, (unsigned long long)vka_n_rp);
@@ -1148,6 +1149,9 @@ int vka_rp_clear(const p_set_rt *rt, int has_rt, const vka_dstate *d, const vka_
         if (R.area_cut) { rp_miss_note(&R.rt); g_rpa_clearend++; }
         return 0;
     }
+    // A clear follows rasterization order, but a prior vertex shader may still
+    // be reading this colour level. Honour the intervening barrier outside the pass.
+    if (ci >= 0 && vka_tex_ordered_read(c->im, c->lv)) return 0;
     if (ci < 0) {   // a depth / stencil plane draws of the pass sampled: cleared outside, after them (a write after a sample, as draw_body's feedback rule)
         unsigned cw = ((c->asp & VK_IMAGE_ASPECT_DEPTH_BIT) ? VKDS_DEPTH : 0) | ((c->asp & VK_IMAGE_ASPECT_STENCIL_BIT) ? VKDS_STENCIL : 0);
         if (VKA_ENV("DM_VK_ZS_SPLIT", 1) ? vkds_end(0, 0, cw, 0, (unsigned)R.dread) : cw && R.dread) return 0;
