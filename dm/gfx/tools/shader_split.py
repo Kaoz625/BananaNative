@@ -3777,6 +3777,18 @@ def ue3_wrapped(head):
     return 0x1000 <= block_size <= 0x200000 and not (block_size & (block_size - 1)) and 0 < stored <= raw
 
 
+def ue3_compressed(blk, size, is_zlib):
+    # A package compression flag can outlive the codec. Recognize LZO1X by
+    # its end marker AND a complete decode of exactly the advertised length.
+    if blk[-3:] == b'\x11\0\0':
+        import forge
+        try:
+            return forge.lzo1x_block(blk, size)
+        except ValueError:
+            pass
+    return zlib.decompress(blk) if is_zlib else oodle(blk, size)
+
+
 def ue3_body(d, label):
     """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
     compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; a block stored whole has its two sizes equal). Zlib blocks are inflated here,
@@ -3820,9 +3832,9 @@ def ue3_body(d, label):
                 if candidate.startswith(UE3_LZ4_PACKAGE):
                     decoded = candidate
                 else:
-                    decoded = zlib.decompress(blk) if is_zlib else oodle(blk, u)
+                    decoded = ue3_compressed(blk, u, is_zlib)
             else:
-                decoded = zlib.decompress(blk) if is_zlib else oodle(blk, u)
+                decoded = ue3_compressed(blk, u, is_zlib)
             if i == 0 and k == 0:
                 use_lz4 = decoded.startswith(UE3_LZ4_PACKAGE)
             if len(decoded) != u: red(f'{label}: chunk at {i:#x} block {k} decoded to {len(decoded)} bytes, expected {u}')

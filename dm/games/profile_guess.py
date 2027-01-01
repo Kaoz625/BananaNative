@@ -331,7 +331,7 @@ UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag (shader_split.py
 
 
 def ue3_oodle_package(h):
-    """True when the prefix of a UE3 package (shader_split.py ue3_package) starts its first compressed chunk with an Oodle block (0x8c), for 32-bit or 64-bit chunk headers"""
+    """True when the prefix of a UE3 package (shader_split.py ue3_package) contains a visible Oodle block in its first compressed chunk (0x8c), for 32-bit or 64-bit chunk headers"""
     if h[:4] != UE3_TAG or len(h) < 6 or not 0 < struct.unpack_from('<H', h, 4)[0] < 0x8000: return False
     i = h.find(UE3_TAG, 4)
     if i <= 0 or i + 16 > len(h): return False
@@ -342,8 +342,12 @@ def ue3_oodle_package(h):
     nb = (us + bs - 1) // bs
     off = i + 4 * word + 2 * word * nb
     if off >= len(h): return False
-    c0, u0 = struct.unpack_from('<QQ' if word == 8 else '<II', h, i + 4 * word)
-    return c0 != u0 and h[off:off + 1] == b'\x8c'
+    for k in range(nb):
+        c, u = struct.unpack_from('<QQ' if word == 8 else '<II', h, i + (4 + 2 * k) * word)
+        if not c or u != min(bs, us - k * bs) or off >= len(h): return False
+        if c != u and h[off] == 0x8c: return True
+        off += c
+    return False
 
 
 def build_sources(exefs, romfs, modules):
