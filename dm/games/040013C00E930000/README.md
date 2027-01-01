@@ -26,6 +26,10 @@ The diagonal seam seen on Qualcomm on 2026-12-10 did not recur. On 2027-01-01 th
 - The 3,490 shaders include 1,709 vertex, 1,713 pixel, 67 compute and one geometry shader. The Vulkan library holds 3,490 modules in 7.1 MB.
 - The shader splitter read the Switch 2 program and its files from the game's `.nx`. `shader_map.tsv` records the first source for each key.
 
+## Pipelines
+
+Across six drivers the game used 102 graphics pipelines with 64 shader pairs. `vk_prewarm_graphics.tsv` already had 62 of the pairs, and their draws never waited. The other two draws waited 10.6 ms and 2.4 ms on the frame path. [`vk_prewarm.tsv`](vk_prewarm.tsv) now includes both draws. The effect on a cold start remains unmeasured.
+
 ## Open
 
 - A `.nx` that holds the Switch and the Switch 2 program together does not open: `programs 010013C00E930000 and 040013C00E930000 both have index 0`. The runs of 2027-01-01 used a copy with the Switch 2 program as the main one.
