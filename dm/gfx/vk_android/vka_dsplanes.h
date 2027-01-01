@@ -27,4 +27,7 @@ typedef struct { unsigned sampled, ordered; } vkfb_reads;
 static inline void vkfb_sample(vkfb_reads *r, unsigned slot, unsigned level, unsigned base, unsigned count) {
     if (level >= base && level - base < count) r->sampled |= 1u << slot;
 }
+// Bindless shaders choose the texture ID on the GPU. Any current attachment
+// can be sampled, just as in the draw-after-barrier check.
+static inline void vkfb_pool(vkfb_reads *r, unsigned count) { r->sampled |= (1u << count) - 1; }
 static inline void vkfb_order(vkfb_reads *r) { r->ordered |= r->sampled; }

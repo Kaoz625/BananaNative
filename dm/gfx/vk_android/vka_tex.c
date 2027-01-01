@@ -3775,7 +3775,6 @@ unsigned vka_tex_pfb_flags(void) {
     if (!pfb_avail()) return 0;
     return (V.vstores ? VKA_PFB_VTX_STORES : 0u) | (VKA_ENV("DM_VK_POOL_FB_EARLY", 1) ? VKA_PFB_EARLY : 0u);
 }
-void vka_tex_pfb_draw(void) { if (atomic_load_explicit(&g_pfb, memory_order_relaxed) > 0) atomic_store_explicit(&g_pfb_any, 1, memory_order_relaxed); }
 void vka_tex_pfb_commit(VkCommandBuffer cb, uint64_t fence) {
     if (!cb || atomic_load(&g_pfb) <= 0 || !atomic_exchange(&g_pfb_any, 0)) return;
     pthread_mutex_lock(&g_tmu);
@@ -4006,6 +4005,10 @@ void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) {
     g_fb_reads = (vkfb_reads){0};
     g_nfb = n > 9 ? 9 : n;
     for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; }
+}
+void vka_tex_pfb_draw(void) {
+    if (g_nfb) vkfb_pool(&g_fb_reads, g_nfb);
+    if (atomic_load_explicit(&g_pfb, memory_order_relaxed) > 0) atomic_store_explicit(&g_pfb_any, 1, memory_order_relaxed);
 }
 void vka_tex_order_reads(void) { vkfb_order(&g_fb_reads); }
 int vka_tex_ordered_read(const vka_img *im, uint32_t level) {
