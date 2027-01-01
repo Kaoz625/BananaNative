@@ -238,6 +238,19 @@ static void nup_tests(const char *root) {
     snprintf(spec, sizeof spec, "%s:patch", np); CHECK(!img_open(spec), "an unknown selector is refused");
     {   char bp[1100]; snprintf(bp, sizeof bp, "%s/bad.nup", root);
         uint8_t c[8192]; memcpy(c, b, n); c[0x80 + 0x40] ^= 1; nup_write(bp, c, n); CHECK(!img_open(bp), "a changed TOC byte fails its SHA-256");
+        uint64_t len = nup_u64(b + 16), tail = n, total = n + len;
+        CHECK(total <= sizeof c, "relocated table fits fixture");
+        memcpy(c, b, n); memcpy(c + n, b + 0x80, len); memset(c + 0x80, 0, len);
+        memcpy(c + 8, &tail, 8); memcpy(c + 0x40, &total, 8);
+        nup_write(bp, c, total);
+        romfs_img *m = img_open(bp);
+        CHECK(m && img_find(m, "v2.txt") > 0, "read the latest update with the table after file data");
+        romfs_image_close(m);
+        // File 6 belongs to the newest update. Keep its digest-protected record valid except for the offset.
+        memcpy(c + n + 0x30 + 4 * 0x40 + NUP_ND * 0x18 + 6 * 0x50 + 0x10, &tail, 8);
+        plat_sha256(c + n, len, c + 0x18);
+        nup_write(bp, c, total);
+        CHECK(!img_open(bp), "an extent inside the relocated table is refused");
         nup_write(bp, b, n - 16); CHECK(!img_open(bp), "a cut-off .nup is refused (file size)");
         memcpy(c, b, n); c[0x4C] = 1; nup_write(bp, c, n); CHECK(!img_open(bp), "unknown superblock flags are refused");
     }

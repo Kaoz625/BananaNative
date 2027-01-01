@@ -179,13 +179,14 @@ class Nup:
                 if hsize < SB.size: raise Error(f'{path}: header size {hsize:#x} is below 0x80')
                 if flags: raise Error(f'{path}: unknown superblock flags {flags:#x}')
                 if fsize != st.st_size: raise Error(f'{path}: {st.st_size} bytes, the superblock says {fsize} (a copy cut off, or not a whole NUP file)')
-                if toc_off != hsize or blob % 16 or blob < toc_off + toc_size or blob > fsize or toc_size < TOC.size: raise Error(f'{path}: bad region bounds in the superblock')
+                if toc_off < hsize or toc_size < TOC.size or toc_off + toc_size > fsize or blob % 16 or not hsize <= blob <= fsize: raise Error(f'{path}: bad region bounds in the superblock')
                 if not npk: raise Error(f'{path}: no packages')
                 toc = pread(fd, toc_size, toc_off)
         finally: os.close(fd)
         if len(toc) != toc_size: raise Error(f'{path}: TOC cut off')
         if toc_sha is not None and hashlib.sha256(toc).digest() != toc_sha: raise Error(f'{path}: the TOC does not match its SHA-256 (damaged)')
         self.toc, self.blob, self.size = toc, blob, fsize
+        self.toc_start, self.toc_end = (0, 0) if self.synthetic else (toc_off, toc_off + toc_size)
         tm, tpk, nd, nf, pool, pool_size, _ = TOC.unpack_from(toc, 0)
         if tm != TOC_MAGIC: raise Error(f'{path}: bad TOC magic')
         if tpk != npk: raise Error(f'{path}: {npk} packages in the superblock, {tpk} in the TOC')
@@ -202,7 +203,7 @@ class Nup:
             if kind >= 5: raise Error(f'{path}: package {i} has unknown kind {kind}')
             if pflags & ~1: raise Error(f'{path}: package {i} has unknown flags {pflags:#x}')
             if root >= nd or any(d != NONE and d >= nd for d in (exe, rom)): raise Error(f'{path}: package {i} names a directory out of range')
-            if moff and (moff < toc_off + toc_size or moff + msize > fsize): raise Error(f'{path}: package {i} meta block out of bounds')
+            if moff and not self.synthetic and (moff < hsize or moff + msize > fsize or (moff < self.toc_end and moff + msize > self.toc_start)): raise Error(f'{path}: package {i} meta block out of bounds')
             self.packages.append(Package(i, tid, root, exe, rom, ver, kind, pflags))
         if sum(p.kind == BASE for p in self.packages) > 1: raise Error(f'{path}: more than one base package')
         self._check_dirs(); self._check_files(); self._check_tree()
@@ -252,6 +253,7 @@ class Nup:
                 continue
             if codec == RAW and stored != size: raise Error(f'{self.path}: raw file {i}: extent {stored} bytes, size {size}')
             if not stored or (off % 16 and not self.synthetic) or off < self.blob or off + stored > self.size: raise Error(f'{self.path}: file {i} extent out of the blob region')
+            if off < self.toc_end and off + stored > self.toc_start: raise Error(f'{self.path}: file {i} overlaps the TOC')
             ext.add((off, stored))
         end = 0   # extents may be shared (dedup) but never overlap otherwise
         for off, stored in sorted(ext):
