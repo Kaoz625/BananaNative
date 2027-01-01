@@ -32,8 +32,9 @@ Across six drivers the game used 102 graphics pipelines with 64 shader pairs. `v
 
 ## Open
 
-- A `.nx` that holds the Switch and the Switch 2 program together does not open: `programs 010013C00E930000 and 040013C00E930000 both have index 0`. The runs of 2027-01-01 used a copy with the Switch 2 program as the main one.
+- The original dual-platform `.nx` now opens on a Mac. Phone validation is still pending. The 2027-01-01 runs used a copy with the Switch 2 program set as the main one.
 
 ## Found on this game
 
+- [An `.nx` with the Switch 1 and the Switch 2 version of a game is refused](../../../docs/reference/packing.md#an-nx-with-the-switch-1-and-the-switch-2-version-of-a-game-is-refused).
 - [H.264 initialization carries the parameter sets](../../../docs/reference/movies.md#h264-initialization-carries-the-parameter-sets).
