@@ -2561,7 +2561,13 @@ static void vka_tex_prune_locked(void) {
             if (reuse && !gpu)
                 rank = vktl_priority(g_reuse[im->serial % 4096], im->serial, cur_frame, rank,
                                      g_psi_shrink || cur_frame < g_critical_until);
-            if (nc < ccap) c[nc++] = (prune_ent){im, rank, gpu};
+            // The linear and single-GOB copies cover level zero of layer zero.
+            // New GPU writes clear wb_fence. Never promote a partial or stale copy.
+            int full = gpu && im->wb_fence && im->mode == ST_TRACK && im->track && !im->base && !im->par &&
+                       im->levels == 1 && im->layers == 1 && im->depth == 1 && im->w == im->d.width && im->h == im->d.height &&
+                       im->pgen && nvn_pool_live(im->pool, NULL, NULL) == im->pgen;
+            int order = vktl_class(gpu, full, im->wb_pending, im->wb_fence, done_fence);
+            if (nc < ccap) c[nc++] = (prune_ent){im, rank, order};
         }
         else if (im->gpu_owned) { gpu_kept += im->bytes; ngpu_kept++; }
     }
@@ -2611,10 +2617,10 @@ static void vka_tex_prune_locked(void) {
         if (budget_ns && vktl_budget_spent(budget_ns, k, prune_ns + (now_ns() - t_prune))) { cut = 1; break; }
         if (vktl_guard_ws(&cfg, pinned, total_bytes, (uint64_t)c[k].im->bytes, g_img_ws)) continue;
         uint64_t before = g_img_bytes + vka_imem_zbytes();
-        if (c[k].gpu) {   // (only under hard memory pressure or low MemAvailable, vktl_gpu_gate: the image comes back empty, so say so)
+        if (c[k].gpu) {   // only under hard memory pressure or low MemAvailable
             g_gpu_evicted++;
             static _Atomic int ng;
-            if (atomic_fetch_add(&ng, 1) < 8) VRED("image cache: GPU-written image serial %llu %ux%u format %#x evicted under memory pressure: it is made again empty when the game uses it",
+            if (c[k].gpu == VKTL_GPU_ONLY && atomic_fetch_add(&ng, 1) < 8) VRED("image cache: GPU-written image serial %llu %ux%u format %#x evicted under memory pressure: it is made again empty when the game uses it",
                                                    (unsigned long long)c[k].im->serial, c[k].im->w, c[k].im->h, c[k].im->d.format);
         }
         uint64_t last_used = c[k].im->last_frame;

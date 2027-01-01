@@ -228,9 +228,16 @@ static inline void vktl_simulate(vktl_in *in, int mb) {
     in->mem_avail = in->mem_avail > withheld ? in->mem_avail - withheld : 1;
     in->mem_total = budget;
 }
-// Eviction order: images that can be uploaded again before GPU-only ones, then least recently used first (qsort-style: < 0 = a goes first)
-static inline int vktl_order(int gpu_a, uint64_t last_a, int gpu_b, uint64_t last_b) {
-    if (gpu_a != gpu_b) return gpu_a - gpu_b;
+// Rank only images that passed the existing age, fence and pressure checks.
+// A completed full copy gives a GPU-written image a better chance of recovery.
+enum { VKTL_UPLOAD, VKTL_COPIED, VKTL_GPU_ONLY };
+static inline int vktl_class(int gpu, int full, int pending, uint64_t copied, uint64_t done) {
+    if (!gpu) return VKTL_UPLOAD;
+    return full && !pending && copied && copied <= done ? VKTL_COPIED : VKTL_GPU_ONLY;
+}
+// Within each class evict the least recently used first.
+static inline int vktl_order(int class_a, uint64_t last_a, int class_b, uint64_t last_b) {
+    if (class_a != class_b) return class_a - class_b;
     return last_a < last_b ? -1 : last_a > last_b;
 }
 
