@@ -801,6 +801,14 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Check:** `test_nup.py` `test_addon_versions`; `t_fs` (`nx_s2e_tests`: an `.nx` with the add-on at v0 and v131072 mounts v131072 through `addon/<title ID>` and `aoc/1`; one version twice is refused). The launcher's reader opens the real file and resolves `addon/010015100b515001` to v131072, and `nx.py` reads the add-on's RomFS from it.
 - **Found on:** [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md#found-on-this-game): add-on `010015100B515001` at v0 and v131072 in the `.nx` (2026-11-23).
 
+### An `.nx` with the Switch 1 and the Switch 2 version of a game is refused
+
+- **Symptom:** an `.nx` that holds the Switch 1 and the Switch 2 version of a game under one number (`010013C00E930000` and `040013C00E930000`) does not open. The launcher says "two programs of application 010013C00E930000 are both program 0, which this app cannot tell apart". The tools say `programs 010013C00E930000 and 040013C00E930000 both have index 0`.
+- **Cause:** a program's index is the low nibble of its ID, and the two IDs differ in the platform byte only. NXConvert files both under the Switch 1 version's ID as the application, and the Switch 2 version, which has no update, as a standalone update of version 0. The host's reader took the program of the application's ID, which would have been the Switch 1 version's RomFS.
+- **Fix:** general, in `nx.py`, `Nx.java` and `nx_image.h`. Of two programs whose IDs differ in the platform byte only (01 and 04), the Switch 2 one is read and the Switch 1 one is left out. A version-zero standalone directory snapshot becomes the [base package](../../android/NX.md#packages-and-names). NCA snapshots still use the CNMT. The readers reject duplicate IDs and any other index collision before choosing the default program.
+- **Check:** `test_nx.py` `test_switch_1_version_beside`, `test_android_nx.py` (`besideSwitch1`) and `t_fs` (`nx_beside_tests`). On a Mac with the real file, the three readers open it as `040013C00E930000`, the launcher's import check finds the supported build, and the host's reader lists the same 4,212 RomFS entries as `nx.py`, with 18 files compared by content. Not yet run on a phone.
+- **Found on:** [Hollow Knight: Silksong - Nintendo Switch 2 Edition](../../dm/games/040013C00E930000/README.md#found-on-this-game) 1.0.30000.
+
 ### The phone's split of Camelot's archive takes about an hour on one core
 
 - **Symptom:** Prepare of [Mario Tennis Fever](../../dm/games/0400D4201C6EA000/README.md#found-on-this-game) stands at "Finding the shaders: reading the 1 files that hold shaders" for about an hour, one of its 56 ranges a minute on an Odin 3, with one core busy and the others idle.
