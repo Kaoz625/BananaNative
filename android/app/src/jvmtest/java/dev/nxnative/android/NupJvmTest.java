@@ -357,6 +357,14 @@ public final class NupJvmTest {
         expectBad(c, "flags", "flags");
         Nup good = Nup.open(raw);
         Nup.Node main = good.lookup(good.base(), "exefs/main");
+        byte[] moved = Arrays.copyOf(b, b.length + (int) good.tocSize);
+        System.arraycopy(b, (int) good.tocOffset, moved, b.length, (int) good.tocSize);
+        Arrays.fill(moved, (int) good.tocOffset, (int) (good.tocOffset + good.tocSize), (byte) 0);
+        java.nio.ByteBuffer.wrap(moved).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(8, b.length).putLong(64, moved.length);
+        File tail = new File(t, "tail.nup");
+        Files.write(tail.toPath(), moved);
+        Nup shifted = Nup.open(tail);
+        check(Arrays.equals(shifted.read(shifted.lookup(shifted.base(), "exefs/main"), -1), good.read(main, -1)), "TOC after files");
         x = b.clone();
         x[(int) main.extentOffset + 0x200] ^= 0x55;
         File c2 = new File(t, "damaged-blob.nup");

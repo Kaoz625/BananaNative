@@ -649,6 +649,13 @@ The rewriter is unchanged: 48 s of rewriting in both runs of Mario Kart 8 Deluxe
 - **Fix:** Reject repeated links within each package or IoStore directory index and require CRA prefix references to go backwards. Limit decompression to one byte beyond the recorded length. Report invalid RomFS names as reader errors.
 - **Found on:** [Peanuts Native preparation audit](https://github.com/igawa6/peanuts-native/commit/b1f0591dad1518e26f946ff7c80965b1d5048a0a), checked with synthetic inputs.
 
+### A NUP table of contents away from the header
+
+- **Symptom:** A complete archive fails the superblock offset check in the launcher, packer or host.
+- **Cause:** The readers assumed the table started at the end of the header.
+- **Fix:** Read the declared table range, verify its digest and exclude it from file extents, even when it follows the files.
+- **Found on:** [Asterwake archive report](https://github.com/Link-248/asterwake/commit/1a6cd37d8), reproduced with a synthetic NUP in `test_nup.py` and `NupJvmTest`.
+
 ### A NUP file uses LZ4B codec 2
 
 - **Symptom:** The readers report an unknown codec when a NUP extent uses LZ4B.
