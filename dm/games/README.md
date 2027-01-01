@@ -162,7 +162,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Hogwarts Legacy (Nintendo Switch 2)](04009570209F8000/README.md) | `04009570209F8000` | v0 (Switch 2, Mac opening verified) | 20.5.7 (Ounce) | Unreal Engine 4.27.2, Wwise, Bink 2 | NVN2 |
 | [Hollow Knight](0100633007D48000/README.md) | `0100633007D48000` | 1.5.12620 | 20.5.21 | Unity 6000.0.61f1 IL2CPP, FMOD | NVN |
 | [Hollow Knight: Silksong](010013C00E930000/README.md) | `010013C00E930000` | 1.0.30000, 1.1.33182 (provisional) | 20.5.8, 20.5.21 | Unity 6000.0.50f1 IL2CPP | NVN |
-| [Hollow Knight: Silksong – Nintendo Switch 2 Edition](040013C00E930000/README.md) | `040013C00E930000` | 1.0.30000 (Mac opening tested) | 20.5.14 (Ounce) | Unity 6000.0.50f1 IL2CPP, FMOD | NVN2 |
+| [Hollow Knight: Silksong – Nintendo Switch 2 Edition](040013C00E930000/README.md) | `040013C00E930000` | 1.0.30000 (Mac opening tested, Android bring-up) | 20.5.14 (Ounce) | Unity 6000.0.50f1 IL2CPP, FMOD | NVN2 |
 | [Hyrule Warriors: Age of Calamity](01002B00111A2000/README.md) | `01002B00111A2000` | 1.3.0, 1.4.1 (provisional) | 9.6.0 | Koei Tecmo's KTGL | NVN |
 | [Hyrule Warriors: Age of Imprisonment](04003F40232DE000/README.md) | `04003F40232DE000` | v196608 (Switch 2) | 20.5.15 (Ounce) | Koei Tecmo's KTGL | NVN2 |
 | [Hyrule Warriors: Definitive Edition](0100AE00096EA000/README.md) | `0100AE00096EA000` | 1.0.1 | 3.5.1 | Koei Tecmo's KTGL | NVN |
