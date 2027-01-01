@@ -185,6 +185,14 @@ int main(void) {
         atomic_fetch_add(&poll_clock, 30000);
         dm_mq_poll(&q1, 42, 0);
         assert(backoffs() == b0 + 1);
+        thr_t *self = thr_self();
+        dm_mq_poll(&q1, 43, 0);
+        assert(self->mq_run == 1);
+        dm_mq_poll(&q1, 43, 0);
+        assert(self->mq_run == 2);
+        self->nsvc++;
+        dm_mq_poll(&q1, 43, 0);
+        assert(self->mq_run == 1);
         // Switching between two queues never backs off
         for (int i = 0; i < 300; i++) {
             dm_mq_poll(&q1, 42, 0);

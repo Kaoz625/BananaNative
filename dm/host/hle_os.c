@@ -397,25 +397,15 @@ HLE_FORCE("_ZN2nn3mem17StandardAllocator8AllocateEm", "passed straight to the SD
 // Adapted from seedds/nxnative. Copyright (c) 2026 nxnative contributors (MIT, see LICENSE).
 // Preserve SDK queue semantics and call on the host stack for small guest threads.
 typedef uint8_t (*try_recv_mq_fn)(uint64_t *, void *);
-static _Atomic(try_recv_mq_fn) g_try_recv_lmq, g_try_recv_mq;
-HLE_FORCE_BIG("_ZN2nn2os27TryReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE", "passed to the SDK; tight empty-queue spin loops back off (dm_mq_poll)", uint8_t, h_os_TryReceiveLightMessageQueue, uint64_t *out, void *q) {
-    try_recv_mq_fn fn = atomic_load_explicit(&g_try_recv_lmq, memory_order_acquire);
-    if (__builtin_expect(!fn, 0)) {
-        fn = (try_recv_mq_fn)guest_sym("_ZN2nn2os27TryReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE");
-        if (!fn) die("nn::os::TryReceiveLightMessageQueue not found in the SDK");
-        atomic_store_explicit(&g_try_recv_lmq, fn, memory_order_release);
-    }
+static void *g_try_recv_lmq, *g_try_recv_mq;
+HLE_FORWARD_BIG(&g_try_recv_lmq, "_ZN2nn2os27TryReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE", "passed to the SDK; tight empty-queue spin loops back off (dm_mq_poll)", uint8_t, h_os_TryReceiveLightMessageQueue, uint64_t *out, void *q) {
+    try_recv_mq_fn fn = (try_recv_mq_fn)g_try_recv_lmq;
     uint8_t got = fn(out, q);
     dm_mq_poll(q, (uint64_t)(uintptr_t)dm_bigstack_caller(__builtin_return_address(0)), got != 0);
     return got;
 }
-HLE_FORCE_BIG("_ZN2nn2os22TryReceiveMessageQueueEPmPNS0_16MessageQueueTypeE", "passed to the SDK; tight empty-queue spin loops back off (dm_mq_poll)", uint8_t, h_os_TryReceiveMessageQueue, uint64_t *out, void *q) {
-    try_recv_mq_fn fn = atomic_load_explicit(&g_try_recv_mq, memory_order_acquire);
-    if (__builtin_expect(!fn, 0)) {
-        fn = (try_recv_mq_fn)guest_sym("_ZN2nn2os22TryReceiveMessageQueueEPmPNS0_16MessageQueueTypeE");
-        if (!fn) die("nn::os::TryReceiveMessageQueue not found in the SDK");
-        atomic_store_explicit(&g_try_recv_mq, fn, memory_order_release);
-    }
+HLE_FORWARD_BIG(&g_try_recv_mq, "_ZN2nn2os22TryReceiveMessageQueueEPmPNS0_16MessageQueueTypeE", "passed to the SDK; tight empty-queue spin loops back off (dm_mq_poll)", uint8_t, h_os_TryReceiveMessageQueue, uint64_t *out, void *q) {
+    try_recv_mq_fn fn = (try_recv_mq_fn)g_try_recv_mq;
     uint8_t got = fn(out, q);
     dm_mq_poll(q, (uint64_t)(uintptr_t)dm_bigstack_caller(__builtin_return_address(0)), got != 0);
     return got;
