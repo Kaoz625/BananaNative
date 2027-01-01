@@ -46,6 +46,48 @@ int nvn_deswizzle_geom(const nvn_texdesc *d, unsigned level, unsigned layer,
     return 0;
 }
 
+int nvn_bl_region(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_t z, uint32_t x, uint32_t y,
+                  size_t width, size_t height, uint8_t *storage, uint8_t *linear, size_t pitch, void (*prepare)(void *, size_t)) {
+    uint32_t rb, rows, slices, bpb; uint64_t base; unsigned th, td;
+    if (level >= 32 || nvn_deswizzle_geom(d, level, layer, &rb, &rows, &slices, &base, &th, &td, &bpb)) return -1;
+    if (z >= slices || x >= rb || y >= rows || !width || width > rb - x || !height || height > rows - y ||
+        pitch < width || (height - 1) > (SIZE_MAX - width) / pitch) return -1;
+    // A whole slice of a 2D texture can use the vectorized full-level reader directly.
+    if (!prepare && slices == 1 && width == rb && height == rows)
+        return nvn_deswizzle(d, level, layer, storage, linear, pitch);
+    uint32_t stride = nvn_tex_level_gobs(d, level) * 64;
+    if (stride < rb) stride = rb;
+    int order = nvn_gob_order(d);
+    uint32_t band = 8u << th;
+    int contiguous = slices == 1 && !x && width == rb;
+    for (size_t j = 0; j < height; j++) {
+        uint32_t r = y + j;
+        if (prepare && (!j || (!contiguous && !(r % band)))) {
+            // The first and last bytes bound the addressed pieces within one block row.
+            // At full width adjacent block rows of a 2D image are contiguous.
+            uint32_t end = y + height - 1;
+            if (!contiguous) {
+                uint32_t last = r | (band - 1);
+                if (end > last) end = last;
+            }
+            uint64_t lo = nvn_bl_offset(x, r, z, stride, rows, th, td, order);
+            uint64_t hi = nvn_bl_offset(x + width - 1, end, z, stride, rows, th, td, order);
+            prepare(storage + base + lo, hi - lo + 1);
+        }
+        for (size_t i = 0; i < width;) {
+            uint32_t col = x + i;
+            size_t n = 16 - col % 16;
+            if (n > width - i) n = width - i;
+            uint8_t *tile = storage + base + nvn_bl_offset(col, r, z, stride, rows, th, td, order);
+            uint8_t *row = linear + j * pitch + i;
+            if (prepare) memcpy(tile, row, n);
+            else memcpy(row, tile, n);
+            i += n;
+        }
+    }
+    return 0;
+}
+
 static int move(const nvn_texdesc *d, unsigned level, unsigned layer, uint8_t *bl, uint8_t *lin, size_t pitch, int to_linear, uint32_t y0, uint32_t y1) {
     uint32_t row_bytes, rows, slices, bpb; uint64_t base; unsigned th, td;
     if (nvn_deswizzle_geom(d, level, layer, &row_bytes, &rows, &slices, &base, &th, &td, &bpb)) return -1;

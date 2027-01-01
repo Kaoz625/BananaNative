@@ -30,3 +30,8 @@ uint64_t nvn_bl_offset(uint32_t x, uint32_t y, uint32_t z, uint32_t row_bytes, u
 int nvn_deswizzle_geom(const nvn_texdesc *d, unsigned level, unsigned layer,
                        uint32_t *row_bytes, uint32_t *rows, uint32_t *slices,
                        uint64_t *base, unsigned *tileH, unsigned *tileD, uint32_t *bpb);
+
+// One slice, x and width in bytes, y and height in block rows. NULL prepare reads into linear.
+// A writer supplies prepare to mark the destination before each contiguous band of blocks.
+int nvn_bl_region(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_t z, uint32_t x, uint32_t y,
+                  size_t width, size_t height, uint8_t *storage, uint8_t *linear, size_t pitch, void (*prepare)(void *, size_t));
