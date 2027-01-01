@@ -59,11 +59,37 @@ static float deadzone(void) {
     if (g_dz < 0) { const char *e = getenv("DM_PAD_DEADZONE"); g_dz = e ? (float)atof(e) : 0.1f; }
     return g_dz;
 }
-static void publish_pad(int p) {   // under g_mu
+static void publish_pad_event(int p, const nxin_pad *event) {   // under g_mu
     uint64_t b; int32_t lx, ly, rx, ry;
-    nxin_pad_out(&g_pad[p], deadzone(), &b, &lx, &ly, &rx, &ry);
+    static int configured, trace;
+    static float full;
+    static unsigned samples[DM_PLAYERS];
+    if (!configured) {
+        const char *e = getenv("DM_PAD_FULL");
+        if (e) {
+            char *end;
+            full = strtof(e, &end);
+            if (*end || !(full > 0 && full <= 1)) {
+                LOG("[RED] input: DM_PAD_FULL must be in (0, 1], using 1");
+                full = 1;
+            }
+        }
+        e = getenv("DM_PAD_STICK_LOG");
+        trace = e && !strcmp(e, "1");
+        configured = 1;
+    }
+    nxin_pad *pad = &g_pad[p];
+    pad->full = full;
+    float dz = deadzone();
+    nxin_pad_out(pad, dz, &b, &lx, &ly, &rx, &ry);
+    if (trace && samples[p] < 500 && nxin_stick_sample(event)) {
+        samples[p]++;
+        LOG("input: player %d sticks Android %.3f %.3f %.3f %.3f -> Switch %d %d %d %d (dead %.3f full %.3f)",
+            p + 1, pad->lx, pad->ly, pad->rx, pad->ry, lx, ly, rx, ry, dz, full > dz ? full : 1.f);
+    }
     dm_pad_set_player(p, b, lx, ly, rx, ry);
 }
+static void publish_pad(int p) { publish_pad_event(p, NULL); }
 static void publish_touch_pad(void) {   // under g_mu
     uint64_t b; int32_t lx, ly, rx, ry;
     nxin_touch_pad(&g_touch, &b, &lx, &ly, &rx, &ry);
@@ -277,7 +303,7 @@ bool nxhost_input_axes(int device, const int *axes, const float *values, int n) 
     if (g_held) { pthread_mutex_unlock(&g_mu); return true; }
     // A known controller without a player (the game or the join screen let it go) connects again on a button press, as on a console, not on a stick
     int p = pad_slot_of(&g_slots, owner(device)) < 0 && known_of(device) >= 0 ? -1 : take(device, NULL, 0);
-    if (p >= 0) { nxin_pad_axes(&g_pad[p], axes, values, n); publish_pad(p); }
+    if (p >= 0) { nxin_pad_axes(&g_pad[p], axes, values, n); publish_pad_event(p, &probe); }
     pthread_mutex_unlock(&g_mu);
     return true;
 }

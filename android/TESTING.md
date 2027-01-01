@@ -269,6 +269,12 @@ reports memory growth every 128 MiB of allocations and requests a timing sample 
 The log digest shows the latest GPU timing line if the driver supplied one. These settings use the existing
 diagnostic switches. Explicit environment overrides still apply.
 
+## Checking stick travel
+
+For slow movement at full tilt, start with the default stick radius. Enable `DM_PAD_STICK_LOG=1` for one run and push straight up first, then test the other directions. The first 500 nonzero samples per player show both sticks in LX, LY, RX, RY order. Android up is negative. Switch up is positive and reaches 32767 at full tilt.
+
+Compare the same movement with the on-screen stick. If both physical sticks consistently stop at a smaller radius in every direction, set **Stick radius for full tilt** in Advanced to that fraction (for example 0.9) and repeat. This setting (`DM_PAD_FULL`) affects both sticks on every physical pad. Leave it at 1 for a problem limited to one direction, and include the measurements in the report. Turn logging off after the test.
+
 ## Fast test runs
 
 For an agent's test run that only has to reach the first level, one line in `env.txt` does it as fast as the game allows:
