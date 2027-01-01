@@ -3417,7 +3417,9 @@ void vka_img_written_lv_at(vka_img *im, uint32_t lv, int color_level, const char
     // here, at its first GPU write: most are never written, and an ask can place 16 MiB or a whole pool. Without g_tmu: placing takes vka_mem.c's locks
     if (place) mtl_pool_need(place, place_len, "a block-linear texture's copy-back");
 }
-void vka_tex_writeback(VkCommandBuffer cb) {
+// Only this submission has to finish before CPU changes to the copied bytes count.
+// The worker may already have reserved a later fence for the frame that needs them.
+void vka_tex_writeback(VkCommandBuffer cb, uint64_t fence) {
     pthread_mutex_lock(&g_tmu);
     int any = 0;
     for (int i = 0; i < g_nwb; i++) {
@@ -3454,7 +3456,7 @@ void vka_tex_writeback(VkCommandBuffer cb) {
                 }
             if (!any) { vka_barrier(cb); any = 1; }
             vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, b, n, c);
-            im->wb_fence = vka_fence_last();
+            im->wb_fence = fence;
             static _Atomic int nt; if (atomic_fetch_add(&nt, 1) < 4) VLOG("block-linear texture serial %llu %ux%u format %#x: the GPU's content copied back into its storage (%u pieces)", (unsigned long long)im->serial, im->w, im->h, im->d.format, n);
             unref_locked(im);
             continue;
@@ -3464,7 +3466,7 @@ void vka_tex_writeback(VkCommandBuffer cb) {
         if (!any) { vka_barrier(cb); any = 1; }
         VkBufferImageCopy c = {o, (uint32_t)(row / bpb), h, {im->aspect, 0, 0, 1}, {0, 0, 0}, {im->w, h, 1}};
         vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, b, 1, &c);
-        im->wb_fence = vka_fence_last();   // (the submission this copy is recorded in, as vka_img_written's last_fence: vka_wbfollow.h)
+        im->wb_fence = fence;
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("linear texture serial %llu %ux%u format %#x: the GPU's content copied back into its storage", (unsigned long long)im->serial, im->w, h, im->d.format);
         unref_locked(im);
     }
