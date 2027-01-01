@@ -109,6 +109,24 @@ class Pending(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.rstrip('\n').split(' ', 1)[1]
 
+    def test_old_compute_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / 'req').mkdir()
+            key = 'a' * 16
+            ctl = bytearray(0xd8)
+            ctl[:8] = bytes.fromhex('34127698c9000000')
+            ctl[0x56] = 5
+            (d / 'req' / (key + '.ctl')).write_bytes(ctl)
+            (d / 'req' / (key + '.code')).write_bytes(b'x')
+            built = d / 'lib/v-abc/built.tsv'
+            built.parent.mkdir(parents=True)
+            built.write_text(f'{key}\tok\tabc\n')
+            self.assertEqual(self.java('pending', d, 'abc'), '1 ' + key)
+            self.assertEqual(self.java('built', d, 'abc'), '1')
+            built.write_text(f'{key}\tok\tabc\tfacts\n')
+            self.assertEqual(self.java('pending', d, 'abc'), '0 ')
+
     def test_pending(self):
         d = Path(tempfile.mkdtemp(prefix='layerroot_'))
         try:
