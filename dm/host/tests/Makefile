@@ -641,9 +641,10 @@ $(B)/t_android_tstick: t_android_tstick.c $(VKA)/vka_tstick.h | $(B)
 # The submission slots in use: growth on a frame's own waits, lowest free slot, idle retirement (vka_subslot.h; vka_exec.c mtl_sub_begin)
 $(B)/t_android_subslot: t_android_subslot.c $(VKA)/vka_subslot.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_subslot.c
-# Depth and stencil planes in the render pass feedback rule (vka_dsplanes.h; vka_draw.c)
+# The shader scan's bookkeeping: the shaders it tries, their order and the tiles it compares (vka_scan.h; vka_scan.c)
 $(B)/t_android_scan: t_android_scan.c $(VKA)/vka_scan.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -Wno-misleading-indentation -fsanitize=address,undefined -I.. -o $@ t_android_scan.c
+# Depth and stencil planes in the render pass feedback rule (vka_dsplanes.h; vka_draw.c)
 $(B)/t_android_dsplanes: t_android_dsplanes.c $(VKA)/vka_dsplanes.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_dsplanes.c
 # Sampled cube-view layer ranges counted in cubes, as nvn_mtl.m tex_by_id (vka_cubeview.h; vka_tex.c view_of, vka_tex_id_can_cube)
