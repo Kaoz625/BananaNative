@@ -923,6 +923,7 @@ DM_VK_RD_GW	developer	Graphics			text			both
 DM_VK_RD_GWADDR	developer	Graphics			text			both							
 DM_VK_RD_GWBOX	developer	Graphics			text			both							
 DM_VK_RD_GWLOC	developer	Graphics			text			both							
+DM_VK_RD_NOFS	developer	Graphics			text			both							
 DM_VK_RD_SPLIT	developer	Graphics			text			both							
 DM_VK_RD_TOUCH	developer	Graphics			text			both							
 DM_VK_READTEXELS	developer	Graphics			text			both							

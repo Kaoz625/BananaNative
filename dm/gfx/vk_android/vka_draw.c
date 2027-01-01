@@ -3284,6 +3284,11 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
 
     PT(1);
     // The last draw's shaders' layout (layouts live as long as the device): the layout table's lock and hash a draw
+    // Rasterizer discard: no fragments, so the pixel shader the game left bound never runs (its records are not read either: bind_sets) and is left out of the pipeline.
+    // With it, the pipeline layout, and so the pre-rasterization library, was another one for every pixel shader that happened to be bound: Xenoblade Chronicles 3's four
+    // particle vertex shaders under two capturing geometry shaders were each compiled again for each of five of them (25 builds of 250-560 ms on the frame path, Turnip on
+    // the Adreno 830). Not for a mesh pipeline: its record in the prewarm list needs a pixel shader (vka_pw_rec_ok). DM_VK_RD_NOFS=0 (live): kept, as before
+    if (!mesh && d->rast_discard && sh[1] && VKA_ENV("DM_VK_RD_NOFS", 1)) sh[1] = NULL;
     static vka_shader *lsh[VKA_NSTAGE]; static vka_layout llay; static int lok;
     vka_layout lay;
     if (lok && !memcmp(lsh, sh, sizeof lsh)) lay = llay;

@@ -26,6 +26,11 @@ uint32_t *vka_spv_xfb_gs(const uint32_t *w, size_t nw, const vka_tf_layout *L, u
 // used it is done (stamped at that submission's commit); an idle slot is reused; all staging together stays within a budget
 #define VKA_TF_GS_BUF_MAX ((uint64_t)32 << 20)    // the most staging one bound buffer of a geometry capture takes
 #define VKA_TF_GS_BUDGET ((uint64_t)128 << 20)    // all geometry capture staging together, held and retiring: four buffers at VKA_TF_GS_BUF_MAX
+// Control buffers of geometry captures: a new one takes a slot idle for VKA_TF_GS_IDLE frames once VKA_TF_GS_REUSE are taken, and a further slot while none is. Xenoblade
+// Chronicles 3 on Switch 2 makes 31 captures a frame in a crowded scene, each effect with two control buffers and a new pair for each effect started, so 64 in 600 frames
+// were too few: 23,000 captures of 1,500 frames were refused, and the particles they move not drawn
+#define VKA_TF_GS_REUSE 64
+#define VKA_TF_GS_SLOTS 1024
 #define VKA_TF_GS_IDLE 600                        // frames without a use before a slot may be given to another control buffer
 // A run of a bound buffer (rel: its first byte in the bound range of size bytes; len: its bytes, 0 = not in placed guest RAM; off: its offset in its Vulkan buffer).
 // 0 = it can be copied back word by word; else why not: 1 a hole, 2 a misaligned offset, 3 a run that ends inside a word
