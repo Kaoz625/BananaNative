@@ -674,6 +674,13 @@ int main(void) {
         if (fd >= 0) close(fd);
         CHECK(h_fs_SaveSize(&s, &j, NULL) == RES_OK && s == base[0] && j == base[1],
               "a smaller declared journal takes precedence");
+        CHECK(h_fs_SaveSizeMax(&ms, &mj) == RES_OK && !ms && !mj, "no separate maximum");
+        CHECK(save_size_nacp_max(0, &ms, &mj) == 0 && ms == s && mj == j, "extensions still limited to base");
+        int64_t max[] = {16 << 20, 2 << 20};
+        fd = open(p, O_WRONLY);
+        CHECK(fd >= 0 && pwrite(fd, max, sizeof max, 0x3148) == sizeof max, "write explicit maximum");
+        if (fd >= 0) close(fd);
+        CHECK(h_fs_SaveSizeMax(&ms, &mj) == RES_OK && ms == max[0] && mj == max[1], "explicit maximum");
         unsetenv("DM_CONTROL_NACP");
         unlink(p);
     }
