@@ -121,6 +121,21 @@ def settled(row, version):
     return row is not None and (row[0] == 'ok' or row[1] == version)
 
 
+def program_links(pairs):
+    """Walk at most two edges in the same direction (task → mesh → pixel), as LayerGuard.related does."""
+    forward, backward = {}, {}
+    for a, b in pairs:
+        forward.setdefault(a, []).append(b)
+        backward.setdefault(b, []).append(a)
+
+    def related(k):
+        for edges in (forward, backward):
+            for m in edges.get(k, ()):
+                yield m
+                yield from edges.get(m, ())
+    return related
+
+
 def pick(reqs, pairs, built, version, batch=None):
     """The keys of this run, in the order asked: every request already built (the library is written from all of them; their result files make that cheap) and, of the
     rest, at most batch new ones in the order the game asked (default max(BATCH_MIN, half the built ones)), each with the shaders paired with it among the requests, so a
@@ -128,12 +143,11 @@ def pick(reqs, pairs, built, version, batch=None):
     done = [k for k in reqs if built.get(k, ('',))[0] == 'ok']
     new = [k for k in reqs if not settled(built.get(k), version)]
     batch = max(BATCH_MIN, len(done) // 2) if batch is None else batch
-    mate = {}
-    for v, p in pairs: mate.setdefault(v, []).append(p); mate.setdefault(p, []).append(v)
+    related = program_links(pairs)
     chosen, seen = [], set(done)
     for k in new:
         if len(chosen) >= batch: break
-        for x in [k] + mate.get(k, []):
+        for x in [k, *related(k)]:
             if x not in seen and not settled(built.get(x), version): seen.add(x); chosen.append(x)
     return done + chosen
 
@@ -172,10 +186,9 @@ def split_requests(reqs, pairs, kept, built):
     """(the keys of an ordinary run, the keys to verify) when a kept library plays: a request whose key the kept library has is only to verify, unless it is built already (the
     layer's entry wins over the library's in the host, so it stays in the layer) or it is paired with a request the kept library lacks (that program takes its stages from the layer
     as before). Every other request is the ordinary run's"""
-    mate = {}
-    for v, p in pairs: mate.setdefault(v, []).append(p); mate.setdefault(p, []).append(v)
+    related = program_links(pairs)
     missing = {k for k in reqs if k not in kept}
-    verify = {k for k in reqs if k in kept and built.get(k, ('',))[0] != 'ok' and not any(m in missing for m in mate.get(k, ()))}
+    verify = {k for k in reqs if k in kept and built.get(k, ('',))[0] != 'ok' and not any(m in missing for m in related(k))}
     return set(reqs) - verify, verify
 
 
@@ -200,7 +213,7 @@ def layer_facts(reqs, pairs, known):
             yield k, S.mesh_facts(k, stage, ctl, code, pixels, links)
 
 
-def make_inputs(game, reqs, pairs, work):
+def make_inputs(game, reqs, pairs, work, derived=None):
     """<work>/pkg (the package: <stage>_req.bin, one record per key) and <work>/profile/<id>/ (the game's profile with the requests' map and pairs) → (pkg, profile root)"""
     work = Path(work)
     if work.exists(): shutil.rmtree(work)
@@ -221,12 +234,27 @@ def make_inputs(game, reqs, pairs, work):
     old = game.table('shader_pairs.tsv'); keep = [ln for ln in old.read_text().splitlines() if ln.strip() and (not ln.startswith('#') or ln.startswith('# cover: '))] if old.is_file() else []
     (prof / 'shader_pairs.tsv').write_text('# the game\'s pairs and the requested programs\' (shader_layer.py)\n' + '\n'.join(keep + [f'{v}\t{p}' for v, p in pairs]) + '\n')
     source = game.table('shader_facts.tsv')
-    text = source.read_text() if source.is_file() else ''
-    known = {line.partition('\t')[0] for line in text.splitlines()}
-    extra = ''.join(k + '\t' + json.dumps(row, sort_keys=True, separators=(',', ':')) + '\n'
-                    for k, row in layer_facts(reqs, pairs, known))
-    if extra or text:
-        (prof / 'shader_facts.tsv').write_text(text + ('\n' if text and not text.endswith('\n') else '') + extra)
+    target = prof / 'shader_facts.tsv'
+    candidates = {k for st in ('cs', 'ts', 'ms') for k in by.get(st, ())}
+    known = set()
+    if candidates and source.is_file():
+        with source.open() as f:
+            for line in f:
+                k = line.partition('\t')[0]
+                if k in candidates: known.add(k)
+    if candidates - known:
+        extra = dict(layer_facts(reqs, pairs, known))
+        if extra:
+            if derived is not None: derived.update(extra)
+            with target.open('w') as out:
+                if source.is_file():
+                    with source.open() as f:
+                        last = ''
+                        for last in f: out.write(last)
+                        if last and not last.endswith('\n'): out.write('\n')
+                for k, row in extra.items():
+                    out.write(k + '\t' + json.dumps(row, sort_keys=True, separators=(',', ':')) + '\n')
+    if not target.exists() and source.is_file(): target.symlink_to(source)
     return pkg, prof.parent
 
 
@@ -435,14 +463,15 @@ def main(argv=None):
     if not todo and not new_pairs and not retry.intersection(keys): print(f'shader_layer: {len(reqs)} requests, every one settled'); return 0
     run = {k: reqs[k] for k in keys}
     work = Path(a.work) if a.work else Path(tempfile.gettempdir()) / f'shader_layer_{game.id}'   # (not under root: the phone's shared storage takes no symlinks; TMPDIR is the app's cache)
-    pkg, profs = make_inputs(game, run, run_pairs, work)
+    derived = {}
+    pkg, profs = make_inputs(game, run, run_pairs, work, derived)
     print(f'shader_layer: {len(run)} shaders ({len(todo)} new of the {len(reqs) - (len(run) - len(todo))} not built yet, in the order asked), {len(run_pairs)} pairs ({new_pairs} new), package {pkg}')
     if not a.build: return 0
     game_in, layer_in = dmsh_chain.inputs(game), dmsh_chain.inputs(G.Game(profs / game.id))
     partners = vs_partners(profs / game.id, run)
     # Carrying an old result to a new digest must never hide newly derived facts.
     for k, (_, _, stage) in run.items():
-        if stage in ('cs', 'ts', 'ms'): partners[k] = ['facts', *partners.get(k, [])]
+        if stage in ('cs', 'ts', 'ms'): partners[k] = ['facts', derived.get(k), *partners.get(k, [])]
     lib = root / 'lib'; lib.mkdir(exist_ok=True)
     try: state = json.loads((vdir / STATE).read_text())
     except (OSError, ValueError): state = None

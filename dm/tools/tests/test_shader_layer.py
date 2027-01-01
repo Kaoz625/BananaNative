@@ -116,6 +116,11 @@ class Layer(unittest.TestCase):
                 self.assertEqual(L.main(['--game', GAME, '--root', str(self.d), '--build', '--work', str(self.d / 'work')]), 0)
             self.assertEqual(build.call_count, 1)
         self.assertTrue(table.read_text().endswith('\tfacts\n'))
+        state = json.loads((table.parent / L.STATE).read_text())
+        self.assertEqual(state['vs'][key][1], {'local': [8, 8, 1], 'shared': 16})
+        result.write_bytes(b'DMVKRES1' + struct.pack('<I', len(header)) + header)
+        changed = {key: ['facts', {'local': [4, 8, 1], 'shared': 16}]}
+        self.assertEqual(L.carry_results(result.parent, state, state['game'], 'ffffffffffff', changed), (0, 1))
 
     def test_built_tsv(self):
         a = self.put(5, 1); b = self.put(5, 3)
@@ -152,6 +157,13 @@ class Layer(unittest.TestCase):
         self.assertEqual(len(bad), 2)
         self.assertTrue((self.req / 'dead000000000000.ctl').exists())   # young: may be being written
         self.assertFalse((self.req / 'old0000000000000.ctl').exists())   # old: removed, the host asks again
+
+    def test_mesh_batch(self):
+        pairs = [('m', 'p'), ('v', 'p'), ('t', 'm')]
+        reqs = dict.fromkeys('tpvm')
+        self.assertEqual(L.pick(reqs, pairs, {}, 'v1', batch=1), ['t', 'm', 'p'])
+        self.assertEqual(L.split_requests(reqs, pairs, set('pvm'), {}), (set('tmp'), {'v'}))
+        self.assertEqual(L.split_requests(reqs, pairs, set('tmv'), {}), (set(reqs), set()))
 
     def test_pick(self):
         reqs = {k: None for k in ('k1', 'k2', 'k3', 'k4', 'k5', 'k6')}   # in the order asked

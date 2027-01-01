@@ -95,7 +95,10 @@ final class LayerPending {
     /** built.tsv's rows that settle a request (as {@link #pending}): the watcher's measure of whether a run did anything */
     static int settled(File root, String version) {
         int[] n = {0};
-        forRows(root, version, (k, st, v, legacy) -> { if (version == null || "ok".equals(st) || version.equals(v)) n[0]++; });
+        forRows(root, version, (k, st, v, legacy) -> {
+            if (legacy && version != null && needsFacts(root, k)) return;
+            if (version == null || "ok".equals(st) || version.equals(v)) n[0]++;
+        });
         return n[0] + (version == null ? 0 : builtPairs(root, version).size());
     }
 
@@ -181,9 +184,21 @@ final class LayerPending {
         try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(control, "r")) {
             if (f.length() < 0x68) return false;
             boolean nvn2 = f.readInt() == 0x34127698 && f.readInt() == 0xc9000000;
-            f.seek(0x56);
-            int stage = f.read();
-            boolean needs = nvn2 && stage >= 5 && stage <= 7;
+            boolean needs = false;
+            if (nvn2) {
+                f.seek(0x56);
+                int stage = f.read();
+                needs = stage >= 5 && stage <= 7;
+            } else if (f.length() >= 0x758) {
+                // Maxwell compute can have a compute header or just a populated workgroup
+                // (shader_split.glslc_stage). A graphics header always takes precedence.
+                f.seek(0x748);
+                if (f.readInt() != 0 && f.readInt() != 0 && f.readInt() != 0) {
+                    try (java.io.RandomAccessFile code = new java.io.RandomAccessFile(new File(control.getParentFile(), key + ".code"), "r")) {
+                        needs = code.length() < 4 || code.readInt() != 0x78563412;
+                    }
+                }
+            }
             checked.put(key, needs);
             return needs;
         } catch (IOException ignored) { return false; }
