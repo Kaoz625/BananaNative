@@ -32,6 +32,14 @@ A Switch 2 game: update v655360 (the title screen says Ver. 2.0.1) and update v7
 - The lit HDR target is RG11B10, exposure a 2x1 RGBA32F image, tone map `075fd7285c64b798` with a 32³ LUT, final `ed5f4c6386ca621d`, the luminance histogram compute `2118ab534fac88c6`.
 - `texraw` pads rows: an RG11B10 dump has a 16-byte stride with 4-byte pixels at the head of each row. It returns one slice of a 3D texture, and serials shift between runs.
 
+### Lighter shading on Android
+
+**Current, v720896, 2027-01-02.** The in-game **Lighter shading** option is off by default. On GPUs with pipeline fragment shading rate it shades a 2×2 block together in passes with just the RG11B10 scene colour and D24S8 depth (`c0:122 d:129`). The G-buffer, depth-only shadow passes and final UI keep their original rate. The render size stays the same. Fine edges in lighting and translucent effects can look more stepped.
+
+On an AYN Thor with Turnip 27.0.0 R4, the six-draw 1920×1080 lighting pass took about 5.0 ms at full rate and 1.3–1.7 ms at 2×2. In the same outdoor save with the Pokédex on the second screen, median frame rate across twelve five-second gameplay samples rose from 44.8 to 55.6 fps. Median GPU time fell from 21.0 to 15.5 ms. The December 27 host with the same shader library and no companion ran at 44.5 fps. These are short runs in one scene, with GPU profiling every 300 frames.
+
+**Open, outdoor shadow flash.** With the camera still on v720896, distant walls and sunlit paving darkened for a single frame on Turnip R4 while the player and UI stayed steady. A second recording caught it with no image evictions or texel buffer warnings. It was intermittent even at full shading rate. A comparison with mid-pass splitting off and a separate LRZ probe did not reproduce it in the control either. Neither identifies the cause.
+
 ## Render size
 
 KTGL's dynamic resolution, found by disassembly of update v655360's main (2026-11-05):

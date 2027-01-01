@@ -20,6 +20,10 @@ mods	1
 # Online events: events that need an internet connection the first time (Apples to Applin, 2026-11-16 to 2026-12-01) stay hidden on a console with none. The switch only reports a connection (DM_ONLINE); nothing is sent.
 option	DM_ONLINE	Online events	Tells the game it is online so events that need a connection, such as Apples to Applin, can start. Nothing is sent. Experimental	settings
 
+# Only the packed HDR colour passes with D24S8. Keep the G-buffer, shadow maps and UI at full rate.
+vrs_passes	c0:122 d:129
+option	DM_VK_VRS_COARSE	Lighter shading	Shade lighting and translucent effects once per 2x2 pixels on supported GPUs. Edges may look more stepped.	live
+
 # ---- Versions ----
 # v655360 is the update's title version; a dump has no control data to name a display version
 build	v655360	v655360	main=76a489f3bd3642fa5e18bd83d32c98ba	subsdk0=9646a69cb1024ba919fddaa4265e6bc5	sdk=cc7da00d672399efe7958790d17fae39
