@@ -13,7 +13,7 @@ In that report, anyue1983 reached gameplay on both devices with a custom Android
 | Xiaomi 11 Ultra, 12 GB | 14 | Adreno 660, Turnip 27.0.0 Uni |
 | Xiaomi 24122RKC7C, 16 GB | 17 | Adreno 830, 891.17 |
 
-The profile remains experimental. Development builds discover it automatically. For a limited Play or separate test build, add `-PnxExperimentalGames=010054B01AD92000` alongside the supported games. See the [Android build guide](../../../android/README.md) for roster selection.
+The default Android build includes the Asian release with bring-up status. The launcher warns that the game may stop or render incorrectly. For a smaller build selected with `-PnxGames`, include `010054B01AD92000` in the list.
 
 ## What it needs
 
