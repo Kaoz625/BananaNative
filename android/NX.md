@@ -72,7 +72,7 @@ tree has it, `game.nx:base/program1/romfs` name what they name in a folder dump.
 program 1's own RomFS (`game.nx:program1/update/<v>/romfs`) and `DM_ROMFS_PROGRAM_0` program 0's (`game.nx:update/<v>/romfs`); `pack_dump.program_dir`
 and the launcher's `DumpLayout.programDir` find program n as `program<n>/` packages first, else as a `program<n>/` folder. Without a selector the RomFS is the highest-version update's, else the base's, as for a `.nup`. A program path always follows a package
 selector: `:program1` alone is not a selector (`:program1/base`, `:program1/update/<v>` are), and `:base/program1/romfs` is the folder in program
-0's base. A `.nup` has neither form.
+0's base. A `.nup` has only the first form, when it has several base packages ([NUP.md](NUP.md#programs)).
 
 Everywhere a `.nup` path is taken, an `.nx` path is taken: `DM_ROMFS`, `DM_ROMFS_PROGRAM_<n>`, `DM_AOC_DIR/<index>.nx` (a file or a link to the
 `.nx`, the add-on whose title ID's low 12 bits are `<index>`), `pack.tsv`'s `romfs` and `aoc` rows, the tools' `romfs.py` paths, `DM_NUP_FD`

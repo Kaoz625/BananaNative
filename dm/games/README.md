@@ -370,6 +370,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Wreckfest](0100DC0012E48000/README.md) | `0100DC0012E48000` | 1.0.2 (provisional) | 12.3.9 | Bugbear's ROMU engine, Wwise | NVN |
 | [Xenoblade Chronicles X: Definitive Edition](0100453019AA8000/README.md) | `0100453019AA8000` | 1.0.1, 1.0.2 | 19.3.2 | Monolith's engine | NVN |
 | [Xenoblade Chronicles: Definitive Edition](0100FF500E34A000/README.md) | `0100FF500E34A000` | 1.1.2 | 9.3.1 | Monolith's engine | NVN |
+| [Xenoblade Chronicles: Definitive Edition - Nintendo Switch 2 Edition](0400FF500E34A001/README.md) | `0400FF500E34A001` | 2.0.0 (program 1) | 21.4.4 (Ounce) | Monolith's engine | NVN2 |
 | [Xenoblade Chronicles 2](0100E95004038000/README.md) | `0100E95004038000` | 2.1.0 | 3.5.0 | Monolith's engine | NVN |
 | [Xenoblade Chronicles 2 - Nintendo Switch 2 Edition](0400E95004038001/README.md) | `0400E95004038001` | v1114112 (program 1) | 21.4.4 (Ounce) | Monolith's engine | NVN2 |
 | [Xenoblade Chronicles 3](010074F013262000/README.md) | `010074F013262000` | 2.2.1 | 12.3.9 | Monolith's engine | NVN |

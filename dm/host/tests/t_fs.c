@@ -174,6 +174,27 @@ static void nup_tests(const char *root) {
     g_nmnt = 0; setenv("DM_NUP_CACHE_MB", "0", 1);
     snprintf(spec, sizeof spec, "%s:base", np); setenv("DM_ROMFS", spec, 1);
     CHECK(h_fs_MountRom("rom", NULL, 0) == RES_OK && read_fs("rom:/top.txt", got, sizeof got) && !strcmp(got, "base-top"), ":base selects the base");
+    // Several base packages: a program each (NUP.md "Programs"). The second update's record made the base of program 1 (…2001); the add-on is of both
+    {   static uint8_t pb[8192]; char pp[1100], why[400]; memcpy(pb, b, n);
+        uint8_t *rec = pb + 0x80 + 0x30, *toc = pb + 0x80; uint64_t ts; memcpy(&ts, pb + 0x10, 8);
+        uint8_t *r1 = rec + 0x40, *r2 = rec + 0x80; r1[0x18] = 3;   // (the first update: a reserved kind, never selected)
+        r2[0] = 0x01; r2[0x18] = 0; memset(r2 + 0x14, 0, 4);
+        plat_sha256(toc, (size_t)ts, pb + 0x18); snprintf(pp, sizeof pp, "%s/two.nup", root); nup_write(pp, pb, n);
+        static const struct { const char *sel, *file, *want; } P[] = {{"", "top.txt", "base-top"}, {":base/romfs", "top.txt", "base-top"}, {":program0/base", "top.txt", "base-top"},
+            {":program1/base/romfs", "v2.txt", "two"}, {":program1/addon/040074a01bf13001/romfs", "d.txt", "dlc"}, {":addon/040074a01bf13001/romfs", "d.txt", "dlc"}};
+        for (size_t i = 0; i < sizeof P / sizeof *P; i++) {
+            char f[64]; g_nmnt = 0; snprintf(spec, sizeof spec, "%s%s", pp, P[i].sel); setenv("DM_ROMFS", spec, 1); snprintf(f, sizeof f, "rom:/%s", P[i].file);
+            CHECK(h_fs_MountRom("rom", NULL, 0) == RES_OK && read_fs(f, got, sizeof got) && !strcmp(got, P[i].want), "two bases: \"%s\" is that program's", P[i].sel);
+        }
+        static const char *const bad[] = {":program2/base", ":program1/update/131072", ":program1", ":program01/base"};
+        for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) { snprintf(spec, sizeof spec, "%s%s", pp, bad[i]); CHECK(!nup_image_open(spec, why, sizeof why), "two bases: \"%s\" is refused", bad[i]); }
+        snprintf(spec, sizeof spec, "%s:program1/base", np); CHECK(!nup_image_open(spec, why, sizeof why) && strstr(why, "one program"), "one base: no program 1 (%s)", why);
+        r2[0] = 0x00; plat_sha256(toc, (size_t)ts, pb + 0x18); nup_write(pp, pb, n);
+        CHECK(!nup_image_open(pp, why, sizeof why) && strstr(why, "more than one base"), "two bases of one program are refused (%s)", why);
+        r2[0] = 0x01; r2[2] ^= 1; plat_sha256(toc, (size_t)ts, pb + 0x18); nup_write(pp, pb, n);
+        CHECK(!nup_image_open(pp, why, sizeof why) && strstr(why, "more than one game"), "bases of two games are refused (%s)", why);
+        g_nmnt = 0; snprintf(spec, sizeof spec, "%s:base", np); setenv("DM_ROMFS", spec, 1); h_fs_MountRom("rom", NULL, 0);
+    }
     CHECK(read_fs("rom:/data/e", got, sizeof got) && !got[0], "an empty file reads as empty");
     CHECK(read_fs("rom:/data/z", got, sizeof got) && !memcmp(got, want, 102000), "the file sharing the zstd extent reads the same bytes");
     { nup_aux *a = g_mnt[0].img->aux; CHECK(!a->z[0].buf && !a->held, "with DM_NUP_CACHE_MB=0 nothing stays cached after close"); }

@@ -537,6 +537,14 @@ void vka_present_display_size(int *w, int *h);   // the display the user sees (d
 // The control line "screenshot" (vka_ctl.c): the present copies the window texture's crop into its command buffer, then hands the texels to the PNG writer once that submission is done
 void vka_ctl_shot_record(VkCommandBuffer cb, vka_img *im, VkFormat fmt, int cx, int cy, int cw, int ch);
 void vka_ctl_shot_done(VkFence fence);
+void vka_ctl_shot_scan(uint32_t id);   // the next frame for the shader scan (vka_scan_shot), id: its request number, not 0
+// The shader scan (vka_scan.c, DM_VK_FS_SCAN)
+extern _Atomic int vka_scan_on;
+void vka_scan_trigger(const char *key);
+int vka_scan_log(void);
+int vka_scan_draw(uint64_t vs, uint64_t fs, int zwrite, uint32_t w, uint32_t h);
+void vka_scan_shot(uint32_t id, const uint8_t *rgb, int w, int h);   // the picture of request id
+void vka_scan_frame(uint64_t f);
 int vka_png_rgb(const char *path, const uint8_t *rgb, int w, int h);   // vka_ctl.c: an RGB8 picture to a PNG on the caller's thread
 const char *vka_ctl_dir(void);                                         // vka_ctl.c: the folder of DM_CTL's file
 int vka_swap_rb(void);
