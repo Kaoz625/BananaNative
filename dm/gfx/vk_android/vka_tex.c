@@ -4267,7 +4267,8 @@ static uint64_t g_slot_bindw;   // slots written with a binding's own view (DM_V
 void vka_tex_slot_counts(uint64_t *writes, uint64_t *changes) { pthread_mutex_lock(&g_tmu); *writes = g_sv[0].writes + g_sv[2].writes; *changes = g_sv[0].changes + g_sv[2].changes; pthread_mutex_unlock(&g_tmu); }
 // Slot id of binding b will hold v: 1 = write it (another view than it holds, or not known yet), 0 = it holds v already. why: 1 a binding, 2 a submission's start
 static int slot_put_locked(int b, int id, VkImageView v, uint64_t generation, int why) {
-    if (b < 0 || b > 2 || id <= 0 || !v) return v != VK_NULL_HANDLE;
+    if (b < 0 || b > 2 || id <= 0) return v != VK_NULL_HANDLE;
+    if (!v) return V.null_desc && vkps_clear(&g_sv[b], (uint32_t)id);
     const void *old = NULL;
     if (!vkps_put(&g_sv[b], (uint32_t)id, (const void *)v, generation, &old)) return 0;
     if (old) vka_qtrace(QT_SLOT, (uint64_t)why, 0, (uint64_t)(uintptr_t)old, (uint32_t)b, (uint32_t)id, 0, 0, (const volatile void *)v);
@@ -4290,7 +4291,7 @@ VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage
     if (layout) *layout = VK_IMAGE_LAYOUT_GENERAL;
     return id_view(id, cb, dim, storage, NULL, VK_FORMAT_UNDEFINED, NULL);
 }
-// Resolve only registered sampled slots still holding the null view. Use the same
+// Resolve missing or stale sampled slots, including pending re-registrations. Use the same
 // upload, view and lifetime rules as feedback, before recording the first consumer.
 void vka_tex_handle_table(const uint64_t *handles, size_t count, VkCommandBuffer cb) {
     if (!g_set) return;
@@ -4304,10 +4305,10 @@ void vka_tex_handle_table(const uint64_t *handles, size_t count, VkCommandBuffer
         if (!e->t.serial || e->img || treg_dead(id, e)) continue;
         smap_ent *entry = map_get(e->t.serial);
         vka_img *im = entry ? entry->im : NULL;
-        if (im && im->views && vkps_current(&g_sv[0], id, im->view_generation)) continue;
+        if (im && im->views && vkps_current(&g_sv[0], id, im->view_generation, g_tdflag && g_tdflag[id])) continue;
         VkWriteDescriptorSet w; VkDescriptorImageInfo ii; uint64_t generation;
         write_tex(id, cb, g_tex_fence, 1, &w, &ii, &generation);
-        if (generation && slot_put_locked(0, id, ii.imageView, generation, 2)) vk.vkUpdateDescriptorSets(V.dev, 1, &w, 0, NULL);
+        if (slot_put_locked(0, id, ii.imageView, generation, 2)) vk.vkUpdateDescriptorSets(V.dev, 1, &w, 0, NULL);
     }
     pthread_mutex_unlock(&g_tmu);
 }
@@ -5016,7 +5017,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence, int continuation) {
         int id = g_tdirty[k]; g_tdflag[id] = 0;
         if (id >= (int)(treg_lookup(id)->img ? g_nimg_slots : g_ntex_slots)) { VRED_ONCE("texture ID %d beyond the table", id); continue; }
         uint64_t generation = 0; write_tex(id, cb, fence, 0, &w[nw], &ii[nw], &generation);
-        if (w[nw].pImageInfo->imageView && slot_put_locked((int)w[nw].dstBinding, id, w[nw].pImageInfo->imageView, generation, 2)) nw++;   // (a slot that holds that view already: not written again)
+        if (slot_put_locked((int)w[nw].dstBinding, id, w[nw].pImageInfo->imageView, generation, 2)) nw++;   // (a slot that holds that view already: not written again)
         if (nw == BATCH) { vk.vkUpdateDescriptorSets(V.dev, (uint32_t)nw, w, 0, NULL); nw = 0; }
     }
     g_ntd = 0;

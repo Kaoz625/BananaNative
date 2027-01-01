@@ -10,8 +10,19 @@ typedef struct { const void *v; uint64_t generation; } vkps_ent;
 typedef struct { vkps_ent *e; uint32_t n; uint64_t writes, changes; } vkps;   // one table (a binding of the pool set)
 
 // The handle table can bypass a lookup only for the current non-null image.
-static inline int vkps_current(const vkps *t, uint32_t id, uint64_t generation) {
-    return generation && id < t->n && t->e[id].generation == generation;
+static inline int vkps_current(const vkps *t, uint32_t id, uint64_t generation, int dirty) {
+    // Re-registering the same backing can select a different mip, layer or format.
+    return !dirty && generation && id < t->n && t->e[id].generation == generation;
+}
+
+// A previously written slot can outlive its image. Clear it once when
+// resolution fails on a device that supports null descriptors.
+static inline int vkps_clear(vkps *t, uint32_t id) {
+    if (id >= t->n || !t->e[id].v) return 0;
+    t->e[id] = (vkps_ent){0};
+    t->changes++;
+    t->writes++;
+    return 1;
 }
 
 // Slot id will hold view v of the image with this generation: 1 = write it (another view than it holds, or nothing known), 0 = it holds that view already. *old: the view it held
