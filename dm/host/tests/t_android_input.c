@@ -70,6 +70,7 @@ static void t_touch(void) {
     }
     CHECK((all & 0xffff) == (0xffff & ~(DM_BTN_LS | DM_BTN_RS)), "every button but the stick clicks: %#llx", (unsigned long long)all);
     CHECK(stick(&t, 0) >= 0 && stick(&t, 1) >= 0, "two sticks");
+    t.mouse = 1;   // enabled controls and a mouse finger can coexist
     // press A, hold the left stick to the right, touch the picture with a third finger
     const nxhost_touch_control *A = &t.c[ctl(&t, DM_BTN_A)], *L = &t.c[stick(&t, 0)];
     CHECK(nxin_touch_event(&t, AM_DOWN, 7, A->x, A->y) == 1, "A down drives the pad");

@@ -288,9 +288,9 @@ static void touch_release_all(void);
 void nxhost_input_touch(int action, int id, float x, float y) {
     pthread_mutex_lock(&g_mu); touch_once();
     if (g_held) { pthread_mutex_unlock(&g_mu); return; }
-    // DM_TOUCH_MOUSE=1, once the game has set up its pointer (dm_mouse_active, hle_hid.c): the fingers held so far are let go where they went, then every touch drives the mouse
+    // DM_TOUCH_MOUSE=1, once the game has set up its pointer (dm_mouse_active, hle_hid.c): the fingers held so far are let go where they went, then unclaimed touches drive the mouse
     int mouse = dm_mouse_active();
-    if (mouse != g_touch.mouse) { touch_release_all(); g_touch.mouse = mouse; LOG("input: the touch screen %s", mouse ? "drives the emulated mouse (the on-screen controls are not hit)" : "is the touch screen again"); }
+    if (mouse != g_touch.mouse) { touch_release_all(); g_touch.mouse = mouse; LOG("input: the touch screen %s", mouse ? "drives the emulated mouse (outside enabled controls)" : "is the touch screen again"); }
     if (action == AM_CANCEL && g_touch.mouse) dm_mouse_cancel();   // a cancelled touch is not a lift: the mouse ends it with no click, so the empty finger set below clicks nothing
     int r = nxin_touch_event(&g_touch, action, id, x, y);
     if (r & 1) publish_touch_pad();
@@ -313,11 +313,11 @@ void nxhost_touch_controls_enable(bool on) {
     pthread_mutex_unlock(&g_mu);
 }
 // The launcher's Touch input (Mouse or not): fingers held on the mouse are let go to it first, while it still answers; the next touch then goes where dm_mouse_active says
-void nxhost_touch_mouse(bool on) {
+void nxhost_touch_mouse(int mode) {
     pthread_mutex_lock(&g_mu); touch_once();
-    if (g_touch.mouse && !on) touch_release_all();
+    if (g_touch.mouse && !mode) touch_release_all();
     pthread_mutex_unlock(&g_mu);
-    dm_mouse_mode(on);
+    dm_mouse_mode(mode);
 }
 // The launcher's Mouse settings (Mouse position, Drag and drop action, Drag and drop window): straight to the emulated mouse
 void nxhost_touch_mouse_config(int keep, int hold, int window_ms) { dm_mouse_config(keep, hold, window_ms); }
