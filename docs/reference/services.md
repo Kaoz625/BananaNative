@@ -348,6 +348,7 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Symptom:** SIGSEGV at address 0 in `nn::fs::GetSaveDataSizeMax`, about 13 minutes into a new game.
 - **Cause:** Unreal's save system asks before its first save; the SDK's version reads the fsp-srv object the host never made.
 - **Fix:** the host implements the maximum and current size queries in `hle_fs.c` and reads the declared sizes when available. `fs::GetCacheStorageSize` and `fs::GetFreeSpaceSize` are separate queries. Also hooked: `fs::GetSaveDataSize` / `ExtendSaveData` and the one-argument `fs::MountCacheStorage`.
+- **No declared maximum:** With a valid base size alone, `GetSaveDataSizeMax` returns two zeroes. The base still limits extensions. Missing control data keeps the fallback sizes. [Order of the Sinking Star upstream](https://github.com/seedds/nxnative/commit/70f6f2b3f) checks this distinction at boot.
 - **Found on:** [Octopath Traveler 0](../../dm/games/01005270232F2000/README.md) (`GetSaveDataSizeMax`, `GetCacheStorageSize`, `GetFreeSpaceSize`, found by the import list); [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md) (SDK 11: `GetSaveDataSize`, `ExtendSaveData`, `MountCacheStorage`).
 
 ### Release save mount names and resolve caller application ID
