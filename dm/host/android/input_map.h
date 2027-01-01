@@ -41,6 +41,10 @@ typedef struct {
     float hat_x, hat_y, lt, rt;    // D-pad hat (-1, 0, 1) and the triggers (0..1)
     int lt_on, rt_on;              // the triggers as ZL / ZR, with hysteresis
 } nxin_pad;
+// Test only the axes in this event. Keys and slot changes publish cached sticks without a new sample.
+static inline int nxin_stick_sample(const nxin_pad *event) {
+    return event && (event->lx || event->ly || event->rx || event->ry);
+}
 int nxin_pad_key(nxin_pad *p, int keycode, int down, int labelled);   // 1 when the key is a pad button or a mapped source (the launcher then consumes the event)
 uint64_t nxin_pad_button(const nxin_pad *p, int keycode, int labelled);   // the Switch button a key presses on this pad (its map first), 0 for none
 int nxin_pad_axis(nxin_pad *p, int axis, float v);                     // 1 when the axis is used

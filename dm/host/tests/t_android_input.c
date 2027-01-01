@@ -24,6 +24,24 @@ static void t_radius(void) {
     CHECK(y == baseline, "invalid span");
 }
 
+static void t_stick_samples(void) {
+    nxin_pad pad = {0}, event = {0};
+    int axis = AA_Y;
+    float value = -0.8f;
+    nxin_pad_axes(&event, &axis, &value, 1);
+    pad = event;
+    CHECK(nxin_stick_sample(&event), "nonzero axis sample");
+    for (int down = 1; down >= 0; down--) {
+        nxin_pad_key(&pad, AK_BUTTON_A, down, 0);
+        CHECK(pad.ly == value && !nxin_stick_sample(NULL), "key event retains stick without a sample");
+    }
+    event = (nxin_pad){0};
+    axis = AA_LTRIGGER;
+    value = 1;
+    nxin_pad_axes(&event, &axis, &value, 1);
+    CHECK(!nxin_stick_sample(&event), "trigger alone is not a stick sample");
+}
+
 static void t_keys(void) {
     t_radius();
     // by position: Android's bottom / right / left / top are the Switch's B / A / Y / X
@@ -260,7 +278,7 @@ static void t_sensor_skew(void) {
 int main(void) {
     t_sensor_skew();
     t_map(); t_fit();
-    t_keys(); t_pad(); t_touch(); t_layout(); t_motion(); t_shake();
+    t_stick_samples(); t_keys(); t_pad(); t_touch(); t_layout(); t_motion(); t_shake();
     if (fails) { printf("t_android_input: %d failures\n", fails); return 1; }
     printf("t_android_input: ok\n");
     return 0;
