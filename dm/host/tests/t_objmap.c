@@ -7,6 +7,9 @@
 #include <stdio.h>
 
 // What the rest of hle_os.c links against, unused here
+void dm_bigstack_enter(void) { abort(); }
+void *dm_bigstack_caller(void *ra) { return ra; }
+void dm_mq_poll(const void *q, uint64_t lr, int got) { abort(); }
 module_t *g_mod; int g_nmod;
 __thread _Atomic int dm_host_work;
 void *module_sym(module_t *m, const char *name) { (void)m; (void)name; return NULL; }
