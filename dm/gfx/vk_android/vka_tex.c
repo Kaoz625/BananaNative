@@ -5111,6 +5111,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
     if (!bpb || r->width <= 0) return;
     int rh = r->height > 0 ? r->height : 1;
     size_t wb = ((size_t)r->width + bw - 1) / bw * bpb, hb = ((size_t)rh + bh - 1) / bh, x0 = (size_t)(r->xoffset / bw) * bpb, y0 = (size_t)r->yoffset / bh;
+    // Validate the entire destination before either copy path or the zero-fill fallback.
+    if (row < wb || hb - 1 > (SIZE_MAX - wb) / row) return;
+    size_t span = (hb - 1) * row + wb;
+    if (nz > 1 && (img < span || (size_t)(nz - 1) > (SIZE_MAX - span) / img)) return;
     if (level >= 32 || level >= t->d.levels) return;
     uint32_t lw = t->d.width >> level ? t->d.width >> level : 1, lh = t->d.height >> level ? t->d.height >> level : 1, lz = is3d ? (t->d.depth >> level ? t->d.depth >> level : 1) : 1;
     size_t lp = ((size_t)lw + bw - 1) / bw * bpb, lr = ((size_t)lh + bh - 1) / bh;
@@ -5141,19 +5145,13 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
                     for (size_t y = 0; y < hb; y++) { uint64_t so = lo + (y0 + y) * pitch + x0; if (so + wb <= t->L.size) memcpy(dst + z * img + y * row, mem + so, wb); else memset(dst + z * img + y * row, 0, wb); } }
                 done = 1;
             }
-        } else if (mem) {   // block-linear: the whole level de-swizzled, then the region's rows copied
-            uint8_t *lin = lp <= SIZE_MAX / lr / lz ? malloc(lp * lr * lz) : NULL; done = lin != NULL;
-            for (int z = 0; z < nz && lin; z++) {
-                unsigned layer = is3d ? 0 : layer0 + (unsigned)r->zoffset + (unsigned)z;
-                if ((is3d && z == 0) || !is3d) if (nvn_deswizzle(&t->d, level, layer, mem, lin, lp)) { done = 0; break; }
-                const uint8_t *src = lin + (is3d ? ((size_t)r->zoffset + z) * lp * lr : 0);
-                for (size_t y = 0; y < hb && y0 + y < lr; y++) memcpy(dst + z * img + y * row, src + (y0 + y) * lp + x0, wb);
-            }
-            free(lin);
+        } else if (mem) {
+            unsigned first = (is3d ? 0 : layer0) + (unsigned)r->zoffset;
+            done = !nvn_bl_read_region(&t->d, level, first, nz, x0, y0, wb, hb, mem, t->L.size, dst, row, img);
         }
         free(part);
     }
-    if (!done) memset(dst, 0, img * (size_t)(nz - 1) + row * (hb - 1) + wb);   // zeros rather than whatever dst held
+    if (!done) memset(dst, 0, img * (size_t)(nz - 1) + span);   // zeros rather than whatever dst held
     static _Atomic int nl; if (atomic_fetch_add(&nl, 1) < 8)
         VLOG("%sReadTexels: texture serial %llu %ux%ux%u target %d format %#x flags %#x level %u layer %u, region %d,%d,%d %dx%dx%d: read from its %s%s", done ? "" : "[RED] ",
              (unsigned long long)t->serial, t->d.width, t->d.height, t->d.depth, t->d.target, t->d.format, t->d.flags, level, layer0, r->xoffset, r->yoffset, r->zoffset, r->width, r->height, r->depth,
