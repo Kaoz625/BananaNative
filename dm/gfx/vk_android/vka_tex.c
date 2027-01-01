@@ -4627,8 +4627,16 @@ int vka_tex_id_target(int id) {
 // Compare registrations together. An unregistered ID, dead pool or explicit
 // reinterpretation must still reach the ordinary binding diagnostics.
 static int sampled_2d(const treg_ent *e) {
-    return !e->img && e->t.d.target == NVN_TEXTURE_TARGET_2D &&
-           (!e->has_v || !e->v.set_target || e->v.target == NVN_TEXTURE_TARGET_2D);
+    if (e->img || e->t.d.target != NVN_TEXTURE_TARGET_2D) return 0;
+    if (!e->has_v) return 1;
+    // A common allocation alone does not identify a shared placeholder.
+    // Require the whole 2D subresource range in its original format.
+    // Channel selectors do not change the range or make it a buffer.
+    const view_t *v = &e->v;
+    return (!v->set_target || v->target == NVN_TEXTURE_TARGET_2D) &&
+           (!v->set_format || v->format == e->t.d.format) &&
+           (!v->set_levels || (!v->base_level && (!v->nlevels || v->nlevels == d_levels_of(&e->t)))) &&
+           (!v->set_layers || (!v->min_layer && v->nlayers <= 1));
 }
 int vka_tex_same_2d(int a, int b) {
     pthread_mutex_lock(&g_tmu);
