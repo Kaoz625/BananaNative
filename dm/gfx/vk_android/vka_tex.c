@@ -4624,6 +4624,21 @@ int vka_tex_id_target(int id) {
     pthread_mutex_unlock(&g_tmu);
     return t;
 }
+// Compare registrations together. An unregistered ID, dead pool or explicit
+// reinterpretation must still reach the ordinary binding diagnostics.
+static int sampled_2d(const treg_ent *e) {
+    return !e->img && e->t.d.target == NVN_TEXTURE_TARGET_2D &&
+           (!e->has_v || !e->v.set_target || e->v.target == NVN_TEXTURE_TARGET_2D);
+}
+int vka_tex_same_2d(int a, int b) {
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *x = treg_lookup(a), *y = treg_lookup(b);
+    int same = x->t.serial && x->t.serial == y->t.serial && x->t.mem && x->t.mem == y->t.mem &&
+               x->pgen && x->pgen == y->pgen && x->t.pool == y->t.pool && sampled_2d(x) && sampled_2d(y) &&
+               nvn_pool_live(x->t.pool, NULL, NULL) == x->pgen;
+    pthread_mutex_unlock(&g_tmu);
+    return same;
+}
 // Like view_of: the underlying image's dimensionality decides, even when the registration supplies an explicit target.
 int vka_tex_id_3d_mismatch(int id, uint8_t dim) {
     pthread_mutex_lock(&g_tmu);

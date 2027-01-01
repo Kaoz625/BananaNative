@@ -22,7 +22,7 @@ A Switch 2 game: update v655360 (the title screen says Ver. 2.0.1) and update v7
 ## Shaders
 
 - Resolved: `cc679c7b4d3e703c` did not translate (`LDC with a bindless bank or an address mode`): an indexed read of c1 with the bank in the address register, found on Hyrule Warriors: Age of Imprisonment, which ships the same shader ([LDC with the bank in its address register](../../../docs/reference/shaders.md#ldc-with-the-bank-in-its-address-register-is)); not rerun on this game. The census also lists f55 three times, two more of that LDC and 16 BRX with no target: whether they are the forms since translated ([Barrier moves around warp shuffles](../../../docs/reference/shaders.md#barrier-moves-around-warp-shuffles)) is not checked (open).
-- A `3D binding fallback` line fires once at about frame 2100: a 2D 8x8 texture in a 3D slot. The shader is not identified (open).
+- **Identified on v720896.** Vertex shader `bff78079a7a11fdd` uses bindings 1 and 3 for volumes and binding 2 for a texel buffer. On the AYN Thor, all three registrations named the same 8×8 RGBA8 texture. Texture slots 0 through 2 held real buffers, while slot 3 held that 2D texture. The 3D and buffer fallback reads both return zero. The branch outcome remains unknown.
 
 ## Rendering
 
@@ -150,6 +150,8 @@ The first boot shows the language list: `A`, `LUp`, `A` picks English. The chara
 The v720896 full scan found 131,505 shader keys. All [13 absent keys](shader_optional.tsv) have v655360 sources in the combined map. The targeted split of [five files](shader_files.tsv) out of 45 reproduced all four tables.
 
 ## Found on this game
+
+- [A shared 2D texture in volume and texel buffer slots on Android](../../../docs/reference/rendering.md#a-shared-2d-texture-in-volume-and-texel-buffer-slots-on-android)
 
 - **Resolved:** [The phone's split scans on one core](../../../docs/reference/packing.md#the-phones-split-scans-on-one-core): its `.fdata` file of 2.4 GB is scanned in ranges.
 - [A small block-linear target's storage is not in placed memory](../../../docs/reference/rendering.md#a-small-block-linear-targets-storage-is-not-in-placed-memory-android) (3.0.0, resolved 2026-12-25).

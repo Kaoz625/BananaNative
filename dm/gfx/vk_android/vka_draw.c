@@ -1973,6 +1973,17 @@ static void walk_all(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE]) {
         // Keep their array indices and fill them with the usual null/zero descriptor, without preparing their images.
         for (int i = 0; i < g_wk.n[st]; i++) {
             vka_res *r = &g_wk.r[st][i];
+            // Resolve the shared stand-in before image preparation and hazard
+            // tracking. The volume uses the existing 3D zero-read fallback.
+            if (V.null_desc && r->desc == VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER && r->tid &&
+                !vka_tex_id_is_buffer(r->tid) && vka_shared_fallback(r, g_wk.r[st], g_wk.n[st], vka_tex_same_2d)) {
+                static _Atomic int noted;
+                if (!atomic_exchange(&noted, 1))
+                    VLOG("texel buffer fallback: shader %016llx binding %u, texture ID %d shares a 2D texture with a volume slot, reads zero",
+                         (unsigned long long)s->key, r->binding, r->tid);
+                r->what = VKA_R_NULL;
+                r->tid = 0;
+            }
             if (r->kind == DMSH_VK_KIND_TEX_C2A && r->what == VKA_R_TEX && r->tid &&
                 (r->desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER || r->desc == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE) &&
                 vka_tex_id_3d_mismatch(r->tid, r->dim)) {

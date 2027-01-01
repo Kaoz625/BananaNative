@@ -150,6 +150,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Found on:** [Pokémon Legends: Z-A](../../dm/games/0100F43008C44000/README.md); [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) binds a 2D array of fewer than six layers (format 0x44) at slot 10 of two pixel shaders that declare a cube there as a race loads, and it was bound as is; [Echoes of Wisdom](../../dm/games/01008CF01BAAC000/README.md#rendering-and-shaders) exposed the false error for an unused conditional cube input; [Fast Fusion](../../dm/games/040041E0212AE000/README.md#found-on-this-game) (`cded8d0899ba4a6d`, `4927a5fe392e5496` at race load on the Android app on the Odin 3, system driver and Turnip v32).
 - **Check:** `make -C dm/gfx/tests GAME=<id> check_t_cube_placeholder` uses production `tex_fit` and GPU sampling under Metal API validation. For 2D descriptors and one- and five-layer arrays, an unselected fallback preserves the other cube's blue output, a selected fallback reads zero, and binding alone raises no error; both cube and cube-array arguments are covered.
 
+### A shared 2D texture in volume and texel buffer slots on Android
+
+- **Symptom:** The log reports `texel buffer binding` and `3D binding fallback` for different texture IDs in the same shader stage.
+- **Cause** A game can fill both slots with the same 2D texture. Neither declaration can read that shape. The volume path already provides a zero read while the buffer path reports missing storage and counts this ID in its error budget.
+- **Fix** With null descriptors, resolve a direct uniform texel buffer as unbound before tracking image hazards when a direct sampled volume names the same live 2D texture, storage and pool generation. Log the first fallback. A missing texture, an actual buffer, a storage write or an unrelated 2D texture still follows the ordinary binding path. Whether the game takes the conditional fetch is unknown.
+- **Found on** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#shaders).
+
 ### A 2D texture in a 3D slot binds the zero 3D texture
 
 - **Symptom:** `[RED] texture type mismatch: shader … declares slot … as Metal type 7, texture ID … is type 2 … bound as is` (or type 3, a 2D array); the reads are undefined.
