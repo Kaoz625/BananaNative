@@ -1554,7 +1554,7 @@
     <string name="faster_delete">Verranno eliminati %1$s di file decompressi. Giochi, preparazioni e salvataggi restano. Gli avvii richiederanno più tempo.</string>
     <string name="faster_delete_yes">Disattiva ed elimina</string>
     <string name="unpacked_title">File di gioco decompressi</string>
-    <string name="unpacked_hint">I file grandi dei giochi .nup vengono decompressi qui durante la preparazione, o al primo avvio, così gli avvii successivi sono rapidi. Possono occupare quasi lo stesso spazio del gioco.</string>
+    <string name="unpacked_hint">Con «Avvii più rapidi» attivo, i file grandi dei giochi .nup vengono decompressi qui durante la preparazione, o al primo avvio, così gli avvii successivi sono rapidi. Possono occupare quasi lo stesso spazio del gioco.</string>
     <string name="unpacked_pick">Scegli una cartella per i file di gioco decompressi.</string>
     <string name="unpacked_gone">Questa cartella non c\'è più. Finché manca, i giochi decomprimono i file grandi a ogni avvio.</string>
     <string name="unpacked_change_question">%1$s di file decompressi in %2$s verranno eliminati. Ogni gioco li decomprime di nuovo nella nuova cartella al prossimo avvio.</string>

@@ -17,7 +17,10 @@
 // (12.5 GB resident at boot with the placed pools, killed by the low-memory killer). Without a temporary file it falls back to memory, as before.
 // The large files are kept between starts (DM_NUP_KEEP, default on where DM_TEMP is set): Xenoblade Chronicles X's 9.5 GiB sts.ard took 110-120 s of every start to
 // decompress. A kept file is $DM_NUP_DIR/<SHA-256 of its content, from the .nup's TOC> (default folder $DM_TEMP/nup; dm/tools/nup_unpack.py writes the same files in
-// Prepare), so a changed .nup never reads another one's bytes. It is written under a name of its own (.part-<pid>-...), synced and only then renamed, so a run stopped part way leaves no file that looks whole. It is not kept when that would leave less than
+// Prepare), so a changed .nup never reads another one's bytes. It is written under a name of its own (.part-<pid>-...), synced and only then renamed, so a run stopped part way leaves no file that looks whole, and only when its bytes have that SHA-256.
+// <SHA-256>.ok beside it holds the size and the modification time it had when its bytes were last checked, and its own time is the file's last use. A start that finds
+// them unchanged maps the file without reading it; any other (written to since, or with no .ok) is hashed first and, when it is damaged, removed and unpacked again.
+// Damage that leaves the time alone (failing storage) is found by Prepare, which hashes every file. A file is not kept when that would leave less than
 // NUP_KEEP_FREE on the storage. Files no start has used for NUP_KEEP_DAYS go when a new one is written (an earlier version of the game's).
 #pragma once
 #include <errno.h>
@@ -398,30 +401,91 @@ static int nup_keep_names(const nup_z *z, char *dir, size_t dn, char *path, size
     for (int i = 0; i < 32; i++) { any |= z->sha[i]; snprintf(hex + 2 * i, 3, "%02x", z->sha[i]); }
     return any && snprintf(dir, dn, t == own ? "%s" : "%s/nup", t) < (int)dn && snprintf(path, pn, "%s/%s", dir, hex) < (int)pn;
 }
-// z's kept file, mapped read-only; NULL when there is none. One of another size is removed. Its time is set to now: the time of its last use (nup_keep_sweep)
+#ifdef __APPLE__
+#define NUP_MTIM st_mtimespec
+#else
+#define NUP_MTIM st_mtim
+#endif
+// The record beside a kept file (<path>.ok; dm/tools/nup_unpack.py writes the same line): its size and modification time when its bytes were last checked
+static void nup_keep_line(const struct stat *st, char *b, size_t n) {
+    snprintf(b, n, "%llu %lld %09ld\n", (unsigned long long)st->st_size, (long long)st->NUP_MTIM.tv_sec, (long)st->NUP_MTIM.tv_nsec);
+}
+static int nup_keep_checked(const char *path, const struct stat *st) {
+    char ok[1110], want[80], got[80] = ""; snprintf(ok, sizeof ok, "%s.ok", path); nup_keep_line(st, want, sizeof want);
+    int f = open(ok, O_RDONLY | O_CLOEXEC); if (f < 0) return 0;
+    ssize_t n = read(f, got, sizeof got - 1); close(f);
+    if (n != (ssize_t)strlen(want) || memcmp(got, want, (size_t)n)) return 0;
+    utimensat(AT_FDCWD, ok, NULL, 0);   // its last use (nup_keep_sweep)
+    return 1;
+}
+static void nup_keep_record(const char *path, int t) {
+    struct stat st; char ok[1110], b[80]; if (fstat(t, &st)) return;
+    snprintf(ok, sizeof ok, "%s.ok", path); nup_keep_line(&st, b, sizeof b);
+    int f = open(ok, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600); if (f < 0) return;   // without a record the next start hashes the file: nothing is lost
+    if (write(f, b, strlen(b)) != (ssize_t)strlen(b)) unlink(ok);
+    close(f);
+}
+static void nup_keep_remove(const char *path) { char ok[1110]; snprintf(ok, sizeof ok, "%s.ok", path); unlink(ok); unlink(path); }
+// Whether an open file's bytes have z's SHA-256. Read, not mapped: storage that fails gives an error here, not a SIGBUS
+static int nup_keep_sound(int t, const nup_z *z) {
+    enum { CH = 8 << 20 }; uint8_t *b = malloc(CH), h[32]; plat_sha256_t c; uint64_t at = 0; if (!b) return 0;
+    plat_sha256_init(&c);
+    while (at < z->size) {
+        ssize_t n = pread(t, b, CH, (off_t)at);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        plat_sha256_update(&c, b, (size_t)n); at += (uint64_t)n;
+    }
+    free(b); plat_sha256_final(h, &c);
+    return at == z->size && !memcmp(h, z->sha, 32);
+}
+// z's kept file, mapped read-only; NULL when there is none. One of another size, or whose bytes are not z's, is removed
 static uint8_t *nup_z_kept(const nup_z *z) {
     char dir[1024], path[1100]; struct stat st; void *p = MAP_FAILED;
     if (!z->size || !nup_keep_names(z, dir, sizeof dir, path, sizeof path)) return NULL;
     int t = open(path, O_RDONLY | O_CLOEXEC); if (t < 0) return NULL;
-    if (fstat(t, &st) || !S_ISREG(st.st_mode) || (uint64_t)st.st_size != z->size) { LOG("fs NUP: the kept file %s is not the %llu bytes it should be: written again", path, (unsigned long long)z->size); unlink(path); }
-    else { p = mmap(NULL, (size_t)z->size, PROT_READ, MAP_SHARED, t, 0); futimens(t, NULL); }
+    if (fstat(t, &st) || !S_ISREG(st.st_mode) || (uint64_t)st.st_size != z->size) { LOG("fs NUP: the kept file %s is not the %llu bytes it should be: written again", path, (unsigned long long)z->size); nup_keep_remove(path); }
+    else {
+        int ok = nup_keep_checked(path, &st);
+        if (!ok) {   // written to since it was checked, or never recorded: read it once
+            uint64_t t0 = dm_now_ns_nup(); ok = nup_keep_sound(t, z);
+            LOG("fs NUP: the kept file %s: %s (%.1f s to check it)", path, ok ? "its bytes are right" : "damaged, written again", (dm_now_ns_nup() - t0) / 1e9);
+            if (ok) nup_keep_record(path, t); else nup_keep_remove(path);
+        }
+        if (ok) p = mmap(NULL, (size_t)z->size, PROT_READ, MAP_SHARED, t, 0);
+    }
     close(t);
     return p == MAP_FAILED ? NULL : p;
 }
-// Removes what no start will use: the part files of other processes (runs stopped while they wrote) and kept files unused for NUP_KEEP_DAYS. Only names this file gives
+// Removes what no start will use: the part files of other processes (runs stopped while they wrote) and kept files unused for NUP_KEEP_DAYS
+// (the later of their own time and their record's), with their records. Only names this file gives (nup_unpack.py sweep does the same)
 static void nup_keep_sweep(const char *dir) {
     DIR *d = opendir(dir); if (!d) return;
     char mine[40]; int mn = snprintf(mine, sizeof mine, ".part-%ld-", (long)getpid()); time_t now = time(NULL);
     for (struct dirent *x; (x = readdir(d));) {
         struct stat st; int part = !strncmp(x->d_name, ".part-", 6);
-        if (part ? !strncmp(x->d_name, mine, (size_t)mn) : strlen(x->d_name) != 64 || strspn(x->d_name, "0123456789abcdef") != 64) continue;
+        size_t n = strlen(x->d_name); int rec = n == 67 && !strcmp(x->d_name + 64, ".ok");
+        if (part ? !strncmp(x->d_name, mine, (size_t)mn) : (n != 64 && !rec) || strspn(x->d_name, "0123456789abcdef") != 64) continue;
         if (fstatat(dirfd(d), x->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
-        if (part || now - st.st_mtime > (time_t)NUP_KEEP_DAYS * 86400) unlinkat(dirfd(d), x->d_name, 0);
+        char other[72]; struct stat so; snprintf(other, sizeof other, rec ? "%.64s" : "%.64s.ok", x->d_name);
+        int has = !part && !fstatat(dirfd(d), other, &so, AT_SYMLINK_NOFOLLOW);
+        if (rec) { if (!has) unlinkat(dirfd(d), x->d_name, 0); continue; }   // (a record goes with its file)
+        time_t used = has && so.st_mtime > st.st_mtime ? so.st_mtime : st.st_mtime;
+        if (part || now - used > (time_t)NUP_KEEP_DAYS * 86400) { unlinkat(dirfd(d), x->d_name, 0); if (has) unlinkat(dirfd(d), other, 0); }
     }
     closedir(d);
 }
+// The SHA-256 of what is being written, on a thread of its own, a chunk at a time: the decompressor fills the other buffer meanwhile (the Android build hashes in plain C,
+// slower than zstd decompresses)
+typedef struct { plat_sha256_t c; const uint8_t *p; size_t n; pthread_t th; int on; } nup_hasher;
+static void *nup_hash_run(void *v) { nup_hasher *h = v; plat_sha256_update(&h->c, h->p, h->n); return NULL; }
+static void nup_hash_wait(nup_hasher *h) { if (h->on) { pthread_join(h->th, NULL); h->on = 0; } }
+static void nup_hash_add(nup_hasher *h, const uint8_t *p, size_t n) {   // p stays as it is until the next call or nup_hash_wait
+    nup_hash_wait(h); h->p = p; h->n = n;
+    if (pthread_create(&h->th, NULL, nup_hash_run, h)) nup_hash_run(h); else h->on = 1;
+}
 // A large file: its frame decompressed by streaming (8 MiB at a time) into a temporary file, mapped read-only: with *keep one that stays for the next start
-// (nup_z_kept; *keep is cleared when it could not), else an unlinked one. NULL when there is no temporary file (the caller falls back to memory) or the frame is
+// (nup_z_kept; *keep is cleared when it could not, or when the bytes do not have z's SHA-256), else an unlinked one. NULL when there is no temporary file (the caller falls back to memory) or the frame is
 // bad (*bad set, the reason in why)
 static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *why, size_t wn) {
     const char *td = getenv("TMPDIR"); char path[1200], dir[1024], kept[1100]; struct statvfs vs; int t = -1;
@@ -438,8 +502,9 @@ static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *wh
     if (t < 0) { LOG("[RED] fs NUP: no temporary file in %s (errno %d): a %llu MiB compressed file is decompressed into memory", td && *td ? td : "/tmp", errno, (unsigned long long)(z->size >> 20)); return NULL; }
     if (!*keep) unlink(path);
     enum { CH = 8 << 20 };
-    uint8_t *in = malloc(CH), *outb = malloc(CH); ZSTD_DStream *ds = ZSTD_createDStream(); uint64_t done = 0, rd = 0; int e = 0, wr = 0; size_t last = 0;
-    if (!in || !outb || !ds) e = ENOMEM;
+    uint8_t *in = malloc(CH), *outb = malloc(CH), *outb2 = *keep ? malloc(CH) : NULL; ZSTD_DStream *ds = ZSTD_createDStream(); uint64_t done = 0, rd = 0; int e = 0, wr = 0; size_t last = 0;
+    nup_hasher hs = {.on = 0}; plat_sha256_init(&hs.c);
+    if (!in || !outb || (*keep && !outb2) || !ds) e = ENOMEM;
     while (!e && rd < z->stored) {
         size_t n = z->stored - rd < CH ? (size_t)(z->stored - rd) : CH;
         if (!romfs_image_read(fd, in, n, (off_t)(z->off + rd))) { e = errno ? errno : EIO; snprintf(why, wn, "cannot read the extent (errno %d)", e); *bad = 1; break; }
@@ -454,10 +519,18 @@ static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *wh
             if (done + ob.pos > z->size) { snprintf(why, wn, "zstd: the frame is longer than the file's %llu bytes", (unsigned long long)z->size); e = EIO; *bad = 1; break; }
             for (size_t w = 0; w < ob.pos;) { ssize_t k = pwrite(t, outb + w, ob.pos - w, (off_t)(done + w)); if (k <= 0) { e = errno ? errno : EIO; wr = 1; break; } w += (size_t)k; }
             done += ob.pos;
+            if (*keep && !e) { nup_hash_add(&hs, outb, ob.pos); uint8_t *x = outb; outb = outb2; outb2 = x; }   // (the thread before is done: outb2 is free)
         }
     }
     if (!e && done != z->size) { snprintf(why, wn, "zstd: short frame (%llu of %llu bytes; %llu of %llu stored bytes read, the decoder %s)", (unsigned long long)done, (unsigned long long)z->size, (unsigned long long)rd, (unsigned long long)z->stored, last ? "still wanted input: the extent is cut short" : "ended its frame there"); e = EIO; *bad = 1; }
-    free(in); free(outb); if (ds) ZSTD_freeDStream(ds);
+    nup_hash_wait(&hs); free(in); free(outb); free(outb2); if (ds) ZSTD_freeDStream(ds);
+    if (!e && *keep) {
+        uint8_t h[32]; plat_sha256_final(h, &hs.c);
+        if (memcmp(h, z->sha, 32)) {   // this start reads it as it would with nothing kept; the next does not take it for a good one
+            LOG("[RED] fs NUP: a %llu MiB file does not match its SHA-256 (the .nup is damaged: copy it again): not kept for the next start", (unsigned long long)(z->size >> 20));
+            unlink(path); *keep = 0;
+        }
+    }
     if (!e && *keep && fsync(t)) { e = errno ? errno : EIO; wr = 1; }   // (synced before it takes its name: a power cut leaves no whole-looking file)
     if (*keep && (e || rename(path, kept))) {
         unlink(path); *keep = 0;
@@ -466,6 +539,7 @@ static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *wh
             close(t); int no = 0; return nup_z_disk(fd, z, &no, bad, why, wn);
         }
     }
+    if (*keep) nup_keep_record(kept, t);
     void *p = MAP_FAILED;
     if (!e) p = mmap(NULL, z->size ? (size_t)z->size : 1, PROT_READ, MAP_SHARED, t, 0);
     close(t);   // (the map keeps the file; unlinked, it goes with the map)

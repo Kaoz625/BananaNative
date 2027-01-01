@@ -139,6 +139,20 @@ public final class NupJvmTest {
             System.out.println("large " + Nup.largeFiles(new File(args[1]), Integer.parseInt(args[2]), Long.parseLong(args[3])));
             return;
         }
+        if (args[0].equals("largekey")) {   // the size's cache key follows the files beside the game: none, one added, the same again, replaced, removed
+            File game = new File(args[1]), beside = new File(game.getParentFile(), "beside.nup");
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            keys.add(Nup.largeFilesKey(game));
+            for (int i = 2; i < 4; i++) {
+                java.nio.file.Files.copy(new File(args[i]).toPath(), beside.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                keys.add(Nup.largeFilesKey(game));
+                if (!keys.get(keys.size() - 1).equals(Nup.largeFilesKey(game))) throw new AssertionError("the same files, another key");
+            }
+            java.nio.file.Files.delete(beside.toPath());
+            if (!Nup.largeFilesKey(game).equals(keys.get(0))) throw new AssertionError("the file beside is gone, its key is not");
+            System.out.println("keys " + new java.util.HashSet<>(keys).size());
+            return;
+        }
         if (args[0].equals("lz4b")) {
             Nup nup = Nup.open(new File(args[1]));
             Nup.Pkg selected = nup.of(Nup.UPDATE).get(0);

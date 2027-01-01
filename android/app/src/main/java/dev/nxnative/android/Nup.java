@@ -668,6 +668,13 @@ final class Nup {
         }
     }
 
+    /** What largeFiles reads, as a cache key: the game's file and the ones beside it, each with its identity (an update or DLC added, replaced or removed changes it) */
+    static String largeFilesKey(File game) throws IOException {
+        StringBuilder b = new StringBuilder(game.getPath()).append('|').append(open(game).identity);
+        for (Nup n : companions(game)) b.append('|').append(n.file.getPath()).append('|').append(n.identity);
+        return b.toString();
+    }
+
     /**
      * The space the large compressed files of a .nup game take unpacked: the zstd files of at least min bytes in the RomFS of program n's newest package and of the
      * add-ons, in the game's file and the ones beside it, each content once (dm/tools/nup_unpack.py large_files, which unpacks them). 0 for an NSP or an .nx

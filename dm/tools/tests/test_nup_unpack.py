@@ -1,6 +1,6 @@
 """dm/tools/nup_unpack.py, Prepare's last step: the large zstd files of a .nup's RomFS and add-ons written out under their SHA-256, as the host keeps them
 (dm/host/nup_image.h), against files written by dm/tools/nup_pack.py. No game files needed."""
-import contextlib, hashlib, io, os, shutil, sys, tempfile, unittest
+import contextlib, hashlib, io, os, shutil, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -31,7 +31,12 @@ class NupUnpack(unittest.TestCase):
         with contextlib.redirect_stdout(o): code = nup_unpack.main([romfs or f'{self.nup}:base/romfs', '--dump', str(dump or self.nup), '--out', str(self.out)])
         self.assertEqual(code, 0, o.getvalue()); return o.getvalue()
 
-    def held(self): return {f.name: f.read_bytes() for f in self.out.iterdir()}
+    def held(self):
+        """The files; each has the record a start looks at (nup_image.h nup_keep_checked)"""
+        got = {f.name: f.read_bytes() for f in self.out.iterdir()}; files = {k: v for k, v in got.items() if not k.endswith('.ok')}
+        for k in files:
+            st = (self.out / k).stat(); self.assertEqual(got.pop(k + '.ok', None), b'%d %d %09d\n' % (st.st_size, st.st_mtime_ns // 10 ** 9, st.st_mtime_ns % 10 ** 9), k)
+        self.assertEqual(len(got), len(files)); return files
 
     def test_files_and_reuse(self):
         self.out.mkdir(); (self.out / '.part-1-ab').write_bytes(b'x')
@@ -40,6 +45,35 @@ class NupUnpack(unittest.TestCase):
         cut = next(iter(self.want)); (self.out / cut).write_bytes(b'cut')
         self.assertIn('2 already unpacked', self.run_tool()); self.assertEqual(sorted(self.held()), sorted(self.want)); self.assertTrue(self.held() == self.want)
         with mock.patch.object(nup_unpack, 'write', side_effect=AssertionError): self.run_tool()
+
+    def test_no_record_is_no_error(self):
+        with mock.patch.object(Path, 'write_bytes', side_effect=OSError(28, 'No space left')): self.assertIn('no record', self.run_tool())
+        self.assertEqual(sorted(f.name for f in self.out.iterdir()), sorted(self.want)); self.assertIn('3 already unpacked', self.run_tool()); self.assertTrue(self.held() == self.want)
+
+    def test_damaged_file_of_the_same_size(self):   # its size alone was looked at: zeros were "already unpacked"
+        self.run_tool()
+        for restore in (False, True):   # with the time of its last check too: storage that failed, not a write
+            f = self.out / next(iter(self.want)); st = f.stat(); f.write_bytes(bytes(st.st_size))
+            if restore: os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+            o = self.run_tool(); self.assertIn('damaged: written again', o); self.assertEqual(o.count('written again'), 1); self.assertTrue(self.held() == self.want)
+        self.assertNotIn('damaged', self.run_tool())
+
+    def test_unused_files_go(self):   # Prepare wrote every file, so the host's own sweep never ran
+        self.run_tool(); ago = time.time() - 40 * 86400
+        def put(name, t=None, ok=None):
+            (self.out / name).write_bytes(b'x')
+            if t: os.utime(self.out / name, (t, t))
+            if ok: (self.out / (name + '.ok')).write_bytes(b'r'); os.utime(self.out / (name + '.ok'), (ok, ok))
+        put('a' * 64, ago); put('b' * 64, ago, ago); put('c' * 64, ago, time.time()); put('d' * 64); put('e' * 64 + '.ok'); put('other', ago)
+        mine = sorted(self.want)[0]; os.utime(self.out / mine, (ago, ago)); os.utime(self.out / (mine + '.ok'), (ago, ago))   # this game's own: stays
+        seen = []
+        def free(_): seen.append((self.out / ('a' * 64)).exists()); return mock.Mock(free=1 << 50)
+        (self.out / sorted(self.want)[1]).unlink()   # one to write: the sweep comes before the free space is looked at
+        with mock.patch.object(shutil, 'disk_usage', free): self.assertNotIn('damaged', self.run_tool())
+        self.assertEqual(seen, [False])
+        for name in ('c' * 64, 'c' * 64 + '.ok', 'd' * 64, 'other'): (self.out / name).unlink()   # used lately, or not a name of this folder's
+        self.assertTrue(self.held() == self.want)
+        put('a' * 64, ago); self.run_tool(str(self.dump / 'base/romfs'), self.dump); self.assertFalse((self.out / ('a' * 64)).exists())   # a game with no large files now
 
     def test_what_is_left_to_the_start(self):
         with mock.patch.object(shutil, 'disk_usage', return_value=mock.Mock(free=nup_unpack.FREE)): self.assertIn('not unpacked', self.run_tool())

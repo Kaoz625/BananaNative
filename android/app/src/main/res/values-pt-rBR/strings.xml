@@ -1554,7 +1554,7 @@
     <string name="faster_delete">%1$s de arquivos descompactados serão excluídos. Os jogos, as preparações e os saves ficam. Os inícios vão demorar mais.</string>
     <string name="faster_delete_yes">Desativar e excluir</string>
     <string name="unpacked_title">Arquivos de jogo descompactados</string>
-    <string name="unpacked_hint">Os arquivos grandes dos jogos .nup são descompactados aqui durante a preparação, ou no primeiro início, para que os próximos inícios sejam rápidos. Eles podem ocupar quase tanto espaço quanto o jogo.</string>
+    <string name="unpacked_hint">Com “Inícios mais rápidos” ativado, os arquivos grandes dos jogos .nup são descompactados aqui durante a preparação, ou no primeiro início, para que os próximos inícios sejam rápidos. Eles podem ocupar quase tanto espaço quanto o jogo.</string>
     <string name="unpacked_pick">Escolha uma pasta para os arquivos de jogo descompactados.</string>
     <string name="unpacked_gone">Esta pasta não existe mais. Até ela voltar, os jogos descompactam os arquivos grandes a cada início.</string>
     <string name="unpacked_change_question">%1$s de arquivos descompactados em %2$s serão excluídos. Cada jogo os descompacta de novo na nova pasta no próximo início.</string>

@@ -1534,7 +1534,7 @@
     <string name="faster_delete">압축을 푼 파일 %1$s이(가) 삭제됩니다. 게임, 설정 및 저장 데이터는 유지됩니다. 시작이 더 오래 걸립니다.</string>
     <string name="faster_delete_yes">끄고 삭제</string>
     <string name="unpacked_title">압축을 푼 게임 파일</string>
-    <string name="unpacked_hint">.nup 게임의 큰 파일은 설정 중이나 첫 실행 때 여기에 압축이 풀려 다음 실행부터 빨라집니다. 게임과 거의 같은 공간을 차지할 수 있습니다.</string>
+    <string name="unpacked_hint">\'더 빠른 시작\'을 켜면 .nup 게임의 큰 파일은 설정 중이나 첫 실행 때 여기에 압축이 풀려 다음 실행부터 빨라집니다. 게임과 거의 같은 공간을 차지할 수 있습니다.</string>
     <string name="unpacked_pick">압축을 푼 게임 파일용 폴더를 선택하십시오.</string>
     <string name="unpacked_gone">이 폴더가 없습니다. 다시 생길 때까지 게임은 실행할 때마다 큰 파일의 압축을 풉니다.</string>
     <string name="unpacked_change_question">%2$s에 있는 압축을 푼 파일 %1$s이(가) 삭제됩니다. 각 게임은 다음 실행 때 새 폴더에 파일을 다시 풉니다.</string>

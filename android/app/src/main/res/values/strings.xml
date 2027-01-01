@@ -1628,7 +1628,7 @@
     <string name="faster_delete">%1$s of unpacked files will be deleted. Games, setups and saves stay. Starts will take longer.</string>
     <string name="faster_delete_yes">Turn off and delete</string>
     <string name="unpacked_title">Unpacked game files</string>
-    <string name="unpacked_hint">Large files of .nup games are unpacked here during setup, or at the first start, so that later starts are quick. They can take nearly as much space as the game.</string>
+    <string name="unpacked_hint">With Faster starts on, large files of .nup games are unpacked here during setup, or at the first start, so that later starts are quick. They can take nearly as much space as the game.</string>
     <string name="unpacked_pick">Pick a folder for unpacked game files.</string>
     <string name="unpacked_gone">This folder is gone. Until it is back, games unpack their large files at every start.</string>
     <string name="unpacked_change_question">%1$s of unpacked files in %2$s will be deleted. Each game unpacks its files again in the new folder at its next start.</string>

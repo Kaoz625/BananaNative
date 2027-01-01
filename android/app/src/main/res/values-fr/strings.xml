@@ -1554,7 +1554,7 @@
     <string name="faster_delete">%1$s de fichiers décompressés seront supprimés. Les jeux, leurs préparations et les sauvegardes restent. Les lancements seront plus longs.</string>
     <string name="faster_delete_yes">Désactiver et supprimer</string>
     <string name="unpacked_title">Fichiers de jeu décompressés</string>
-    <string name="unpacked_hint">Les gros fichiers des jeux .nup sont décompressés ici pendant la préparation, ou au premier lancement, pour que les lancements suivants soient rapides. Ils peuvent occuper presque autant de place que le jeu.</string>
+    <string name="unpacked_hint">Avec « Lancements plus rapides » activé, les gros fichiers des jeux .nup sont décompressés ici pendant la préparation, ou au premier lancement, pour que les lancements suivants soient rapides. Ils peuvent occuper presque autant de place que le jeu.</string>
     <string name="unpacked_pick">Choisissez un dossier pour les fichiers de jeu décompressés.</string>
     <string name="unpacked_gone">Ce dossier est introuvable. Tant qu\'il manque, les jeux décompressent leurs gros fichiers à chaque lancement.</string>
     <string name="unpacked_change_question">%1$s de fichiers décompressés dans %2$s seront supprimés. Chaque jeu les décompresse à nouveau dans le nouveau dossier à son prochain lancement.</string>

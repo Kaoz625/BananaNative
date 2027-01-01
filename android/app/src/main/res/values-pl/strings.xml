@@ -1564,7 +1564,7 @@
     <string name="faster_delete">%1$s rozpakowanych plików zostanie usunięte. Gry, ich konfiguracje i zapisy zostaną. Uruchamianie potrwa dłużej.</string>
     <string name="faster_delete_yes">Wyłącz i usuń</string>
     <string name="unpacked_title">Rozpakowane pliki gier</string>
-    <string name="unpacked_hint">Duże pliki gier .nup są tu rozpakowywane podczas przygotowania lub przy pierwszym uruchomieniu, aby kolejne uruchomienia były szybkie. Mogą zająć prawie tyle miejsca co gra.</string>
+    <string name="unpacked_hint">Gdy „Szybsze uruchamianie” jest włączone, duże pliki gier .nup są tu rozpakowywane podczas przygotowania lub przy pierwszym uruchomieniu, aby kolejne uruchomienia były szybkie. Mogą zająć prawie tyle miejsca co gra.</string>
     <string name="unpacked_pick">Wybierz folder na rozpakowane pliki gier.</string>
     <string name="unpacked_gone">Tego folderu już nie ma. Dopóki nie wróci, gry rozpakowują duże pliki przy każdym uruchomieniu.</string>
     <string name="unpacked_change_question">Rozpakowane pliki (%1$s) w %2$s zostaną usunięte. Każda gra rozpakuje je ponownie w nowym folderze przy następnym uruchomieniu.</string>

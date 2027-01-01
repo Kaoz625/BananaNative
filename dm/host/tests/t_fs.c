@@ -198,8 +198,8 @@ static void nup_tests(const char *root) {
         CHECK(!left, "the temporary file is unlinked (%d left in %s)", left, root); (void)tl;
     }
     // with DM_TEMP a large file is kept for the next start under its SHA-256 (DM_NUP_KEEP): made whole before it has its name, used again without a decompression,
-    // written again when its size is wrong, and what no start uses is removed
-    {   char tdir[1100], kd[1150], kp[1300], old[1300], part[1300], odd[1300], hex[65]; uint8_t sha[32]; struct stat st; struct statvfs vs;
+    // written again when its size or its bytes are wrong, and what no start uses is removed
+    {   char tdir[1100], kd[1150], kp[1300], ok[1310], old[1300], part[1300], odd[1300], hex[65]; uint8_t sha[32]; struct stat st; struct statvfs vs;
         plat_sha256(want, 102000, sha); for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", sha[i]);
         snprintf(tdir, sizeof tdir, "%s/temp-keep", root); mkdir(tdir, 0755); snprintf(kd, sizeof kd, "%s/nup", tdir); snprintf(kp, sizeof kp, "%s/%s", kd, hex);
         #define KEEP_READ(what) do { g_nmnt = 0; memset(got, 0, sizeof got); CHECK(h_fs_MountRom("rom", NULL, 0) == RES_OK && read_fs("rom:/data/z", got, sizeof got) && !memcmp(got, want, 102000), what); } while (0)
@@ -208,20 +208,41 @@ static void nup_tests(const char *root) {
         unsetenv("DM_NUP_KEEP");
         if (!statvfs(tdir, &vs) && (uint64_t)vs.f_bavail * vs.f_frsize > NUP_KEEP_FREE + (64ull << 20)) {
             KEEP_READ("the first start reads the file"); CHECK(!stat(kp, &st) && st.st_size == 102000, "and keeps it under its SHA-256");
+            snprintf(ok, sizeof ok, "%s.ok", kp); CHECK(nup_keep_checked(kp, &st), "with the record of its check");
             ino_t ino = st.st_ino; struct timespec ago[2] = {{time(NULL) - 40 * 86400, 0}, {time(NULL) - 40 * 86400, 0}};
+            time_t made = st.st_mtime; utimensat(AT_FDCWD, ok, ago, 0);
+            KEEP_READ("the next start reads the kept file"); CHECK(!stat(kp, &st) && st.st_ino == ino && st.st_mtime == made, "the same file, its own time left alone");
+            CHECK(!stat(ok, &st) && time(NULL) - st.st_mtime < 3600, "its last use, the record's time, is now");
             utimensat(AT_FDCWD, kp, ago, 0);
-            KEEP_READ("the next start reads the kept file"); CHECK(!stat(kp, &st) && st.st_ino == ino && time(NULL) - st.st_mtime < 3600, "the same file, its last use now");
+            KEEP_READ("a kept file whose time changed is checked"); CHECK(!stat(kp, &st) && st.st_ino == ino && nup_keep_checked(kp, &st), "its bytes are right: kept, with a new record");
+            unlink(ok);
+            KEEP_READ("one with no record is checked"); CHECK(!stat(kp, &st) && st.st_ino == ino && nup_keep_checked(kp, &st), "and recorded");
+            {   static uint8_t zero[102000]; unlink(kp); nup_write(kp, zero, sizeof zero);   // zeros of the same size; a new file: the mount above still maps the old one
+                KEEP_READ("a damaged kept file of the right size is not read: the right bytes");
+                int t = open(kp, O_RDONLY); CHECK(t >= 0 && !fstat(t, &st) && nup_keep_sound(t, &((nup_aux *)g_mnt[0].img->aux)->z[0]) && nup_keep_checked(kp, &st), "and it is written again"); close(t);
+            }
+            {   // a .nup whose bytes do not match its SHA-256: read as with nothing kept, and not kept
+                nup_z bad = ((nup_aux *)g_mnt[0].img->aux)->z[0]; char bp[1300], why[400] = ""; int keep = 1, isbad = 0; bad.buf = NULL; bad.sha[0] ^= 1;
+                for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", bad.sha[i]);
+                snprintf(bp, sizeof bp, "%s/%s", kd, hex); uint8_t *m = nup_z_disk(g_mnt[0].img->fd, &bad, &keep, &isbad, why, sizeof why);
+                CHECK(m && !isbad && !keep && !memcmp(m, want, 102000) && stat(bp, &st), "bytes that do not match the SHA-256 are not kept under it"); if (m) munmap(m, 102000);
+                int left = 0; DIR *d = opendir(kd); for (struct dirent *x; d && (x = readdir(d));) left += !strncmp(x->d_name, ".part-", 6); if (d) closedir(d); CHECK(!left, "and leave no part file");
+                for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", sha[i]);
+            }
             snprintf(old, sizeof old, "%s/%064d", kd, 7); snprintf(part, sizeof part, "%s/.part-1-abcdef", kd); snprintf(odd, sizeof odd, "%s/other", kd);
             nup_write(old, sha, 32); nup_write(part, sha, 32); nup_write(odd, sha, 32); utimensat(AT_FDCWD, old, ago, 0); utimensat(AT_FDCWD, odd, ago, 0);
+            char used[1300], uok[1310], lone[1300]; snprintf(used, sizeof used, "%s/%064d", kd, 8); snprintf(uok, sizeof uok, "%s.ok", used); snprintf(lone, sizeof lone, "%s/%064d.ok", kd, 9);
+            nup_write(used, sha, 32); nup_write(uok, sha, 32); nup_write(lone, sha, 32); utimensat(AT_FDCWD, used, ago, 0);
             unlink(kp); nup_write(kp, sha, 32);   // a new file: the mount above still maps the old one
             KEEP_READ("a kept file of another size is not read: the right bytes"); CHECK(!stat(kp, &st) && st.st_size == 102000, "and it is written again");
             CHECK(stat(old, &st) && stat(part, &st), "a file unused for 40 days and a stopped run's part file are removed"); CHECK(!stat(odd, &st), "a file of another name stays");
-            unlink(kp); unlink(odd);
+            CHECK(!stat(used, &st) && !stat(uok, &st), "one whose record is recent stays"); CHECK(stat(lone, &st), "a record without its file goes");
+            unlink(kp); unlink(ok); unlink(odd); unlink(used); unlink(uok);
             snprintf(kd, sizeof kd, "%s/own", tdir); snprintf(kp, sizeof kp, "%s/%s", kd, hex); setenv("DM_NUP_DIR", kd, 1);
             KEEP_READ("DM_NUP_DIR names the folder"); CHECK(!stat(kp, &st) && st.st_size == 102000, "and the file is kept there");
             snprintf(kd, sizeof kd, "%s/gone/own", tdir); setenv("DM_NUP_DIR", kd, 1);
             KEEP_READ("a folder that is gone (a removed card): the file is read all the same"); CHECK(stat(kd, &st), "and the folder is not made elsewhere");
-            unsetenv("DM_NUP_DIR"); unlink(kp);
+            unsetenv("DM_NUP_DIR"); unlink(kp); snprintf(ok, sizeof ok, "%s.ok", kp); unlink(ok);
         } else printf("t_fs: under 4 GiB free: the kept .nup files are not checked\n");
         #undef KEEP_READ
         unsetenv("DM_TEMP");

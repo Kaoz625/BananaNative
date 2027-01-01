@@ -1534,7 +1534,7 @@
     <string name="faster_delete">將刪除 %1$s 的解壓縮檔案。遊戲、設定和存檔會保留。啟動將需要更長時間。</string>
     <string name="faster_delete_yes">關閉並刪除</string>
     <string name="unpacked_title">已解壓縮的遊戲檔案</string>
-    <string name="unpacked_hint">.nup 遊戲的大型檔案會在設定期間或首次啟動時解壓縮到這裡，讓之後的啟動更快。它們占用的空間可能接近遊戲本身。</string>
+    <string name="unpacked_hint">開啟「更快啟動」後，.nup 遊戲的大型檔案會在設定期間或首次啟動時解壓縮到這裡，讓之後的啟動更快。它們占用的空間可能接近遊戲本身。</string>
     <string name="unpacked_pick">請選擇存放已解壓縮遊戲檔案的資料夾。</string>
     <string name="unpacked_gone">此資料夾已不存在。在它恢復之前，遊戲每次啟動都會解壓縮大型檔案。</string>
     <string name="unpacked_change_question">將刪除 %2$s 中 %1$s 的已解壓縮檔案。每個遊戲會在下次啟動時重新解壓縮到新資料夾。</string>

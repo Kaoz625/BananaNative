@@ -171,7 +171,7 @@ final class Prefs {
     static void rumble(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("rumble", titleId), on).commit(); }
     /** Faster starts (FasterStart): a .nup game's large files stay unpacked between starts; the game's own choice, else the one for all games. A choice like that one is none.
      *  Game settings › Reset to defaults leaves it: the switch is on the game's own page, and off asks before it deletes files */
-    static boolean fasterStart(Context c) { return of(c).getBoolean("faster_start", true); }
+    static boolean fasterStart(Context c) { return of(c).getBoolean("faster_start", false); }
     static void fasterStart(Context c, boolean on) { of(c).edit().putBoolean("faster_start", on).commit(); }
     static boolean fasterStart(Context c, String titleId) { return of(c).getBoolean(gameKey("faster_start", titleId), fasterStart(c)); }
     static void fasterStart(Context c, String titleId, boolean on) {

@@ -33,8 +33,8 @@ mode (1920x1080) from a dump folder:
   `dummy_data`). Its RomFS (101 files, 14.55 GB) holds both archives the game mounts: `sts.arh` / `sts.ard` (10.2 GB, the Switch game's data) as `rom` and
   `stso.arh` / `stso.ard` (7 MB, the Switch 2 Edition's) as `romo`, the second through `MountRom` with program index 1; `movie/` and `movie4/` (92 WebM),
   `sound/` (5 Wwise PCK).
-- From the `.nup` the large zstd files (9.7 GB for `sts.ard` alone, 12.6 GB in all) are unpacked once, in Prepare or at the first start, and stay for the next
-  ones (Faster starts, on by default). With it off every start unpacks them again: 132 to 159 s on an AYN Odin 3.
+- From the `.nup` the large zstd files (9.7 GB for `sts.ard` alone, 12.6 GB in all) are unpacked at every start, or with Faster starts on
+  (off by default) once, in Prepare or at the first start, and stay for the next ones. Unpacking takes 132 to 159 s on an AYN Odin 3.
 - The index is `arh2` (16-byte header, then 16-byte records of hash, stored size and size; no offsets), which the splitter does not read: it scans the ARD's
   XBC1 streams as a loose file.
 - 24,815 shaders: 8,613 vertex, 16,162 pixel, 4 geometry, 36 compute; 6 from `main`'s standalone SLCT, the rest from the archives. All translate to SPIR-V and

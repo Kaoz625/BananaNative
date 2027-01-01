@@ -1544,7 +1544,7 @@
     <string name="faster_delete">%1$s açılmış dosya silinecek. Oyunlar, kurulumlar ve kayıtlar kalır. Başlatma daha uzun sürecek.</string>
     <string name="faster_delete_yes">Kapat ve sil</string>
     <string name="unpacked_title">Açılmış oyun dosyaları</string>
-    <string name="unpacked_hint">.nup oyunlarının büyük dosyaları kurulum sırasında veya ilk başlatmada buraya açılır, böylece sonraki başlatmalar hızlı olur. Neredeyse oyun kadar yer kaplayabilirler.</string>
+    <string name="unpacked_hint">“Daha hızlı başlatma” açıkken .nup oyunlarının büyük dosyaları kurulum sırasında veya ilk başlatmada buraya açılır, böylece sonraki başlatmalar hızlı olur. Neredeyse oyun kadar yer kaplayabilirler.</string>
     <string name="unpacked_pick">Açılmış oyun dosyaları için bir klasör seçin.</string>
     <string name="unpacked_gone">Bu klasör artık yok. Geri gelene kadar oyunlar büyük dosyalarını her başlatmada açar.</string>
     <string name="unpacked_change_question">%2$s içindeki %1$s açılmış dosya silinecek. Her oyun, dosyalarını bir sonraki başlatmada yeni klasöre yeniden açar.</string>

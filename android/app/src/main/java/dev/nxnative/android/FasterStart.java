@@ -21,13 +21,13 @@ final class FasterStart {
 
     private static final long MIN = 64L << 20;   // DM_NUP_DISK_MB's default
     private static final long RESERVE = 4L << 30;   // what the host leaves free (nup_image.h NUP_KEEP_FREE)
-    private static final Map<String, Long> sizes = new HashMap<>();   // game file, its identity and the title ID -> bytes
+    private static final Map<String, Long> sizes = new HashMap<>();   // the game's file and the ones beside it with their identities, and the title ID -> bytes
 
     /** The space a game's large files take unpacked, 0 when it has none or cannot be read. Reads the .nup: off the main thread */
     static long size(File game, String titleId) {
         if (!Nup.isNup(game)) return 0;
         try {
-            String key = game.getPath() + "|" + Nup.open(game).identity + "|" + titleId;
+            String key = Nup.largeFilesKey(game) + "|" + titleId;
             synchronized (sizes) { Long v = sizes.get(key); if (v != null) return v; }
             int program = Profile.program(titleId);
             if (Nup.open(game).of(Nup.BASE, program).isEmpty()) program = 0;   // the file holds one program: its packages are of program 0 whatever the title ID

@@ -1554,7 +1554,7 @@
     <string name="faster_delete">Se eliminarán %1$s de archivos descomprimidos. Los juegos, sus preparaciones y los guardados se conservan. Los inicios tardarán más.</string>
     <string name="faster_delete_yes">Desactivar y eliminar</string>
     <string name="unpacked_title">Archivos de juego descomprimidos</string>
-    <string name="unpacked_hint">Los archivos grandes de los juegos .nup se descomprimen aquí durante la preparación, o en el primer inicio, para que los siguientes inicios sean rápidos. Pueden ocupar casi tanto como el juego.</string>
+    <string name="unpacked_hint">Con «Inicios más rápidos» activado, los archivos grandes de los juegos .nup se descomprimen aquí durante la preparación, o en el primer inicio, para que los siguientes inicios sean rápidos. Pueden ocupar casi tanto como el juego.</string>
     <string name="unpacked_pick">Elige una carpeta para los archivos de juego descomprimidos.</string>
     <string name="unpacked_gone">Esta carpeta ya no está. Hasta que vuelva, los juegos descomprimen sus archivos grandes en cada inicio.</string>
     <string name="unpacked_change_question">Se eliminarán %1$s de archivos descomprimidos en %2$s. Cada juego los descomprime de nuevo en la nueva carpeta en su próximo inicio.</string>
