@@ -3780,12 +3780,10 @@ def ue3_wrapped(head):
 def ue3_compressed(blk, size, is_zlib):
     # A package compression flag can outlive the codec. Recognize LZO1X by
     # its end marker AND a complete decode of exactly the advertised length.
-    if blk[-3:] == b'\x11\0\0':
-        import forge
-        try:
-            return forge.lzo1x_block(blk, size)
-        except ValueError:
-            pass
+    import forge
+    decoded = forge.probe_lzo1x(blk, size)
+    if decoded is not None:
+        return decoded
     return zlib.decompress(blk) if is_zlib else oodle(blk, size)
 
 
