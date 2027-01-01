@@ -7,6 +7,7 @@
 // Level / layer start offsets and the actual block height and block depth of this level come from nvn_tex.c; here we only do intra-level addressing and copying.
 #include "nvn_deswizzle.h"
 #include <string.h>
+#include <stdlib.h>
 #if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
@@ -86,6 +87,28 @@ int nvn_bl_region(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_t
         }
     }
     return 0;
+}
+
+int nvn_bl_read_region(const nvn_texdesc *d, unsigned level, unsigned first, unsigned count, uint32_t x, uint32_t y,
+                       size_t width, size_t height, const uint8_t *storage, size_t size, uint8_t *dst, size_t row, size_t img) {
+    if (!count || !width || !height || row < width || height - 1 > (SIZE_MAX - width) / row) return -1;
+    size_t span = (height - 1) * row + width;
+    if (count > 1 && (img < span || count - 1 > (SIZE_MAX - span) / img)) return -1;
+    span += (count - 1) * img;
+    // A row can overwrite tiles needed by a later row or slice. Stage just the requested
+    // bytes in that case, keeping caller padding intact and ordinary reads allocation-free.
+    uintptr_t a = (uintptr_t)storage, b = (uintptr_t)dst;
+    int overlap = a <= b ? b - a < size : a - b < span;
+    uint8_t *tmp = overlap ? malloc(width * height * count) : NULL;
+    if (overlap && !tmp) return -1;
+    int volume = d->target == 2, rc = 0;
+    for (unsigned i = 0; i < count && !rc; i++)
+        rc = nvn_bl_region(d, level, volume ? 0 : first + i, volume ? first + i : 0, x, y, width, height,
+                           (uint8_t *)storage, tmp ? tmp + i * width * height : dst + i * img, tmp ? width : row, NULL);
+    if (tmp && !rc) for (unsigned i = 0; i < count; i++) for (size_t j = 0; j < height; j++)
+        memcpy(dst + i * img + j * row, tmp + (i * height + j) * width, width);
+    free(tmp);
+    return rc;
 }
 
 static int move(const nvn_texdesc *d, unsigned level, unsigned layer, uint8_t *bl, uint8_t *lin, size_t pitch, int to_linear, uint32_t y0, uint32_t y1) {

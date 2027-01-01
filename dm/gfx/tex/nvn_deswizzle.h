@@ -35,3 +35,7 @@ int nvn_deswizzle_geom(const nvn_texdesc *d, unsigned level, unsigned layer,
 // A writer supplies prepare to mark the destination before each contiguous band of blocks.
 int nvn_bl_region(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_t z, uint32_t x, uint32_t y,
                   size_t width, size_t height, uint8_t *storage, uint8_t *linear, size_t pitch, void (*prepare)(void *, size_t));
+
+// Read consecutive layers (depth slices for 3D). The output may overlap texture storage.
+int nvn_bl_read_region(const nvn_texdesc *d, unsigned level, unsigned first, unsigned count, uint32_t x, uint32_t y,
+                       size_t width, size_t height, const uint8_t *storage, size_t size, uint8_t *dst, size_t row, size_t img);

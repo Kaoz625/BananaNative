@@ -95,6 +95,22 @@ static void differential(const nvn_texdesc *d, unsigned level, unsigned layer) {
     }
     CHECK(!memcmp(storage, expected, nst), "region changed unrelated storage");
     CHECK(nvn_bl_region(d, level, layer, slice, x0, y0, width + 1, height, expected, out, pitch, NULL) < 0, "region overflow");
+    CHECK(nvn_bl_read_region(d, level, layer, 2, 0, 0, rb, rows, expected, L.size, expected, rb, SIZE_MAX) < 0,
+          "image stride overflow");
+    if (height * pitch <= L.size - base) {
+        CHECK(!nvn_bl_read_region(d, level, d->target == 2 ? slice : layer, 1, x0, y0, width, height,
+                                  expected, L.size, expected + base, pitch, 0), "overlapping strided read");
+        for (size_t j = 0; j < height; j++) {
+            size_t pos = base + j * pitch;
+            CHECK(!memcmp(expected + pos, linear + ((size_t)slice * rows + y0 + j) * pitch + x0, width), "overlapping bytes");
+            CHECK(!memcmp(expected + pos + width, storage + pos + width, pitch - width), "overlapping padding");
+        }
+        memcpy(expected, storage, nst);
+    }
+    // In-place decoding must read the last tile before a linear row can overwrite it.
+    CHECK(!nvn_bl_read_region(d, level, layer, slices, 0, 0, rb, rows, expected, L.size, expected + base, rb, (size_t)rb * rows), "in-place read");
+    for (size_t j = 0; j < (size_t)rows * slices; j++)
+        CHECK(!memcmp(expected + base + j * rb, linear + j * pitch, rb), "in-place bytes");
     free(marked);
     if (rows > 10) {
         memset(out, 0xAB, nlin + 32);

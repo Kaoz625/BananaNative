@@ -5111,6 +5111,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
     if (!bpb || r->width <= 0) return;
     int rh = r->height > 0 ? r->height : 1;
     size_t wb = ((size_t)r->width + bw - 1) / bw * bpb, hb = ((size_t)rh + bh - 1) / bh, x0 = (size_t)(r->xoffset / bw) * bpb, y0 = (size_t)r->yoffset / bh;
+    // Validate the entire destination before either copy path or the zero-fill fallback.
+    if (row < wb || hb - 1 > (SIZE_MAX - wb) / row) return;
+    size_t span = (hb - 1) * row + wb;
+    if (nz > 1 && (img < span || (size_t)(nz - 1) > (SIZE_MAX - span) / img)) return;
     if (level >= 32 || level >= t->d.levels) return;
     uint32_t lw = t->d.width >> level ? t->d.width >> level : 1, lh = t->d.height >> level ? t->d.height >> level : 1, lz = is3d ? (t->d.depth >> level ? t->d.depth >> level : 1) : 1;
     size_t lp = ((size_t)lw + bw - 1) / bw * bpb, lr = ((size_t)lh + bh - 1) / bh;
@@ -5142,16 +5146,12 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
                 done = 1;
             }
         } else if (mem) {
-            done = 1;
-            for (int z = 0; z < nz && done; z++) {
-                unsigned slice = (unsigned)r->zoffset + z;
-                done = !nvn_bl_region(&t->d, level, is3d ? 0 : layer0 + slice, is3d ? slice : 0, x0, y0,
-                                      wb, hb, (uint8_t *)mem, dst + z * img, row, NULL);
-            }
+            unsigned first = (is3d ? 0 : layer0) + (unsigned)r->zoffset;
+            done = !nvn_bl_read_region(&t->d, level, first, nz, x0, y0, wb, hb, mem, t->L.size, dst, row, img);
         }
         free(part);
     }
-    if (!done) memset(dst, 0, img * (size_t)(nz - 1) + row * (hb - 1) + wb);   // zeros rather than whatever dst held
+    if (!done) memset(dst, 0, img * (size_t)(nz - 1) + span);   // zeros rather than whatever dst held
     static _Atomic int nl; if (atomic_fetch_add(&nl, 1) < 8)
         VLOG("%sReadTexels: texture serial %llu %ux%ux%u target %d format %#x flags %#x level %u layer %u, region %d,%d,%d %dx%dx%d: read from its %s%s", done ? "" : "[RED] ",
              (unsigned long long)t->serial, t->d.width, t->d.height, t->d.depth, t->d.target, t->d.format, t->d.flags, level, layer0, r->xoffset, r->yoffset, r->zoffset, r->width, r->height, r->depth,
