@@ -238,6 +238,35 @@ int main(void) {
         }
     }
 
+    // A partial signal moves one waiter to the lock. A broadcast then
+    // drains the key while both waiters still contend for the same lock.
+    {
+        thr_t *owner = new_thread();
+        _Atomic uint32_t *lock = word_new(0), *key = word_new(0);
+        call_t *calls[2];
+        for (int i = 0; i < 2; i++) {
+            thr_t *t = new_thread();
+            atomic_store(lock, t->handle);
+            calls[i] = call_start(t, 0x1C, (uint64_t)lock, (uint64_t)key, t->handle, UINT64_MAX);
+            assert(call_settle(calls[i], 2) == 0 && !atomic_load(lock) && atomic_load(key));
+        }
+        atomic_store(lock, owner->handle);
+        uint64_t r[31] = {(uint64_t)key, 1};
+        svc_thread(0x1D, r);
+        CHECK(!r[0] && atomic_load(key) == 1 && wait_kind(calls[0]->t) == 1 && wait_kind(calls[1]->t) == 2,
+              "partial signal keeps the key set and requeues the oldest waiter");
+        r[0] = (uint64_t)key; r[1] = 0;
+        svc_thread(0x1D, r);
+        CHECK(!r[0] && !atomic_load(key) && wait_kind(calls[1]->t) == 1, "broadcast drains the key");
+        for (int i = 0; i < 2; i++) {
+            uint64_t u[31] = {(uint64_t)lock};
+            svc_thread(0x1B, u);
+            CHECK(!u[0] && call_settle(calls[i], 0) == 1 && !calls[i]->r[0] &&
+                  atomic_load(lock) == (calls[i]->t->handle | (i ? 0 : WAITERS_BIT)),
+                  "handoff %d preserves FIFO and the remaining waiter count", i);
+        }
+    }
+
     if (g_fails) printf("FAILED: %d/%d\n", g_fails, g_checks); else printf("all passed: %d/%d\n", g_checks, g_checks);
     fflush(stdout); _exit(g_fails ? 1 : 0);
 }
