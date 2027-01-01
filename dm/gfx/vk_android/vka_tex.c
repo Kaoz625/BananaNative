@@ -1804,7 +1804,7 @@ static void sparse_bind(vka_img *im, VkCommandBuffer cb, int all) {
 }
 static void dirty(int **list, int *n, int *cap, uint8_t **flag, int nslots, int id);
 static int *g_tdirty, g_ntd, g_tdcap; static uint8_t *g_tdflag;
-typedef struct { tex_t t; view_t v; uint8_t has_v, img; uint64_t pgen; } treg_ent;   // pgen: the texture's pool's Initialize serial at registration (nvn_pool_live)
+typedef struct { tex_t t; view_t v; uint8_t has_v, img; uint64_t pgen; int next, prev; } treg_ent;   // pgen: the texture's pool's Initialize serial at registration (nvn_pool_live)
 #include "vka_treg.h"
 static int g_gpu_end;   // highest representable Vulkan pool slot registered, plus one
 // The image made again from texture level base (caller holds g_tmu): the old image, its memory and views go when the GPU is done with them, and the texture IDs that name it
@@ -1814,11 +1814,17 @@ static unsigned redirty_ids(vka_img *im) {   // the texture IDs registered with 
     if (!im->smap_n) return 0;
     smap_ent *only = vksm_single(&g_smap, im);
     unsigned nid = 0;
+    if (only) {
+        for (int id = treg_match(only->serial, 0); id; id = treg_match(only->serial, id)) {
+            dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, id);
+            nid++;
+        }
+        return nid;
+    }
     for (int i = 0; i < g_ntreg; i++) {
         const treg_ent *t = treg_at(i); int id = treg_id(i);
         if (!t->t.serial || id >= TREG_GPU) continue;
-        if (only && t->t.serial != only->serial) continue;
-        smap_ent *e = only ? only : map_get(t->t.serial);
+        smap_ent *e = map_get(t->t.serial);
         if (e && e->im == im) { dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, id); nid++; }
     }
     return nid;
@@ -2576,7 +2582,19 @@ static void vka_tex_prune_locked(void) {
     if (want && vkpb_begin(&pb, nc)) {
         for (int k = 0; k < nc; k++) vkpb_cand(&pb, c[k].im);
         vkpb_seal(&pb, g_tex_writes);   // (the count before the pass; checked after it)
-        for (int i = 0; i < g_ntreg && vkpb_ok(&pb); i++) {   // (the IDs redirty_ids visits: registered, below TREG_GPU)
+        // A shared image or a surviving alias can have registrations under other serials.
+        // Fall back as a batch before collecting any IDs so none are counted twice.
+        int direct = 1;
+        for (int k = 0; k < nc && direct; k++)
+            if (c[k].im->smap_n && !vksm_single(&g_smap, c[k].im)) direct = 0;
+        if (direct) {
+            for (int k = 0; k < nc && vkpb_ok(&pb); k++) {
+                vka_img *im = c[k].im;
+                if (!im->smap_n) continue;
+                for (int id = treg_match(im->serial, 0); id; id = treg_match(im->serial, id))
+                    vkpb_note(&pb, id, im);
+            }
+        } else for (int i = 0; i < g_ntreg && vkpb_ok(&pb); i++) {   // (the IDs redirty_ids visits: registered, below TREG_GPU)
             const treg_ent *te = treg_at(i); int id = treg_id(i);
             if (!te->t.serial || id >= TREG_GPU) continue;
             smap_ent *e = map_get(te->t.serial);
@@ -3889,6 +3907,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     pthread_mutex_lock(&g_tmu);
     treg_ent *e = treg_add(id);
     if (!e) { pthread_mutex_unlock(&g_tmu); VRED_ONCE("cannot allocate texture registration %d", id); return; }
+    treg_relink(id, e, t->serial);
     e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = nvn_pool_live(t->pool, NULL, NULL);
     g_tex_writes++;   // (an ID's serial: the prune's one registry pass checks it, vka_prunebatch.h)
     if (id >= TREG_GPU) { pthread_mutex_unlock(&g_tmu); return; }
