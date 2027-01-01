@@ -2721,6 +2721,7 @@ static void hold_view_locked(vka_img *im, uint64_t fence) {
     im->holds++;
     if (im->last_fence < fence) im->last_fence = fence;
 }
+static int wb_cancel_locked(vka_img *im);   // (below, with the copy-back queue)
 // A descriptor must take its hold in the same critical section that finds or makes the image. Finalize on the game
 // thread can remove the serial as soon as g_tmu is released, even while the replay is still recording that draw.
 static vka_img *tex_get(const tex_t *t, VkCommandBuffer cb, uint64_t view_fence) {
@@ -2772,10 +2773,21 @@ static vka_img *tex_get(const tex_t *t, VkCommandBuffer cb, uint64_t view_fence)
             else im->refs++;
             int revived = im->pdead;
             if (revived) {
+                // Storage at this address now belongs to another pool lifetime.
+                // The new reference above keeps im alive when dropping the queue's.
+                if (wb_cancel_locked(im)) unref_locked(im);
+                im->wb_fence = 0;
                 im->pdead = 0; im->track = (im->mode == ST_TRACK);
                 im->serial = t->serial;
             }
-            if (t->pool && (im->pool != t->pool || revived)) { uint64_t fin = nvn_pool_fin(), g = nvn_pool_live(t->pool, NULL, NULL); if (g) { im->pool = t->pool; im->pfin = fin; im->pgen = g; } } }
+            if (t->pool && (im->pool != t->pool || revived)) {
+                uint64_t fin = nvn_pool_fin(), g = nvn_pool_live(t->pool, NULL, NULL);
+                if (g) {
+                    im->wb_fence = wbf_pool_fence(im->wb_fence, im->pgen, g);
+                    im->pool = t->pool; im->pfin = fin; im->pgen = g;
+                }
+            }
+        }
         if (!im) im = level_child(t, &f);   // (a texture over mip levels of a live image: that image)
         if (im && !im->par) big_share(im, t);   // (another texture object of the same storage and shape: DM_VK_BIGIMG_MB diagnostic)
         uint32_t vmin = 0, base = sparse_sampled(t, &f) ? sparse_base(t->pool, t->mem, &t->d, &t->L, &vmin) : 0;
@@ -2849,7 +2861,6 @@ void vka_tex_drop(vka_img *im) {
     pthread_mutex_unlock(&g_tmu);
 }
 vka_img *vka_tex_ref(vka_img *im) { if (im) { pthread_mutex_lock(&g_tmu); im->refs++; im->holds++; touch_fence_locked(im); pthread_mutex_unlock(&g_tmu); } return im; }
-static int wb_cancel_locked(vka_img *im);   // (below, with the copy-back queue)
 void vka_tex_drop_pool(const void *pool) {
     if (!pool) return;
     pthread_mutex_lock(&g_tmu);
@@ -3170,7 +3181,7 @@ static void wb_queue_locked(vka_img *im) {
     g_wb[g_nwb++] = im;
 }
 
-static int wb_cancel_locked(vka_img *im) {   // the queue's reference, which vka_tex_drop_pool gives back (1, or 0 when none was queued)
+static int wb_cancel_locked(vka_img *im) {   // the queue's reference, which the caller gives back (1, or 0 when none was queued)
     if (!im->wb_pending) return 0;
     int n = 0;
     for (int i = 0; i < g_nwb; i++) {

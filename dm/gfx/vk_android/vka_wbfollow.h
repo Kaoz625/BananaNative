@@ -54,6 +54,11 @@ static inline int wbf_follows(int gpu_owned, int linear_wb, int wb_pending, uint
 // the switch was turned back on (off, GPU write, on). A copy-back queued for the write sets the fence again when it is recorded (vka_tex_writeback)
 static inline uint64_t wbf_fence_after_write(uint64_t wb_fence) { (void)wb_fence; return 0; }
 
+// A completed copy proves contents only for the pool generation it wrote.
+static inline uint64_t wbf_pool_fence(uint64_t fence, uint64_t from, uint64_t to) {
+    return from && from == to ? fence : 0;
+}
+
 // The image levels (bit i: level i) whose storage the CPU's writes still reach. gpu_lv: the levels the GPU wrote (vka_img_written_lv; 0 = not known, as all). A copy writes
 // one level, and on the Switch the other levels are still plain memory: Unreal streams a texture in by copying the mips it had on the GPU into the new texture's small levels,
 // then reading the larger ones from disk into the storage on the CPU (Orbitals' rocks and floors: those levels stayed zero, sampled as faceted patches)
