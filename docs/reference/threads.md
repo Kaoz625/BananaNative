@@ -201,6 +201,7 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 - **Symptom:** none seen; found while investigating [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md)'s demo crash, which it did not change (that was the address-space shortage, [Size-aligned regions exhaust the alias address space](memory.md#size-aligned-regions-exhaust-the-alias-address-space)).
 - **Cause:** for `SignalToAddress` type 2 (`SignalAndModifyByWaitingCountIfEqual`) with count ≤ 0 and waiters present, the new value is `value − 2`, not `value − 1` (mesosphere `KAddressArbiter`; Ryujinx and yuzu agree). The host had −1.
 - **Fix:** the host writes `value − 2`, the specified behaviour.
+- **Wait queues.** Address signals count matching waiters while choosing the first one under the scheduler lock. A failed compare leaves them queued. Mutex handoff uses the same count for the waiters bit, and a condition signal clears its key only when all matching waiters have left that queue. `t_arbitrate_lock` checks priority, FIFO order and 32-bit wraparound.
 
 ### `WaitForAddress` type 3: 64-bit wait if equal
 

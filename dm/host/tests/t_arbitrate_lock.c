@@ -125,12 +125,38 @@ static void waits_for(const char *what, thr_t *caller, uint32_t owner) {
           what, settled(s), (unsigned long long)c->r[0], atomic_load(w), caller->handle);
 }
 
+// A failed compare leaves every waiter linked. A partial signal takes the oldest
+// of the best priority and the modify operation sees the pre-wake count.
+static void address_order(void) {
+    _Atomic uint32_t *word = word_new(7);
+    call_t *calls[3];
+    for (int i = 0; i < 3; i++) {
+        thr_t *t = new_thread();
+        t->prio = i ? 30 : 40;
+        calls[i] = call_start(t, 0x34, (uint64_t)word, 2, 7, UINT64_MAX);
+        assert(call_settle(calls[i], 3) == 0);
+    }
+    uint64_t r[31] = {(uint64_t)word, 2, 6, 1};
+    CHECK(svc_thread(0x35, r) && r[0] == R_BAD_STATE && *word == 7, "failed compare keeps the word");
+    for (int i = 0; i < 3; i++) CHECK(wait_kind(calls[i]->t) == 3, "waiter %d still linked", i);
+    r[0] = (uint64_t)word; r[2] = 7;
+    CHECK(svc_thread(0x35, r) && !r[0] && *word == 7, "more waiters than requested");
+    CHECK(call_settle(calls[1], 0) == 1 && wait_kind(calls[2]->t) == 3 && wait_kind(calls[0]->t) == 3, "priority then FIFO");
+    r[0] = (uint64_t)word; r[3] = 0;
+    CHECK(svc_thread(0x35, r) && !r[0] && *word == 5, "wake all subtracts two");
+    CHECK(call_settle(calls[2], 0) == 1 && call_settle(calls[0], 0) == 1, "both remaining calls returned");
+    *word = INT32_MAX;
+    r[0] = (uint64_t)word; r[2] = INT32_MAX;
+    CHECK(svc_thread(0x35, r) && !r[0] && *word == 0x80000000u, "empty queue increment wraps as a 32-bit word");
+}
+
 int main(void) {
     alarm(30);
     plat_slots_init();
     guest_thread_init();
     uint32_t self = svc_thread_main_init();
     check_create_thread_fp_status();
+    address_order();
     uint64_t ev[31] = {0}; assert(svc_thread(0x45, ev) && !ev[0]);   // CreateEvent: handles of another object
     uint32_t ev_w = (uint32_t)ev[1];
 
