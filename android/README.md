@@ -240,7 +240,7 @@ A manifest’s `canvas_w`, `canvas_h` and `pages` describe one screen shape. The
 | `cover_y` | The part of a covering image that stays when its height is cropped: 0 the top, 1 the bottom, 0.5 by default. |
 | `clip: [x, y, w, h]` | Draw and touch the widget only inside this rectangle of the canvas. Use it only inside `layouts`, since older loaders ignore it. |
 
-[`scripts/layouts.py`](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions/src/branch/main/scripts/layouts.py) in the companion repository generates layouts from one description of a page.
+[`scripts/boards.py`](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative-Companions/src/branch/main/scripts/boards.py) in the companion repository generates layouts from one description of a page.
 
 ### Programs of one game
 
