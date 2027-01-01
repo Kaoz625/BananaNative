@@ -453,8 +453,36 @@ public final class NupJvmTest {
         x[0x4C] = 1;
         Files.write(c.toPath(), x);
         expectBad(c, "flags", "flags");
+        x = b.clone();
+        java.nio.ByteBuffer.wrap(x).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(8, Long.MAX_VALUE);
+        Files.write(c.toPath(), x);
+        expectBad(c, "offsets", "table offset past EOF");
         Nup good = Nup.open(raw);
         Nup.Node main = good.lookup(good.base(), "exefs/main");
+        byte[] moved = Arrays.copyOf(b, b.length + (int) good.tocSize);
+        System.arraycopy(b, (int) good.tocOffset, moved, b.length, (int) good.tocSize);
+        Arrays.fill(moved, (int) good.tocOffset, (int) (good.tocOffset + good.tocSize), (byte) 0);
+        java.nio.ByteBuffer.wrap(moved).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(8, b.length).putLong(64, moved.length);
+        File tail = new File(t, "tail.nup");
+        Files.write(tail.toPath(), moved);
+        Nup shifted = Nup.open(tail);
+        check(Arrays.equals(shifted.read(shifted.lookup(shifted.base(), "exefs/main"), -1), good.read(main, -1)), "TOC after files");
+        // A valid digest alone cannot authorize an extent inside the relocated table.
+        int record = b.length + (int) (0x30 + 0x40 * good.packages.size() + 0x18 * good.dirCount + 0x50 * main.index);
+        java.nio.ByteBuffer.wrap(moved).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putLong(record + 8, 16).putLong(record + 16, b.length).putLong(record + 24, 16);
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            digest.update(moved, b.length, (int) good.tocSize);
+            System.arraycopy(digest.digest(), 0, moved, 24, 32);
+        } catch (java.security.NoSuchAlgorithmException e) { throw new AssertionError(e); }
+        File overlap = new File(t, "overlap.nup");
+        Files.write(overlap.toPath(), moved);
+        try {
+            Nup image = Nup.open(overlap);
+            image.lookup(image.base(), "exefs/main");
+            throw new AssertionError("an extent inside the table opened");
+        } catch (IOException e) { check(e.getMessage().contains("extent"), "overlapping table: " + e.getMessage()); }
         x = b.clone();
         x[(int) main.extentOffset + 0x200] ^= 0x55;
         File c2 = new File(t, "damaged-blob.nup");

@@ -137,7 +137,7 @@ Each game has its own save folder, `DM_TEMP` (`files/temp/<title ID>`: pipeline 
 
 ### Packs in app storage
 
-Prepare writes a new pack into the app's `files/packs/<title ID>/` (the job's working files stay in `<dump>/../<title ID>-work/ondevice`). A game's pack is looked for in the folder picked in Folders, then in `files/packs/<title ID>`, then beside the game (`<title ID>-work/android-pack`, `Pack.find`), then in `<title ID>-work/<any name>` and `android-pack` of the game's folder and up to three folders above it (`PackFind`; the first that fits, else the first an automatic shader update brings current; never one of another game build): packs from earlier versions or a Mac keep working and are updated in place (restamp, shader updates), never copied. Tests: `python3 dm/tools/tests/test_android_packfind.py` (the finder and the folder scan).
+Prepare writes a new pack into the app's `files/packs/<title ID>/` (the job's working files stay in `<dump>/../<title ID>-work/ondevice`). A game's pack is looked for in the folder picked in Folders, then in `files/packs/<title ID>`, then beside the game (`<title ID>-work/android-pack`, `Pack.find`), then in `<title ID>-work/<any name>` and `android-pack` of the game's folder and up to three folders above it (`PackFind`; one that fits before one that an automatic shader update brings current; among equals the picked folder, then the newest game version, then the first in this order; never one of another game build): packs from earlier versions or a Mac keep working and are updated in place (restamp, shader updates), never copied. Tests: `python3 dm/tools/tests/test_android_packfind.py` (the finder and the folder scan).
 
 A game's page (tap its tile) has **Export pack…** and **Import pack…** (`PackUi`, `PackZip`). Export writes the pack as one stored zip, `banana-pack-<title ID>-<version>.zip`, into a picked folder (`<name>.partial`, read back entry by entry against the pack's files, then renamed; a name taken gets `-2`). Import takes such a zip (pack.tsv at its root or in its one top folder) or a pack folder: its title must have a profile in this APK and be the sheet's game; it is unpacked into `files/packs/<title ID>.partial` (an entry named outside it, `..`, an absolute path or a backslash, refuses the whole zip before anything is written), checked (`Pack.read`, finished code, a shader library of some version, `PackCheck.blocking` against the game folder), and only then swapped in: the pack that was there is kept as `<title ID>.replaced` until the new one has its name (a stop between the renames is put back by `PackZip.recover`). The card then uses it; a picked pack folder is let go (kept on the storage). An older library goes through the usual restamp or shader update. Both refuse while the game runs.
 
@@ -178,7 +178,7 @@ The `chmod` is needed: a file `adb shell` writes there belongs to the shell user
 
 ### File reads during a loading stall
 
-Set `DM_FSLOG` to a writable trace file in the test app's folder. After copying the TSV to the game's work folder, run `python3 scripts/fs_read_stats.py "$trace" --start 55 --end 75` with the trace path and time window in seconds. The start is inclusive and the end exclusive. The optional hash column is accepted.
+Set `DM_FSLOG` to a writable trace file in the test app's folder. After copying the TSV to the game's work folder, run `python3 scripts/fs_read_stats.py "$trace" --start 55 --end 75` with the trace path and time window in seconds. The start is inclusive and the end exclusive. The optional hash column is accepted. To check that the files a game read last are whole in its `.nup`, run `python3 scripts/check_nup_reads.py game.nup "$trace" update/<version>` (or `base`): it compares up to 32 files and 256 MiB (`--files`, `--mib`) with their hashes in the archive and exits non-zero when one is missing, unreadable, damaged or over the limit. `--mount` names the RomFS mount when the game does not call it `rom`.
 
 The report counts overlapping byte ranges per guest path within the window. A sequential read starts where the previous logged read of that path ended. Multiple threads may finish out of order. Unknown paths are counted separately. Repeated ranges can come from the OS cache, so use the frame log's read times and faults to evaluate storage cost. Tracing itself adds overhead.
 
@@ -268,6 +268,12 @@ The switch keeps 2,048 queue events for the hang report, logs the first 128 text
 reports memory growth every 128 MiB of allocations and requests a timing sample every 300 frames.
 The log digest shows the latest GPU timing line if the driver supplied one. These settings use the existing
 diagnostic switches. Explicit environment overrides still apply.
+
+## Checking stick travel
+
+For slow movement at full tilt, start with the default stick radius. Enable `DM_PAD_STICK_LOG=1` for one run and push straight up first, then test the other directions. The first 500 nonzero samples per player show both sticks in LX, LY, RX, RY order. Android up is negative. Switch up is positive and reaches 32767 at full tilt.
+
+Compare the same movement with the on-screen stick. If both physical sticks consistently stop at a smaller radius in every direction, set **Stick radius for full tilt** in Advanced to that fraction (for example 0.9) and repeat. This setting (`DM_PAD_FULL`) affects both sticks on every physical pad. Leave it at 1 for a problem limited to one direction, and include the measurements in the report. Turn logging off after the test.
 
 ## Fast test runs
 

@@ -14,6 +14,7 @@
 #include "vka_fd_alias.h"
 #include "vka_pace.h"
 #include "vka_remap_probe.h"
+#include "vka_stage_budget.h"
 #include "vka_tlsig.h"
 #include "vka_auto.h"
 #include "vka_qsched.h"
@@ -531,6 +532,8 @@ static int init_once(void) {
     if (!vk.vkCmdPushDescriptorSetKHR) V.push_desc = 0, V.max_push = 0;
     if (!vk.vkCmdSetVertexInputEXT) V.vin_dyn = 0;
     { uint32_t dv = V.props.driverVersion; V.qcom_old = V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && (dv >> 22) == 512 && (dv >> 12 & 0x3ff) < 800; }
+    V.gs_fill = VKA_ENV("DM_VK_GS_FILL", V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY) != 0;   // (restart: latched at init so rebuilt modules and vka_tf.c agree)
+    V.vs_cbuf_load = VKA_ENV("DM_VK_VS_CBUF_LOAD", V.qcom_old) != 0;   // (restart: latched at init so rebuilt modules keep identical words under one lease id)
     // VK_EXT_vertex_input_dynamic_state on Qualcomm's own driver before 512.800: the Adreno 740's 512.676.53 (AYN Thor) draws Fire Emblem Fortune's Weave's skinned
     // characters as long spikes with the vertex input set per draw (vkCmdSetVertexInputEXT); 512.800 (Adreno 830), 512.863 and Turnip draw them correctly, and so
     // does 512.676 with the vertex input in the pipeline (the path of a device without the extension), which it gets here. DM_VK_VIN_DYN (restart only): 0 off, 1 on
@@ -979,7 +982,7 @@ uint64_t vka_gate_add(volatile uint32_t *w, uint32_t mode, uint32_t value, uint6
     uint64_t g = 0;
     for (int i = 0; i < g_ngban; i++) if (g_gban[i] == w) goto out;
     if (g_gate_up > 0 && g_gate_in - g_gate_out < NGATE) {
-        g = ++g_gate_val;
+        g = __atomic_add_fetch(&g_gate_val, 1, __ATOMIC_RELEASE);
         VkEvent e = VK_NULL_HANDLE;
         if (ev_on && ev && fence > vka_done()) {   // (a fence already done would destroy it at once)
             VkEventCreateInfo ei = {VK_STRUCTURE_TYPE_EVENT_CREATE_INFO};
@@ -992,7 +995,22 @@ uint64_t vka_gate_add(volatile uint32_t *w, uint32_t mode, uint32_t value, uint6
     }
 out:
     pthread_mutex_unlock(&g_gmu);
+    if (g) { pthread_mutex_lock(&g_fmu); pthread_cond_broadcast(&g_fcv); pthread_mutex_unlock(&g_fmu); }   // (vka_hold_wait)
     return g;
+}
+// The game held between two frames (vka_hold.h): until the fence (0: none) is done (1) or the time (now_ns) has come (0), or a gate past the first `gates` was made (-1): the
+// held thread may be the one that signals its event. Nothing depends on this wait, so a gate or a parked queue is not told of it and none is let go early
+uint64_t vka_gates_made(void) { return __atomic_load_n(&g_gate_val, __ATOMIC_ACQUIRE); }
+int vka_hold_wait(uint64_t fence, uint64_t until, uint64_t gates) {
+    struct timespec dl = {(time_t)(until / 1000000000ull), (long)(until % 1000000000ull)};
+    pthread_mutex_lock(&g_fmu); int r;
+    for (;;) {
+        r = vka_gates_made() != gates ? -1 : fence && g_done >= fence;
+        if (r || now_ns() >= until) break;
+        pthread_cond_clockwait(&g_fcv, &g_fmu, CLOCK_MONOTONIC, &dl);
+    }
+    pthread_mutex_unlock(&g_fmu);
+    return r;
 }
 void vka_gate_poll(void) {
     if (g_gate_up <= 0) return;
@@ -1204,15 +1222,32 @@ void vka_mem_grew(uint64_t bytes) {
     VLOG("memory: placed pools %.0f MiB, images %.0f MiB (%d), sparse tile blocks %.0f MiB, scratch %.0f MiB (%u blocks): %.0f MiB", pl / 1048576.0, img / 1048576.0, ni, sp / 1048576.0,
          scr / 1048576.0, ns, (pl + img + sp + scr) / 1048576.0);
 }
-// Idle blocks (their value reached) larger than the standard 16 MiB, or beyond 64 MiB of idle blocks in all, are freed (under g_smu): at every miss and at every retire.
-// Kept, every block stayed for the process's life: Mario Kart World 1.8.0's boot uploads (levels of up to 144 MiB, each in a block of its size) left 1.4 GB of scratch
-// before its first frame, and the phone's low-memory killer stopped it
-static void sblk_trim(uint64_t done, uint64_t udone) {
+// Idle blocks (their value reached) larger than the standard 16 MiB, or beyond the retention limit, are freed (under g_smu): at every miss and at every upload batch's
+// retire. Kept, every block stayed for the process's life: Mario Kart World 1.8.0's boot uploads (levels of up to 144 MiB, each in a block of its size) left 1.4 GB of
+// scratch before its first frame, and the phone's low-memory killer stopped it. When DM_VK_SCRATCH_KEEP_MS > 0 (default 2000), the target total working set of standard
+// blocks is 64 MiB raised to the recent peak in use, at most 128 MiB, and sblk_trim keeps max(64 MiB, target - live) idle bytes (vka_stage_budget.h), so 5 to 8 blocks
+// in flight do not thrash allocation every frame without double-counting active and idle blocks or dropping below the 64 MiB floor; 0 keeps the fixed 64 MiB idle budget
+static vksb g_sbw; static VkDeviceSize g_sbudget = VKSB_FLOOR;   // (under g_smu)
+static VkDeviceSize sblk_observe(uint64_t done, int have_udone, uint64_t udone) {   // returns live standard bytes (0 if disabled); queries up_done() only if a class-1 standard block is busy
+    int keep_ms = VKA_ENV("DM_VK_SCRATCH_KEEP_MS", 2000);
+    if (keep_ms <= 0) { g_sbudget = vksb_observe(&g_sbw, 0, 0, 0); return 0; }
+    VkDeviceSize live = 0;
+    for (int c = 0; c < 2; c++) for (sblk *b = g_open[c]; b; b = b->next) live += vksb_std(b->size);
+    for (sblk *b = g_busy; b; b = b->next) {
+        VkDeviceSize s = vksb_std(b->size);
+        if (!s) continue;
+        if (b->up && !have_udone) { udone = up_done(); have_udone = 1; }
+        if (!sblk_idle(b, done, udone)) live += s;
+    }
+    g_sbudget = vksb_observe(&g_sbw, now_ns(), keep_ms, live);
+    return live;
+}
+static void sblk_trim(uint64_t done, uint64_t udone, VkDeviceSize live) {
     VkDeviceSize idle = 0;
     for (sblk **pp = &g_busy; *pp;) {
         sblk *b = *pp;
         int id = sblk_idle(b, done, udone);
-        if (id && (b->size > (16u << 20) || idle + b->size > (64u << 20))) {
+        if (id && !vksb_keep(b->size, live, idle, g_sbudget)) {
             *pp = b->next; vk.vkUnmapMemory(V.dev, b->mem); vk.vkDestroyBuffer(V.dev, b->buf, NULL); vk.vkFreeMemory(V.dev, b->mem, NULL);
             atomic_fetch_sub(&g_scratch_bytes, b->size); atomic_fetch_sub(&g_scratch_n, 1); free(b);
         } else { if (id) idle += b->size; pp = &b->next; }
@@ -1225,14 +1260,19 @@ int vka_scratch(VkDeviceSize n, VkDeviceSize align, vka_span *out) {
     sblk *b = g_open[c];
     VkDeviceSize o = b ? (b->used + align - 1) / align * align : 0;
     if (!b || o + n > b->size) {
-        // Best fit among the idle blocks (a 144 MiB block kept for a 1 KB request stays alive), then the idle ones beyond the budget freed
+        // Best fit among idle standard blocks (oversized idle blocks are never reused and always freed by sblk_trim), then idle blocks beyond the budget freed
         uint64_t done = vka_done(), udone = up_done(); sblk **best = NULL;
-        for (sblk **pp = &g_busy; *pp; pp = &(*pp)->next) if ((*pp)->size >= n && sblk_idle(*pp, done, udone) && (!best || (*pp)->size < (*best)->size)) best = pp;
-        b = NULL; if (best) { b = *best; *best = b->next; }
-        sblk_trim(done, udone);
-        if (!b) b = sblk_new(n > (16u << 20) ? (n + 0xFFFF) & ~(VkDeviceSize)0xFFFF : 16u << 20);
-        if (!b) { pthread_mutex_unlock(&g_smu); return 0; }
-        b->used = 0; b->up = c; b->next = g_open[c]; g_open[c] = b; o = 0;
+        for (sblk **pp = &g_busy; *pp; pp = &(*pp)->next) if (vksb_reuse((*pp)->size, n) && sblk_idle(*pp, done, udone) && (!best || (*pp)->size < (*best)->size)) best = pp;
+        b = NULL; if (best) { b = *best; *best = b->next; b->used = 0; b->up = c; b->next = g_open[c]; g_open[c] = b; }
+        VkDeviceSize live = sblk_observe(done, 1, udone);
+        sblk_trim(done, udone, live);
+        if (!b) {
+            b = sblk_new(n > VKSB_STD ? (n + 0xFFFF) & ~(VkDeviceSize)0xFFFF : VKSB_STD);
+            if (!b) { pthread_mutex_unlock(&g_smu); return 0; }
+            b->used = 0; b->up = c; b->next = g_open[c]; g_open[c] = b;
+            if (vksb_std(b->size)) sblk_observe(done, 1, udone);
+        }
+        o = 0;
     }
     b->used = o + n; *out = (vka_span){b->buf, b->ptr + o, o};
     if (c) g_ubytes += n;
@@ -1241,8 +1281,10 @@ int vka_scratch(VkDeviceSize n, VkDeviceSize align, vka_span *out) {
 }
 static void retire(int c, uint64_t value) {
     pthread_mutex_lock(&g_smu);
-    while (g_open[c]) { sblk *b = g_open[c]; g_open[c] = b->next; b->fence = value; b->next = g_busy; g_busy = b; }
-    if (c) { g_ubytes = 0; sblk_trim(vka_done(), up_done()); }   // (the submission's blocks are trimmed at a miss only: a game that takes more than 16 MiB a frame would make and free them every frame)
+    uint64_t done = vka_done(), udone = c ? up_done() : 0;
+    VkDeviceSize live = sblk_observe(done, c, udone), ret = 0;   // (the peak of the submission or batch that ends here)
+    while (g_open[c]) { sblk *b = g_open[c]; g_open[c] = b->next; b->fence = value; b->next = g_busy; g_busy = b; ret += vksb_std(b->size); }
+    if (c) { g_ubytes = 0; sblk_trim(done, udone, vksb_retire_live(live, ret, udone >= value)); }   // (the submission's blocks are trimmed at a miss only: a game that takes more than 16 MiB a frame would make and free them every frame)
     pthread_mutex_unlock(&g_smu);
 }
 void vka_scratch_retire(uint64_t fence) { retire(0, fence); }

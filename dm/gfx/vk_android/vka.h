@@ -161,6 +161,7 @@ typedef struct {
     int bulk_policy;   // VKPG_BULK_* survives a failed disk backend setup
     char disk_root[1024];
     int qcom_old;                                   // Qualcomm's own driver before 512.800 (512.676 on the Adreno 740): per-driver defaults key on it (vka_dev.c DM_VK_VIN_DYN, vka_pso.c DM_VK_PREWARM)
+    int gs_fill, vs_cbuf_load;                      // latched at init: DM_VK_GS_FILL (vka_shader.c + vka_tf.c) and DM_VK_VS_CBUF_LOAD (vka_shader.c)
     VkDeviceSize ub_align, sb_align, ub_range, sb_range;
     VkDeviceSize placed_align, max_alloc;
     uint32_t guest_type, local_type, upload_type;   // guest RAM (DEVICE_LOCAL|HOST_VISIBLE|HOST_COHERENT|HOST_CACHED, or the nearest), images, upload arenas
@@ -244,6 +245,9 @@ void vka_fence_post(uint64_t fence, void *ops, int n, void (*run)(void *ops, int
 uint64_t vka_done(void);
 void vka_fence_cpu(uint64_t fence, void *ops, int n, void (*run)(void *ops, int n));   // no GPU behind it (no device, a failed submit): the effects run now and fence is done
 int vka_wait_done(uint64_t fence, uint64_t timeout_ns);
+uint64_t vka_done_at(uint64_t fence);   // when the fence was seen reached (now_ns; 0: not yet, or long ago)
+int vka_hold_wait(uint64_t fence, uint64_t until, uint64_t gates);   // until: now_ns time; vka_hold.h vkah_ops.wait
+uint64_t vka_gates_made(void);   // gates added so far (vka_gate_add)
 int vka_worker_cpu_wait(uint64_t fence);    // vka_worker.c: a CPU thread is about to block on fence (parked queues and gates that hold it back go on once the worker is stuck)
 void vka_worker_cpu_wait_end(int was);      // ... and is no longer blocked (was: what vka_worker_cpu_wait returned)
 uint64_t vka_worker_cpu_blocked(void);       // the highest fence CPU threads block on now (0: none)
@@ -341,6 +345,7 @@ int vka_fmt_of(int nvn_format, vka_fmt *f);         // 0 = no Vulkan format (log
 // Zero-shared memory is freed with its last image.
 enum { VKA_ZSHARE_OPTIMAL = 1, VKA_ZSHARE_LINEAR };
 typedef struct { VkDeviceMemory dm; uint64_t off, size; void *blk; uint32_t units; int z; } vka_imem;
+VkResult vka_imem_private(VkImage img, uint32_t type, const VkMemoryRequirements *mr, vka_imem *m);
 VkResult vka_imem_bind(VkImage img, uint32_t type, const VkMemoryRequirements *mr, vka_imem *m);   // allocated and bound, or the error with nothing allocated
 VkResult vka_imem_bind_zero(VkImage img, uint32_t type, const VkMemoryRequirements *mr, const void *key, uint32_t klen, vka_imem *m, int *fresh);   // bound to the zeroed allocation of its key (vka_zshare.h)
 VkResult vka_imem_bind_linear_zero(VkImage img, vka_imem *m, uint64_t *fresh_bytes);
@@ -391,6 +396,7 @@ typedef struct vka_img {
     void *views;             // the image views made of it (vka_view)
     vkfl fl;                 // its format list (vka_fmtlist.h, vka_tex.c img_create): the formats its views may take besides its own; taken whole when the image is remade in place
     uint8_t mode;            // its content at first use (vka_tex.c ST_ZERO / ST_FILL / ST_TRACK)
+    uint8_t maskcolor;       // a depth image a pass without colour targets took the private colour image on (vka_draw.c mask_color): its later ones take it from their first draw
     uint8_t fragdepth;       // a depth image a pass writing only FragDepth wrote on an older Qualcomm driver (vka_draw.c depth_color): EQUAL draws write it too
     uint8_t pool_fit;        // its memory requirements fit its storage in the pool (vka_tex_alias_stats): type, size and alignment
     // pool: the texture's pool at the image's creation, pgen its Initialize serial then (hle_nvn.c nvn_pool_live; 0: none or not live); pfin: nvn_pool_fin at the last check;
@@ -549,6 +555,8 @@ VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage
 uint64_t vka_tex_trace_id(int id, int all, uint32_t shape[3]);
 void vka_tex_id_desc(int id, char *b, size_t n);   // texture ID id described for a [RED] line
 void vka_tex_id_peek(int id, char *b, size_t n);   // the same with its storage address and its image's (DM_VK_TEX_PEEK)
+void vka_tex_order_reads(void);
+int vka_tex_ordered_read(const vka_img *im, uint32_t level);
 void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n);   // the open pass's attachments and their levels (n 0: none), for vka_tex_id_view
 int vka_tex_id_in_pass(int id);   // texture ID id's image is an attachment of the open pass (1 = colour, 2 = depth / stencil, 0 = neither)
 int vka_tex_id_in_pass_rec(int id, uint8_t dim);
@@ -584,10 +592,11 @@ VkSampler vka_samp_pool_zero(void);                 // a sampler pool's slot 0, 
 
 // ---------- Shaders (vka_shader.c) ----------
 // The game's Vulkan shader library, <pack>/shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib (DM_VK_SHLIB overrides the path), loaded at the first program the replay resolves.
-// A shader is one library entry with its module made; it lives as long as the process
+// A shader is one library entry with its modules made when a pipeline asks; it lives as long as the process, its modules only while a build holds them (vka_mods)
 #include "vka_shlib.h"
 #include "vka_bind.h"
 #include "vka_memu.h"
+#include "vka_mod_lease.h"
 uint64_t vka_tbuf_mask(const dmsh_vk_entry *e, const dmsh_vk_bind *b);   // vka_shader.tb_mask of a library entry with bindings b (0 where the device needs none)
 typedef struct vka_shader {
     uint32_t vin_bank, vout;  // indexed input locations (VS or FS), matching vec4 vertex outputs
@@ -595,21 +604,21 @@ typedef struct vka_shader {
     uint64_t handle_tables;             // dedicated uniform texture tables read by compute, by draw-set binding
     dmsh_vk_bind *resolved_binds;       // replay-derived bindings when the library holds an unresolved image array
     const vka_shlib *lib;               // the library the entry is in (its header's translator answers; its other modules)
-    VkShaderModule mods[5];             // by DMSH_VK_MOD_* variant, made when a pipeline first asks (the base or selected compute variant when the shader is made; MOD_DUAL from the base when the library has none)
-    int no_dual;                        // a pixel shader whose dual-source module could not be made from its base module (vka_shader_has_dual asks once)
+    vka_mod_lease mods[5];              // by DMSH_VK_MOD_* variant, made while a build holds it (MOD_DUAL from the base when the library has none; a derived shader's base pinned)
     struct vka_vinmod *vin;             // vertex modules with integer-fed inputs retyped, by masks (vka_shader_vin_module)
     struct vka_vinmod *fout;            // pixel modules with float outputs retyped for integer targets, by masks (vka_shader_fout_module)
     vka_span c1; VkDeviceSize c1_len;   // the c1 bytes in static memory (none when c1_len is 0)
     int bad;                            // refused: no module, an unknown binding, an NV-only capability (logged once with its key)
     int gs_fx;                          // a geometry shader's memory writes (vka_spv_gs_claim): above 0, its draws bind a claim buffer at VKA_GS_CLAIM_BINDING
     uint64_t tb_mask;                   // where V.tb_skip: its texel buffer bindings (bit binding % 64) whose views may start early (vka_tbuf_mask): above 0, its draws bind VKA_TB_SKIP_BINDING
-    VkShaderModule gs_claim;            // its module with those writes under the per-primitive claim, made when a pipeline first asks
-    VkShaderModule frz[2]; int frz_none;   // a task / mesh module with its specialization constants folded, by GL depth (vka_shader_spec_module); frz_none: it needs none
-    struct vka_imgmod *img;             // compute modules with float storage images retyped for integer textures, by masks (vka_shader_img_module)
+    vka_mod_lease gs_claim;             // its module with those writes under the per-primitive claim
+    vka_mod_lease frz[2];               // a task / mesh module with its specialization constants folded, by GL depth (vka_shader_spec_module; failed: it needs none)
+    struct vka_vinmod *img;             // compute modules with float storage images retyped for integer textures, by masks (vka_shader_img_module)
     struct vka_texmod *tex;             // stage modules with float textures and images retyped for integer textures (vka_shader_tex_module)
     uint32_t inst_bind;                 // an instanced variant: the uniform binding it was made for + 1 (the prewarm list records it with the base key)
     struct vka_gslink *gslink;          // a geometry shader's modules with outputs added for a pixel shader's inputs, by vertex / pixel pair (vka_shader_gs_link_module)
-    VkShaderModule depth_color;         // FragDepth mirrored to a throwaway colour target on older Qualcomm drivers
+    VkShaderModule depth_color;         // FragDepth mirrored to a throwaway colour target on older Qualcomm drivers (made with the shader, kept for the process)
+    uint64_t depth_color_id;            // its stable id in pipeline library keys (vka_gpl_modkey.h), given when the shader is published
     uint8_t discards;                   // a pixel shader that can discard, on older Qualcomm drivers (vka_draw.c: its depth passes keep a colour output)
     uint8_t fcomp[8];                   // a pixel shader: the components of each colour output its module can write (vka_spv_fout_comps), for the write mask; all 0xf when not read
     struct vka_memu_sh *memu_d;         // a task / mesh shader drawn through compute: its layout and compute / vertex forms (vka_memu.c), made at its first draw
@@ -643,10 +652,10 @@ uint64_t vka_shader_lib_id(void);        // the library played, as a hash of its
 uint64_t vka_shader_content(uint64_t key);           // key's entry in the game's library as a hash of its bytes (vka_shlib_entry_hash), 0 = not there (the cache stamp, vka_pckeep.h)
 vka_pck_ent *vka_shader_made(size_t *n);             // the game library's shaders this run made, with their entry hashes (malloc'd; the cache stamp)
 unsigned vka_shader_lib_differs(void);   // what the loaded library's modules do otherwise than this host's ABI (vka_abi_compat.h VKA_ABI_*; 0 = nothing, or none loaded yet)
-int vka_shader_no_attributes(uint64_t key);
+int vka_shader_no_attributes(const uint64_t keys[5]);   // the program's vertex shader (keys[0]), as a draw selects it, reads no vertex attributes
 int vka_shader_lib_stage(uint64_t key);     // -1 when absent
-int vka_shader_lib_has(uint64_t key);       // key is an entry of the game's library
-int vka_shader_absent(uint64_t key);        // no shader of key can be made this run (a library is there and lacks it): a prewarm record of an earlier version
+int vka_shader_lib_has(uint64_t key);       // key is an entry of the game's library, a mod's, a sibling program's or the run-time layer's
+int vka_shader_absent(uint64_t key);        // no shader of key can be made this run (a library is there, and neither it nor the run-time layer has key): a prewarm record of an earlier version
 int vka_shader_memu_key(uint64_t key);      // key is no library entry but a task / mesh shader's compute form or vertex shader (vka_memu.h VKA_MEMU_KEY_*: a run through compute)
 uint32_t *vka_shader_memu_words(vka_shader *s, size_t *nb, char *err, size_t errn);   // a task / mesh shader's words for its compute form (vka_memu.c), malloc'd
 int vka_ndsr_candidate(const vka_shader *s);
@@ -655,6 +664,18 @@ vka_shader *vka_shader_bake_cs(uint64_t key);
 void vka_shader_bake_free(vka_shader *s);
 int vka_shader_prewarm(const uint64_t *keys, unsigned count, vka_shader **out);   // nonzero keys in record order, 1 ready, 0 refused, -1 awaiting layer
 vka_shader *vka_shader_by_key(uint64_t key);   // the game library's shader of key (the library loaded first if needed); NULL = not there or refused
+// Module holds (vka_shader.c "Module holds"): every module getter below holds the module it returns in the calling thread's vka_mods (pushed), until vka_mods_release
+// gives the holds back; a module no build holds is then destroyed (DM_VK_MOD_RELEASE, default 1) and made again from the library when a pipeline asks for it. A getter
+// with no vka_mods pushed keeps its module for the process. vka_mods_id: the stable id of a module held in m (0 = not held there), for keys that outlive the handle
+#define VKA_MODS_MAX 32
+typedef struct vka_mods { struct vka_mods *up; unsigned n; vka_mod_lease *held[VKA_MODS_MAX]; } vka_mods;
+void vka_mods_push(vka_mods *m);
+void vka_mods_pop(vka_mods *m);
+void vka_mods_release(vka_mods *m);
+uint64_t vka_mods_id(const vka_mods *m, VkShaderModule h);
+void vka_shader_mod_line(char *out, size_t n);   // the modules made, made again, released and live (the pipelines line, vka_pso.c)
+void vka_shader_clone(vka_shader *dst, const vka_shader *src);   // a derived shader: src's entry, bindings and constants, none of its modules or retypes
+void vka_shader_pin(vka_shader *s, VkShaderModule m);   // m as a derived shader's base module, kept for the process (nothing can make it again)
 VkShaderModule vka_shader_module(vka_shader *s, int variant);
 int vka_shader_has_dual(vka_shader *s);   // 1 when the pixel shader has a dual-source module (DMSH_VK_MOD_DUAL): the library's, or one made from its base module (vka_spv_dual_source; made here)
 vka_shader *vka_shader_remap(vka_shader *s, uint64_t map);   // a pixel shader with its inputs moved / made constant for another mesh module (vka_spv_input_remap), NULL = refused
@@ -674,6 +695,7 @@ VkShaderModule vka_shader_fout_module(vka_shader *s, uint32_t umask, uint32_t sm
 typedef struct { int variant; uint32_t vin_u, vin_s, fout_u, fout_s; int frz; uint64_t tex_u, tex_s; unsigned tess_mode, early_bounds, varyings; } vka_texmod_key;   // variant: DMSH_VK_MOD_*; frz: -1 or the folded GL depth
 uint16_t vka_program_tess_decl(const prog_t *p, unsigned stage);
 VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *k);   // that stage module (vin / fout retypes, the fold) with its textures at tex_u / tex_s retyped; VK_NULL_HANDLE = refused (logged)
+int vka_shader_tex_ok(vka_shader *s, const vka_texmod_key *k);   // 1 when that module can be made (asked once, then known without a module: vka_draw.c tex_masks)
 int vka_shader_tex_range(const vka_shader *s);   // the stage's binding range (set 0 bindings range * DMSH_VK_STAGE_BINDINGS + n)
 int vka_shader_fout_retyped(vka_shader *s, uint32_t umask, uint32_t smask);   // 1 when that module is a rewritten one (not the base module it falls back to)   // the base pixel module with those float outputs as uint / int vectors of their bits (vka_spv_fout_retype), made once per masks
 #define VKA_FS_RETYPE 4                  // vka_gkey.fs_variant beyond the library's pixel DMSH_VK_MOD_* (4 is DMSH_VK_MOD_SHUFFLE_LDS of compute modules, never a pixel variant): the base pixel module with its float outputs at integer attachments retyped (vka_pso.c fout_masks)

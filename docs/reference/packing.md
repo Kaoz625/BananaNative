@@ -649,6 +649,13 @@ The rewriter is unchanged: 48 s of rewriting in both runs of Mario Kart 8 Deluxe
 - **Fix:** Reject repeated links within each package or IoStore directory index and require CRA prefix references to go backwards. Limit decompression to one byte beyond the recorded length. Report invalid RomFS names as reader errors.
 - **Found on:** [Peanuts Native preparation audit](https://github.com/igawa6/peanuts-native/commit/b1f0591dad1518e26f946ff7c80965b1d5048a0a), checked with synthetic inputs.
 
+### A NUP table of contents away from the header
+
+- **Symptom:** A complete archive fails the superblock offset check in the launcher, packer or host.
+- **Cause:** The readers assumed the table started at the end of the header.
+- **Fix:** Read the declared table range, verify its digest and exclude it from file extents, even when it follows the files.
+- **Found on:** [Asterwake archive report](https://github.com/Link-248/asterwake/commit/1a6cd37d8), reproduced with a synthetic NUP in `test_nup.py` and `NupJvmTest`.
+
 ### A NUP file uses LZ4B codec 2
 
 - **Symptom:** The readers report an unknown codec when a NUP extent uses LZ4B.
@@ -801,6 +808,14 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Check:** `test_nup.py` `test_addon_versions`; `t_fs` (`nx_s2e_tests`: an `.nx` with the add-on at v0 and v131072 mounts v131072 through `addon/<title ID>` and `aoc/1`; one version twice is refused). The launcher's reader opens the real file and resolves `addon/010015100b515001` to v131072, and `nx.py` reads the add-on's RomFS from it.
 - **Found on:** [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../dm/games/040015100B514001/README.md#found-on-this-game): add-on `010015100B515001` at v0 and v131072 in the `.nx` (2026-11-23).
 
+### An `.nx` with the Switch 1 and the Switch 2 version of a game is refused
+
+- **Symptom:** an `.nx` that holds the Switch 1 and the Switch 2 version of a game under one number (`010013C00E930000` and `040013C00E930000`) does not open. The launcher says "two programs of application 010013C00E930000 are both program 0, which this app cannot tell apart". The tools say `programs 010013C00E930000 and 040013C00E930000 both have index 0`.
+- **Cause:** a program's index is the low nibble of its ID, and the two IDs differ in the platform byte only. NXConvert files both under the Switch 1 version's ID as the application, and the Switch 2 version, which has no update, as a standalone update of version 0. The host's reader took the program of the application's ID, which would have been the Switch 1 version's RomFS.
+- **Fix:** general, in `nx.py`, `Nx.java` and `nx_image.h`. Of two programs whose IDs differ in the platform byte only (01 and 04), the Switch 2 one is read and the Switch 1 one is left out. A version-zero standalone directory snapshot becomes the [base package](../../android/NX.md#packages-and-names). NCA snapshots still use the CNMT. The readers reject duplicate IDs and any other index collision before choosing the default program.
+- **Check:** `test_nx.py` `test_switch_1_version_beside`, `test_android_nx.py` (`besideSwitch1`) and `t_fs` (`nx_beside_tests`). On a Mac with the real file, the three readers open it as `040013C00E930000`, the launcher's import check finds the supported build, and the host's reader lists the same 4,212 RomFS entries as `nx.py`, with 18 files compared by content. Not yet run on a phone.
+- **Found on:** [Hollow Knight: Silksong - Nintendo Switch 2 Edition](../../dm/games/040013C00E930000/README.md#found-on-this-game) 1.0.30000.
+
 ### The phone's split of Camelot's archive takes about an hour on one core
 
 - **Symptom:** Prepare of [Mario Tennis Fever](../../dm/games/0400D4201C6EA000/README.md#found-on-this-game) stands at "Finding the shaders: reading the 1 files that hold shaders" for about an hour, one of its 56 ranges a minute on an Odin 3, with one core busy and the others idle.
@@ -918,11 +933,18 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Fix:** the launcher asks GLES once at its start (`GpuGl`, a 1x1 pbuffer context, no host or Vulkan driver loaded) and, while nothing is kept for the system driver, keeps stand-in facts from its strings (`Recommend.glFacts`: `gpu.vendor` from `GL_VENDOR`; on Qualcomm's own driver `driver.id` 8 and the `driverVersion` its `GL_VERSION` carries as `V@<minor>.<patch>`, the same 512.minor.patch the readiness check reports; `Prefs.rememberGlFacts`). The first readiness answer replaces them. `Recommend.probedChoice` takes an explicit `DM_VK_DRIVER=system` (or empty) line as the system driver, so such a start keeps its facts. Checked by `dm/tools/tests/test_android_recommend.py` (`RecommendJvmTest`: GLES's facts equal the tested phone's readiness facts, Ocarina of Time's rows on them, no facts at all, the driver choice of a `system` line).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on the Adreno 840 phone (2026-11-12, branch ui-game-menu); a launcher mechanism, for every profile with `recommend` rows.
 
+### Controller input reaches Home behind the update page or skips paused actions (Android)
+
+- **Symptom:** A stick can steer Home while an update covers it. On Pause, the controller can only resume. A choice dialog in the in-game panel starts on Cancel.
+- **Cause:** The update page intercepted touch alone. The paused screen disabled its buttons for focus and consumed every gamepad key. The panel gave every dialog the same initial button, even when it had a list.
+- **Fix:** Hide the covered page and route keys to the update page until it closes. Use the same stick and hat directions on Pause as in the panel. Give a list its checked row and keep the safe button for confirmations. When a dialog cannot leave touch mode, let its controls take focus in that mode until a touch.
+- **Found on:** Android launcher and in-game panel, by code inspection. See `test_android_navigation.py` and `PadPanelJvmTest`.
+
 ### Focus surrounds an entire dialog button bar (Android)
 
 - **Symptom:** A white frame surrounds both dialog actions, or stays on a button underneath another window.
 - **Cause:** Android can focus the scroll view wrapping the dialog buttons. The launcher framed whichever view last gained focus, even when its window lost focus. Secondary buttons also had a permanent light border.
-- **Fix:** Leave the dialog content scrollable and remove the action bar scroller from focus navigation. The shared frame requires an enabled, focused control in the focused window. Secondary actions use a subtle fill at rest.
+- **Fix:** Leave the dialog content scrollable and remove the action bar scroller from focus navigation. The shared frame requires an enabled, focused control in the focused window. Secondary actions use a subtle fill at rest. Use `PadFocus.Builder` for launcher alerts. The two Companions dialogs used the platform builder directly, so they missed the focus frame and initial controller selection. The negative button gets focus first when only actions are available (Import ZIP in Companions, Cancel in the native module prompt).
 - **Found on:** Android 37 emulator, using the launcher buttons and dialog builder. Checked controller navigation, opening and dismissing the dialog, and returning to touch. See `test_android_navigation.py`.
 
 ### The app closes at launch with an OutOfMemoryError in `Zstd.decode` (Android)
@@ -1089,3 +1111,10 @@ The APK build also runs `nxPackToolsCheck` on the generated `tools.zip` before s
 - **Cause:** Each pair repeats the previous block's end offset.
 - **Fix:** Fetch up to 65 consecutive offsets at once for up to 64 requested blocks. Keep the extent endpoint checks, validate every block before use and retain the scratch copy into guest memory.
 - **Found on:** Synthetic mixed raw and compressed extents in `test_vk_offline_paths.py`. The 129-block request uses three offset windows.
+
+### Large files serialize the end of an Android shader search
+
+- **Symptom:** Several independent large scans wait for one worker.
+- **Cause:** A single lock also covered mapped inputs that fit together in available memory.
+- **Fix:** Share a byte budget between Android worker interpreters and the parent fallback. Reserve 1 GiB plus 512 MiB per worker before using up to a quarter of the remainder, capped at 1 GiB. At most two readers share the budget, and the second starts only while the memory available then still covers it beside the 1 GiB. Oversized files, whole gzip and UnityFS scans take it exclusively. Keep the existing desktop lock and return results in file order.
+- **Found on:** [Asterwake's Metroid Dread investigation](https://github.com/Link-248/asterwake/commit/c6c6ea820). Banana already schedules large files in workers. The Android speedup remains unmeasured.

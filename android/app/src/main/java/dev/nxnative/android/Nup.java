@@ -408,8 +408,8 @@ final class Nup {
             long tocOff = u64(sb, 8), tocSize = u64(sb, 0x10), blob = u64(sb, 0x38), size = u64(sb, 0x40);
             long pkgCount = u32(sb, 0x48), flags = u32(sb, 0x4C);
             if (headerSize < 0x80) throw new IOException(f.getName() + ": header size " + headerSize);
-            if (tocOff != headerSize) throw new IOException(f.getName() + ": the TOC is not right after the header");
-            if ((blob & 15) != 0 || tocSize < 0x30 || blob < tocOff + tocSize) throw new IOException(f.getName() + ": the TOC and blob offsets do not fit");
+            if (tocOff < headerSize || tocSize < 0x30 || tocSize > len - tocOff
+                    || blob < headerSize || blob > len || (blob & 15) != 0) throw new IOException(f.getName() + ": the TOC and blob offsets do not fit");
             if (size != len) throw new IOException(f.getName() + " is " + len + " bytes, its header says " + size + ": it is incomplete (still being copied?) or damaged");
             if (flags != 0) throw new IOException(f.getName() + " has flags " + flags + " this app does not know");
             if (pkgCount < 1 || pkgCount > 65536) throw new IOException(f.getName() + " has " + pkgCount + " packages");
@@ -434,8 +434,15 @@ final class Nup {
             if (head[0] != 'T' || head[1] != 'O' || head[2] != 'C' || head[3] != 1) throw new IOException(f.getName() + ": no TOC magic");
             if (u32(head, 4) != pkgCount) throw new IOException(f.getName() + ": the TOC and the header count different packages");
             long dirs = u64(head, 8), files = u64(head, 0x10), poolOff = u64(head, 0x18), poolSize = u64(head, 0x20);
-            long kidsEnd = 0x30 + 0x40 * pkgCount + 0x18 * dirs + 0x50 * files;
-            if (dirs > tocSize / 0x18 || files > tocSize / 0x50 || kidsEnd > tocSize || poolOff < kidsEnd || poolOff + poolSize > tocSize)
+            // Unsigned fields must fit in a signed offset before any additions.
+            long firstDir = 0x30 + 0x40 * pkgCount;
+            if (dirs < 0 || dirs > (tocSize - firstDir) / 0x18)
+                throw new IOException(f.getName() + ": invalid directory count in the TOC");
+            long firstFile = firstDir + 0x18 * dirs;
+            if (files < 0 || files > (tocSize - firstFile) / 0x50)
+                throw new IOException(f.getName() + ": invalid file count in the TOC");
+            long kidsEnd = firstFile + 0x50 * files;
+            if (poolOff < kidsEnd || poolOff > tocSize || poolSize < 0 || poolSize > tocSize - poolOff)
                 throw new IOException(f.getName() + ": the TOC's tables do not fit in it");
             List<Pkg> pk = new ArrayList<>();
             int bases = 0;
@@ -448,7 +455,7 @@ final class Nup {
                     if (d != NONE && d >= dirs) throw new IOException(f.getName() + ": package " + i + " names a directory past the table");
                 if (p.rootDir == NONE) throw new IOException(f.getName() + ": package " + i + " has no root");
                 long mo = u64(head, o + 0x20), ms = u32(head, o + 0x28);
-                if (mo != 0 && ms != 0 && ms <= META_MAX && mo + ms <= len) { p.metaOffset = mo; p.metaSize = ms; }   // a block that doesn't fit is just ignored, it's only used for display
+                if (mo >= headerSize && ms > 0 && ms <= META_MAX && mo <= len - ms && (mo >= tocOff + tocSize || mo + ms <= tocOff)) { p.metaOffset = mo; p.metaSize = ms; }   // a block that doesn't fit is just ignored, it's only used for display
                 if (kind == BASE) bases++;
                 pk.add(p);
             }
@@ -670,7 +677,8 @@ final class Nup {
         long size = u64(b, 8), eo = u64(b, 0x10), es = u64(b, 0x18);
         int codec = b[0x40] & 0xff;
         if (codec > 2 || (codec == 2 && (size <= 0 || es <= 0 || b[0x41] != 0))) throw new IOException(file.getName() + ": a file of codec " + codec + ", which this app does not read");
-        if (es > 0 && (eo < blobOffset || eo + es > fileSize || eo + es < eo)) throw new IOException(file.getName() + ": a file's extent is outside the blob region");
+        if (size < 0 || es < 0 || (es > 0 && (eo < blobOffset || eo > fileSize - es
+                || (synth == null && eo < tocOffset + tocSize && eo + es > tocOffset)))) throw new IOException(file.getName() + ": a file's extent is outside the blob region");
         return new Node(false, fi, name(r, u32(b, 0), u32(b, 4)), size, eo, es, codec, Arrays.copyOfRange(b, 0x20, 0x40), 0, 0);
     }
 
@@ -680,7 +688,7 @@ final class Nup {
     }
 
     private byte[] toc(Source r, long off, int n) throws IOException {
-        if (off + n > tocSize) throw new IOException(file.getName() + ": a TOC read past its end");
+        if (off < 0 || n < 0 || off > tocSize - n) throw new IOException(file.getName() + ": a TOC read past its end");
         if (synth != null) return Arrays.copyOfRange(synth, (int) off, (int) off + n);
         byte[] b = new byte[n];
         r.read(tocOffset + off, b, 0, n);

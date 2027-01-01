@@ -168,6 +168,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_android_fgpace
 	TMPDIR="$(abspath $(B))" $(B)/t_android_lsfg
 	$(B)/t_android_acqwait
+	$(B)/t_android_stage_budget
 	$(B)/t_lse_unaligned
 	$(B)/t_android_skipwarn
 	$(B)/t_android_array
@@ -196,6 +197,8 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_android_quad_ind
 	$(B)/t_android_updepth
 	$(B)/t_android_fgrules
+	$(B)/t_android_mod_lease
+	$(B)/t_android_gpl_modkey
 	TMPDIR="$(abspath $(B))" $(B)/t_android_layerreq
 	$(B)/t_server_environment
 run: $(B)/t_nro
@@ -562,6 +565,15 @@ notify-scheduler: $(B)/t_notify_sched
 	$(B)/t_notify_sched --all-peers
 run: notify-scheduler
 
+# Same-core handoff notification and timed recheck, using real thread SVCs.
+$(B)/t_handoff_wait: t_handoff_wait.c t_condvar_stub.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_handoff_wait.c t_condvar_stub.c
+.PHONY: handoff-wait
+handoff-wait: $(B)/t_handoff_wait
+	$(B)/t_handoff_wait
+	$(B)/t_handoff_wait --all-peers
+run: handoff-wait
+
 # Sanitizer builds (../../sanitizers/sanitizers.mk): make asan runs every test of run under ASan and UBSan; make tsan-threads runs the tests that start threads under TSan
 # (t_audio_spsc, t_hid and t_svc_memory have their own TSan targets above: tsan, memory-tsan)
 include ../../sanitizers/sanitizers.mk
@@ -569,7 +581,7 @@ include ../../sanitizers/sanitizers.mk
 asan:
 	@$(call san_fresh,$(B)/asan,$(ASAN_FLAGS))
 	$(ASAN_ENV) $(MAKE) B=$(B)/asan SAN="$(ASAN_FLAGS)" run
-TSAN_T = t_audio t_audio_stats t_audio_device t_thread_leak t_oe t_fs_commit_list t_fs_case t_save_sync t_condvar t_condvar_old t_preempt t_system_event t_notify_sched t_altstack t_ue_freed_ring t_arbitrate_lock
+TSAN_T = t_audio t_audio_stats t_audio_device t_thread_leak t_oe t_fs_commit_list t_fs_case t_save_sync t_condvar t_condvar_old t_preempt t_system_event t_notify_sched t_handoff_wait t_altstack t_ue_freed_ring t_arbitrate_lock
 tsan-threads:
 	@$(call san_fresh,$(B)/tsan,$(TSAN_FLAGS))
 	$(TSAN_ENV) $(MAKE) B=$(B)/tsan SAN="$(TSAN_FLAGS)" tsan-threads-run
@@ -589,6 +601,8 @@ tsan-threads-run: $(addprefix $(B)/,$(TSAN_T))
 	$(B)/t_system_event
 	$(B)/t_notify_sched
 	$(B)/t_notify_sched --all-peers
+	$(B)/t_handoff_wait
+	$(B)/t_handoff_wait --all-peers
 	$(B)/t_altstack
 	$(B)/t_ue_freed_ring
 	$(B)/t_arbitrate_lock
@@ -850,9 +864,20 @@ fgtime: $(B)/t_android_fgtime
 run: fgtime
 $(B)/t_android_fgtime: t_android_fgtime.c $(VKA)/vka_fgtime.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_fgtime.c -lm
+# The hold between two frames while the GPU is the limit, in a timing model (vka_hold.h; vka_present.c mtl_present_hold). make hold, in `run`
+.PHONY: hold
+hold: $(B)/t_android_hold
+	$(B)/t_android_hold
+run: hold
+$(B)/t_android_hold: t_android_hold.c $(VKA)/vka_hold.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_hold.c -lm
 # The deferred acquire wait's state machine (nvn_acq.h; hle_nvn.c nvnWindowAcquireTexture / nvnSyncWait), with fake pacing and two threads
 $(B)/t_android_acqwait: t_android_acqwait.c ../../gfx/nvn/nvn_acq.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_acqwait.c -lpthread
+# The scratch blocks' idle budget (vka_stage_budget.h; vka_dev.c sblk_trim)
+run: $(B)/t_android_stage_budget
+$(B)/t_android_stage_budget: t_android_stage_budget.c $(VKA)/vka_stage_budget.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_stage_budget.c
 # Unaligned LSE atomics done in software for a core without FEAT_LSE2 (lse_unaligned.h, crash.c; issue #343)
 $(B)/t_lse_unaligned: t_lse_unaligned.c ../lse_unaligned.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_lse_unaligned.c
@@ -950,13 +975,19 @@ $(B)/t_android_updepth: t_android_updepth.c $(VKA)/vka_updepth.h | $(B)
 run: $(B)/t_android_fgrules
 $(B)/t_android_fgrules: t_android_fgrules.c $(VKA)/vka_fgrules.h $(VKA)/vka_updepth.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgrules.c
+# Shader module holds and the pipeline library keys' stage identity (vka_mod_lease.h, vka_gpl_modkey.h; vka_shader.c, vka_pso.c)
+run: $(B)/t_android_mod_lease $(B)/t_android_gpl_modkey
+$(B)/t_android_mod_lease: t_android_mod_lease.c $(VKA)/vka_mod_lease.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_mod_lease.c -lpthread
+$(B)/t_android_gpl_modkey: t_android_gpl_modkey.c $(VKA)/vka_gpl_modkey.h $(VKA)/vka_mod_lease.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_gpl_modkey.c
 
 # Early discards ahead of implicit derivatives made demotions to a helper invocation (vka_spvpatch.c), validated by spirv-val when it is on the PATH.
 run: $(B)/t_android_spv_kill_demote
 $(B)/t_android_spv_kill_demote: t_android_spv_kill_demote.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_spv_kill_demote.c $(VKA)/vka_spvpatch.c
 # The replay's SPIR-V rewrite of integer-fed vertex inputs (vka_spvpatch.c): the selftest's vertex shader, validated by spirv-val when it is on the PATH; DM_VK_SPV_DIR=<.spv folder> adds those modules
-$(B)/t_android_spvpatch: t_android_spvpatch.c $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h $(VKA)/vka_selftest_spv.h $(VKA)/vka_depthcopy_spv.h | $(B)
+$(B)/t_android_spvpatch: t_android_spvpatch.c $(VKA)/vka_wordindex.h $(VKA)/vka_spvpatch.c $(VKA)/vka_spvpatch.h $(VKA)/vka_selftest_spv.h $(VKA)/vka_depthcopy_spv.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_spvpatch.c $(VKA)/vka_spvpatch.c
 
 # Optional local-wireless host checks. COOP_DIR is the separately pinned module;

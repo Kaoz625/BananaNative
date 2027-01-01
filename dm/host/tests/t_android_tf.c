@@ -251,6 +251,7 @@ static void t_gs_evict(void) {
     CHECK(vka_tf_gs_evict_pick(s, 4, 10, 700, 600) == 1, "the least recently used idle slot whose fence is done (%d)", vka_tf_gs_evict_pick(s, 4, 10, 700, 600));
     CHECK(vka_tf_gs_evict_pick(s, 4, 10, 649, 600) == -1, "none idle for 600 frames yet: none");
     CHECK(vka_tf_gs_evict_pick(s, 4, 9, 2000, 600) == -1, "fences not done: none");
+    CHECK(VKA_TF_GS_REUSE < VKA_TF_GS_SLOTS && VKA_TF_GS_SLOTS <= 65536, "slots past the reuse mark, and an index fits slot_find's 16 bits");
     vka_tf_gs_age z[1] = {{0, 0, 0, 0}};
     CHECK(vka_tf_gs_evict_pick(z, 1, 100, 5000, 600) == -1, "a slot never stamped (fence 0): never given away");
     vka_tf_gs_age o[2] = {{1, 0, 1, 0}, {0, 1, 1, 0}};
