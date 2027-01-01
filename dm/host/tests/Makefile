@@ -196,6 +196,8 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_android_quad_ind
 	$(B)/t_android_updepth
 	$(B)/t_android_fgrules
+	$(B)/t_android_mod_lease
+	$(B)/t_android_gpl_modkey
 	TMPDIR="$(abspath $(B))" $(B)/t_android_layerreq
 	$(B)/t_server_environment
 run: $(B)/t_nro
@@ -969,6 +971,12 @@ $(B)/t_android_updepth: t_android_updepth.c $(VKA)/vka_updepth.h | $(B)
 run: $(B)/t_android_fgrules
 $(B)/t_android_fgrules: t_android_fgrules.c $(VKA)/vka_fgrules.h $(VKA)/vka_updepth.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgrules.c
+# Shader module holds and the pipeline library keys' stage identity (vka_mod_lease.h, vka_gpl_modkey.h; vka_shader.c, vka_pso.c)
+run: $(B)/t_android_mod_lease $(B)/t_android_gpl_modkey
+$(B)/t_android_mod_lease: t_android_mod_lease.c $(VKA)/vka_mod_lease.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_mod_lease.c -lpthread
+$(B)/t_android_gpl_modkey: t_android_gpl_modkey.c $(VKA)/vka_gpl_modkey.h $(VKA)/vka_mod_lease.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I.. -o $@ t_android_gpl_modkey.c
 
 # Early discards ahead of implicit derivatives made demotions to a helper invocation (vka_spvpatch.c), validated by spirv-val when it is on the PATH.
 run: $(B)/t_android_spv_kill_demote

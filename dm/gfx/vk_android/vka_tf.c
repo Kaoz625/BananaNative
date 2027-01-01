@@ -133,7 +133,7 @@ static vka_shader *variant(vka_shader *s, int gs, const vka_tf_layout **L, int *
     else if (st < 0) snprintf(err, sizeof err, "its control section's capture layout has a form not known");
     else if (vka_shader_is_variant(s) || (s->e->flags & DMSH_VK_F_SUBGROUP)) snprintf(err, sizeof err, "it is a variant already, or has subgroup operations");
     else if (gs && s->gs_fx > 0) snprintf(err, sizeof err, "it writes memory (%d writes under a claim)", s->gs_fx);
-    else if (gs && VKA_ENV("DM_VK_GS_FILL", V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY)) snprintf(err, sizeof err, "its empty runs are filled with a degenerate primitive (DM_VK_GS_FILL), which a capture would write");
+    else if (gs && V.gs_fill) snprintf(err, sizeof err, "its empty runs are filled with a degenerate primitive (DM_VK_GS_FILL), which a capture would write");
     else {
         for (uint32_t b = 0; b < 4 && !err[0]; b++) if (lay.stride[b] && (b >= g_max_bufs || lay.stride[b] > g_max_stride))
             snprintf(err, sizeof err, "buffer %u of stride %u is past the device's %u buffers of stride %u", b, lay.stride[b], g_max_bufs, g_max_stride);
@@ -142,8 +142,7 @@ static vka_shader *variant(vka_shader *s, int gs, const vka_tf_layout **L, int *
                                      : vka_spv_xfb(w, nb / 4, &lay, g_max_loc, &on, err, sizeof err);   // tried here, so a draw only takes a variant whose modules will capture
         int ok = o != NULL; free(w); free(o);
         if (ok && (v = calloc(1, sizeof *v))) {
-            *v = *s; memset(v->mods, 0, sizeof v->mods); memset(v->frz, 0, sizeof v->frz); v->vin = v->fout = NULL; v->img = NULL; v->tex = NULL; v->gslink = NULL;
-            v->gs_claim = VK_NULL_HANDLE; v->memu_d = NULL; v->key = s->key ^ VKA_TF_KEY_XOR;
+            vka_shader_clone(v, s); v->key = s->key ^ VKA_TF_KEY_XOR;   // (its modules made from the library's words again whenever needed: vka_tf_prep)
         } else if (ok) snprintf(err, sizeof err, "no memory");
     }
     const char *sn = gs ? "geometry" : "vertex";
