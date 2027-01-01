@@ -37,6 +37,7 @@ typedef struct {
     const nxin_map *map;           // DM_PAD_MAP, or NULL: the default mapping
     uint64_t keys;                 // buttons held from key events
     float lx, ly, rx, ry;          // sticks as Android reports them (-1..1, y down)
+    float full;                   // physical radius for full tilt, 0 uses 1
     float hat_x, hat_y, lt, rt;    // D-pad hat (-1, 0, 1) and the triggers (0..1)
     int lt_on, rt_on;              // the triggers as ZL / ZR, with hysteresis
 } nxin_pad;
@@ -48,7 +49,7 @@ int nxin_pad_axis(nxin_pad *p, int axis, float v);                     // 1 when
 int nxin_pad_axes(nxin_pad *p, const int *axes, const float *values, int n);
 // Buttons and sticks for dm_pad_set_player: stick y up, ±DM_STICK_MAX, a radial dead zone (0..0.9) rescaled to the full range
 void nxin_pad_out(nxin_pad *p, float deadzone, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
-void nxin_stick(float x, float y, float deadzone, int32_t *ox, int32_t *oy);   // one stick, Android axes in (y down), Switch axes out (y up)
+void nxin_stick(float x, float y, float deadzone, float full, int32_t *ox, int32_t *oy);   // one stick, Android axes in (y down), Switch axes out (y up)
 
 // ---------- On-screen controls ----------
 // A data model the launcher draws: each control has a centre in normalized screen coordinates (0..1, origin top left) and a radius in units of the screen height,

@@ -61,7 +61,32 @@ static float deadzone(void) {
 }
 static void publish_pad(int p) {   // under g_mu
     uint64_t b; int32_t lx, ly, rx, ry;
-    nxin_pad_out(&g_pad[p], deadzone(), &b, &lx, &ly, &rx, &ry);
+    static int configured, trace;
+    static float full;
+    static unsigned samples[DM_PLAYERS];
+    if (!configured) {
+        const char *e = getenv("DM_PAD_FULL");
+        if (e) {
+            char *end;
+            full = strtof(e, &end);
+            if (*end || !(full > 0 && full <= 1)) {
+                LOG("[RED] input: DM_PAD_FULL must be in (0, 1], using 1");
+                full = 1;
+            }
+        }
+        e = getenv("DM_PAD_STICK_LOG");
+        trace = e && !strcmp(e, "1");
+        configured = 1;
+    }
+    nxin_pad *pad = &g_pad[p];
+    pad->full = full;
+    float dz = deadzone();
+    nxin_pad_out(pad, dz, &b, &lx, &ly, &rx, &ry);
+    if (trace && samples[p] < 500 && (pad->lx || pad->ly || pad->rx || pad->ry)) {
+        samples[p]++;
+        LOG("input: player %d sticks Android %.3f %.3f %.3f %.3f -> Switch %d %d %d %d (dead %.3f full %.3f)",
+            p + 1, pad->lx, pad->ly, pad->rx, pad->ry, lx, ly, rx, ry, dz, full > dz ? full : 1.f);
+    }
     dm_pad_set_player(p, b, lx, ly, rx, ry);
 }
 static void publish_touch_pad(void) {   // under g_mu
