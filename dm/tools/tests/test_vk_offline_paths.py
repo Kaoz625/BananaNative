@@ -81,6 +81,11 @@ int main(void) {
     // The dirty clock did not advance while the GPU completed its fill.
     assert(wbf_visit(0, waiting));
     waiting = 0;
+    // A second prepare before completion must keep the wait alive.
+    assert(!partial_source(&im, &t, &seen, &waiting) && wbf_visit(0, waiting));
+    waiting = 0;
+    tex_t adjacent = {(void *)104, {4096}};
+    assert(partial_source(&im, &adjacent, &seen, &waiting) && !waiting);
     done = 9;
     // The dirty CPU rows can be entirely outside [100,104).
     assert(partial_source(&im, &t, &seen, &waiting) && seen == 6 && !waiting);
