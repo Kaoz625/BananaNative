@@ -1,5 +1,5 @@
 // The pool tables' slots on the Android replay (dm/gfx/vk_android/vka_poolslot.h): a slot is written only when the view it would get is another than it holds, judged by
-// the view handle and its image's serial, and a write over a known view counts as a change (a slot rewritten while parts that may read it are on the GPU)
+// the view handle and its backing generation, and a write over a known view counts as a change (a slot rewritten while parts that may read it are on the GPU)
 #include "../../gfx/vk_android/vka_poolslot.h"
 #include <stdio.h>
 
@@ -14,8 +14,17 @@ int main(void) {
     CHECK(vkps_put(&t, 5, vb, 10, &old) == 1 && old == va && t.changes == 1, "another view of the same image: written, a change");
     CHECK(vkps_put(&t, 5, vb, 11, &old) == 1 && old == vb && t.changes == 2, "the same handle of a new image (a handle reused after its image went): written");
     CHECK(vkps_put(&t, 5, NULL, 0, &old) == 0 && t.e[5].v == vb, "no view: nothing written, the slot keeps what it holds");
-    CHECK(vkps_put(&t, 3000000, va, 1, &old) == 1 && t.n > 3000000 && t.e[5].v == vb && t.e[5].serial == 11, "a high ID: the table grows, earlier slots kept");
+    CHECK(vkps_put(&t, 3000000, va, 1, &old) == 1 && t.n > 3000000 && t.e[5].v == vb && t.e[5].generation == 11, "a high ID: the table grows, earlier slots kept");
     CHECK(vkps_put(&t, 4096, va, 1, NULL) == 1 && vkps_put(&t, 4096, va, 1, NULL) == 0, "without old");
+    CHECK(vkps_current(&t, 5, 11, 0) && !vkps_current(&t, 5, 12, 0), "same guest serial, new backing must be resolved");
+    CHECK(vkps_put(&t, 5, vb, 12, &old) && old == vb, "recycled view handle after backing replacement");
+    CHECK(!vkps_put(&t, 5, vb, 12, &old), "replacement remains cached");
+    CHECK(!vkps_current(&t, 5, 0, 0) && !vkps_current(&t, t.n, 12, 0), "no current image");
+    CHECK(!vkps_current(&t, 5, 12, 1), "pending registration needs a fresh view lookup");
+    uint64_t writes = t.writes, changes = t.changes;
+    CHECK(vkps_clear(&t, 5) && !vkps_clear(&t, 5) && !vkps_clear(&t, t.n), "clear only a populated slot once");
+    CHECK(t.writes == writes + 1 && t.changes == changes + 1 && !vkps_current(&t, 5, 12, 0), "clear invalidates the generation");
+    CHECK(vkps_put(&t, 5, vb, 12, &old) && !old, "same view must be written after a clear");
     vkps_free(&t);
     if (g_fail) { printf("t_android_poolslot: %d FAILED\n", g_fail); return 1; }
     printf("PASS: pool table slots (vka_poolslot.h): written only when their view changes, changes counted\n");
