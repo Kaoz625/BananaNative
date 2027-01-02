@@ -6,6 +6,7 @@
 // mprotect(PROT_READ / PROT_READ|PROT_WRITE), and bidirectional GPU<->alias DMA coherence.
 // DM_VK_FD_ALIAS=0|1|auto|opaque|dmabuf|ahb selects allowed backends (default auto).
 #pragma once
+#include "vka_probe_common.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -292,7 +293,8 @@ static inline VkResult vka_fd_create(vka_fns *f, VkPhysicalDevice pd, VkDevice d
 }
 
 static inline int vka_fd_can_gpu_check(const vka_fns *f, VkQueue q) {
-    return q != VK_NULL_HANDLE && f->vkCreateCommandPool && f->vkDestroyCommandPool && f->vkAllocateCommandBuffers &&
+    return q != VK_NULL_HANDLE && vka_probe_buffer_fns(f) &&
+           f->vkCreateCommandPool && f->vkDestroyCommandPool && f->vkAllocateCommandBuffers &&
            f->vkResetCommandBuffer && f->vkBeginCommandBuffer && f->vkEndCommandBuffer && f->vkCreateFence &&
            f->vkDestroyFence && f->vkResetFences && f->vkWaitForFences && f->vkQueueSubmit &&
            f->vkCmdFillBuffer && f->vkCmdCopyBuffer && f->vkCmdPipelineBarrier;

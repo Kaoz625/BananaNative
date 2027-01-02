@@ -58,6 +58,7 @@ static fake_buf g_buf_pool[64];
 
 static struct {
     int opaque_export_ok, dmabuf_export_ok, ahb_import_ok, fail_opaque_gpu_type_mask, fail_opaque_all_gpu;
+    uint32_t pool_family;
     int force_fence_timeout, submit_calls, fence_timed_out, destroy_after_timeout;
     int live_ahbs, live_mems, live_bufs, live_cps, live_fences;
     int bad_unmap_calls, device_wait_idle_calls, destroy_dev_calls;
@@ -274,7 +275,7 @@ static VkResult m_gmfd(VkDevice dev, const VkMemoryGetFdInfoKHR *gi, int *out_fd
     return *out_fd >= 0 ? VK_SUCCESS : VK_ERROR_OUT_OF_HOST_MEMORY;
 }
 static VkResult m_ccp(VkDevice d, const VkCommandPoolCreateInfo *ci, const VkAllocationCallbacks *a, VkCommandPool *o) {
-    (void)d; (void)ci; (void)a; G.live_cps++; *o = (VkCommandPool)(uintptr_t)0x11; return VK_SUCCESS;
+    (void)d; (void)a; G.pool_family = ci->queueFamilyIndex; G.live_cps++; *o = (VkCommandPool)(uintptr_t)0x11; return VK_SUCCESS;
 }
 static void m_dcp(VkDevice d, VkCommandPool p, const VkAllocationCallbacks *a) {
     (void)d; (void)p; (void)a; if (G.fence_timed_out) G.destroy_after_timeout++; G.live_cps--;
@@ -378,8 +379,15 @@ int main(void) {
     G.opaque_export_ok = 1;
     unsetenv("DM_VK_FD_ALIAS");
     vka_fns f = make_fns(1);
-    assert(vka_fd_probe(&f, pd, dev, q, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why) == 1);
-    assert(kind == VKA_FD_OPAQUE && ftype == 0);
+    VkQueueFamilyProperties families[] = {
+        {.queueCount = 1, .queueFlags = VK_QUEUE_SPARSE_BINDING_BIT},
+        {.queueCount = 1, .queueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT}
+    };
+    assert(vka_replay_queue_family(families, 1) == UINT32_MAX);
+    uint32_t family = vka_replay_queue_family(families, 2);
+    assert(family == 1);
+    assert(vka_fd_probe(&f, pd, dev, q, family, &mp, 1, &kind, &ftype, NULL, why, sizeof why) == 1);
+    assert(kind == VKA_FD_OPAQUE && ftype == 0 && G.pool_family == family);
 
     // A CPU alias alone proves nothing about GPU visibility.
     vka_fns missing = f;
@@ -387,6 +395,9 @@ int main(void) {
     int submitted = G.submit_calls;
     assert(!vka_fd_probe(&missing, pd, dev, q, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why));
     assert(kind == VKA_FD_NONE && ftype == UINT32_MAX && strstr(why, "GPU DMA check"));
+    missing = f;
+    missing.vkUnmapMemory = NULL;
+    assert(!vka_fd_probe(&missing, pd, dev, q, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why));
     assert(!vka_fd_probe(&f, pd, dev, VK_NULL_HANDLE, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why));
     assert(kind == VKA_FD_NONE && G.submit_calls == submitted);
 

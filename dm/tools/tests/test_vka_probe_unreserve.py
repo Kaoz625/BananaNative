@@ -83,7 +83,12 @@ static uintptr_t unmapped_in(uintptr_t lo, uintptr_t hi) {
 static int run(int fail) {
     vka_fns f = {cb, req, alloc, bind, map, unmap, map2, unmap2, dbuf, dmem};
     fail_map = fail; other = NULL; placed_at = NULL; res_lo = res_hi = 0; n_unmapped = 0;
-    char why[160]; int ok = vka_guest_remap_probe(&f, (VkDevice)(uintptr_t)3, 0, 0, 1 << 20, why, sizeof why);
+    char why[160];
+    vka_fns incomplete = f;
+    incomplete.vkFreeMemory = NULL;
+    if (vka_guest_remap_probe(&incomplete, (VkDevice)(uintptr_t)3, 0, 0, 1 << 20, why, sizeof why)
+        || !strstr(why, "entry points") || res_lo) return 1;
+    int ok = vka_guest_remap_probe(&f, (VkDevice)(uintptr_t)3, 0, 0, 1 << 20, why, sizeof why);
     printf("%s: %s\n", fail ? "failed map" : "placed map", why);
     if (ok != !fail) { printf("FAIL probe result %d\n", ok); return 1; }
     if (!other) { printf("FAIL nothing took the hole\n"); return 1; }
