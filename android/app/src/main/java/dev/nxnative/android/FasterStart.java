@@ -100,6 +100,7 @@ final class FasterStart {
                     own[0] = true;
                     b.setChecked(on);
                     own[0] = false;
+                    if (on && busy(a)) return;
                     change(a, r, id, !on, () -> fill(a, card, g));
                 });
                 s.value(total == 0 ? Tx.s(R.string.faster_none) : text(on, total)).status(room);
@@ -113,12 +114,14 @@ final class FasterStart {
     /** The switch flipped: on, the next start unpacks; off, the files that are there go once the player agrees */
     private static void change(MainActivity a, StorageScan.Roots r, String id, boolean on, Runnable done) {
         if (on) { set(a, id, true); done.run(); return; }
-        if (busy(a)) return;
+        // Another game's Prepare can be running when this setup is queued.
+        // Check for files before requiring exclusive access to delete them.
         new Thread(() -> {
             List<StorageScan.Item> l = held(r, a, id);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 if (l.isEmpty()) { set(a, id, false); done.run(); return; }
+                if (busy(a)) return;
                 Ui.confirmDanger(a, Tx.s(R.string.faster_title), Tx.s(R.string.faster_delete, StorageScan.bytes(StorageScan.total(l))), Tx.s(R.string.faster_delete_yes), () -> {
                     if (busy(a)) return;
                     set(a, id, false);
@@ -141,6 +144,12 @@ final class FasterStart {
         String why = StorageUi.busy(a, Game.load(a));
         if (why != null) a.error(why);
         return why != null;
+    }
+
+    /** Apply a setup choice before starting Prepare. If the player cancels deletion, leave the choice and job untouched. */
+    static void applySetup(MainActivity a, String id, Boolean choice, Runnable start) {
+        if (choice == null || choice == Prefs.fasterStart(a, id)) start.run();
+        else change(a, StorageUi.roots(a, Game.load(a)), id, choice, start);
     }
 
     /** A game's setup: the switch with the size, kept in choice[0] (null: not touched) until the setup starts (Prefs.fasterStart) */

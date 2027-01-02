@@ -30,6 +30,19 @@ class StorageNames(unittest.TestCase):
         self.assertEqual(const(scan, 'DIGEST'), const(lp, 'DIGEST'))
 
 
+    def test_setup_waits_for_cleanup_only_when_needed(self):
+        od = (REPO / 'android/app/src/ondevice/java/dev/nxnative/android/Ondevice.java').read_text()
+        setup = od[od.index('void askSetup('):].split('\n        }', 1)[0]
+        self.assertIn('FasterStart.applySetup(a, r.titleId, faster[0], () -> go.accept(', setup)
+        self.assertNotIn('Prefs.fasterStart(', setup)
+        faster = (SRC / 'FasterStart.java').read_text()
+        change = faster[faster.index('private static void change('):].split('\n    }', 1)[0]
+        # An empty cache can queue immediately while another game is preparing.
+        self.assertLess(change.index('if (l.isEmpty())'), change.index('busy(a)'))
+        confirm = change[change.index('Ui.confirmDanger('):]
+        self.assertLess(confirm.index('busy(a)'), confirm.index('StorageScan.delete('))
+        self.assertLess(confirm.index('StorageScan.delete('), confirm.index('done.run()'))
+
     def test_a_game_stays_while_a_job_reads_it(self):   # also an edition's paused job with the card's edition switch off, which Ondevice.shows leaves to its own tile
         delete = (SRC / 'GameDelete.java').read_text(encoding='utf-8')
         self.assertIn('Ondevice.holds(g)', delete)

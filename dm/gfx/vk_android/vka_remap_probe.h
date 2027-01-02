@@ -3,6 +3,7 @@
 // at each pool; docs/reference/memory.md, Advertised placed maps reject guest-buffer remaps). Used by the readiness check (vka_readiness.c) and at the replay's start
 // (vka_dev.c). The includer has vka_fns and vka_guest_usage (vka_fd_alias.h); the caller enables placed maps on dev when the driver advertises them
 #pragma once
+#include "vka_probe_common.h"
 #include <sys/mman.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,7 +29,7 @@ static int vka_guest_remap_probe(vka_fns *f, VkDevice dev, uint32_t type, int bd
     VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE;
     void *reservation = MAP_FAILED, *mapped = NULL; size_t reserved = 0, given = 0;
     uintptr_t at = 0; int ok = 0, placed = 0; VkResult r = VK_ERROR_FEATURE_NOT_PRESENT; const char *phase = "entry points";
-    if (!f->vkMapMemory2KHR || !f->vkUnmapMemory2KHR || !f->vkCreateBuffer || !f->vkAllocateMemory || !f->vkMapMemory || type == UINT32_MAX) goto done;
+    if (!f->vkMapMemory2KHR || !f->vkUnmapMemory2KHR || !vka_probe_buffer_fns(f) || type == UINT32_MAX) goto done;
     VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 65536, .usage = vka_guest_usage(bda), .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
     phase = "create buffer"; if ((r = f->vkCreateBuffer(dev, &bi, NULL, &buf))) goto done;
     VkMemoryRequirements mr; f->vkGetBufferMemoryRequirements(dev, buf, &mr);

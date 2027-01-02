@@ -3,9 +3,10 @@
 //   2. DMA_BUF_EXT (VK_EXT_external_memory_dma_buf)
 //   3. AHardwareBuffer BLOB + SCM_RIGHTS dma_buf extraction (VK_ANDROID_external_memory_android_hardware_buffer)
 // Never enable any backend until the device passes fixed-address MAP_FIXED bidirectional CPU aliasing,
-// mprotect(PROT_READ / PROT_READ|PROT_WRITE), and (when a queue is supplied) bidirectional GPU<->alias DMA coherence.
+// mprotect(PROT_READ / PROT_READ|PROT_WRITE), and bidirectional GPU<->alias DMA coherence.
 // DM_VK_FD_ALIAS=0|1|auto|opaque|dmabuf|ahb selects allowed backends (default auto).
 #pragma once
+#include "vka_probe_common.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -292,7 +293,8 @@ static inline VkResult vka_fd_create(vka_fns *f, VkPhysicalDevice pd, VkDevice d
 }
 
 static inline int vka_fd_can_gpu_check(const vka_fns *f, VkQueue q) {
-    return q != VK_NULL_HANDLE && f->vkCreateCommandPool && f->vkDestroyCommandPool && f->vkAllocateCommandBuffers &&
+    return q != VK_NULL_HANDLE && vka_probe_buffer_fns(f) &&
+           f->vkCreateCommandPool && f->vkDestroyCommandPool && f->vkAllocateCommandBuffers &&
            f->vkResetCommandBuffer && f->vkBeginCommandBuffer && f->vkEndCommandBuffer && f->vkCreateFence &&
            f->vkDestroyFence && f->vkResetFences && f->vkWaitForFences && f->vkQueueSubmit &&
            f->vkCmdFillBuffer && f->vkCmdCopyBuffer && f->vkCmdPipelineBarrier;
@@ -385,16 +387,13 @@ static inline int vka_fd_test_one(vka_fns *f, VkPhysicalDevice pd, VkDevice dev,
             if (mprotect((char *)a + pg, pg, PROT_READ) || mprotect((char *)a + pg, pg, PROT_READ | PROT_WRITE)) ok = 0;
             for (size_t i = 0; i < nw; i++) if (orig[i] != ((uint32_t)i ^ 0xc0ffee00u) || alias[i] != orig[i]) { ok = 0; break; }
             if (!ok) snprintf(why, whyn, "%s type %u: failed bidirectional fixed alias or mprotect", vka_fd_kind_name(kind), type);
-            else if (vka_fd_can_gpu_check(f, q)) {
+            else {
                 ok = vka_fd_gpu_check(f, dev, q, qf, mp, m.buf, alias, n, inf);
                 if (inf && inf->active)
                     snprintf(why, whyn, "%s (type %u, %#x): GPU DMA coherence fence wait timed out", vka_fd_kind_name(kind), type, mp->memoryTypes[type].propertyFlags);
                 else
                     snprintf(why, whyn, "%s (type %u, %#x): %s fixed alias, mprotect, and GPU DMA coherence",
                              vka_fd_kind_name(kind), type, mp->memoryTypes[type].propertyFlags, ok ? "passed" : "failed");
-            } else {
-                snprintf(why, whyn, "%s (type %u, %#x): passed bidirectional fixed alias and mprotect (no queue for GPU DMA check)",
-                         vka_fd_kind_name(kind), type, mp->memoryTypes[type].propertyFlags);
             }
         } else snprintf(why, whyn, "%s type %u: mmap failed (errno %d)", vka_fd_kind_name(kind), type, errno);
         munmap(at, n);
@@ -413,6 +412,7 @@ static inline int vka_fd_probe(vka_fns *f, VkPhysicalDevice pd, VkDevice dev, Vk
     if (out_kind) *out_kind = VKA_FD_NONE;
     if (out_type) *out_type = UINT32_MAX;
     if (mode == VKA_FD_NONE) { snprintf(why, whyn, "disabled by DM_VK_FD_ALIAS=0"); return 0; }
+    if (!vka_fd_can_gpu_check(f, q)) { snprintf(why, whyn, "GPU DMA check requires a queue and all transfer entry points"); return 0; }
     const int order[3] = {VKA_FD_OPAQUE, VKA_FD_DMABUF, VKA_FD_AHB};
     const VkMemoryPropertyFlags hv = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     const VkMemoryPropertyFlags tiers[3] = {hv | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, hv | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, hv};

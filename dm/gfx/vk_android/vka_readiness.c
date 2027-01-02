@@ -6,13 +6,12 @@
 #if defined(__ANDROID__)
 #include "vka.h"
 #include <dlfcn.h>
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include "vka_fd_alias.h"
+#include "vka_readiness_pending.h"
 #include "vka_remap_probe.h"
 
 typedef struct { char *p; int n, at; } outbuf;
@@ -45,27 +44,10 @@ static const struct { const char *name; VkFormat f; } k_sparse_fmt[] = {
     {"bc7", VK_FORMAT_BC7_UNORM_BLOCK}, {"astc4x4", VK_FORMAT_ASTC_4x4_UNORM_BLOCK}, {"astc8x8", VK_FORMAT_ASTC_8x8_UNORM_BLOCK},
 };
 
-// A device of its own on queue family 0 tries the guest buffers' placed remap (vka_remap_probe.h), for a driver that advertises placed maps (which can still refuse
+// A device of its own on the replay queue family tries the guest buffers' placed remap (vka_remap_probe.h), for a driver that advertises placed maps (which can still refuse
 // them: PanVK) and for one that has them without advertising them (vka_dev.c vka_placed_probe: Qualcomm 512.863 on the Adreno 740), then the exported-alias fallback.
 // memory.placedUsable / memory.placedProbe say what it found
-typedef struct {
-    VkInstance inst; VkDevice dev;
-    PFN_vkDestroyInstance destroy_inst; PFN_vkDestroyDevice destroy_dev;
-    vka_fns f; vka_fd_inflight inf;
-} readiness_pending;
-static pthread_mutex_t g_pend_mu = PTHREAD_MUTEX_INITIALIZER;
-static readiness_pending g_pend[4];
-static void readiness_reap_pending(uint64_t wait_ns) {
-    pthread_mutex_lock(&g_pend_mu);
-    for (size_t i = 0; i < 4; i++) {
-        if (!g_pend[i].dev) continue;
-        if (!vka_fd_finish_device(&g_pend[i].f, g_pend[i].dev, g_pend[i].destroy_dev, &g_pend[i].inf, wait_ns)) continue;
-        if (g_pend[i].inst && g_pend[i].destroy_inst) g_pend[i].destroy_inst(g_pend[i].inst, NULL);
-        g_pend[i] = (readiness_pending){.inf = {.m = {.fd = -1}}};
-    }
-    pthread_mutex_unlock(&g_pend_mu);
-}
-static int placed_memory_probe(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, VkPhysicalDevice pd, int map2_ext, int fd_ext, int dmabuf_ext, int foreign_ext, int ahb_ext, int advertised, outbuf *o, int *fd_alias, readiness_pending *pend) {
+static int placed_memory_probe(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, VkPhysicalDevice pd, uint32_t qf, int map2_ext, int fd_ext, int dmabuf_ext, int foreign_ext, int ahb_ext, int advertised, outbuf *o, int *fd_alias, readiness_pending *pend, readiness_pending **slot) {
     *pend = (readiness_pending){.inf = {.m = {.fd = -1}}};
     const char *e = getenv("DM_VK_PLACED_PROBE"); int try_placed = !e || strcmp(e, "0");
 #define I(f) PFN_##f f = (PFN_##f)gipa(inst, #f);
@@ -73,7 +55,8 @@ static int placed_memory_probe(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, 
     I(vkGetPhysicalDeviceFeatures2)
 #undef I
     if (!vkCreateDevice || !vkGetDeviceProcAddr || !vkGetPhysicalDeviceMemoryProperties) { put(o, "memory.placedUsable=0\nmemory.placedProbe=missing device entry points\n"); return 0; }
-    float prio = 1; VkDeviceQueueCreateInfo q = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = 0, .queueCount = 1, .pQueuePriorities = &prio};
+    if (qf == UINT32_MAX) { put(o, "memory.placedUsable=0\nmemory.placedProbe=no graphics and compute queue\n"); return 0; }
+    float prio = 1; VkDeviceQueueCreateInfo q = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = qf, .queueCount = 1, .pQueuePriorities = &prio};
     const char *exts[6]; uint32_t next = 0;   // placed maps enabled when advertised
     if (map2_ext) exts[next++] = VK_KHR_MAP_MEMORY_2_EXTENSION_NAME;
     if (fd_ext) exts[next++] = VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME;
@@ -124,6 +107,12 @@ static int placed_memory_probe(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, 
     vka_fns f = {0};
     vka_fd_inflight inf = {.m = {.fd = -1}};
     if (!ok && (fd_ext || (foreign_ext && ahb_ext)) && vka_fd_enabled()) {
+        *slot = readiness_reserve(inst);
+        if (!*slot) {
+            put(o, "memory.fdAlias=0\nmemory.fdAliasProbe=previous GPU checks still pending\n");
+            if (vkDestroyDevice) vkDestroyDevice(dev, NULL);
+            return ok;
+        }
         f.vkGetPhysicalDeviceExternalBufferProperties = (PFN_vkGetPhysicalDeviceExternalBufferProperties)gipa(inst, "vkGetPhysicalDeviceExternalBufferProperties");
 #define FD_LOAD(fn) f.fn = (PFN_##fn)vkGetDeviceProcAddr(dev, #fn);
         FD_LOAD(vkGetDeviceQueue) FD_LOAD(vkDeviceWaitIdle) FD_LOAD(vkCreateBuffer) FD_LOAD(vkDestroyBuffer) FD_LOAD(vkGetBufferMemoryRequirements) FD_LOAD(vkBindBufferMemory)
@@ -135,9 +124,9 @@ static int placed_memory_probe(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, 
         FD_LOAD(vkQueueSubmit) FD_LOAD(vkCmdFillBuffer) FD_LOAD(vkCmdCopyBuffer) FD_LOAD(vkCmdPipelineBarrier)
 #undef FD_LOAD
         VkQueue fq = VK_NULL_HANDLE;
-        if (f.vkGetDeviceQueue) f.vkGetDeviceQueue(dev, 0, 0, &fq);
+        if (f.vkGetDeviceQueue) f.vkGetDeviceQueue(dev, qf, 0, &fq);
         char why[160]; int kind = VKA_FD_NONE; uint32_t ftype = UINT32_MAX;
-        *fd_alias = vka_fd_probe(&f, pd, dev, fq, 0, &mp, bda.bufferDeviceAddress, &kind, &ftype, &inf, why, sizeof why);
+        *fd_alias = vka_fd_probe(&f, pd, dev, fq, qf, &mp, bda.bufferDeviceAddress, &kind, &ftype, &inf, why, sizeof why);
         put(o, "memory.fdAlias=%d\nmemory.fdAliasKind=%s\nmemory.fdAliasProbe=%s\n", *fd_alias, vka_fd_kind_name(kind), why);
     }
     if (!vka_fd_finish_device(&f, dev, vkDestroyDevice, &inf, 2000000000ull))
@@ -198,9 +187,20 @@ __attribute__((visibility("default"))) int nxhost_vk_readiness(char *buf, int n)
         }
     put(&o, "ext.count=%u\n", nde);
     free(de);
+    // Use the replay queue for the probe too. Family zero may only support sparse binding.
+    uint32_t capacity = 0;
+    if (vkGetPhysicalDeviceQueueFamilyProperties) vkGetPhysicalDeviceQueueFamilyProperties(pd, &capacity, NULL);
+    VkQueueFamilyProperties *qp = capacity ? calloc(capacity, sizeof *qp) : NULL;
+    uint32_t nq = capacity;
+    if (qp) vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qp);
+    uint32_t qf = qp && nq <= capacity ? vka_replay_queue_family(qp, nq) : UINT32_MAX;
+    int qsparse = qf != UINT32_MAX && (qp[qf].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT);
+    free(qp);
+    put(&o, "queue.graphicsCompute=%d\nqueue.sparseBinding=%d\n", qf != UINT32_MAX, qsparse);
+
     // Placed maps the driver has but does not advertise count as present (the replay uses them the same way: vka_dev.c)
-    readiness_pending pend;
-    int fd_alias = 0, placed_ok = placed_memory_probe(gipa, inst, pd, map2_ext, fd_ext, dmabuf_ext, foreign_ext, ahb_ext, placed, &o, &fd_alias, &pend);   // advertised drivers too
+    readiness_pending pend, *slot = NULL;
+    int fd_alias = 0, placed_ok = placed_memory_probe(gipa, inst, pd, qf, map2_ext, fd_ext, dmabuf_ext, foreign_ext, ahb_ext, placed, &o, &fd_alias, &pend, &slot);   // advertised drivers too
     int placed_hidden = !placed && placed_ok;
     if (placed_hidden) put(&o, "ext.%s=1\next.%s=1\nplaced.unadvertised=1\n", VK_KHR_MAP_MEMORY_2_EXTENSION_NAME, VK_EXT_MAP_MEMORY_PLACED_EXTENSION_NAME);
 
@@ -262,13 +262,6 @@ __attribute__((visibility("default"))) int nxhost_vk_readiness(char *buf, int n)
     if (mesh) { B("meshShader", fms.meshShader) B("taskShader", fms.taskShader) }
 #undef B
 
-    // Queues: the replay's one queue is the first family with graphics and compute (vka_dev.c); sparse binds go to the same queue
-    uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, NULL);
-    VkQueueFamilyProperties *qp = calloc(nq ? nq : 1, sizeof *qp); vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qp);
-    uint32_t qf = UINT32_MAX; for (uint32_t i = 0; i < nq && qf == UINT32_MAX; i++) if ((qp[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) qf = i;
-    int qsparse = qf < nq && (qp[qf].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT);
-    put(&o, "queue.graphicsCompute=%d\nqueue.sparseBinding=%d\n", qf != UINT32_MAX, qsparse);
-    free(qp);
     // Sparse residency images as the replay takes them (vka_dev.c V.sparse_res): binding, 2D residency, the standard block shape, strict non-resident reads, on the queue
     const VkPhysicalDeviceSparseProperties *sp = &p.sparseProperties;
     put(&o, "sparse.standard2DBlockShape=%d\nsparse.nonResidentStrict=%d\n", sp->residencyStandard2DBlockShape ? 1 : 0, sp->residencyNonResidentStrict ? 1 : 0);
@@ -292,13 +285,11 @@ __attribute__((visibility("default"))) int nxhost_vk_readiness(char *buf, int n)
     uint64_t local = 0; for (uint32_t i = 0; i < mp.memoryHeapCount; i++) if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) local += mp.memoryHeaps[i].size;
     put(&o, "memory.deviceLocalMiB=%llu\n", (unsigned long long)(local >> 20));
     if (pend.dev && vka_fd_finish_device(&pend.f, pend.dev, pend.destroy_dev, &pend.inf, 0)) pend.dev = VK_NULL_HANDLE;
-    if (!pend.dev) { if (vkDestroyInstance) vkDestroyInstance(inst, NULL); }
-    else {
-        pend.inst = inst; pend.destroy_inst = vkDestroyInstance;
-        pthread_mutex_lock(&g_pend_mu);
-        for (size_t i = 0; i < 4; i++) if (!g_pend[i].dev) { g_pend[i] = pend; break; }
-        pthread_mutex_unlock(&g_pend_mu);
+    if (slot) {
+        if (pend.dev) { pend.inst = inst; pend.destroy_inst = vkDestroyInstance; }
+        readiness_publish(slot, &pend);
     }
+    if (!pend.dev && vkDestroyInstance) vkDestroyInstance(inst, NULL);
     return 0;
 }
 #endif
