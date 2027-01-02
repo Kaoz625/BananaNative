@@ -48,6 +48,8 @@ static void modeless_keyboard(void) {
     CHECK(h_mkb_Calc(&kb) == 2 && !strcmp(g_init, "Hi"), "prompt with initial text");
     CHECK(h_imf_ReadMessage(&msg, &session) && msg.type == 2 && msg.sel_end == 2, "select original");
     CHECK(h_imf_ReadMessage(&msg, &session) && msg.type == 4 && msg.text_end == 6, "replace text");
+    CHECK(h_imf_ReadTextOff(text + 4, 2, 4, &session) == 2 && h_mkb_Calc(&kb) == 2 && !confirmed, "suffix alone is incomplete");
+    CHECK(h_imf_ReadTextOff(text + 4, 2, 4, &session) == 2 && h_mkb_Calc(&kb) == 2 && !confirmed, "duplicate suffix");
     CHECK(h_imf_ReadText(text, 3, &session) == 3 && h_mkb_Calc(&kb) == 2 && !confirmed, "partial read");
     CHECK(h_imf_ReadTextOff(text + 3, 5, 3, &session) == 3 && !strcmp(text, "Edited"), "finish read");
     CHECK(h_mkb_Calc(&kb) == 4 && confirmed == 1, "confirmed after read");
@@ -60,8 +62,12 @@ static void modeless_keyboard(void) {
     g_ret = 0;
     h_imf_WriteText(&other, "", 0);
     CHECK(h_mkb_Calc(&kb) == 4 && canceled == 2 && !h_imf_ReadMessage(&msg, &other), "dialog cancellation");
-    h_imf_DeleteSession(&other);
+    CHECK(h_mkb_Appear(&kb, NULL) && h_mkb_Calc(&kb) == 2, "request before hide");
+    CHECK(h_mkb_Disappear(&kb) && !h_imf_ReadMessage(&msg, &other), "hide retracts outstanding request");
+    CHECK(h_mkb_Appear(&kb, NULL) && h_mkb_Calc(&kb) == 2, "request before finalize");
     h_mkb_Fin(&kb);
+    CHECK(!h_imf_ReadMessage(&msg, &other), "finalize retracts outstanding request");
+    h_imf_DeleteSession(&other);
     CHECK(!kb && !h_mkb_Calc(&kb), "finalize releases keyboard");
 }
 

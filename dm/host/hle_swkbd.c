@@ -315,7 +315,8 @@ static struct {
     char init_text[IMF_MAX_TEXT];
     int init_len, init_got;
     char out_text[IMF_MAX_TEXT];
-    int out_len, out_read;
+    int out_len, unread;
+    uint8_t delivered[IMF_MAX_TEXT / 8];
     int sel_start, sel_end;
 } g_imf[4];
 static pthread_mutex_t g_imf_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -387,30 +388,30 @@ HLE_FORCE("_ZN2nn3imf11ReadMessageEPNS0_7MessageERKNS0_13SessionHandleE", "nn::i
     pthread_mutex_unlock(&g_imf_mu);
     return got;
 }
-HLE_FORCE("_ZN2nn3imf8ReadTextEPciRKNS0_13SessionHandleE", "nn::imf read committed UTF-8 text", int, h_imf_ReadText, char *out, int cap, const uint64_t *handle) {
-    uint64_t h = handle ? *handle : 0;
+// The guest can read the reply in overlapping chunks, in either order.
+// A read ending at the last byte alone does not complete the exchange.
+static int imf_read(char *out, int cap, int offset, const uint64_t *handle) {
+    if (!out || cap <= 0 || offset < 0 || !handle) return 0;
     pthread_mutex_lock(&g_imf_mu);
-    int i = imf_find_locked(h), n = 0;
-    if (i >= 0 && out && cap > 0) {
-        n = g_imf[i].out_len < cap ? g_imf[i].out_len : cap;
-        if (n > 0) memcpy(out, g_imf[i].out_text, (size_t)n);
-        if (n == g_imf[i].out_len) g_imf[i].out_read = 1;
+    int i = imf_find_locked(*handle), n = 0;
+    if (i >= 0 && offset < g_imf[i].out_len) {
+        n = g_imf[i].out_len - offset;
+        if (n > cap) n = cap;
+        memcpy(out, g_imf[i].out_text + offset, (size_t)n);
+        for (int j = offset; j < offset + n; j++) {
+            uint8_t mask = 1u << (j & 7);
+            uint8_t *bits = &g_imf[i].delivered[j / 8];
+            if (!(*bits & mask)) { *bits |= mask; g_imf[i].unread--; }
+        }
     }
     pthread_mutex_unlock(&g_imf_mu);
     return n;
 }
+HLE_FORCE("_ZN2nn3imf8ReadTextEPciRKNS0_13SessionHandleE", "nn::imf read committed UTF-8 text", int, h_imf_ReadText, char *out, int cap, const uint64_t *handle) {
+    return imf_read(out, cap, 0, handle);
+}
 HLE_FORCE("_ZN2nn3imf8ReadTextEPciiRKNS0_13SessionHandleE", "nn::imf read committed UTF-8 text from offset", int, h_imf_ReadTextOff, char *out, int cap, int offset, const uint64_t *handle) {
-    uint64_t h = handle ? *handle : 0;
-    pthread_mutex_lock(&g_imf_mu);
-    int i = imf_find_locked(h), n = 0;
-    if (i >= 0 && out && cap > 0 && offset >= 0 && offset < g_imf[i].out_len) {
-        int rem = g_imf[i].out_len - offset;
-        n = rem < cap ? rem : cap;
-        memcpy(out, g_imf[i].out_text + offset, (size_t)n);
-        if (offset + n >= g_imf[i].out_len) g_imf[i].out_read = 1;
-    }
-    pthread_mutex_unlock(&g_imf_mu);
-    return n;
+    return imf_read(out, cap, offset, handle);
 }
 HLE_FORCE("_ZN2nn3imf9WriteTextERKNS0_13SessionHandleEPKci", "nn::imf receive initial UTF-8 text from game", int, h_imf_WriteText, const uint64_t *handle, const char *text, int len) {
     uint64_t h = handle ? *handle : 0;
@@ -462,6 +463,17 @@ static int mkb_find_locked(const void *kb) {
     for (int i = 0; i < 4; i++) if (g_mkb[i].kb == kb) return i;
     return -1;
 }
+// End any outstanding exchange without disturbing a later prompt that
+// happens to reuse the same session.
+static void mkb_hide_locked(int i) {
+    int slot = imf_find_locked(g_mkb[i].session);
+    if (slot >= 0 && g_mkb[i].pending != MKB_IDLE) {
+        g_imf[slot].q_count = g_imf[slot].q_head = 0;
+        g_imf[slot].out_len = g_imf[slot].unread = 0;
+    }
+    g_mkb[i].pending = MKB_IDLE;
+    g_mkb[i].session = 0;
+}
 static int mkb_slot_locked(const void *kb) {
     int existing = mkb_find_locked(kb);
     if (!kb || existing >= 0) return existing;
@@ -476,8 +488,7 @@ HLE_FORCE("_ZN2nn5swkbd16ModelessKeyboard10InitializeEPvm", "modeless keyboard: 
     if (i >= 0) {
         g_mkb[i].state = 0;
         g_mkb[i].init_due = 1;
-        g_mkb[i].pending = MKB_IDLE;
-        g_mkb[i].session = 0;
+        mkb_hide_locked(i);
     }
     pthread_mutex_unlock(&g_imf_mu);
     if (i >= 0) memcpy(kb, &work, sizeof work);
@@ -486,7 +497,8 @@ HLE_FORCE("_ZN2nn5swkbd16ModelessKeyboard10InitializeEPvm", "modeless keyboard: 
 }
 HLE_FORCE("_ZN2nn5swkbd16ModelessKeyboard8FinalizeEv", "modeless keyboard: clear registration", void, h_mkb_Fin, void *kb) {
     pthread_mutex_lock(&g_imf_mu);
-    for (int i = 0; i < 4; i++) if (g_mkb[i].kb == kb) memset(&g_mkb[i], 0, sizeof g_mkb[i]);
+    int i = mkb_find_locked(kb);
+    if (i >= 0) { mkb_hide_locked(i); memset(&g_mkb[i], 0, sizeof g_mkb[i]); }
     pthread_mutex_unlock(&g_imf_mu);
     if (kb) { void *z = NULL; memcpy(kb, &z, sizeof z); }
 }
@@ -527,7 +539,7 @@ HLE_FORCE("_ZN2nn5swkbd16ModelessKeyboard9DisappearEv", "modeless keyboard: hide
     int i = mkb_find_locked(kb);
     unsigned ok = 0;
     if (i >= 0) {
-        g_mkb[i].pending = MKB_IDLE;
+        mkb_hide_locked(i);
         g_mkb[i].state = 4;
         ok = 1;
     }
@@ -555,7 +567,7 @@ HLE_FORCE("_ZN2nn5swkbd16ModelessKeyboard4CalcEv", "modeless keyboard per-frame 
         g_mkb[i].state = 2;
         g_mkb[i].pending = MKB_REQ_INIT;
         g_imf[slot].q_count = g_imf[slot].q_head = g_imf[slot].init_got = 0;
-        g_imf[slot].out_len = g_imf[slot].out_read = 0;
+        g_imf[slot].out_len = g_imf[slot].unread = 0;
         imf_push_locked(slot, (imf_message){.type = IMF_MSG_REQ_TEXT, .text_end = IMF_MAX_TEXT - 1});
     } else if (g_mkb[i].pending == MKB_REQ_INIT && g_imf[slot].init_got && !g_imf[slot].q_count) {
         // Calc runs on the guest stack, including callbacks. Allocate only
@@ -594,12 +606,13 @@ HLE_FORCE("_ZN2nn5swkbd16ModelessKeyboard4CalcEv", "modeless keyboard per-frame 
             int n = (int)strlen(text);
             if (len) imf_push_locked(slot, (imf_message){.type = IMF_MSG_UPDATE_SEL, .sel_end = len});
             memcpy(g_imf[slot].out_text, text, n + 1);
-            g_imf[slot].out_len = n;
+            g_imf[slot].out_len = g_imf[slot].unread = n;
+            memset(g_imf[slot].delivered, 0, sizeof g_imf[slot].delivered);
             imf_push_locked(slot, (imf_message){.type = IMF_MSG_REPLACE_TEXT, .text_end = n});
             g_mkb[i].pending = MKB_WAIT_READ;
         }
         free(initial);
-    } else if (g_mkb[i].pending == MKB_WAIT_READ && !g_imf[slot].q_count && (!g_imf[slot].out_len || g_imf[slot].out_read)) {
+    } else if (g_mkb[i].pending == MKB_WAIT_READ && !g_imf[slot].q_count && !g_imf[slot].unread) {
         g_mkb[i].pending = MKB_IDLE;
         g_mkb[i].state = 4;
         cb = g_mkb[i].confirm_cb;
