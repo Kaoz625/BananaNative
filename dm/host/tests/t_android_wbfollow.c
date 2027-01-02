@@ -49,6 +49,9 @@ static void test_rows(void) {
 }
 int main(void) {
     test_rows();
+    CHECK(wbf_pool_fence(9, 4, 4) == 9, "same live pool lost a completed copy");
+    CHECK(!wbf_pool_fence(9, 0, 0) && !wbf_pool_fence(9, 4, 5), "stale or absent generation reused a completed copy");
+    CHECK(!wbf_follows(1, 1, 0, wbf_pool_fence(9, 4, 5), 10), "recreated pool followed old contents");
     CHECK(wbf_follows(0, 0, 0, 0, 0) == 1, "a texture the GPU never wrote stopped following its storage");
     CHECK(wbf_follows(0, 1, 0, 0, 5) == 1, "a linear texture the GPU never wrote stopped following its storage");
     CHECK(wbf_follows(1, 1, 0, 10, 10) == 1, "a GPU-written linear texture whose copy-back has run ignores the CPU's later writes (blank glyph cache)");

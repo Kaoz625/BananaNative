@@ -2561,7 +2561,13 @@ static void vka_tex_prune_locked(void) {
             if (reuse && !gpu)
                 rank = vktl_priority(g_reuse[im->serial % 4096], im->serial, cur_frame, rank,
                                      g_psi_shrink || cur_frame < g_critical_until);
-            if (nc < ccap) c[nc++] = (prune_ent){im, rank, gpu};
+            // The linear and single-GOB copies cover level zero of layer zero.
+            // New GPU writes clear wb_fence. Never promote a partial or stale copy.
+            int full = gpu && im->wb_fence && im->mode == ST_TRACK && im->track && !im->base && !im->par &&
+                       im->levels == 1 && im->layers == 1 && im->depth == 1 && im->w == im->d.width && im->h == im->d.height &&
+                       im->pgen && nvn_pool_live(im->pool, NULL, NULL) == im->pgen;
+            int order = vktl_class(gpu, full, im->wb_pending, im->wb_fence, done_fence);
+            if (nc < ccap) c[nc++] = (prune_ent){im, rank, order};
         }
         else if (im->gpu_owned) { gpu_kept += im->bytes; ngpu_kept++; }
     }
@@ -2611,10 +2617,10 @@ static void vka_tex_prune_locked(void) {
         if (budget_ns && vktl_budget_spent(budget_ns, k, prune_ns + (now_ns() - t_prune))) { cut = 1; break; }
         if (vktl_guard_ws(&cfg, pinned, total_bytes, (uint64_t)c[k].im->bytes, g_img_ws)) continue;
         uint64_t before = g_img_bytes + vka_imem_zbytes();
-        if (c[k].gpu) {   // (only under hard memory pressure or low MemAvailable, vktl_gpu_gate: the image comes back empty, so say so)
+        if (c[k].gpu) {   // only under hard memory pressure or low MemAvailable
             g_gpu_evicted++;
             static _Atomic int ng;
-            if (atomic_fetch_add(&ng, 1) < 8) VRED("image cache: GPU-written image serial %llu %ux%u format %#x evicted under memory pressure: it is made again empty when the game uses it",
+            if (c[k].gpu == VKTL_GPU_ONLY && atomic_fetch_add(&ng, 1) < 8) VRED("image cache: GPU-written image serial %llu %ux%u format %#x evicted under memory pressure: it is made again empty when the game uses it",
                                                    (unsigned long long)c[k].im->serial, c[k].im->w, c[k].im->h, c[k].im->d.format);
         }
         uint64_t last_used = c[k].im->last_frame;
@@ -2715,6 +2721,7 @@ static void hold_view_locked(vka_img *im, uint64_t fence) {
     im->holds++;
     if (im->last_fence < fence) im->last_fence = fence;
 }
+static int wb_cancel_locked(vka_img *im);   // (below, with the copy-back queue)
 // A descriptor must take its hold in the same critical section that finds or makes the image. Finalize on the game
 // thread can remove the serial as soon as g_tmu is released, even while the replay is still recording that draw.
 static vka_img *tex_get(const tex_t *t, VkCommandBuffer cb, uint64_t view_fence) {
@@ -2766,10 +2773,21 @@ static vka_img *tex_get(const tex_t *t, VkCommandBuffer cb, uint64_t view_fence)
             else im->refs++;
             int revived = im->pdead;
             if (revived) {
+                // Storage at this address now belongs to another pool lifetime.
+                // The new reference above keeps im alive when dropping the queue's.
+                if (wb_cancel_locked(im)) unref_locked(im);
+                im->wb_fence = 0;
                 im->pdead = 0; im->track = (im->mode == ST_TRACK);
                 im->serial = t->serial;
             }
-            if (t->pool && (im->pool != t->pool || revived)) { uint64_t fin = nvn_pool_fin(), g = nvn_pool_live(t->pool, NULL, NULL); if (g) { im->pool = t->pool; im->pfin = fin; im->pgen = g; } } }
+            if (t->pool && (im->pool != t->pool || revived)) {
+                uint64_t fin = nvn_pool_fin(), g = nvn_pool_live(t->pool, NULL, NULL);
+                if (g) {
+                    im->wb_fence = wbf_pool_fence(im->wb_fence, im->pgen, g);
+                    im->pool = t->pool; im->pfin = fin; im->pgen = g;
+                }
+            }
+        }
         if (!im) im = level_child(t, &f);   // (a texture over mip levels of a live image: that image)
         if (im && !im->par) big_share(im, t);   // (another texture object of the same storage and shape: DM_VK_BIGIMG_MB diagnostic)
         uint32_t vmin = 0, base = sparse_sampled(t, &f) ? sparse_base(t->pool, t->mem, &t->d, &t->L, &vmin) : 0;
@@ -2843,7 +2861,6 @@ void vka_tex_drop(vka_img *im) {
     pthread_mutex_unlock(&g_tmu);
 }
 vka_img *vka_tex_ref(vka_img *im) { if (im) { pthread_mutex_lock(&g_tmu); im->refs++; im->holds++; touch_fence_locked(im); pthread_mutex_unlock(&g_tmu); } return im; }
-static int wb_cancel_locked(vka_img *im);   // (below, with the copy-back queue)
 void vka_tex_drop_pool(const void *pool) {
     if (!pool) return;
     pthread_mutex_lock(&g_tmu);
@@ -3172,7 +3189,7 @@ static void wb_queue_locked(vka_img *im) {
     g_wb[g_nwb++] = im;
 }
 
-static int wb_cancel_locked(vka_img *im) {   // the queue's reference, which vka_tex_drop_pool gives back (1, or 0 when none was queued)
+static int wb_cancel_locked(vka_img *im) {   // the queue's reference, which the caller gives back (1, or 0 when none was queued)
     if (!im->wb_pending) return 0;
     int n = 0;
     for (int i = 0; i < g_nwb; i++) {

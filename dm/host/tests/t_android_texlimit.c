@@ -309,6 +309,12 @@ int main(void) {
           "GPU content: never a candidate, however old (its storage cannot give it back; #215)");
     CHECK(!vktl_evictable(100, 50, 0, 1, 0, 0, 1) && vktl_evictable(200, 50, 0, 1, 0, 0, 1) && !vktl_evictable(200, 50, 1, 1, 0, 0, 1) && !vktl_evictable(200, 50, 0, 1, 0, 1, 1),
           "GPU content under hard memory pressure: after VKTL_GPU_FRAMES unused frames, never held or in flight");
+    int upload = vktl_class(0, 0, 0, 0, 9);
+    int copied = vktl_class(1, 1, 0, 9, 9);
+    int only = vktl_class(1, 1, 0, 0, 9);
+    CHECK(vktl_order(upload, 90, copied, 10) < 0 && vktl_order(copied, 90, only, 10) < 0, "recoverable images first");
+    CHECK(vktl_class(1, 1, 1, 8, 9) == only && vktl_class(1, 1, 0, 10, 9) == only &&
+          vktl_class(1, 0, 0, 8, 9) == only, "pending, unfinished and partial copies stay GPU-only");
     CHECK(vktl_order(0, 90, 1, 10) < 0 && vktl_order(0, 10, 0, 90) < 0 && vktl_order(1, 10, 1, 90) < 0, "uploadable before GPU-only, oldest first");
 
     // ---- the working set's window, its exclusion and its guard, through the same predicates the prune loop and vka_tex_kind_log call ----
