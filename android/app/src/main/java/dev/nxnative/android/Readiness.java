@@ -140,7 +140,7 @@ final class Readiness {
                 if (!seen.contains("error")) {
                     seen.add("error");
                     out.add(err != null ? new Check(Words.s("ready_gpu_features", "GPU features"), Status.FAIL, Words.s("ready_the_gpu_driver_could_not", "The GPU driver could not be used (") + err + Words.s("ready_the_game_needs_vulkan_1", "): the game needs Vulkan 1.3."), "driver")
-                            : new Check(Words.s("ready_gpu_features", "GPU features"), Status.WARNING, "Not checked (" + unchecked + Words.s("ready_whether_this_gpu_has_what", "): whether this GPU has what the game needs is not known."), null));
+                            : new Check(Words.s("ready_gpu_features", "GPU features"), Status.WARNING, Words.s("ready_unchecked", "Not checked (%1$s). GPU support is unknown.", unchecked), null));
                 }
                 continue;
             }
@@ -160,13 +160,15 @@ final class Readiness {
                 continue;
             }
             boolean ok = have != null && compare(have, r.min) >= 0;
-            String shown = have == null ? Words.s("ready_not_reported", "not reported") : "reports " + have;
-            if (ok) out.add(new Check(r.title, Status.PASS, "Present (" + label(r.fact) + " " + have + ", needs " + r.min + ").", null));
+            String requirement = have == null
+                    ? Words.s("ready_unreported", "%1$s not reported, needs %2$s", label(r.fact), r.min)
+                    : Words.s("ready_requirement", "%1$s reports %2$s, needs %3$s", label(r.fact), have, r.min);
+            if (ok) out.add(new Check(r.title, Status.PASS, requirement, null));
             else {
                 if (r.required) { failed.add(r.fact); failed.add("title " + r.title); }
                 String msg = (r.required ? Words.s("ready_this_device_lacks_it_this", "This device lacks it; this game needs it. ") : Words.s("ready_missing_this_game_runs_without", "Missing: this game runs without it, with less. "))
                         + (r.why.isEmpty() ? "" : r.why.substring(0, 1).toUpperCase(Locale.ROOT) + r.why.substring(1) + ". ")
-                        + "(" + label(r.fact) + " " + shown + ", needs " + r.min + ")";
+                        + requirement;
                 out.add(new Check(r.title, r.required ? Status.FAIL : Status.WARNING, msg, r.fact.equals("ram_gib") ? "memory" : "driver", r.fact));
             }
         }
@@ -257,9 +259,9 @@ final class Readiness {
     }
 
     private static String label(String fact) {
-        if (fact.equals("ram_gib")) return "memory in GiB:";
+        if (fact.equals("ram_gib")) return "RAM (GiB)";
         if (fact.equals("android.sdk")) return "Android SDK";
-        return fact + ":";
+        return fact;
     }
 
     static boolean any(List<Check> l, Status s) { for (Check c : l) if (c.status == s) return true; return false; }
@@ -310,12 +312,13 @@ final class Readiness {
         if (!f.containsKey("gpu.name")) return Words.s("ready_gpu_not_reported", "GPU not reported") + (f.containsKey("error") ? " (" + f.get("error") + ")" : f.containsKey("unchecked") ? " (" + f.get("unchecked") + ")" : "");
         StringBuilder s = new StringBuilder(f.get("gpu.name"));
         s.append(", Vulkan ").append(f.getOrDefault("vk.api", "?"));
-        s.append("; driver ").append(f.getOrDefault("driver.name", "?"));
+        String driver = f.getOrDefault("driver.name", "?");
         String info = f.getOrDefault("driver.info", "");
-        if (!info.isEmpty()) s.append(" (").append(info).append(')');
-        s.append(", driver ID ").append(f.getOrDefault("driver.id", "?")).append(", version ").append(f.getOrDefault("driver.version", "?"));
+        if (!info.isEmpty()) driver += " (" + info + ")";
+        s.append("; ").append(Words.s("ready_driver_details", "driver %1$s, driver ID %2$s, version %3$s",
+                driver, f.getOrDefault("driver.id", "?"), f.getOrDefault("driver.version", "?")));
         String custom = f.getOrDefault("driver.custom", "");
-        s.append(custom.isEmpty() ? Words.s("ready_the_system_s_driver", ", the system's driver") : ", custom driver " + custom);
+        s.append(custom.isEmpty() ? Words.s("ready_the_system_s_driver", ", the system's driver") : ", " + Words.s("ready_custom_driver", "custom driver %1$s", custom));
         return s.toString();
     }
 

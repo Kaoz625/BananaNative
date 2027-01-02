@@ -788,7 +788,7 @@ final class GameSettings {
     }
 
     /** Dynamic resolution's value: Off, or the range the render size moves in (Prefs.DRS_NAMES: the lowest size, as % of the window; always up to 100 %) */
-    static String drsValue(int i) { return i <= 0 ? Tx.s(R.string.game_off) : Tx.s(R.string.game_drs_between, Prefs.DRS_NAMES[i]); }
+    static String drsValue(int i) { return i <= 0 ? Tx.s(R.string.game_off) : Tx.s(R.string.game_drs_between, Prefs.drsName(i)); }
 
     /** A list's choice without its explanation in brackets, as a row's value ("FSR 1 (sharp, fast)" reads "FSR 1"); the list shows it whole */
     static String shortName(String s) { int i = s.indexOf(" ("); return i > 0 ? s.substring(0, i) : s; }
@@ -930,7 +930,7 @@ final class GameSettings {
 
     static final String[] GPU_TS = {"segment", "submission"};
 
-    private static String gpuTsName(String mode) { return mode.equals("segment") ? "Per segment" : "Per submission"; }
+    private static String gpuTsName(String mode) { return Tx.s(mode.equals("segment") ? R.string.game_per_segment : R.string.game_per_submission); }
 
     static String gpuTsLabel(MainActivity a, String id) {
         String m = Prefs.gpuTs(a, id);
@@ -977,7 +977,7 @@ final class GameSettings {
 
     /** Game settings' value of Resolution: the preset in force with its window and 3D scene, Advanced with its two values; and Prepare again when the pack lacks the overlay */
     private static String presetValue(MainActivity a, Game g, List<ResPresets.Preset> ps, String rc, boolean simple) {
-        if (ResPresets.ADVANCED.equals(rc)) return simple ? "Custom setup (window and 3D scene set apart)" : Tx.s(R.string.game_advanced_window_and_3d_scene);
+        if (ResPresets.ADVANCED.equals(rc)) return Tx.s(simple ? R.string.render_res_custom_setup : R.string.game_advanced_window_and_3d_scene);
         ResPresets.Preset p = ResPresets.of(ps, rc);
         if (p == null) return "";
         String l = ResPresets.label(ps, rc);
@@ -1327,9 +1327,8 @@ final class GameSettings {
                v -> GameUpscaler.dlssMode(a, g.titleId, v), done);
     }
 
-    static final String CLARITY_LEFT = "Steady", CLARITY_RIGHT = "Clear";   // the Motion clarity slider's ends: more history (steadier) / less ghosting
     private static void clarity(MainActivity a, Game g, Runnable done) {   // the GSR2 stand-in's clarity step (DlssTune, DM_VK_GSR2_CLARITY); the in-game panel changes it live
-        StepSlider.dialog(a, Tx.s(R.string.game_motion_clarity), " · " + g.name, DlssTune.clarityNames(), GameUpscaler.clarity(a, g.titleId), CLARITY_LEFT, CLARITY_RIGHT,
+        StepSlider.dialog(a, Tx.s(R.string.game_motion_clarity), " · " + g.name, DlssTune.clarityNames(), GameUpscaler.clarity(a, g.titleId), Tx.s(R.string.game_clarity_steady), Tx.s(R.string.game_clarity_clear),
                           DlssTune.clarityName(DlssTune.CLARITY_DEFAULT), GameUpscaler.ownClarity(a, g.titleId), v -> GameUpscaler.clarity(a, g.titleId, v), done);
     }
     private static void dlssSharp(MainActivity a, Game g, Runnable done) {   // the DLSS stand-in's RCAS (DlssTune, DM_VK_DLSS_SHARP; GSR 2's and FSR 1's); the in-game panel changes it live
@@ -1338,7 +1337,7 @@ final class GameSettings {
     }
 
     private static void motionSens(MainActivity a, Game g, Runnable done) {   // the phone's gyro scale (Prefs.MOTION_PCT, DM_MOTION_SENS); read when the game starts
-        StepSlider.dialog(a, Tx.s(R.string.game_motion_sensitivity), " · " + g.name, Prefs.MOTION_NAMES, Prefs.motionSens(a, g.titleId), "Slower", "Faster",
+        StepSlider.dialog(a, Tx.s(R.string.game_motion_sensitivity), " · " + g.name, Prefs.MOTION_NAMES, Prefs.motionSens(a, g.titleId), Tx.s(R.string.game_slower), Tx.s(R.string.game_faster),
                           Prefs.MOTION_NAMES[Prefs.motionSens(a)], Prefs.ownMotionSens(a, g.titleId), v -> Prefs.motionSens(a, g.titleId, v), done);   // Default: Settings' value
     }
     private static void volume(MainActivity a, Game g, Runnable done) {   // app-wide output gain (Prefs.volume -> DM_AUDIO_VOLUME); live in SidePanel too
@@ -1347,7 +1346,8 @@ final class GameSettings {
                 Prefs.ownVolume(a, g.titleId), v -> Prefs.volumeOwn(a, g.titleId, v == null ? null : AppVolume.pctOfStep(v)), done);
     }
     private static void drs(MainActivity a, Game g, Runnable done) {   // the render size's range (Prefs.DRS), from the next start; the in-game panel changes it live
-        DrsSlider.dialog(a, " · " + g.name, Prefs.drs(a, g.titleId), firstLabel(recLabel(Prefs.DRS_NAMES, Recommend.DRS_VALUES, Prefs.rec(a, g.titleId, Recommend.DRS)), Prefs.DRS_NAMES[Prefs.drs(a)]), Prefs.ownDrs(a, g.titleId), v -> Prefs.drs(a, g.titleId, v), done);
+        int recommended = Recommend.index(Recommend.DRS_VALUES, Prefs.rec(a, g.titleId, Recommend.DRS));
+        DrsSlider.dialog(a, " · " + g.name, Prefs.drs(a, g.titleId), firstLabel(recommended < 0 ? null : Prefs.drsName(recommended), Prefs.drsName(Prefs.drs(a))), Prefs.ownDrs(a, g.titleId), v -> Prefs.drs(a, g.titleId, v), done);
     }
 
     /** The profile's aspect variants' labels ("4:3"): its variant rows labelled w:h */

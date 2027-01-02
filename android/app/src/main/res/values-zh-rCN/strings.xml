@@ -148,7 +148,6 @@
     <string name="home_this_game_s_newest_log">此游戏的最新日志</string>
     <string name="home_turn_on_and_play">开启并游玩</string>
     <string name="home_without_them_the_game_draws">没有它们，游戏将不显示任何画面。</string>
-    <string name="settings_a_tick_when_the_focus">焦点移动时发出滴答声，点按时发出啁啾声</string>
     <string name="settings_a_user_needs_a_name">用户需要一个名称</string>
     <string name="settings_adb_control_debug">ADB 控制（调试）</string>
     <string name="settings_add_user">添加用户</string>
@@ -156,7 +155,6 @@
     <string name="settings_allow_installs">允许安装</string>
     <string name="settings_background">背景</string>
     <string name="settings_built_without_lsfg">" 此版本未包含 LSFG。"</string>
-    <string name="settings_can_this_phone_run_your">这部手机能运行你的游戏吗？</string>
     <string name="settings_checking_for_updates">正在检查更新…</string>
     <string name="settings_each_game_s_page_can">每个游戏的页面可以覆盖这些设置。</string>
     <string name="settings_every_game">所有游戏</string>
@@ -176,18 +174,17 @@
     <string name="settings_frame_generation">插帧</string>
     <string name="settings_games_start_with_this_user">游戏默认使用此用户启动</string>
     <string name="settings_graphics_self_test">图形自检</string>
-    <string name="settings_guides_what_every_setting_does">指南、各项设置的说明以及每个游戏的页面（在浏览器中打开）</string>
-    <string name="settings_hidden_a_game_with_resolution">隐藏：有分辨率选项的游戏只显示这些选项</string>
+    <string name="settings_hidden_a_game_with_resolution">可用时使用简化的分辨率设置。</string>
     <string name="settings_installs_from_this_app_are">不允许从本应用安装：更新未安装</string>
     <string name="settings_keep_the_screen_on_while">配置期间保持屏幕常亮</string>
-    <string name="settings_keeps_the_busiest_threads_off">让最繁忙的线程避开小核心</string>
+    <string name="settings_keeps_the_busiest_threads_off">避免在 CPU 小核上运行繁忙的线程。</string>
     <string name="settings_later">稍后</string>
-    <string name="settings_lets_adb_commands_add_games">允许 adb 命令添加游戏、开始配置并安装 GPU 驱动。关：只有你能在应用中操作</string>
+    <string name="settings_lets_adb_commands_add_games">允许 ADB 添加游戏、开始设置和安装 GPU 驱动程序。</string>
     <string name="settings_loading_picture">正在加载图片…</string>
     <string name="settings_my_sound">我的声音</string>
     <string name="settings_name">名称</string>
-    <string name="settings_needs_no_game">无需游戏</string>
-    <string name="settings_on_the_controller_or_the">使用手柄，或不带手柄时使用手机</string>
+    <string name="settings_needs_no_game">无需游戏即可使用。</string>
+    <string name="settings_on_the_controller_or_the">未连接手柄时使用本机。</string>
     <string name="settings_overlay">性能浮层</string>
     <string name="settings_picture_from_the_release_notes">来自更新说明的图片</string>
     <string name="settings_update_channel">更新渠道</string>
@@ -198,7 +195,7 @@
     <string name="settings_channel_preview">预览</string>
     <string name="settings_channel_preview_help">早期测试版，部分游戏可能无法运行。</string>
     <string name="settings_backup_before_update">更新前备份存档</string>
-    <string name="settings_backup_before_update_note">安装更新前，有变化的存档会复制到游戏旁边的 save-backups 文件夹，位于应用存储之外。</string>
+    <string name="settings_backup_before_update_note">将有变化的存档复制到游戏旁的 save-backups 文件夹。</string>
     <string name="settings_update_backing_up">正在备份存档…</string>
     <string name="settings_update_backing_up_game">正在备份存档：%1$s（%2$d/%3$d）</string>
     <string name="settings_update_game_user">%1$s（用户 %2$s）</string>
@@ -217,18 +214,17 @@
     <string name="settings_update_anyway">仍然更新</string>
     <string name="settings_up_to_date_on_stable">你在 Stable 上已是最新版本 (v%1$s)。一个小修复 v%2$s 已在 Hotfix 渠道发布。</string>
     <string name="settings_player_wiki">玩家 Wiki</string>
-    <string name="settings_remove_leftovers_and_old_files">清除残留和旧文件；绝不会删除存档</string>
+    <string name="settings_remove_leftovers_and_old_files">绝不会删除存档。</string>
     <string name="settings_sample_games">示例游戏</string>
     <string name="settings_select_a_user">选择用户</string>
     <string name="settings_show_hide_button">显示/隐藏按钮</string>
-    <string name="settings_showing_the_rows_made_for">正在显示为测试而设的选项：高级分辨率、放大器和动态分辨率</string>
+    <string name="settings_showing_the_rows_made_for">显示分辨率、超分辨率和动态分辨率的高级设置。</string>
     <string name="settings_starting">正在启动…</string>
     <string name="settings_storage">存储</string>
-    <string name="settings_test_builds_shows_sample_tiles">测试版：在主页显示示例磁贴以评估外观</string>
     <string name="settings_tester_settings">测试人员设置</string>
     <string name="settings_the_launcher_did_not_accept">启动器未接受该快捷方式。</string>
     <string name="settings_the_newest_log">最新日志</string>
-    <string name="settings_the_small_button_at_the">顶部中央用于隐藏屏幕控制的小按钮</string>
+    <string name="settings_the_small_button_at_the">点按顶部按钮可显示或隐藏控件，长按可打开面板。</string>
     <string name="settings_theme">主题</string>
     <string name="settings_this_launcher_cannot_pin_shortcuts">此启动器无法固定快捷方式。</string>
     <string name="settings_this_release_has_no_notes">此版本没有更新说明。</string>
@@ -237,10 +233,9 @@
     <string name="settings_update">更新</string>
     <string name="settings_volume_note">游戏和应用自身的声音</string>
     <string name="settings_what_s_new">新内容</string>
-    <string name="settings_while_home_shows_a_game">当主页显示正在配置或更新的游戏时</string>
     <string name="settings_update_shaders_automatically">自动更新着色器</string>
-    <string name="settings_auto_shader_update_on">着色器过时的游戏会在后台更新</string>
-    <string name="settings_auto_shader_update_off">关闭：按需在游戏页面中更新</string>
+    <string name="settings_auto_shader_update_on">在后台更新过时的着色器。</string>
+    <string name="settings_auto_shader_update_off">在各游戏页面手动更新着色器。</string>
     <string name="settings_xbox_button_label_swap">按键布局</string>
     <string name="game_1_player">1 名玩家</string>
     <string name="game_3d_scene">3D 场景</string>
@@ -300,7 +295,7 @@
     <string name="game_hold_60_fps_never_drop">保持 60 fps：不降到 30，不停帧</string>
     <string name="game_host_ipv4_address_optional_port">主机 IPv4 地址（可加 :端口）</string>
     <string name="game_host_room_code_xxxx_xxxx">主机房间码：XXXX-XXXX-XXXX-XXXX</string>
-    <string name="game_how_far_the_phone_s">手机陀螺仪使瞄准转动的幅度；下次启动生效</string>
+    <string name="game_how_far_the_phone_s">陀螺仪灵敏度更改将在下次启动时生效。</string>
     <string name="game_import_a_library">导入库</string>
     <string name="game_install">安装…</string>
     <string name="game_install_a_driver_zip_with">安装驱动 zip（包含 meta.json）</string>
@@ -325,9 +320,9 @@
     <string name="game_not_now">暂不</string>
     <string name="game_building_shaders_label">着色器计数</string>
     <string name="settings_building_shaders_label">着色器计数</string>
-    <string name="settings_building_shaders_label_note">边玩边构建所缺着色器的游戏,会在屏幕顶部显示一个小的半透明数字。等待手机降温或电量充足的构建总会提示。隐藏标签不会停止构建。</string>
+    <string name="settings_building_shaders_label_note">统计游玩时编译的着色器数量。隐藏计数器不会停止编译，也不会隐藏过热和低电量警告。</string>
     <string name="settings_startup_log">显示启动日志</string>
-    <string name="settings_startup_log_note">在游戏出现第一帧之前，在黑屏上显示启动日志。崩溃信息始终显示。</string>
+    <string name="settings_startup_log_note">显示日志直到出现第一帧。崩溃报告始终显示。</string>
     <string-array name="arr_layer_label">
         <item>关闭</item>
         <item>仅数字</item>
@@ -364,7 +359,7 @@
     <string name="game_ram_saver">内存节省</string>
     <string name="game_ram_saver_strong">强力</string>
     <string name="game_ram_saver_help">开：纹理数据存放在文件中（需要数 GB 可用空间），近处纹理略模糊。\n强力：纹理还会去掉最精细的两级，适合仍然内存不足的游戏。</string>
-    <string name="game_recommended_for_this_phone">此手机推荐</string>
+    <string name="game_recommended_for_this_phone">适合本设备的推荐设置</string>
     <string name="game_remove_picked">移除所选…</string>
     <string name="game_remove_ticked">移除已勾选项</string>
     <string name="game_removing">正在移除…</string>
@@ -922,7 +917,6 @@
     <string name="ready_this_game_is_still_being">此游戏仍在 Android 上适配中：在任何手机上（包括这部）都可能停止或画面错误。</string>
     <string name="ready_missing_this_game_runs_without">"缺失：没有它游戏也能运行，只是功能较少。 "</string>
     <string name="ready_this_device_lacks_it_this">"此设备缺少它；此游戏需要它。 "</string>
-    <string name="ready_not_reported">未报告</string>
     <string name="ready_guest_address_memory_is_available">可通过已测试的导出内存别名使用游戏地址内存（memory.fdAlias=1）。</string>
     <string name="ready_placed_remap_test_failed">驱动程序报告支持放置式内存映射，但其客户缓冲区重映射测试失败：%1$s</string>
     <string name="ready_gpu_features">GPU 功能</string>
@@ -959,7 +953,7 @@
     <string name="ready_free_storage">可用存储空间</string>
     <string name="ready_all_files_access">所有文件访问权限</string>
     <string name="ready_memory">内存</string>
-    <string name="ready_phone">手机</string>
+    <string name="ready_phone">设备</string>
     <string name="ready_readiness_report">就绪报告</string>
     <string name="ready_share_the_readiness_report">分享就绪报告</string>
     <string name="ready_open_the_app_s_settings">打开应用设置</string>
@@ -968,7 +962,7 @@
     <string name="ready_ready_with_limits">就绪，但有限制</string>
     <string name="ready_not_ready">未就绪</string>
     <string name="ready_its_own_gpu_driver">它自己的 GPU 驱动</string>
-    <string name="ready_this_phone">这部手机</string>
+    <string name="ready_this_phone">本设备</string>
     <string name="ready_gpu_driver_picked">已选的 GPU 驱动</string>
     <string name="ready_gpu_and_driver">GPU 和驱动</string>
     <string name="prepare_foreign_pack">此游戏配置属于其他应用。</string>
@@ -1267,12 +1261,7 @@
     <string name="err_is_read_from_a_dump">" 是从游戏文件夹读取的"</string>
     <string name="err_a_nup_holds_program_0">".nup 只包含程序 0；此配置的 "</string>
     <string name="ready_on_in_env_txt">env.txt 中已开启：</string>
-    <string name="ready_stopped_for_memory_in_the">" 在最近 7 天内因内存被停止，最近一次 "</string>
-    <string name="ready_settings_share_log_sends_its">。设置 › 分享日志会发送其日志。</string>
-    <string name="ready_the_last_game">"上一个游戏 "</string>
     <string name="ready_a_game_s_pack_takes">：一个游戏的配置需要数 GB。</string>
-    <string name="ready_on_the_phone">在手机上。</string>
-    <string name="ready_not_granted_the_app_reads">"未授予：应用读取通过文件选择器选取的 .nup 文件和复制进应用的游戏文件夹，读不到其他位置的游戏文件夹，即使它就 "</string>
     <string name="ready_which_android_counts_as_low">，Android 将其视为偏低</string>
     <string name="ready_not_a_64_bit_arm">：不是 64 位 ARM 手机，而应用需要它</string>
     <string name="ready_last_start_of">-- 上次启动：</string>
@@ -1283,13 +1272,8 @@
     <string name="ready_has_no_main_npdm_base">" 没有 main.npdm（base/exefs/、updates/&lt;version&gt;/exefs/ 或 exefs/）。"</string>
     <string name="ready_is_not_a_folder_this">" 不是此应用可读取的文件夹。"</string>
     <string name="ready_cannot_be_used">" 无法使用："</string>
-    <string name="ready_a_nup_that_reads_and">：可读取并通过检查的 .nup（</string>
-    <string name="ready_an_nx_that_reads_and">：可读取并通过检查的 .nx（</string>
     <string name="ready_its_card_s_button_picks">；可用其卡片上的按钮选取。）</string>
     <string name="ready_its_card_s_button_picks_2">（可用其卡片上的按钮选取。）</string>
-    <string name="ready_packages_its_table_of_contents">" 个包，已检查其目录）。不需要“所有文件”访问权限。"</string>
-    <string name="ready_a_nup_used_where_it">：原地使用的 .nup（通过文件选择器选取；</string>
-    <string name="ready_an_nx_used_where_it">：原地使用的 .nx（通过文件选择器选取；</string>
     <plurals name="ready_games_with_limits">
         <item quantity="other">%1$d 款游戏可能受到限制。</item>
     </plurals>
@@ -1332,10 +1316,10 @@
     <string name="settings_this_build_s_version">此版本的版本号（</string>
     <string name="settings_only_the_release_app_dev">只有正式版应用（dev.bananative.app）会检查更新。测试版应用在其 files 文件夹中的 update.txt 指定了 repo= 或 url= 时才会检查。</string>
     <string name="settings_no_release_source">无发布来源</string>
-    <string name="settings_did_not_answer_in_time">" 未及时响应）"</string>
+    <string name="settings_did_not_answer_in_time">%1$s 响应超时。</string>
     <string name="settings_s_answer_is_too_large">" 的响应过大"</string>
     <string name="settings_s_answer_could_not_be">" 的响应无法读取："</string>
-    <string name="settings_no_network_cannot_reach">"无网络（无法连接 "</string>
+    <string name="settings_no_network_cannot_reach">无法连接到 %1$s。</string>
     <string name="settings_rate_limit_try_again_later">" 请求频率受限，请稍后再试"</string>
     <string name="prepare_is_gone_using">" 已不存在；改用 "</string>
     <string name="prepare_let_it_finish_or_forget">）：请让它完成，或先在其 ⋯ 管理中移除它</string>
@@ -1375,7 +1359,6 @@
     <string name="prepare_the_pack_s_game_code_2">"游戏的代码由与此应用不同的工具制作。\n\n"</string>
     <string name="prepare_n_nit_goes_on_from">"\n\n它会从中断处接着进行。"</string>
     <string name="prepare_translating_shaders_from_your_dump">正在根据你的游戏文件生成着色器（</string>
-    <string name="ready_whether_this_gpu_has_what">）：此 GPU 是否具备游戏所需的功能尚不清楚。</string>
     <string name="ready_the_game_needs_vulkan_1">）：游戏需要 Vulkan 1.3。</string>
     <string name="ready_the_gpu_driver_could_not">无法使用 GPU 驱动（</string>
     <string name="prepare_translator_does_not_match_the">转换器与锁定文件不匹配：</string>
@@ -1459,8 +1442,8 @@
     <string name="game_fast_fp16_shader_math">快速 FP16 着色器运算</string>
     <string name="game_fp16_on_turnip_faster">Turnip 上的 16 位半精度：着色器更快，发热更少</string>
     <string name="game_fp16_default_precision">默认精度</string>
-    <string name="settings_build_preview">你正在使用预览版（v%1$s）。预览版可能导致游戏出问题。稳定版 v%2$s 发布后会替换它。</string>
-    <string name="settings_build_preview_channel">你的更新渠道是%1$s：稳定版 v%2$s 发布后，应用会将你切换到该版本。</string>
+    <string name="settings_build_preview">你正在稳定版 v%2$s 发布前测试 v%1$s。部分游戏可能无法运行。</string>
+    <string name="settings_build_preview_channel">v%2$s 发布后，%1$s 频道将切换到该版本。</string>
     <string name="settings_build_hotfix">你正在使用热修复版（v%1$s）：两次每周版本之间的小修复。下一个每周版本已包含它。</string>
     <string name="home_moved_title">更新将转由新的主要维护者负责</string>
     <string name="home_moved_body">Banana Native 的下一个版本今后由新维护者构建并签名。它将作为新应用安装一次,并从此持续获得更新。旧版本仍可继续使用。请关注项目页面。</string>
@@ -1638,7 +1621,7 @@
     <string name="work_running">正在处理…</string>
     <string name="work_running_text">在后台运行。游玩时会暂停，返回后继续。</string>
     <string name="work_paused">已暂停</string>
-    <string name="work_paused_text">点按“继续”即可从此处接着进行。不会丢失任何内容。</string>
+    <string name="work_paused_text">从上次中断的位置继续。</string>
     <string name="work_waiting">等待开始</string>
     <string name="work_interrupted">已中断</string>
     <string name="work_interrupted_text">Android 将其停止了。点按“继续”即可从此处接着进行。</string>
@@ -1680,4 +1663,21 @@
     <string name="duo_build">不支持此游戏版本。</string>
     <string name="duo_installed">伴侣已安装</string>
     <string name="duo_failed">伴侣启动失败。请查看游戏日志。</string>
+    <string name="game_slower">更慢</string>
+    <string name="game_faster">更快</string>
+    <string name="ready_granted">已授权</string>
+    <string name="ready_crashed">已崩溃</string>
+    <string name="ready_ram_summary">内存 %1$.1f GiB · 可用 %2$.1f GiB</string>
+    <string name="ready_storage_free">可用 %1$.1f GB</string>
+    <string name="ready_memory_history">近 7 天停止次数：%1$d · 最近一次：%2$s。请在游玩前关闭其他应用。</string>
+    <string name="ready_index">索引已验证 · 软件包数：%1$d</string>
+    <plurals name="game_recommendations_changed">
+        <item quantity="other">你更改了 %1$d 项建议。</item>
+    </plurals>
+    <string name="settings_popped">已戳破的香蕉：%1$s</string>
+    <string name="ready_requirement">%1$s 报告值为 %2$s，需要 %3$s</string>
+    <string name="ready_unreported">未报告 %1$s，需要 %2$s</string>
+    <string name="ready_unchecked">未检查（%1$s）。GPU 兼容性未知。</string>
+    <string name="ready_driver_details">驱动程序 %1$s，驱动 ID %2$s，版本 %3$s</string>
+    <string name="ready_custom_driver">自定义驱动程序 %1$s</string>
 </resources>

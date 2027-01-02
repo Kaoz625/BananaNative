@@ -148,7 +148,6 @@
     <string name="home_this_game_s_newest_log">Найновіший лог цієї гри</string>
     <string name="home_turn_on_and_play">Увімкнути та грати</string>
     <string name="home_without_them_the_game_draws">Без них гра нічого не відображатиме.</string>
-    <string name="settings_a_tick_when_the_focus">Клацання при переміщенні фокуса та сигнал при натисканні</string>
     <string name="settings_a_user_needs_a_name">Користувачеві потрібне ім\'я</string>
     <string name="settings_adb_control_debug">Керування через ADB (налагодження)</string>
     <string name="settings_add_user">Додати користувача</string>
@@ -156,7 +155,6 @@
     <string name="settings_allow_installs">Дозволити встановлення</string>
     <string name="settings_background">Фон</string>
     <string name="settings_built_without_lsfg">" Зібрано без LSFG."</string>
-    <string name="settings_can_this_phone_run_your">Чи зможе цей телефон запускати ваші ігри?</string>
     <string name="settings_checking_for_updates">Перевірка оновлень…</string>
     <string name="settings_each_game_s_page_can">Сторінка кожної гри може перевизначати ці параметри.</string>
     <string name="settings_every_game">Для всіх ігор</string>
@@ -176,18 +174,17 @@
     <string name="settings_frame_generation">Генерація кадрів</string>
     <string name="settings_games_start_with_this_user">Ігри запускаються з цим користувачем</string>
     <string name="settings_graphics_self_test">Самоперевірка графіки</string>
-    <string name="settings_guides_what_every_setting_does">Посібники, опис кожного параметра, окрема сторінка для кожної гри (відкривається в браузері)</string>
-    <string name="settings_hidden_a_game_with_resolution">Сховано: гра з вибором роздільної здатності показує лише свої варіанти</string>
+    <string name="settings_hidden_a_game_with_resolution">Використовує спрощені налаштування роздільності, якщо доступні.</string>
     <string name="settings_installs_from_this_app_are">Встановлення з цього додатка заборонено: оновлення не встановлено</string>
     <string name="settings_keep_the_screen_on_while">Не вимикати екран під час налаштування гри</string>
-    <string name="settings_keeps_the_busiest_threads_off">Тримає найнавантаженіші потоки подалі від енергоефективних ядер</string>
+    <string name="settings_keeps_the_busiest_threads_off">Не призначає найбільш завантажені потоки малим ядрам процесора.</string>
     <string name="settings_later">Пізніше</string>
-    <string name="settings_lets_adb_commands_add_games">Дозволяє командам adb додавати ігри, запускати їх налаштування та встановлювати драйвери GPU. Вимкнено: керуєте лише ви в додатку</string>
+    <string name="settings_lets_adb_commands_add_games">Дозволяє ADB додавати ігри, запускати налаштування й установлювати драйвери GPU.</string>
     <string name="settings_loading_picture">Завантаження зображення…</string>
     <string name="settings_my_sound">Мій звук</string>
     <string name="settings_name">Ім\'я</string>
-    <string name="settings_needs_no_game">Не потребує гри</string>
-    <string name="settings_on_the_controller_or_the">На геймпаді або на екрані телефона без нього</string>
+    <string name="settings_needs_no_game">Працює без гри.</string>
+    <string name="settings_on_the_controller_or_the">Використовує пристрій, якщо контролер не під’єднано.</string>
     <string name="settings_overlay">Оверлей продуктивності</string>
     <string name="settings_picture_from_the_release_notes">Зображення з приміток до релізу</string>
     <string name="settings_update_channel">Канал оновлень</string>
@@ -198,7 +195,7 @@
     <string name="settings_channel_preview">Попередній перегляд</string>
     <string name="settings_channel_preview_help">Тестові версії. Ігри можуть не працювати.</string>
     <string name="settings_backup_before_update">Резервна копія збережень перед оновленням</string>
-    <string name="settings_backup_before_update_note">Перед встановленням оновлення змінені збереження копіюються в save-backups поруч з іграми, поза сховищем застосунку.</string>
+    <string name="settings_backup_before_update_note">Копіює змінені збереження до save-backups поруч з іграми.</string>
     <string name="settings_update_backing_up">Копіювання збережень…</string>
     <string name="settings_update_backing_up_game">Копіювання збережень: %1$s (%2$d з %3$d)</string>
     <string name="settings_update_game_user">%1$s (користувач %2$s)</string>
@@ -220,18 +217,17 @@
     <string name="settings_update_anyway">Все одно оновити</string>
     <string name="settings_up_to_date_on_stable">У вас актуальна версія на Stable (v%1$s). Дрібне виправлення v%2$s вийшло на каналі Hotfix.</string>
     <string name="settings_player_wiki">Wiki для гравців</string>
-    <string name="settings_remove_leftovers_and_old_files">Видалення залишків і старих файлів; збереження ніколи не зачіпаються</string>
+    <string name="settings_remove_leftovers_and_old_files">Збереження ніколи не видаляються.</string>
     <string name="settings_sample_games">Тестові плитки ігор</string>
     <string name="settings_select_a_user">Оберіть користувача</string>
     <string name="settings_show_hide_button">Кнопка показу / приховування</string>
-    <string name="settings_showing_the_rows_made_for">Показує рядки для тестування: розширена роздільна здатність, апскейлер і динамічна роздільна здатність</string>
+    <string name="settings_showing_the_rows_made_for">Показує розширені налаштування роздільності, масштабування й динамічної роздільності.</string>
     <string name="settings_starting">Запуск…</string>
     <string name="settings_storage">Сховище</string>
-    <string name="settings_test_builds_shows_sample_tiles">Для тестових збірок: показує зразки плиток на головному екрані для оцінки вигляду</string>
     <string name="settings_tester_settings">Налаштування для тестувальників</string>
     <string name="settings_the_launcher_did_not_accept">Лаунчер не прийняв ярлик.</string>
     <string name="settings_the_newest_log">Найновіший лог</string>
-    <string name="settings_the_small_button_at_the">Невелика кнопка вгорі по центру, яка ховає екранне керування</string>
+    <string name="settings_the_small_button_at_the">Торкніться верхньої кнопки, щоб показати або сховати керування. Утримуйте її, щоб відкрити панель.</string>
     <string name="settings_theme">Тема</string>
     <string name="settings_this_launcher_cannot_pin_shortcuts">Цей лаунчер не підтримує закріплення ярликів.</string>
     <string name="settings_this_release_has_no_notes">Цей реліз не має приміток.</string>
@@ -240,10 +236,9 @@
     <string name="settings_update">Оновити</string>
     <string name="settings_volume_note">Ігри та звуки додатка</string>
     <string name="settings_what_s_new">Що нового</string>
-    <string name="settings_while_home_shows_a_game">Поки на головному екрані гра налаштовується або оновлюється</string>
     <string name="settings_update_shaders_automatically">Оновлювати шейдери автоматично</string>
-    <string name="settings_auto_shader_update_on">Гра із застарілими шейдерами оновлює їх у фоновому режимі</string>
-    <string name="settings_auto_shader_update_off">Вимкнено: сторінка гри оновлює їх на ваш запит</string>
+    <string name="settings_auto_shader_update_on">Оновлює застарілі шейдери у фоновому режимі.</string>
+    <string name="settings_auto_shader_update_off">Оновлюйте шейдери вручну на сторінці кожної гри.</string>
     <string name="settings_xbox_button_label_swap">Розкладка кнопок</string>
     <string name="game_1_player">1 гравець</string>
     <string name="game_3d_scene">3D-сцена</string>
@@ -303,7 +298,7 @@
     <string name="game_hold_60_fps_never_drop">Утримувати 60 fps: ніколи не скидати до 30, без затримки кадрів</string>
     <string name="game_host_ipv4_address_optional_port">IPv4-адреса хоста (необов\'язково :порт)</string>
     <string name="game_host_room_code_xxxx_xxxx">Код кімнати хоста: XXXX-XXXX-XXXX-XXXX</string>
-    <string name="game_how_far_the_phone_s">Наскільки сильно гіроскоп телефона повертає приціл; з наступного запуску</string>
+    <string name="game_how_far_the_phone_s">Чутливість гіроскопа зміниться під час наступного запуску.</string>
     <string name="game_import_a_library">Імпортувати бібліотеку</string>
     <string name="game_install">Встановити…</string>
     <string name="game_install_a_driver_zip_with">Встановити zip-архів драйвера (із meta.json)</string>
@@ -328,9 +323,9 @@
     <string name="game_not_now">Не зараз</string>
     <string name="game_building_shaders_label">Лічильник шейдерів</string>
     <string name="settings_building_shaders_label">Лічильник шейдерів</string>
-    <string name="settings_building_shaders_label_note">Коли гра збирає відсутні шейдери під час гри, угорі екрана показується невеликий напівпрозорий лічильник. Якщо збірка чекає на охолодження телефона чи вищий заряд батареї, про це повідомляється завжди. Приховування напису не зупиняє збірку.</string>
+    <string name="settings_building_shaders_label_note">Рахує шейдери, скомпільовані під час гри. Приховування лічильника не зупинить компіляцію й не приховає попереджень про перегрів і низький заряд.</string>
     <string name="settings_startup_log">Показувати лог запуску</string>
-    <string name="settings_startup_log_note">Лог завантаження на чорному екрані до першого кадру гри. Збої показуються завжди.</string>
+    <string name="settings_startup_log_note">Показує журнал до першого кадру. Звіти про збої з’являються завжди.</string>
     <string-array name="arr_layer_label">
         <item>Вимкнено</item>
         <item>Лише число</item>
@@ -367,7 +362,7 @@
     <string name="game_ram_saver">Економія ОЗП</string>
     <string name="game_ram_saver_strong">Сильна</string>
     <string name="game_ram_saver_help">Увімкнено: дані текстур зберігаються у файлі (потрібні вільні ГБ), а текстури зблизька трохи м\'якші.\nСильна: текстури також втрачають два найдетальніші рівні — для гри, якій усе ще бракує пам\'яті.</string>
-    <string name="game_recommended_for_this_phone">Рекомендовано для цього телефона</string>
+    <string name="game_recommended_for_this_phone">Рекомендовано для цього пристрою</string>
     <string name="game_remove_picked">Видалити обране…</string>
     <string name="game_remove_ticked">Видалити позначене</string>
     <string name="game_removing">Видалення…</string>
@@ -934,7 +929,6 @@
     <string name="ready_this_game_is_still_being">Підтримка цієї гри на Android усе ще перебуває на етапі адаптації: вона може зупинятися або неправильно відображати графіку на будь-якому телефоні, включно з цим.</string>
     <string name="ready_missing_this_game_runs_without">"Відсутнє: ця гра працює без цього, зі спрощеннями. "</string>
     <string name="ready_this_device_lacks_it_this">"Цей пристрій не підтримує це; грі це необхідно. "</string>
-    <string name="ready_not_reported">не повідомляється</string>
     <string name="ready_guest_address_memory_is_available">Пам\'ять із гостьовою адресацією доступна через перевірений псевдонім експортованої пам\'яті (memory.fdAlias=1).</string>
     <string name="ready_placed_remap_test_failed">Драйвер повідомляє про розміщені відображення пам\'яті, але його перевірка повторного відображення гостьового буфера не вдалася: %1$s</string>
     <string name="ready_gpu_features">Можливості GPU</string>
@@ -971,7 +965,7 @@
     <string name="ready_free_storage">Вільне місце</string>
     <string name="ready_all_files_access">Доступ до всіх файлів</string>
     <string name="ready_memory">Пам\'ять</string>
-    <string name="ready_phone">Телефон</string>
+    <string name="ready_phone">Пристрій</string>
     <string name="ready_readiness_report">Звіт про готовність</string>
     <string name="ready_share_the_readiness_report">Надіслати звіт про готовність</string>
     <string name="ready_open_the_app_s_settings">Відкрити налаштування додатка</string>
@@ -980,7 +974,7 @@
     <string name="ready_ready_with_limits">Готово, з обмеженнями</string>
     <string name="ready_not_ready">Не готово</string>
     <string name="ready_its_own_gpu_driver">Власний драйвер GPU</string>
-    <string name="ready_this_phone">Цей телефон</string>
+    <string name="ready_this_phone">Цей пристрій</string>
     <string name="ready_gpu_driver_picked">Обраний драйвер GPU</string>
     <string name="ready_gpu_and_driver">GPU та драйвер</string>
     <string name="prepare_foreign_pack">Ця конфігурація гри належить іншому додатку.</string>
@@ -1288,12 +1282,7 @@
     <string name="err_is_read_from_a_dump">" читається з папки гри"</string>
     <string name="err_a_nup_holds_program_0">"файл .nup містить лише program 0; у цій конфігурації "</string>
     <string name="ready_on_in_env_txt">"Увімкнено в env.txt: "</string>
-    <string name="ready_stopped_for_memory_in_the">" зупинено через брак пам'яті за останні 7 днів, востаннє "</string>
-    <string name="ready_settings_share_log_sends_its">. Налаштування › Надіслати лог надішле його лог.</string>
-    <string name="ready_the_last_game">"Останню гру "</string>
     <string name="ready_a_game_s_pack_takes">: конфігурація однієї гри займає кілька ГБ.</string>
-    <string name="ready_on_the_phone">на телефоні.</string>
-    <string name="ready_not_granted_the_app_reads">"Не надано: додаток читає файли .nup, обрані через системний провідник, і папки ігор, скопійовані в додаток, але не папки ігор в інших місцях "</string>
     <string name="ready_which_android_counts_as_low">, що Android вважає низьким обсягом</string>
     <string name="ready_not_a_64_bit_arm">: не 64-бітний процесор ARM, який потрібен додатку</string>
     <string name="ready_last_start_of">"-- останній запуск "</string>
@@ -1304,13 +1293,8 @@
     <string name="ready_has_no_main_npdm_base">" не містить main.npdm (base/exefs/, updates/&lt;version&gt;/exefs/ або exefs/)."</string>
     <string name="ready_is_not_a_folder_this">" не є папкою, яку цей додаток може прочитати."</string>
     <string name="ready_cannot_be_used">" не можна використати: "</string>
-    <string name="ready_a_nup_that_reads_and">: файл .nup читається та проходить перевірку (</string>
-    <string name="ready_an_nx_that_reads_and">: файл .nx читається та проходить перевірку (</string>
     <string name="ready_its_card_s_button_picks">; кнопка на її картці дозволяє обрати її.)</string>
     <string name="ready_its_card_s_button_picks_2">" (кнопка на її картці дозволяє обрати її.)"</string>
-    <string name="ready_packages_its_table_of_contents">" пакетів, зміст перевірено). Доступ до всіх файлів не потрібен."</string>
-    <string name="ready_a_nup_used_where_it">": файл .nup використовується з місця зберігання (обрано через системний провідник; "</string>
-    <string name="ready_an_nx_used_where_it">": файл .nx використовується з місця зберігання (обрано через системний провідник; "</string>
     <plurals name="ready_games_with_limits">
         <item quantity="one">%1$d гра може працювати з обмеженнями.</item>
         <item quantity="few">%1$d гри можуть працювати з обмеженнями.</item>
@@ -1362,10 +1346,10 @@
     <string name="settings_this_build_s_version">Версія цієї збірки (</string>
     <string name="settings_only_the_release_app_dev">Лише релізна версія додатка (dev.bananative.app) перевіряє оновлення. Тестова збірка перевіряє їх, якщо у файлі update.txt у її папці files вказано repo= або url=.</string>
     <string name="settings_no_release_source">немає джерела релізів</string>
-    <string name="settings_did_not_answer_in_time">" не відповів вчасно)"</string>
+    <string name="settings_did_not_answer_in_time">%1$s не відповів вчасно.</string>
     <string name="settings_s_answer_is_too_large">повернув занадто велику відповідь</string>
     <string name="settings_s_answer_could_not_be">" повернув відповідь, яку не вдалося прочитати: "</string>
-    <string name="settings_no_network_cannot_reach">"Немає мережі (не вдається підключитися до "</string>
+    <string name="settings_no_network_cannot_reach">Не вдалося з’єднатися з %1$s.</string>
     <string name="settings_rate_limit_try_again_later">" — перевищено ліміт запитів, спробуйте пізніше"</string>
     <string name="prepare_is_gone_using">" зникла; використовується "</string>
     <string name="prepare_let_it_finish_or_forget">): дочекайтеся завершення або спершу забудьте завдання в меню ⋯ Керування</string>
@@ -1405,7 +1389,6 @@
     <string name="prepare_the_pack_s_game_code_2">"Код гри створено іншими інструментами, ніж інструменти цього додатка.\n\n"</string>
     <string name="prepare_n_nit_goes_on_from">"\n\nПроцес продовжиться з місця зупинки."</string>
     <string name="prepare_translating_shaders_from_your_dump">Збірка шейдерів із ваших файлів гри (</string>
-    <string name="ready_whether_this_gpu_has_what">): невідомо, чи має цей GPU все необхідне для гри.</string>
     <string name="ready_the_game_needs_vulkan_1">): грі потрібен Vulkan 1.3.</string>
     <string name="ready_the_gpu_driver_could_not">Не вдалося використати драйвер GPU (</string>
     <string name="prepare_translator_does_not_match_the">"транслятор не збігається з lock-файлом: "</string>
@@ -1489,8 +1472,8 @@
     <string name="game_fast_fp16_shader_math">Швидка математика шейдерів FP16</string>
     <string name="game_fp16_on_turnip_faster">16-бітна половинна точність на Turnip: швидші шейдери, менше тепла</string>
     <string name="game_fp16_default_precision">Точність за замовчуванням</string>
-    <string name="settings_build_preview">Ти користуєшся тестовою збіркою (v%1$s). Тестові збірки можуть ламати ігри. Стабільна v%2$s замінить її, коли вийде.</string>
-    <string name="settings_build_preview_channel">Твій канал: %1$s. Коли вийде стабільна v%2$s, застосунок переведе тебе на неї.</string>
+    <string name="settings_build_preview">Ви тестуєте v%1$s до виходу стабільної версії v%2$s. Деякі ігри можуть не працювати.</string>
+    <string name="settings_build_preview_channel">Канал %1$s перейде на v%2$s після її виходу.</string>
     <string name="settings_build_hotfix">Ти користуєшся хотфіксом (v%1$s): невеликим виправленням між щотижневими випусками. Наступний щотижневий випуск його містить.</string>
     <string name="home_moved_title">Оновлення переходять до нового головного супровідника</string>
     <string name="home_moved_body">Наступний випуск Banana Native відтепер збирає й підписує новий супровідник. Він встановлюється одноразово як нова програма й отримуватиме оновлення звідти. Попередні версії й надалі працюють. Стежте за сторінкою проєкту.</string>
@@ -1680,7 +1663,7 @@
     <string name="work_running">Триває робота…</string>
     <string name="work_running_text">Працює у фоні. Стає на паузу, коли ви граєте, і продовжується, коли ви повертаєтеся.</string>
     <string name="work_paused">На паузі</string>
-    <string name="work_paused_text">«Продовжити» веде далі з цього місця. Нічого не втрачено.</string>
+    <string name="work_paused_text">Продовжте з місця зупинки.</string>
     <string name="work_waiting">Очікує на початок</string>
     <string name="work_interrupted">Перервано</string>
     <string name="work_interrupted_text">Android зупинив процес. «Продовжити» веде далі з цього місця.</string>
@@ -1722,4 +1705,24 @@
     <string name="duo_build">Ця збірка гри не підтримується.</string>
     <string name="duo_installed">Помічника встановлено</string>
     <string name="duo_failed">Не вдалося запустити помічника. Перевірте журнал гри.</string>
+    <string name="game_slower">Повільніше</string>
+    <string name="game_faster">Швидше</string>
+    <string name="ready_granted">Дозволено</string>
+    <string name="ready_crashed">Збій</string>
+    <string name="ready_ram_summary">%1$.1f ГіБ ОЗП · вільно %2$.1f ГіБ</string>
+    <string name="ready_storage_free">Вільно %1$.1f ГБ</string>
+    <string name="ready_memory_history">Зупинок за 7 днів: %1$d · Остання: %2$s. Перед грою закрийте інші програми.</string>
+    <string name="ready_index">Індекс перевірено · Пакетів: %1$d</string>
+    <plurals name="game_recommendations_changed">
+        <item quantity="one">Ви змінили %1$d рекомендацію.</item>
+        <item quantity="few">Ви змінили %1$d рекомендації.</item>
+        <item quantity="many">Ви змінили %1$d рекомендацій.</item>
+        <item quantity="other">Ви змінили %1$d рекомендацій.</item>
+    </plurals>
+    <string name="settings_popped">Луснуло бананів: %1$s</string>
+    <string name="ready_requirement">%1$s повідомляє %2$s, потрібно %3$s</string>
+    <string name="ready_unreported">%1$s даних немає, потрібно %2$s</string>
+    <string name="ready_unchecked">Не перевірено (%1$s). Сумісність GPU невідома.</string>
+    <string name="ready_driver_details">драйвер %1$s, ID %2$s, версія %3$s</string>
+    <string name="ready_custom_driver">власний драйвер %1$s</string>
 </resources>

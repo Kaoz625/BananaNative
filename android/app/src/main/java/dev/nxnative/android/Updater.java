@@ -183,13 +183,13 @@ final class Updater {
         c.setInstanceFollowRedirects(true);   // GitHub's release assets redirect to its object storage (https to https: HttpURLConnection never follows a change of protocol)
         int code = c.getResponseCode();
         if (code == 403 || code == 429) { c.disconnect(); throw new Failure(label + Tx.s(R.string.settings_rate_limit_try_again_later)); }
-        if (code != 200) { c.disconnect(); throw new Failure(label + " answered HTTP " + code); }
+        if (code != 200) { c.disconnect(); throw new Failure(label + " · HTTP " + code); }
         return c;
     }
 
     private static String why(Throwable e, String label) {
-        if (e instanceof UnknownHostException || e instanceof ConnectException) return Tx.s(R.string.settings_no_network_cannot_reach) + label + ")";
-        if (e instanceof SocketTimeoutException) return "No network (" + label + Tx.s(R.string.settings_did_not_answer_in_time);
+        if (e instanceof UnknownHostException || e instanceof ConnectException) return Tx.s(R.string.settings_no_network_cannot_reach, label);
+        if (e instanceof SocketTimeoutException) return Tx.s(R.string.settings_did_not_answer_in_time, label);
         if (e instanceof Failure) return e.getMessage();
         if (e instanceof IllegalArgumentException) return label + Tx.s(R.string.settings_s_answer_could_not_be) + e.getMessage();
         return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -245,7 +245,7 @@ final class Updater {
             for (int k = 0; k < n; k++) {
                 List<UpdateCheck.Release> l = got.get(k);
                 if (l == null) {
-                    String e = err[k] != null ? err[k] : "No network (" + src.get(k).name + Tx.s(R.string.settings_did_not_answer_in_time);
+                    String e = err[k] != null ? err[k] : Tx.s(R.string.settings_did_not_answer_in_time, src.get(k).name);
                     Log.w(TAG, "release source " + src.get(k).name + " failed: " + e);
                     fails.append(fails.length() > 0 ? "; " : "").append(e);
                 }
@@ -294,11 +294,11 @@ final class Updater {
      */
     static void checkNow(Activity a) {
         if (!available(a)) {
-            msg(a, "Updates", Tx.s(R.string.settings_only_the_release_app_dev));
+            msg(a, Tx.s(R.string.settings_group_updates), Tx.s(R.string.settings_only_the_release_app_dev));
             return;
         }
         int[] cur = UpdateCheck.appVersion(version(a));
-        if (cur == null) { msg(a, "Updates", Tx.s(R.string.settings_this_build_s_version) + version(a) + Tx.s(R.string.settings_is_not_a_release_version)); return; }
+        if (cur == null) { msg(a, Tx.s(R.string.settings_group_updates), Tx.s(R.string.settings_this_build_s_version) + version(a) + Tx.s(R.string.settings_is_not_a_release_version)); return; }
         AlertDialog wait = new PadFocus.Builder(a).setMessage(Tx.s(R.string.settings_checking_for_updates)).setCancelable(false).create();
         wait.show();
         Context app = a.getApplicationContext();
@@ -557,7 +557,7 @@ final class Updater {
         }
         pending = null;
         try { commit(a, apk); }
-        catch (IOException | RuntimeException e) { Log.w(TAG, "install failed: " + e); msg(a, "Update not installed", why(e, "the installer")); }
+        catch (IOException | RuntimeException e) { Log.w(TAG, "install failed: " + e); msg(a, Tx.s(R.string.settings_update_not_installed), why(e, "the installer")); }
     }
 
     /** MainActivity.onResume: back from "Install unknown apps" with a download waiting */

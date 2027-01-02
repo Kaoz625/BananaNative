@@ -133,14 +133,18 @@ final class Prefs {
     /** The game's window size (Game resolution): DM_WINDOW_SIZE for the host (loader.c window_apply), "1920x1080" (Phone 1080p, the default), "original" (the game's own, 2880x1620 in Donkey Kong Bananza), "1280x720" (Phone 720p: less GPU time a frame), "2560x1440" (Phone 1440p: for QHD screens), "1600x900" (Phone 900p: between the two), "960x540" (Phone 540p: for weaker GPUs) or "848x480" (Phone 480p). DM_WINDOW_SIZE in env.txt overrides it for a run.
      *  A game whose profile has graphics_scale rows gets the graphics scale and operation mode that give the size instead (Profile.resolutionEnv).
      *  Listed from the largest. The stored value is the size itself, so the order can change; the default is WINDOW_DEFAULT. */
-    static final String[] WINDOWS = {"original", "2560x1440", "1920x1080", "1600x900", "1280x720", "960x540", "848x480"},
-            WINDOW_NAMES = {Tx.s(R.string.game_original_the_game_s_own), Tx.s(R.string.game_phone_1440p_2560x1440), Tx.s(R.string.game_phone_1080p_1920x1080), Tx.s(R.string.game_phone_900p_1600x900), Tx.s(R.string.game_phone_720p_1280x720), Tx.s(R.string.game_phone_540p_960x540), Tx.s(R.string.game_phone_480p_848x480)},
-            WINDOW_SHORT = {Tx.s(R.string.game_original), "1440p", "1080p", "900p", "720p", "540p", "480p"};
+    static final String[] WINDOWS = {"original", "2560x1440", "1920x1080", "1600x900", "1280x720", "960x540", "848x480"};
+    // Resolve the current language when the picker opens, including after an in-app language change.
+    private static final int[] WINDOW_LABELS = {R.string.game_original_the_game_s_own, R.string.game_phone_1440p_2560x1440,
+            R.string.game_phone_1080p_1920x1080, R.string.game_phone_900p_1600x900, R.string.game_phone_720p_1280x720,
+            R.string.game_phone_540p_960x540, R.string.game_phone_480p_848x480};
     static final String WINDOW_DEFAULT = "1920x1080";   // Phone 1080p
     /** A window size's name in the lists, its short name for a settings row (short); the value itself when it is none of WINDOWS (an env.txt-style size) */
     static String windowName(String v, boolean shortName) {
         int i = java.util.Arrays.asList(WINDOWS).indexOf(v);
-        return i < 0 ? v : (shortName ? WINDOW_SHORT : WINDOW_NAMES)[i];
+        if (i < 0) return v;
+        if (!shortName) return Tx.s(WINDOW_LABELS[i]);
+        return i == 0 ? Tx.s(R.string.game_original) : v.substring(v.indexOf('x') + 1) + "p";
     }
     /** A game's Game resolution choices: its own when its profile names them by the 3D scene (Profile.sceneWindows) or has res_choice rows (Profile.windowChoices), else WINDOWS */
     static String[] windows(String titleId) { Profile p = Profile.of(titleId); if (p == null) return WINDOWS; String[] s = p.sceneWindows(); return s != null ? s : p.windowChoices(WINDOWS); }
@@ -459,7 +463,7 @@ final class Prefs {
     static boolean customPicked(Context c, String titleId) { return of(c).getBoolean(gameKey("custom_card", titleId), false); }
     static void customPicked(Context c, String titleId, boolean on) { if (on) of(c).edit().putBoolean(gameKey("custom_card", titleId), true).commit(); else of(c).edit().remove(gameKey("custom_card", titleId)).commit(); }
 
-    /** Game settings › Use recommended (the "Recommended for this phone" card): the game's own values of the settings that have a recommendation on this phone are removed, so they take it again; the rest stays */
+    /** Game settings › Use recommended (the "Recommended for this device" card): the game's own values of the settings that have a recommendation on this phone are removed, so they take it again; the rest stays */
     static void backToRecommended(Context c, String titleId) {
         SharedPreferences.Editor e = of(c).edit();
         e.remove(gameKey("custom_card", titleId));
@@ -473,31 +477,36 @@ final class Prefs {
     static String recName(Context c, String titleId, String setting, String v) {
         if (setting.equals(Recommend.RES_PRESET)) { ResPresets.Preset p = ResPresets.of(ResPresets.presets(Profile.of(titleId)), v); return p == null ? v : p.label; }
         if (setting.equals(Recommend.DRIVER)) {
-            if (v.equals("system")) return "System";
+            if (v.equals("system")) return Tx.s(R.string.common_system);
             for (GpuDriver.Info i : GpuDriver.installed(c)) if (i.dir.getName().equals(v)) return i.name;
         }
-        if (v.equals("on") || v.equals("off")) return v.equals("on") ? "On" : "Off";
+        if (v.equals("on") || v.equals("off")) return Tx.s(v.equals("on") ? R.string.game_on : R.string.game_off);
         if (setting.equals(Recommend.UPSCALER)) {
             boolean dl = dlssGame(titleId);
             int i = Recommend.index(dl ? Recommend.DLSS_MODES : Recommend.UPSCALERS, v);
             String n = i < 0 ? v : (dl ? Tx.arr(R.array.arr_dlss_modes) : Tx.arr(R.array.arr_upscaler_modes))[i];
             return n.contains(" (") ? n.substring(0, n.indexOf(" (")) : n;
         }
-        if (setting.equals(Recommend.DRS)) { int i = Recommend.index(Recommend.DRS_VALUES, v); return i < 0 ? v : DRS_NAMES[i]; }
-        if (setting.equals(Recommend.FPS_CAP)) return v.equals("own") ? "the game's own" : v + " fps";
+        if (setting.equals(Recommend.DRS)) { int i = Recommend.index(Recommend.DRS_VALUES, v); return i < 0 ? v : drsName(i); }
+        if (setting.equals(Recommend.FPS_CAP)) return v.equals("own") ? Tx.s(R.string.game_the_game_s_own) : Recommend.index(Recommend.CAPS, v) > 0 ? Tx.s(R.string.game_n_fps, Integer.parseInt(v)) : v;
         return v;
     }
 
-    /** A recommended value's name in the "Recommended for this phone" card, where it stands without its row: on / off and numbers say what they are ("Hold 60 off", "30 fps cap") */
+    /** A recommended value's name in the "Recommended for this device" card, where it stands without its row: on / off and numbers say what they are ("Hold 60 off", "30 fps cap") */
     static String recCardName(Context c, String titleId, String setting, String v) {
         String n = recName(c, titleId, setting, v);
-        if (v.equals("on") || v.equals("off")) {
-            String what = setting.equals(Recommend.HOLD60) ? "Hold 60" : setting.startsWith(Recommend.OPTION) ? optionLabel(titleId, setting) : Recommend.label(setting);
-            return what + " " + v;
+        if (setting.startsWith(Recommend.OPTION)) return Tx.s(R.string.game_title_for, optionLabel(titleId, setting), n);
+        int label;
+        switch (setting) {
+            case Recommend.HOLD60: label = R.string.game_hold_60_fps; break;
+            case Recommend.VEGETATION: label = R.string.game_full_vegetation; break;
+            case Recommend.SKIP_LAYERS: label = R.string.game_hidden_layers_off; break;
+            case Recommend.KEEP_GPU: label = R.string.game_keep_gpu_clock_up; break;
+            case Recommend.FPS_CAP: label = R.string.common_frame_rate_cap; break;
+            case Recommend.DRS: label = R.string.common_dynamic_resolution; break;
+            default: return n;
         }
-        if (setting.equals(Recommend.FPS_CAP)) return n + " cap";
-        if (setting.equals(Recommend.DRS)) return "Dynamic resolution " + n;
-        return n;
+        return Tx.s(R.string.game_title_for, Tx.s(label), n);
     }
     private static String optionLabel(String titleId, String setting) {
         Profile p = Profile.of(titleId);
@@ -520,6 +529,7 @@ final class Prefs {
     static boolean dlssGame(String titleId) { Profile p = Profile.of(titleId); return p != null && p.dlss; }
     static final int[][] DRS = {{100, 100}, {80, 100}, {70, 100}, {60, 100}, {50, 100}, {40, 100}, {30, 100}};   // 30 %: the game's rate table stops at 3x (640x360 at 1080p)
     static final String[] DRS_NAMES = {"Off", "80%", "70%", "60%", "50%", "40%", "30%"};   // the lowest render size, as % of the window (always up to 100 %)
+    static String drsName(int index) { return index == 0 ? Tx.s(R.string.game_off) : DRS_NAMES[index]; }
     static final int DRS_DEFAULT = 5;   // 40-100 %
     static int drs(Context c) { int v = of(c).getInt("drs2", DRS_DEFAULT); return v >= 0 && v < DRS.length ? v : DRS_DEFAULT; }
     static void drsDefault(Context c, int v) { of(c).edit().putInt("drs2", v).commit(); }

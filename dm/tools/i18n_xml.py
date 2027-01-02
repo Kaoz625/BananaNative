@@ -53,7 +53,7 @@ def parse(path):
 
 def holes(t):
     """The placeholders of a text, sorted: %1$s, %2$d, %%"""
-    return sorted(re.findall(r'%(?:\d+\$)?[sd%]', t))
+    return sorted(re.findall(r'%(?:\d+\$)?(?:[sd%]|(?:\.\d+)?f)', t))
 
 
 def problems(lang, data, en):
@@ -73,6 +73,8 @@ def problems(lang, data, en):
             if holes(forms['other']) != holes(t): out.append(f'{lang}: {k}[{qq}]: placeholders differ')
     for k, items in en['arrays'].items():
         if k in data['arrays'] and len(items) != len(data['arrays'][k]): out.append(f'{lang}: {k}: {len(data["arrays"][k])} items, English has {len(items)}')
+        for i, (src, dst) in enumerate(zip(items, data['arrays'].get(k, []))):
+            if holes(src) != holes(dst): out.append(f'{lang}: {k}[{i}]: placeholders differ')
     return out
 
 

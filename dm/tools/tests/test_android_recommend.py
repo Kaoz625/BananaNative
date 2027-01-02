@@ -94,7 +94,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('Prefs.chosenFpsCap(this, id)', act)
         self.assertIn('Prefs.rememberFacts(app,', (SRC / 'ReadinessActivity.java').read_text(encoding='utf-8'))
         gs = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
-        self.assertIn('"Recommended for this phone"', gs); self.assertIn('"Use recommended"', gs); self.assertIn('Prefs.backToRecommended(a, id)', gs)
+        self.assertIn('"Recommended for this device"', gs); self.assertIn('"Use recommended"', gs); self.assertIn('Prefs.backToRecommended(a, id)', gs)
         self.assertIn('Recommend.line(states,', gs); self.assertIn('Tx.s("Recommended: %1$s", Prefs.recName(', gs); self.assertIn('Recommend.changedLine(', gs)
         self.assertNotIn('Default · ', gs, 'rows show their value alone')
         self.assertNotIn('Recommended · ', gs)
