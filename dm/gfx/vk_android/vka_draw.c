@@ -3714,7 +3714,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         // No indexed, indirect, instanced, mesh or vertex-buffer geometry.
         // Set 1x1 again *before* any following ineligible draw in the pass.
         int triangle = dw && !di && !mesh && !memu_e && !ind && !mdi && !expand && !sh[2] && !sh[3] && !sh[4] &&
-                       inst == 1 && dw->count == 3 && !VI.na &&
+                       inst == 1 && dw->count == 3 && !VI.na && k.poly_mode == VK_POLYGON_MODE_FILL &&
                        (topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST || topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
         int sampled = 0;
         if (triangle) for (int i = 0; i < g_wk.n[1]; ++i) {
@@ -3729,8 +3729,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             .screen_triangle = triangle, .full_view = full, .sampled = sampled,
             .rgb = fs && (k.att[0].mask & fs->fcomp[0] & 7) == 7,
             .writes = writes || d->tf_on, .discard = discard || d->rast_discard,
-            .depth_write = hd && d->ds.dt && d->ds.dw, .stencil_write = hs && stencil_writes(d),
-            .coverage = k.alpha_func || k.a2c || (fs && (fs->e->flags & DMSH_VK_F_SUBGROUP))});
+            .depth_write = DY.dw, .stencil_write = hs && stencil_writes(d),   // include the driver's EQUAL write above
+            .coverage = k.alpha_func || k.a2c || (fs && (fs->sample_coverage || (fs->e->flags & (DMSH_VK_F_SUBGROUP | DMSH_VK_F_INTERLOCK))))});
         if (g_rtl_pass && rtl_room())
             VLOG("rt log automatic shading: fragment %016llx, triangle %d, viewport %d, sampled %d, writes %d, discard %d, rate %d",
                  (unsigned long long)(fs ? fs->key : 0), triangle, full, sampled, writes, discard, coarse ? 2 : 1);

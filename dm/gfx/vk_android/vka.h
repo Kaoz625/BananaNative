@@ -621,6 +621,7 @@ typedef struct vka_shader {
     struct vka_gslink *gslink;          // a geometry shader's modules with outputs added for a pixel shader's inputs, by vertex / pixel pair (vka_shader_gs_link_module)
     VkShaderModule depth_color;         // FragDepth mirrored to a throwaway colour target on older Qualcomm drivers (made with the shader, kept for the process)
     uint64_t depth_color_id;            // its stable id in pipeline library keys (vka_gpl_modkey.h), given when the shader is published
+    uint8_t sample_coverage;            // fragment module declares SampleMask, FragDepth or FragStencilRefEXT
     uint8_t discards;                   // zero, injected alpha test only, or shader discard (VKA_DISCARD_*)
     uint8_t fcomp[8];                   // a pixel shader: the components of each colour output its module can write (vka_spv_fout_comps), for the write mask; all 0xf when not read
     struct vka_memu_sh *memu_d;         // a task / mesh shader drawn through compute: its layout and compute / vertex forms (vka_memu.c), made at its first draw

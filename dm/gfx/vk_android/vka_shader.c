@@ -691,7 +691,7 @@ static uint32_t *base_prep(const vka_shlib *L, const dmsh_vk_entry *e, const dms
     }
     if (V.qcom_old && e->stage == DMSH_VK_STAGE_VS) shader->vout = vka_spv_vec4_outputs(w, *nb / 4);
     if (fcomp && vka_spv_fout_comps(w, *nb / 4, fcomp)) memset(fcomp, 0xf, 8);   // a pixel shader's output components (the colour write mask: vka_draw.c)
-    if (discards) *discards = (uint8_t)vka_spv_discard_kind(w, *nb / 4, e->flags & DMSH_VK_F_ALPHA_TEST);
+    if (discards) *discards = (uint8_t)vka_spv_discard_kind(w, *nb / 4, e->flags & DMSH_VK_F_ALPHA_TEST, &shader->sample_coverage);
     prep_words(e, key, &w, nb);
     if (depth_color) {
         size_t count;
