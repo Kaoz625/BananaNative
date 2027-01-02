@@ -68,7 +68,7 @@ static inline uint32_t wbf_cpu_levels(int gpu_owned, uint32_t gpu_lv, uint32_t l
 }
 
 // Whether the prepare's scan visits a live image. A full scan (the dirty-page clock, the sparse page table or the video pools moved) visits every image. A scan that only runs
-// because a GPU-written linear texture waited for its copy-back at the last one (vka_img.wbf_waiting) visits just those: the CPU wrote nothing else, so walking the other
+// because a texture waited for a copy-back or buffer write at the last one (vka_img.wbf_waiting) visits just those: the CPU wrote nothing else, so walking the other
 // ~1,000 images was the whole cost of the wait (Mario Kart World: 20-34 ms a frame of texture prepare with the waits, 0.5-4 ms without)
 static inline int wbf_visit(int full_scan, int waiting) { return full_scan || waiting; }
 

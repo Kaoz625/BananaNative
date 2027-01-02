@@ -62,6 +62,7 @@ int main(void) {
         src = (VK / "vka_tex.c").read_text()
         self.run_c("""
 #include "vka_gw_index.h"
+#include "vka_wbfollow.h"
 typedef struct { int vpool; uint64_t gw_seen; } vka_img;
 typedef struct { void *mem; struct { uint64_t size; } L; } tex_t;
 static gw_index g_gwix;
@@ -74,15 +75,20 @@ int main(void) {
     tex_t t = {(void *)100, {8192}};
     vka_img im = {.gw_seen=6};
     uint64_t seen;
-    assert(!partial_source(&im, &t, &seen));
+    int waiting = 0;
+    assert(!partial_source(&im, &t, &seen, NULL));
+    assert(!partial_source(&im, &t, &seen, &waiting));
+    // The dirty clock did not advance while the GPU completed its fill.
+    assert(wbf_visit(0, waiting));
+    waiting = 0;
     done = 9;
     // The dirty CPU rows can be entirely outside [100,104).
-    assert(partial_source(&im, &t, &seen) && seen == 6);
+    assert(partial_source(&im, &t, &seen, &waiting) && seen == 6 && !waiting);
     hole = 1;
-    assert(!partial_source(&im, &t, &seen));
+    assert(!partial_source(&im, &t, &seen, &waiting) && !waiting);
     hole = 0;
     im.vpool = 1;
-    assert(!partial_source(&im, &t, &seen));
+    assert(!partial_source(&im, &t, &seen, &waiting) && !waiting);
 }
 """)
 

@@ -1525,10 +1525,16 @@ static void upload_fill(vka_img *im, const tex_t *t, VkCommandBuffer cb) {   // 
 }
 // A partial copy cannot apply known pending GPU bytes or read through
 // holes. Only a full upload can advance the sequence for the entire image.
-static int partial_source(const vka_img *im, const tex_t *t, uint64_t *seen) {
+static int partial_source(const vka_img *im, const tex_t *t, uint64_t *seen, int *waiting) {
     uint64_t a = (uintptr_t)t->mem;
-    return !im->vpool && gw_direct(&g_gwix, g_gw, g_ngw, a, a + t->L.size, vka_done(), im->gw_seen, seen) &&
-           !dm_guest_unmapped(a, t->L.size);
+    if (im->vpool) return 0;
+    if (!gw_direct(&g_gwix, g_gw, g_ngw, a, a + t->L.size, vka_done(), im->gw_seen, seen)) {
+        // Only a masked upload cannot fall back to a full copy. The completed
+        // buffer-write sweep excludes GPU-owned images, so retain its dirty work.
+        if (waiting) *waiting = 1;
+        return 0;
+    }
+    return !dm_guest_unmapped(a, t->L.size);
 }
 // A linear 2D texture of one level and layer whose pages the CPU wrote between byte lo and hi of its storage: only those rows again (Donkey Kong Bananza's glyph cache,
 // 1024x8192 R8: the whole 8 MB was deswizzled and copied each time a glyph was rasterized into it). 0 = not such a texture (the caller uploads all of it)
@@ -1541,7 +1547,7 @@ static int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, 
     if (r0 >= r1) r0 = 0, r1 = by;
     if (!by || !pitch || (size_t)(by - 1) * st + pitch > t->L.size) return 0;
     uint64_t seen;
-    if (!partial_source(im, t, &seen)) return 0;
+    if (!partial_source(im, t, &seen, NULL)) return 0;
     uint64_t start = now_ns();
     wbf_run runs[WBF_RUNS];
     unsigned n = wbf_runs(runs, r0, r1, im->span, t->mem, st, im->stamp, nvn_dirty_since_span);
@@ -1581,7 +1587,7 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
     if ((!skip && !VKA_ENV("DM_VK_BANDS", 1)) || im->vpool || im->m.z || im->is_video || vka_nan_on() || f->kind >= 3 || d->target == NVN_TEXTURE_TARGET_3D || im->depth > 1 ||
         (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) || (im->L.size < (1u << 20) && !skip)) return 0;
     uint64_t seen, start = now_ns();
-    if (!partial_source(im, t, &seen)) return 0;
+    if (!partial_source(im, t, &seen, skip ? &im->wbf_waiting : NULL)) return 0;
     nvn_dirty_protect(t->mem, t->L.size);
     uint64_t up = 0;
     uint8_t *bst = NULL; uint32_t bst_cap = 0;
@@ -4962,7 +4968,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence, int continuation) {
     // only after a pool came or went (vka_img.vep). The counts are read before the scan, so a picture written during it moves them for the next submission
     static uint64_t seen, vseen, vw_seen, ve_seen; uint64_t now = nvn_dirty_now(), vnow = nvn_sparse_gen(), vw = dm_codec_video_writes(), ve = dm_codec_video_epoch();
     int vid_new = vw != vw_seen || ve != ve_seen;
-    static int g_wbf_wait; static uint64_t g_wbf_up, g_wbf_waits, g_lvf_up; int g_wbf_on = VKA_ENV("DM_VK_WB_FOLLOW", 1) != 0; uint64_t done = vka_done();   // g_wbf_wait: a GPU-written linear texture waited for its copy-back in the last scan
+    static int g_wbf_wait; static uint64_t g_wbf_up, g_wbf_waits, g_lvf_up; int g_wbf_on = VKA_ENV("DM_VK_WB_FOLLOW", 1) != 0; uint64_t done = vka_done();   // g_wbf_wait: a tracked image waited for a GPU write in the last scan
     int full_scan = now != seen || vnow != vseen || vid_new;   // (else the scan runs only for the images that waited for a copy-back: vka_wbfollow.h wbf_visit)
     if (full_scan || g_wbf_wait) {
         seen = now; vseen = vnow; vw_seen = vw; ve_seen = ve; g_wbf_wait = 0;
@@ -5041,6 +5047,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence, int continuation) {
                 if (upload_bands_tracked(im, &t, cb, lo, hi, im->stamp, ~cpu_lv, now)) { g_reup++; uint64_t k = ++g_lvf_up; if (k <= 4 || !(k & (k - 1)))
                     VLOG("texture serial %llu %ux%u format %#x: the CPU wrote levels the GPU did not (GPU-written levels %#x of %u): their written bands uploaded (%llu so far; DM_VK_WB_FOLLOW=0 turns this off)",
                          (unsigned long long)im->serial, im->w, im->h, im->d.format, im->gpu_lv, im->levels, (unsigned long long)k); }
+                if (im->wbf_waiting) g_wbf_wait = 1;
                 continue;
             }
             int rows = VKA_ENV("DM_VK_ROWS", 1);
