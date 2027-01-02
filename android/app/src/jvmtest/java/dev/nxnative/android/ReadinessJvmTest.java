@@ -131,6 +131,19 @@ public final class ReadinessJvmTest {
         check(Readiness.driverWord(Readiness.facts("driver.id=9\ndriver.version=0x1")) == null && Readiness.driverWord(Readiness.facts("")) == null, "another driver, or none known");
         check("Adreno 840".equals(Readiness.gpuName("Adreno (TM) 840")) && Readiness.gpuName(" ") == null && Readiness.gpuName(null) == null, "the GPU's name");
 
+        // #565: no placed maps, no map_memory2, no external_memory_fd; rescued by tested AHardwareBuffer alias.
+        Map<String, String> ahbFacts = Readiness.merge(
+                "vk.instance=1.4.0\nvk.api=1.4.345\nqueue.graphicsCompute=1\n"
+                + "feature.timelineSemaphore=1\nfeature.dynamicRendering=1\next.VK_KHR_swapchain=1\n"
+                + "ext.VK_ANDROID_external_memory_android_hardware_buffer=1\n"
+                + "memory.placedUsable=0\nmemory.fdAlias=1\nmemory.fdAliasKind=ahardwarebuffer\n"
+                + "feature.descriptorBindingSampledImageUpdateAfterBind=1\n"
+                + "feature.descriptorBindingPartiallyBound=1\nfeature.runtimeDescriptorArray=1\n",
+                15.0, 37);
+        List<Readiness.Check> ahbRes = Readiness.evaluate(ahbFacts, List.of());
+        check(Readiness.of(ahbRes, Readiness.Status.FAIL).isEmpty(), "AHB fdAlias rescues missing placed/map2/fd: " + ahbRes);
+        check(find(ahbRes, "Placed memory maps").status == Readiness.Status.PASS, "AHB fdAlias passes placed row: " + ahbRes);
+
         // A real phone's facts against a real profile's rows (the test's arguments)
         if (a.length >= 2) {
             Map<String, String> real = Readiness.merge(new String(Files.readAllBytes(new File(a[0]).toPath()), StandardCharsets.UTF_8), 14.66, 36);
