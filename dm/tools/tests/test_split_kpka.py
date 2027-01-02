@@ -35,6 +35,14 @@ class Kpka(unittest.TestCase):
             self.assertEqual(ss.ocio_shaders(data, 'test'), [('test#OCIO@5', 'cs', data[5 + header:-256], data[-256:])])
             self.assertEqual(ss.ocio_shaders(data[:-1], 'short'), [])
 
+    def test_ocio_requires_a_recognized_stage(self):
+        data = self.stage(0x90, 0)
+        self.assertEqual(ss.ocio_shaders(data, 'invalid SPH'), [])
+        # A length pair inside the long header points into control padding.
+        struct.pack_into('<II', data, 0x90 - 0x58 + 8, 0x58, 0x100)
+        struct.pack_into('<I', data, 0x90 + 0x60, 0x0461)
+        self.assertEqual(ss.ocio_shaders(data, 'vertex'), [('vertex#OCIO@0', 'vs', data[0x90:0xf0], data[0xf0:])])
+
     def test_hash_table_before_blocks_in_directory_and_romfs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'RomFS'

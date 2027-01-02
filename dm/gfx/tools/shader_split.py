@@ -1434,24 +1434,31 @@ OCIO = b'OCIO'
 def ocio_shaders(d, label):
     """RE Engine's OpenColorIO pipelines ('OCIO'): the colour transforms the frame's last passes draw with (PRAGMATA: its tonemap and display transform; the frame's final composite had no shaders
     without them, so the picture came out cyan-saturated with each new subtitle drawn over the old ones). Their shaders are stage records as in the game's SDF files (SDF_LAYOUTS): a header with the
-    control section's and the code area's lengths at +8 (0x58 bytes in PRAGMATA, 0x60 in Resident Evil 4), the control section, the code area. Found by scanning for NVN2 control sections whose
+    control section's and the code area's lengths at +8 (0x58 bytes in PRAGMATA, 0x60 in Resident Evil 4, 0x90 in Monster Hunter Wilds), the control section, the code area. Found by scanning for NVN2 control sections whose
     record header names their length and whose +0x44 names the code area's after them, since the file's own tables are not known. The records are packed: to 4 bytes in PRAGMATA's larger files
     (8ae6c7ee83bc0563: 63 of its 65 records; compute 2ceb3ec288321a37 at 0x3a9f3c), to 1 in Resident Evil 4's (3472b3eda9a8c309: control sections at 0x3712f3, 0x37173b, ...), so any offset is
     tried. Single stages: the program a pipeline pairs them into is in those tables"""
     out, other = [], 0
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
-        for hl in (0x58, 0x60, 0x90):   # the record header's length: its lengths are at c - hl + 8
+        # A longer header can contain a plausible shorter length pair.
+        # Check the stage before selecting its code offset. Only NVN2 has
+        # the code length at control +0x44.
+        modern = nvn2_ctl(d[c:c + NVN2_KEY_CTL])
+        for hl in (0x58, 0x60, 0x90):
             if c < hl: continue
             nctl, ncode = struct.unpack_from('<II', d, c - hl + 8)
-            if nctl < NVN2_KEY_CTL or not ncode or c + nctl + ncode > len(d): continue
-            if struct.unpack_from('<I', d, c + 0x44)[0] != ncode: continue
+            if not nctl or not ncode or c + nctl + ncode > len(d): continue
+            if not modern:
+                other += 1
+                break
+            if nctl < NVN2_KEY_CTL or struct.unpack_from('<I', d, c + 0x44)[0] != ncode: continue
             ctl, code = d[c:c + nctl], d[c + nctl:c + nctl + ncode]
-            break
+            st = nvn2_stage(ctl, code)
+            if st is not None: break
         else: continue
-        if not nvn2_ctl(ctl): other += 1; continue
-        st = nvn2_stage(ctl, code)
-        if (why := check(label, st, ctl, code)): red(f'{label} OCIO record @{c - hl:#x} {st}: {why}'); continue
+        if not modern: continue
+        if (why := check(label, st, ctl, code)): red(f'{label} OCIO record @{c - hl:#x} {st}: {why}')
         out.append((f'{label}#OCIO@{c - hl:x}', st, ctl, code))
     if other: print(f'[RED] {label}: {other} control sections of a GPU other than NVN2 in an OCIO file are left out (no such file has been read yet)', file=sys.stderr)
     return out
