@@ -502,7 +502,7 @@ final class Pack {
         File holder = Nup.holder(game, sel);   // the version may be an NSP of its own beside the game's
         Nup n = Nup.open(holder);
         Nup.Pkg p = n.find(sel);
-        if (p != null && p.romfsDir == Nup.NONE && sel.startsWith("update/")) {   // an update without a RomFS of its own: the base's (DumpLayout)
+        if (p != null && sel.startsWith("update/") && !DumpLayout.hasRomfs(n, p)) {   // an update without a RomFS of its own: the base's (DumpLayout)
             sel = DumpLayout.selector(game, p.version, true);
             holder = Nup.holder(game, sel);
             n = Nup.open(holder);

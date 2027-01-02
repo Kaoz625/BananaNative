@@ -291,7 +291,12 @@ public final class NupJvmTest {
             check(Nup.open(game).base().romfsDir != Nup.NONE, "base data beside code");
             check("base".equals(DumpLayout.selector(game, 458752, true)), "base data for separate update");
             check("update/458752".equals(DumpLayout.selector(game, 458752, false)), "update code");
-            check(!"base".equals(DumpLayout.selector(game, 23, true)), "missing version");
+            Pack empty = Pack.read(packDir(game.getParentFile(), "empty-pack", "game.nup:update/458751/romfs", null));
+            check((game.getAbsolutePath() + ":base/romfs").equals(empty.romfsPath(game)), "empty update data uses base at launch");
+            check(Nup.companions(game).stream().anyMatch(a -> a.file.getName().equals("mixed.nup")), "matching DLC found");
+            check(!DumpLayout.versions(game).contains(23L), "foreign code beside matching DLC");
+            check(!"base".equals(DumpLayout.selector(game, 23, true)), "foreign update cannot borrow base data");
+            check(!"base".equals(DumpLayout.selector(game, 24, true)), "missing version");
             System.out.println("ok " + n);
             return;
         }

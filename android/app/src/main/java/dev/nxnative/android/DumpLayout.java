@@ -28,7 +28,7 @@ final class DumpLayout {
                 for (Nup n : all)
                     for (Nup.Pkg p : n.packages) {
                         long v = p.kind == Nup.BASE ? 0L : p.version;
-                        if ((p.kind == Nup.BASE || p.kind == Nup.UPDATE) && p.program == 0 && isFile(n, p, "exefs/main") && !out.contains(v)) out.add(v);   // program 0's (an .nx's other programs: programSpec)
+                        if ((p.kind == Nup.BASE || p.kind == Nup.UPDATE) && p.program == 0 && Nup.belongsTo(dump, n, p) && isFile(n, p, "exefs/main") && !out.contains(v)) out.add(v);   // program 0's (an .nx's other programs: programSpec)
                     }
             } else {
                 if (new File(root(new File(dump, "base")), "exefs/main").isFile()) out.add(0L);   // a one-version folder (exefs/ at its top) has no version number: not here
@@ -78,7 +78,7 @@ final class DumpLayout {
                 for (Nup.Pkg p : n.packages) {
                     if (p.program != 0) continue;   // an .nx's program n > 0: not one of the game's versions (a folder's program/<n>/ is not listed either)
                     if (p.kind == Nup.BASE) out.add(new Item("base", "Base game", p.exefsDir == Nup.NONE ? "no game code of its own" : null));
-                    else if (p.kind == Nup.UPDATE)
+                    else if (p.kind == Nup.UPDATE && Nup.belongsTo(dump, n, p))
                         out.add(new Item("update", "Update " + versionLabel(prof, p.version), "version " + p.version + (supported.contains(p.version) ? ", a build this app supports" : "")
                                 + (p.flags != 0 ? ", a whole game (packed from an update dump)" : "")));
                     else if (p.kind == Nup.ADDON && n.find(p.selector()) == p) {   // (an add-on's newest version only: Nup.find)
@@ -319,7 +319,7 @@ final class DumpLayout {
         return own;
     }
 
-    private static boolean hasRomfs(Nup n, Nup.Pkg p) throws IOException {
+    static boolean hasRomfs(Nup n, Nup.Pkg p) throws IOException {
         Nup.Node d = n.dir(p.romfsDir);
         return d != null && d.childCount > 0;
     }

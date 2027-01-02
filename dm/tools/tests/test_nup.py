@@ -299,7 +299,16 @@ def split_data_fixture(folder):
     update = folder / 'patch'
     update.mkdir()
     (folder / 'updates').rename(update / 'updates')
+    empty = update / f'updates/{VER - 1}'
+    shutil.copytree(update / f'updates/{VER}/exefs', empty / 'exefs')
+    (empty / 'romfs').mkdir()
     write_nup(update, folder / 'update.nup', '--raw')
+    empty.rename(folder / 'empty')
+    # A companion containing our DLC also has a different game's update.
+    (src / 'dlc').rename(update / 'dlc')
+    (update / f'updates/{VER}').rename(update / 'updates/23')
+    (update / 'updates/23/exefs/main.npdm').write_bytes(npdm(TID + 0x2000))
+    write_nup(update, folder / 'mixed.nup', '--raw')
     original = write_nup(src, folder / 'source.bin', '--raw')
     n = nup.Nup(original)
     toc = bytearray(n.toc)
@@ -318,6 +327,8 @@ class ProgramRomfsFixture(unittest.TestCase):
             game, _ = split_data_fixture(Path(root))
             _, versions, _ = pack_dump.scan(game)
             self.assertIn(VER, versions)
+            self.assertNotIn(23, versions)
+            self.assertEqual((pack_dump.version_part(game, versions, VER - 1, 'romfs') / 'a.txt').read_bytes(), b'version 0\n' * 100)
             self.assertEqual((pack_dump.version_part(game, versions, VER, 'romfs') / 'a.txt').read_bytes(), b'version 0\n' * 100)
             self.assertEqual((pack_dump.version_part(game, versions, VER, 'exefs') / 'main').read_bytes(), module(b'main%d' % VER))
 

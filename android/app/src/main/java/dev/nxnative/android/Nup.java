@@ -604,8 +604,22 @@ final class Nup {
         } catch (IOException e) {
             return game;
         }
-        for (Nup n : companions(game)) if (n.find(selector) != null) return n.file;
+        for (Nup n : companions(game)) {
+            Pkg p = n.find(selector);
+            if (p != null && belongsTo(game, n, p)) return n.file;
+        }
         return game;
+    }
+
+    // A companion may have been discovered through a matching DLC alone.
+    // Check the specific update before borrowing the game's base data.
+    static boolean belongsTo(File game, Nup archive, Pkg p) {
+        if (p.kind != UPDATE || archive.file.getAbsoluteFile().equals(game.getAbsoluteFile())) return true;
+        try {
+            return p.titleId == Long.parseUnsignedLong(open(game).programId(), 16);
+        } catch (IOException | NumberFormatException e) {
+            return false;
+        }
     }
 
     // ---- Packages ----
