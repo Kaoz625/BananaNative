@@ -38,11 +38,17 @@ mem_map_limit	on
 # Android: as the Switch 2 Editions of Xenoblade Chronicles 2 and 3 (the same engine and SDK build; not measured for this game)
 place_part_mb	32
 low_ram_addr_noplace	on
+# Finalized pools are given back on a worker thread (vka_mem.c mtl_pool_del). In a 17-minute run the game's render thread (0x1003) spent 4.3 s in give-backs over 57 long frames,
+# up to 541 ms in one, of which the wait for the GPU was under 0.4 s in all (README.md "Resolved")
+pool_giveback	async
 
 # ---- Graphics ----
 dlss_standin	1
 # Carried from the Switch 2 Editions of Xenoblade Chronicles 2 and 3 (README.md "Open")
 dlss_input_range	4	1
+# The save thumbnail, as in Xenoblade Chronicles 3's edition: main+0x2a56bc and main+0x5ab4d4 ask the same engine function (main+0x3b4580) for a 320x180 picture in a
+# 0x2a300-byte buffer, which the CPU reads. Without a write-back a new save's picture is black (README.md "Resolved")
+tiled_wb_target	320x180	0x25	0x4
 # The host's frame rate cap; the game itself runs at 60
 fps_limit	60
 
