@@ -1067,16 +1067,16 @@ static void yield_for(thr_t *me, uint64_t run_ns) {
     // system settings and restore the caller's slack before any other wait.
     int old = g_yield_slack_ns && bo < 1000000 ? prctl(PR_GET_TIMERSLACK, 0UL, 0UL, 0UL, 0UL) : -1;
     int changed = old > g_yield_slack_ns && !prctl(PR_SET_TIMERSLACK, (unsigned long)g_yield_slack_ns, 0UL, 0UL, 0UL);
-    if (changed) {
-        static _Atomic int reported;
-        if (!atomic_load_explicit(&reported, memory_order_relaxed) && !atomic_exchange_explicit(&reported, 1, memory_order_relaxed))
-            LOG("yield back-off timer slack: %d ns reduced to %lld ns", old, (long long)g_yield_slack_ns);
-    }
 #endif
     nanosleep(&ts, 0);
 #if defined(__ANDROID__)
     if (changed && prctl(PR_SET_TIMERSLACK, (unsigned long)old, 0UL, 0UL, 0UL))
         LOG("[RED] could not restore yield timer slack: %d", errno);
+    else if (changed) {
+        static _Atomic int reported;
+        if (!atomic_load_explicit(&reported, memory_order_relaxed) && !atomic_exchange_explicit(&reported, 1, memory_order_relaxed))
+            LOG("yield back-off timer slack: %d ns reduced to %lld ns", old, (long long)g_yield_slack_ns);
+    }
 #endif
     me->sleeping = 0;
 }
