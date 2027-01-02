@@ -892,6 +892,17 @@ int main(void) {
         CHECK(!n && !ch && !err[0], "a pixel shader without shuffles left alone");
         CHECK(vka_spv_only_shuffles(SPV_QUAD_FRAG, sizeof SPV_QUAD_FRAG / 4), "a pixel shader that only shuffles keeps its lanes");
         CHECK(!vka_spv_only_shuffles(SPV_REMAP_FRAG, sizeof SPV_REMAP_FRAG / 4), "one without subgroup operations has nothing to keep");
+        // Instruction stream with a helper return and two entry exits.
+        uint32_t sites[] = {0x07230203, 0, 0, 0, 0, (5u << 16) | 15, 4, 2, 0, 0,
+            (5u << 16) | 54, 1, 3, 0, 4, (1u << 16) | 253, (1u << 16) | 56,
+            (5u << 16) | 54, 1, 2, 0, 4, (1u << 16) | 252, (1u << 16) | 253,
+            (1u << 16) | 252, (1u << 16) | 253, (1u << 16) | 252};
+        size_t count = sizeof sites / sizeof sites[0];
+        CHECK(vka_spv_discard_kind(sites, count - 1, 1) == VKA_DISCARD_ALPHA, "two injected kills");
+        CHECK(vka_spv_discard_kind(sites, count - 1, 0) == VKA_DISCARD_SHADER, "no injected test");
+        CHECK(vka_spv_discard_kind(sites, count, 1) == VKA_DISCARD_SHADER, "extra kill despite helper return");
+        sites[count - 1] = (1u << 16) | 5380;
+        CHECK(vka_spv_discard_kind(sites, count, 1) == VKA_DISCARD_SHADER, "demote");
         CHECK(!vka_spv_discards(SPV_QUAD_FRAG, sizeof SPV_QUAD_FRAG / 4), "no discard in it");
         free(n);
     }

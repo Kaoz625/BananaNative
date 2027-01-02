@@ -82,6 +82,8 @@
     <string name="common_time_of_day">时间</string>
     <string name="common_game_upscaler">游戏超分 (DLSS)</string>
     <string name="common_upscaler">放大器</string>
+    <string name="common_lighter_shading">轻量着色</string>
+    <string name="settings_lighter_shading_help">在支持的 GPU 上，自动以 2×2 像素块为单位处理部分特效。边缘可能不够锐利。</string>
     <string name="common_use_fast_cores">使用高性能核心</string>
     <string name="common_users">用户</string>
     <string name="common_volume">音量</string>

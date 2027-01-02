@@ -305,7 +305,19 @@ final class Prefs {
     static void sceneRes(Context c, String titleId, String name) {
         if (name == null || name.isEmpty()) of(c).edit().remove(gameKey("scene_res", titleId)).commit(); else of(c).edit().putString(gameKey("scene_res", titleId), name).commit();
     }
-    static boolean gameOption(Context c, String titleId, String env) { return of(c).getBoolean(gameKey("opt_" + env, titleId), Recommend.bool(rec(c, titleId, Recommend.OPTION + env), false)); }
+    static final String LIGHTER = "DM_VK_VRS_COARSE";
+    // Reuse the live profile option key, including explicit off choices.
+    static boolean lighterDefault(Context c) { return of(c).getBoolean("opt_" + LIGHTER, false); }
+    static void lighterDefault(Context c, boolean on) { of(c).edit().putBoolean("opt_" + LIGHTER, on).commit(); }
+    static boolean ownLighter(Context c, String id) { return own(c, "opt_" + LIGHTER, id); }
+    static void lighterChoice(Context c, String id, int choice) {
+        if (choice < 0) of(c).edit().remove(gameKey("opt_" + LIGHTER, id)).commit();
+        else gameOption(c, id, LIGHTER, choice == 1);
+    }
+    static boolean gameOption(Context c, String titleId, String env) {
+        if (LIGHTER.equals(env)) return of(c).getBoolean(gameKey("opt_" + env, titleId), lighterDefault(c));
+        return of(c).getBoolean(gameKey("opt_" + env, titleId), Recommend.bool(rec(c, titleId, Recommend.OPTION + env), false));
+    }
     static void gameOption(Context c, String titleId, String env, boolean on) { of(c).edit().putBoolean(gameKey("opt_" + env, titleId), on).commit(); }
     /** A saved choice wins over the profile recommendation, including an explicit off. */
     static boolean hold60(Context c, String titleId) { return of(c).getBoolean(gameKey("hold60", titleId), Recommend.bool(rec(c, titleId, Recommend.HOLD60), false)); }
@@ -358,6 +370,7 @@ final class Prefs {
     static void resetGame(Context c, String titleId) {
         SharedPreferences.Editor e = of(c).edit();
         for (String k : GAME_SETTINGS) e.remove(gameKey(k, titleId));
+        e.remove(gameKey("opt_" + LIGHTER, titleId));
         e.remove(gameKey("lp_mode", titleId));   // Turn Link Play off, retaining the saved host and room for next time.
         e.remove(gameKey("layer_build", titleId));   // not in the list: Play's state on Home follows it
         for (String k : OVERLAY_KEYS) e.remove(gameKey("overlay_" + k, titleId));

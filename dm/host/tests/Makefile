@@ -150,6 +150,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_touch_pa
 	$(B)/t_nvn_ftix
 	$(B)/t_android_t2tpath
 	$(B)/t_android_wbfollow
+	$(B)/t_android_vrs
 	$(B)/t_nvn_levelof
 	$(B)/t_nvn_dlssrange
 	$(B)/t_window_table
@@ -739,7 +740,10 @@ $(B)/t_android_texcontent: t_android_texcontent.c $(VKA)/vka_texcontent.h | $(B)
 # A tracked texture the GPU wrote follows the CPU's writes again once its copy-back into the storage has run (vka_wbfollow.h; vka_tex.c, the prepare's scan)
 $(B)/t_android_wbfollow: t_android_wbfollow.c $(VKA)/vka_wbfollow.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_wbfollow.c
-run: $(B)/t_android_wbfollow
+run: $(B)/t_android_wbfollow $(B)/t_android_vrs
+
+$(B)/t_android_vrs: t_android_vrs.c $(VKA)/vka_vrs.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_android_vrs.c
 $(B)/t_android_psosync: t_android_psosync.c $(VKA)/vka_psosync.h ../../gfx/nvn/dmsh_abi_vk.h | $(B)
 	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I$(VKA) -o $@ $<
 

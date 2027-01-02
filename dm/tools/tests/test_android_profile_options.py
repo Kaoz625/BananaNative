@@ -58,6 +58,24 @@ class OptionTsv(unittest.TestCase):
         self.assertIn('w.write("env " + env + "=" + value', panel)  # as an env line in ctl.txt
         self.assertIn('pushLiveEnv(env, on ? "1" : "0")', panel)
 
+    def test_lighter_shading_is_available_without_a_profile_option(self):
+        def source(name):
+            return SRC.with_name(name + '.java').read_text(encoding='utf-8')
+
+        prefs = source('Prefs')
+        self.assertIn('LIGHTER = "DM_VK_VRS_COARSE"', prefs)
+        self.assertIn('getBoolean("opt_" + LIGHTER, false)', prefs)
+        self.assertIn('getBoolean(gameKey("opt_" + env, titleId), lighterDefault(c))', prefs)
+        self.assertIn('e.remove(gameKey("opt_" + LIGHTER, titleId))', prefs)
+        self.assertIn('Prefs.lighterDefault(this, on)', source('MainActivity'))
+        self.assertIn('Prefs.lighterChoice(a, id, w)', source('GameSettings'))
+        self.assertIn('!env.contains(Prefs.LIGHTER + "=1")', source('GameActivity'))
+        panel = source('SidePanel')
+        self.assertIn('Prefs.gameOption(act, game(), Prefs.LIGHTER, on)', panel)
+        self.assertIn('pushLiveOption(Prefs.LIGHTER, on)', panel)
+        for screen in (panel, source('GameSettings')):
+            self.assertIn('if (Prefs.LIGHTER.equals(opt.env)) continue;', screen)
+
     def test_gradle_options_of_parser(self):
         gradle = GRADLE.read_text(encoding='utf-8')
         self.assertIn("def optionsOf = { String game ->", gradle)

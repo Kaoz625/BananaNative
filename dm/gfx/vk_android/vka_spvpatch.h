@@ -68,6 +68,8 @@ uint32_t *vka_spv_input_remap(const uint32_t *w, size_t nw, uint64_t map, size_t
 // A module whose only 64-bit integers make physical-storage-buffer pointers from two 32-bit words, rewritten without them for a device that has no shaderInt64 (SPIR-V 1.5:
 // OpBitcast from the vector to the pointer). NULL with *changed 0: nothing to do or not this case (the module as it is)
 uint32_t *vka_spv_no_int64(const uint32_t *w, size_t nw, size_t *out_nw, int *changed, char *err, size_t errn);
+enum { VKA_DISCARD_ALPHA = 1, VKA_DISCARD_SHADER = 2 };
+int vka_spv_discard_kind(const uint32_t *w, size_t nw, int alpha);
 int vka_spv_discards(const uint32_t *w, size_t nw);   // 1 = a pixel shader that can discard a pixel (OpKill, OpTerminateInvocation or a demotion)
 int vka_spv_declares_int64(const uint32_t *w, size_t nw);   // 1 = the module declares the Int64 capability
 

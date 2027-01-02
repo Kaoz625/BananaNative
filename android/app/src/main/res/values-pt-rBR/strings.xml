@@ -82,6 +82,8 @@
     <string name="common_time_of_day">Hora do dia</string>
     <string name="common_game_upscaler">Upscaler do jogo (DLSS)</string>
     <string name="common_upscaler">Upscaler</string>
+    <string name="common_lighter_shading">Sombreamento leve</string>
+    <string name="settings_lighter_shading_help">Em GPUs compatíveis, alguns efeitos são calculados automaticamente em blocos de 2×2 pixels. As bordas podem perder nitidez.</string>
     <string name="common_use_fast_cores">Usar núcleos rápidos</string>
     <string name="common_users">Usuários</string>
     <string name="common_volume">Volume</string>

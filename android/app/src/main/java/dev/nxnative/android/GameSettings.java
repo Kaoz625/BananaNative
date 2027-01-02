@@ -473,6 +473,13 @@ final class GameSettings {
                 picture.add(own.add(new Ui.Setting(a, "✨", Tx.s(R.string.common_fsr_sharpness), v -> sharpness(a, g, again)).value(GameUpscaler.sharpName(a, id)).chevron(a).sub(), () -> GameUpscaler.ownSharp(a, id)));
         }
         picture.add(own.add(new Ui.Setting(a, "📺", Tx.s(R.string.game_screen_fit), v -> display(a, g, again)).value(shortName(Tx.arr(R.array.arr_display)[Prefs.stretch(a, id) ? 1 : 0])).chevron(a), () -> Prefs.ownStretch(a, id)));
+        String[] shading = {Tx.s(R.string.game_off), Tx.s(R.string.game_auto)};
+        int lighter = Prefs.gameOption(a, id, Prefs.LIGHTER) ? 1 : 0;
+        picture.add(own.add(new Ui.Setting(a, "◩", Tx.s(R.string.common_lighter_shading),
+                v -> ownChoice(a, g, Tx.s(R.string.common_lighter_shading), Tx.s(R.string.settings_lighter_shading_help),
+                        shading, Prefs.ownLighter(a, id) ? lighter : -1, shading[Prefs.lighterDefault(a) ? 1 : 0],
+                        w -> Prefs.lighterChoice(a, id, w), again))
+                .value(shading[lighter]).chevron(a), () -> Prefs.ownLighter(a, id)));
         // The rest of the in-game panel's settings, each this game's own or Settings' default (the panel writes the game's own): Picture size, the overlay, the shaders label
         rare.accept(PICTURE, own.add(new Ui.Setting(a, "🔲", Tx.s(R.string.common_picture_size), v -> ownChoice(a, g, Tx.s(R.string.common_picture_size), Tx.s(R.string.settings_help_picture_size), sizeNames(), Prefs.ownPictureSize(a, id) ? sizeIndex(Prefs.pictureSize(a, id)) : -1,
                 sizeNames()[sizeIndex(Prefs.pictureSize(a))], w -> Prefs.pictureSizeOwn(a, id, w < 0 ? null : sizeOfIndex(w)), again))
@@ -567,6 +574,7 @@ final class GameSettings {
             };
 
             for (Profile.Option opt : prof.options) {
+                if (Prefs.LIGHTER.equals(opt.env)) continue;
                 Ui.Setting setting = new Ui.Setting(a, optionIcon(opt.env), opt.label, null)
                         .toggle(a, Prefs.gameOption(a, id, opt.env), (button, checked) -> {
                             if (updating[0]) return;

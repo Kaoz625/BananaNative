@@ -1749,10 +1749,29 @@ done:
     return out.w;
 }
 
-int vka_spv_discards(const uint32_t *w, size_t nw) {
+// vk_android_spv.alpha_test inserts exactly one OpKill before every
+// OpReturn of the entry function. Count on the unpatched base module,
+// before any demotion. Helper returns never account for a kill.
+int vka_spv_discard_kind(const uint32_t *w, size_t nw, int alpha) {
     if (nw < 5 || w[0] != 0x07230203) return 0;
-    for (size_t i = 5; i < nw;) { uint32_t op = w[i] & 0xffff, len = w[i] >> 16; if (!len) return 0; if (op == OpKill || op == OpTerminateInvocation || op == PF_Demote) return 1; i += len; }
-    return 0;
+    uint32_t entry = 0, fn = 0;
+    size_t kills = 0, returns = 0;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) return VKA_DISCARD_SHADER;
+        if (op == OpEntryPoint && len >= 4) entry = w[i + 2];
+        if (op == OpFunction && len >= 5) fn = w[i + 2];
+        if (op == OpFunctionEnd) fn = 0;
+        if (op == OpReturn && fn && fn == entry) returns++;
+        if (op == OpKill) kills++;
+        if (op == OpTerminateInvocation || op == PF_Demote) return VKA_DISCARD_SHADER;
+        i += len;
+    }
+    if (!kills) return 0;
+    return alpha && kills == returns ? VKA_DISCARD_ALPHA : VKA_DISCARD_SHADER;
+}
+int vka_spv_discards(const uint32_t *w, size_t nw) {
+    return vka_spv_discard_kind(w, nw, 0) != 0;
 }
 int vka_spv_declares_int64(const uint32_t *w, size_t nw) {   // 1 = OpCapability Int64
     if (nw < 5 || w[0] != 0x07230203) return 0;

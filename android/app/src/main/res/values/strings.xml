@@ -93,6 +93,8 @@
     <string name="common_time_of_day">Time of day</string>
     <string name="common_game_upscaler">Game upscaler (DLSS)</string>
     <string name="common_upscaler">Upscaler</string>
+    <string name="common_lighter_shading">Lighter shading</string>
+    <string name="settings_lighter_shading_help">Automatically shade selected effects in 2×2 blocks on supported GPUs. Edges may look less sharp.</string>
     <string name="common_use_fast_cores">Use fast cores</string>
     <string name="common_users">Users</string>
     <string name="common_volume">Volume</string>

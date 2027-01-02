@@ -26,6 +26,8 @@ A Switch 2 game: update v655360 (the title screen says Ver. 2.0.1) and update v7
 
 ## Rendering
 
+- **Current, automatic Lighter shading, v720896.** With no pass list on Adreno 740 and Turnip 27.0 R4, Auto selected one pass out of about 70 in the outdoor save. Its three lighting draws use a three-vertex strip, a 1728×972 viewport on a 1920×1080 target and read-only stencil. Their two entry returns each have a translator-injected alpha test that is inactive here. The lighting pass took 5.0 ms at full rate and 1.7 ms at 2×2. The following six-vertex draw stayed at 1×1. A tuned pass list supersedes this selection.
+
 - **Open, [#1082](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/issues/1082).** On a Retroid Pocket 5 (Adreno 650, Turnip, 0.4.0 preview), the tree canopy shimmers while the HUD stays steady. The log reports version 0 but the main build ID starts with `24b7f2793553d9d2` (3.0.0). Around frame 2330, texture ID 20405 exhausted all eight texel buffer warnings. Earlier AYN Thor runs on December 11 also reported null texel buffers with different IDs. The warning alone does not identify a regression. Match the shader and binding from a new log to the affected draw before attributing the flicker to it.
 
 - Frames take about 16.7 ms. A cold file cache, as after a reboot, keeps the game on the loading icon for over a minute, and a clean run there says nothing: check that `[nvn] frame N: … calls` reached about 3,500.
