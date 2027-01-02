@@ -333,7 +333,6 @@ public final class MainActivity extends Activity {
         sv.addView(pane, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         lp.setMarginStart(dp(16));
-        if (HintBar.hasPad(this)) lp.bottomMargin = dp(40);   // the hint bar's own room: it never covers a row
         body.addView(sv, lp);
         splitScroll = sv;
         return pane;
@@ -433,10 +432,11 @@ public final class MainActivity extends Activity {
         else if (settingsPage) buildSettings(content);
         else buildHome(content);
         hint = new HintBar(this);
-        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);   // the corner the pages keep free (newPane)
+        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         hl.bottomMargin = dp(8);
         hl.setMarginEnd(dp(20));
         frame.addView(hint, hl);
+        if (!home || advancedOpen) hint.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> reserveHintSpace());
         homeShown = home && !advancedOpen;
         hintUpdate();
         bananaTaps(frame);
@@ -1232,8 +1232,7 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
         p.add(bg.value(Tx.arr(R.array.arr_background)[Prefs.background(this)]));
         p.add(choiceRow("🗂️", R.string.settings_home_layout, null, Tx.arr(R.array.arr_home_layout), () -> HomeLayout.mode(this), w -> Prefs.homeLayout(this, w)));   // Home is built again when Settings closes
-        p.add(new Ui.Setting(this, "🔔", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); })
-                .value(Tx.s(R.string.settings_a_tick_when_the_focus)));
+        p.add(new Ui.Setting(this, "🔔", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); }));
         Ui.Setting snd = new Ui.Setting(this, "🎵", Tx.s(R.string.settings_my_sound), null).chevron(this);
         snd.view.setOnClickListener(v -> {
             if (UiSound.custom(this).isFile()) new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_my_sound)).setItems(new String[]{Tx.s(R.string.settings_pick_another_sound), Tx.s(R.string.settings_use_the_built_in_sounds)}, (d, w) -> {
@@ -1245,8 +1244,7 @@ public final class MainActivity extends Activity {
         if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available()) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
                 .toggle(this, Prefs.of(this).getBoolean("show_experimental", true),
                         (b, on) -> Prefs.of(this).edit().putBoolean("show_experimental", on).apply()));
-        if (BuildConfig.DEBUG) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_sample_games), null).toggle(this, Prefs.demoGames(this), (b, on) -> { Prefs.demoGames(this, on); refresh(); })
-                .value(Tx.s(R.string.settings_test_builds_shows_sample_tiles)));
+        if (BuildConfig.DEBUG) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_sample_games), null).toggle(this, Prefs.demoGames(this), (b, on) -> { Prefs.demoGames(this, on); refresh(); }));
     }
 
     private void storagePage(SectionPage p) {
@@ -1254,8 +1252,7 @@ public final class MainActivity extends Activity {
         gamesFoldersRow = p.add(new Ui.Setting(this, "📁", Tx.s(R.string.common_folders), v -> GamesFolders.sheet(this)).value(GamesFolders.summary(this)).chevron(this));
         p.add(new Ui.Setting(this, "🧹", Tx.s(R.string.settings_free_up_space), v -> StorageUi.dialog(this)).value(Tx.s(R.string.settings_remove_leftovers_and_old_files)).chevron(this));   // (StorageUi.java)
         // some phones stop or slow a background job once the screen is off (GitHub discussion 58): Home keeps the screen on while preparing (Ondevice), the service its wake lock
-        p.add(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on))
-                .value(Tx.s(R.string.settings_while_home_shows_a_game)));
+        p.add(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on)));
     }
 
     /** Updater: the release app also checks at every fresh start */
@@ -1274,10 +1271,8 @@ public final class MainActivity extends Activity {
     }
 
     private void helpPage(SectionPage p) {
-        p.add(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this)
-                .value(Tx.s(R.string.settings_guides_what_every_setting_does)));
-        p.add(new Ui.Setting(this, "📋", Tx.s(R.string.common_readiness_check), v -> startActivityForResult(new Intent(this, ReadinessActivity.class), ReadinessActivity.REQUEST))
-                .value(Tx.s(R.string.settings_can_this_phone_run_your)).chevron(this));   // (ReadinessActivity.java)
+        p.add(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this));
+        p.add(new Ui.Setting(this, "📋", Tx.s(R.string.common_readiness_check), v -> startActivityForResult(new Intent(this, ReadinessActivity.class), ReadinessActivity.REQUEST)).chevron(this));   // (ReadinessActivity.java)
         p.add(new Ui.Setting(this, "📨", Tx.s(R.string.common_share_log), v -> shareLog()).value(Tx.s(R.string.settings_the_newest_log)).chevron(this));
         p.add(new Ui.Setting(this, "🎲", Tx.s(R.string.settings_games_in_app), v -> gamesInApp()).value(String.valueOf(Profile.all().size())).chevron(this));
         LinearLayout about = Ui.add(p.view, Ui.card(this), 12);
@@ -1857,6 +1852,18 @@ public final class MainActivity extends Activity {
     // ---- The hint bar: the buttons that work now (HintBar), at the bottom of every page ----
     private HintBar hint;
 
+    /** Keep the scrolling rows above the controller hints, including on narrow screens and at large font sizes. */
+    private void reserveHintSpace() {
+        if (onHome() && !advancedOpen) return;
+        View scroll = splitScroll != null ? splitScroll : pageScroll();
+        if (scroll == null) return;
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) scroll.getLayoutParams();
+        int gap = hint.getVisibility() == View.VISIBLE ? hint.getHeight() + dp(12) : 0;
+        if (lp.bottomMargin == gap) return;
+        lp.bottomMargin = gap;
+        scroll.setLayoutParams(lp);
+    }
+
     void hintUpdate() {
         if (hint == null) return;
         boolean pad = HintBar.hasPad(this);
@@ -1872,6 +1879,7 @@ public final class MainActivity extends Activity {
             else hint.set();
         } else if (pad) hint.set(new String[] {"A", Tx.s(R.string.hint_select)}, new String[] {"B", Tx.s(R.string.hint_back)});
         else hint.set();
+        reserveHintSpace();   // a hidden bar gets no layout callback
     }
 
     // ---- A game being prepared: its tile dims and shows a ring with the job's progress and a line on the step, as an install on an icon; a tap opens the job's sheet ----

@@ -109,7 +109,7 @@
     <string name="home_keep_both">Conservar ambos</string>
     <string name="home_lossless_dll_installed">Lossless.dll instalado</string>
     <string name="home_more">Más</string>
-    <string name="home_needed_to_read_a_dump">Necesario para leer una carpeta de juego donde está. Un archivo .nup funciona sin él, y una carpeta de juego también se puede copiar en la app.</string>
+    <string name="home_needed_to_read_a_dump">Permite el acceso para usar la carpeta del juego en su ubicación actual. También puedes elegir un archivo .nup, .nsp o .nx o copiar una carpeta a la aplicación.</string>
     <string name="home_no_game_added">Ningún juego añadido</string>
     <string name="home_not_set">sin definir</string>
     <string name="home_one_zip_into_a_folder">Un .zip, en una carpeta que elijas</string>
@@ -192,11 +192,11 @@
     <string name="settings_picture_from_the_release_notes">Imagen de las notas de la versión</string>
     <string name="settings_update_channel">Canal de actualizaciones</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">Versiones semanales y correcciones críticas. Cada versión semanal incluye todas las pequeñas correcciones anteriores.</string>
+    <string name="settings_channel_stable_help">Versiones semanales y correcciones críticas.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">Todas las versiones, también las pequeñas correcciones entre las semanales.</string>
+    <string name="settings_channel_hotfix_help">Estable con correcciones intermedias.</string>
     <string name="settings_channel_preview">Vista previa</string>
-    <string name="settings_channel_preview_help">Versiones tempranas de cambios grandes, como una nueva versión de shaders, una semana antes de Estable. Pueden romper juegos; para probadores.</string>
+    <string name="settings_channel_preview_help">Versiones de prueba. Pueden fallar juegos.</string>
     <string name="settings_backup_before_update">Copia de partidas antes de actualizar</string>
     <string name="settings_backup_before_update_note">Antes de instalar una actualización, las partidas modificadas se copian a save-backups junto a tus juegos, fuera del almacenamiento de la app.</string>
     <string name="settings_update_backing_up">Copiando partidas…</string>
@@ -508,7 +508,7 @@
     <string name="settings_update_elsewhere">v%1$s ya está en el canal %2$s</string>
     <string name="settings_channel_next">Próxima actualización: v%1$s</string>
     <string name="settings_channel_none">Nada más nuevo que esta versión</string>
-    <string name="settings_channel_preview_confirm">Las versiones preliminares son compilaciones tempranas de cambios grandes. Pueden romper un juego o necesitar reconstruir sus sombreadores. Tus partidas se conservan y la app hace una copia antes de cada actualización. ¿Cambiar a Preview?</string>
+    <string name="settings_channel_preview_confirm">Algunos juegos podrían dejar de funcionar o necesitar que se recompilen los shaders. Revisa las copias de seguridad de tus partidas antes de cambiar de canal.</string>
     <string name="settings_channel_preview_switch">Cambiar a Preview</string>
     <string name="settings_update_hotfix">Pequeña corrección entre versiones semanales (canal Hotfix).</string>
     <string name="settings_update_important">Corrección importante: todos deberían instalar esta actualización.</string>
@@ -1304,8 +1304,21 @@
     <string name="ready_packages_its_table_of_contents">" paquetes, su tabla de contenidos comprobada). No necesita acceso a todos los archivos."</string>
     <string name="ready_a_nup_used_where_it">": un .nup usado donde está (elegido con el selector de archivos; "</string>
     <string name="ready_an_nx_used_where_it">": un .nx usado donde está (elegido con el selector de archivos; "</string>
-    <string name="ready_with_less_here">" con menos aquí."</string>
-    <string name="ready_what_it_needs">" lo que necesita"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="one">%1$d juego podría tener limitaciones.</item>
+        <item quantity="many">%1$d juegos podrían tener limitaciones.</item>
+        <item quantity="other">%1$d juegos podrían tener limitaciones.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="one">Faltan requisitos para %1$d juego.</item>
+        <item quantity="many">Faltan requisitos para %1$d juegos.</item>
+        <item quantity="other">Faltan requisitos para %1$d juegos.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="one">%1$d problema del dispositivo</item>
+        <item quantity="many">%1$d problemas del dispositivo</item>
+        <item quantity="other">%1$d problemas del dispositivo</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. La comprobación antes de iniciar el juego usa el controlador del juego, y su resultado puede diferir de este.</string>
     <string name="ready_this_screen_checked">"; esta pantalla comprobó "</string>
     <string name="ready_this_game_uses_its_own">"Este juego usa su propio controlador de GPU, "</string>

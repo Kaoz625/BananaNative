@@ -109,7 +109,7 @@
     <string name="home_keep_both">둘 다 유지</string>
     <string name="home_lossless_dll_installed">Lossless.dll 설치됨</string>
     <string name="home_more">더보기</string>
-    <string name="home_needed_to_read_a_dump">게임 폴더를 원래 위치에서 읽을 때 필요해요. .nup 파일은 이 권한 없이도 되고, 게임 폴더를 앱으로 복사해서 쓸 수도 있어요.</string>
+    <string name="home_needed_to_read_a_dump">게임 폴더를 원래 위치에서 사용하려면 접근을 허용하세요. 허용하지 않아도 .nup, .nsp, .nx 파일을 선택하거나 폴더를 앱으로 복사할 수 있습니다.</string>
     <string name="home_no_game_added">추가된 게임 없음</string>
     <string name="home_not_set">설정 안 됨</string>
     <string name="home_one_zip_into_a_folder">선택한 폴더에 .zip 파일 하나로</string>
@@ -192,11 +192,11 @@
     <string name="settings_picture_from_the_release_notes">릴리스 노트의 그림</string>
     <string name="settings_update_channel">업데이트 채널</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">주간 릴리스와 중요 수정. 각 주간 릴리스에는 이전의 모든 작은 수정이 포함됩니다.</string>
+    <string name="settings_channel_stable_help">주간 릴리스와 긴급 수정 사항.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">모든 릴리스, 주간 릴리스 사이의 작은 수정도 포함.</string>
+    <string name="settings_channel_hotfix_help">안정 버전과 정기 릴리스 사이의 수정 사항.</string>
     <string name="settings_channel_preview">미리보기</string>
-    <string name="settings_channel_preview_help">새 셰이더 버전 같은 큰 변경을 안정 버전보다 약 일주일 먼저 제공합니다. 게임이 망가질 수 있으니 테스터용입니다.</string>
+    <string name="settings_channel_preview_help">초기 테스트 버전입니다. 게임이 작동하지 않을 수 있습니다.</string>
     <string name="settings_backup_before_update">업데이트 전에 세이브 백업</string>
     <string name="settings_backup_before_update_note">업데이트를 설치하기 전에 바뀐 세이브를 게임 옆 save-backups 폴더, 즉 앱 저장소 밖으로 복사합니다.</string>
     <string name="settings_update_backing_up">세이브 백업 중…</string>
@@ -506,7 +506,7 @@
     <string name="settings_update_elsewhere">v%1$s이(가) %2$s 채널에 나왔습니다</string>
     <string name="settings_channel_next">다음 업데이트: v%1$s</string>
     <string name="settings_channel_none">이 버전보다 새 버전 없음</string>
-    <string name="settings_channel_preview_confirm">프리뷰는 큰 변경 사항의 초기 빌드입니다. 게임이 깨지거나 셰이더를 다시 빌드해야 할 수 있습니다. 세이브는 그대로 유지되며 앱이 업데이트마다 백업합니다. 프리뷰로 전환할까요?</string>
+    <string name="settings_channel_preview_confirm">일부 게임이 작동하지 않거나 셰이더를 다시 빌드해야 할 수 있습니다. 전환하기 전에 저장 데이터 백업을 확인하세요.</string>
     <string name="settings_channel_preview_switch">프리뷰로 전환</string>
     <string name="settings_update_hotfix">주간 릴리스 사이의 작은 수정 (핫픽스 채널).</string>
     <string name="settings_update_important">중요 수정: 모든 사용자에게 이 업데이트 설치를 권장합니다.</string>
@@ -1290,8 +1290,15 @@
     <string name="ready_packages_its_table_of_contents">개 패키지, 목차 확인 완료). 모든 파일 액세스 권한이 필요 없어요.</string>
     <string name="ready_a_nup_used_where_it">": 원래 위치에서 사용하는 .nup(파일 선택기로 선택; "</string>
     <string name="ready_an_nx_used_where_it">": 원래 위치에서 사용하는 .nx(파일 선택기로 선택; "</string>
-    <string name="ready_with_less_here">" 여기서는 기능이 줄어든 채로."</string>
-    <string name="ready_what_it_needs">" 필요한 것이 없음"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="other">게임 %1$d개에 제한이 있을 수 있습니다.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="other">게임 %1$d개의 요구 사항을 충족하지 못합니다.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="other">기기 문제 %1$d개</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. 게임 시작 전 점검은 게임의 드라이버를 사용하므로 결과가 이 화면과 다를 수 있어요.</string>
     <string name="ready_this_screen_checked">"; 이 화면에서 점검한 드라이버: "</string>
     <string name="ready_this_game_uses_its_own">"이 게임은 자체 GPU 드라이버를 사용해요: "</string>

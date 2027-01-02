@@ -109,7 +109,7 @@
     <string name="home_keep_both">İkisini de tut</string>
     <string name="home_lossless_dll_installed">Lossless.dll kuruldu</string>
     <string name="home_more">Daha fazla</string>
-    <string name="home_needed_to_read_a_dump">Oyun klasörünü bulunduğu yerde okumak için gerekir. .nup dosyası bunsuz çalışır, oyun klasörü de bunun yerine uygulamaya kopyalanabilir.</string>
+    <string name="home_needed_to_read_a_dump">Oyun klasörünü yerinde kullanmak için erişime izin verin. Bunun yerine bir .nup, .nsp veya .nx dosyası seçebilir ya da klasörü uygulamaya kopyalayabilirsiniz.</string>
     <string name="home_no_game_added">Oyun eklenmedi</string>
     <string name="home_not_set">ayarlanmadı</string>
     <string name="home_one_zip_into_a_folder">Seçtiğiniz klasöre tek bir .zip</string>
@@ -192,11 +192,11 @@
     <string name="settings_picture_from_the_release_notes">Sürüm notlarından resim</string>
     <string name="settings_update_channel">Güncelleme kanalı</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">Haftalık sürümler ve kritik düzeltmeler. Her haftalık sürüm, öncesindeki tüm küçük düzeltmeleri içerir.</string>
+    <string name="settings_channel_stable_help">Haftalık sürümler ve kritik düzeltmeler.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">Her sürüm; haftalık sürümler arasındaki küçük düzeltmeler de dahil.</string>
+    <string name="settings_channel_hotfix_help">Kararlı sürüm ve ara düzeltmeler.</string>
     <string name="settings_channel_preview">Önizleme</string>
-    <string name="settings_channel_preview_help">Yeni bir gölgelendirici sürümü gibi büyük değişikliklerin erken sürümleri, Kararlı’dan yaklaşık bir hafta önce. Oyunları bozabilir; test edenler için.</string>
+    <string name="settings_channel_preview_help">Erken test sürümleri. Oyunlar çalışmayabilir.</string>
     <string name="settings_backup_before_update">Güncellemeden önce kayıtları yedekle</string>
     <string name="settings_backup_before_update_note">Bir güncelleme kurulmadan önce değişen kayıtlar, oyunlarının yanındaki save-backups klasörüne, uygulamanın depolama alanının dışına kopyalanır.</string>
     <string name="settings_update_backing_up">Kayıtlar yedekleniyor…</string>
@@ -507,7 +507,7 @@
     <string name="settings_update_elsewhere">v%1$s, %2$s kanalında çıktı</string>
     <string name="settings_channel_next">Sonraki güncelleme: v%1$s</string>
     <string name="settings_channel_none">Bu sürümden yenisi yok</string>
-    <string name="settings_channel_preview_confirm">Önizlemeler büyük değişikliklerin erken derlemeleridir. Bir oyunu bozabilir veya gölgelendiricilerinin yeniden derlenmesini gerektirebilir. Kayıtların olduğu gibi kalır ve uygulama her güncellemeden önce yedekler. Önizleme kanalına geçilsin mi?</string>
+    <string name="settings_channel_preview_confirm">Bazı oyunlar çalışmayabilir veya gölgelendiricilerin yeniden derlenmesi gerekebilir. Geçişten önce oyun kayıtlarınızın yedeklerini kontrol edin.</string>
     <string name="settings_channel_preview_switch">Önizlemeye geç</string>
     <string name="settings_update_hotfix">Haftalık sürümler arasında küçük düzeltme (Hotfix kanalı).</string>
     <string name="settings_update_important">Önemli düzeltme: herkesin bu güncellemeyi yüklemesi önerilir.</string>
@@ -1297,8 +1297,18 @@
     <string name="ready_packages_its_table_of_contents">" paket, içindekiler tablosu denetlendi). Tüm dosyalara erişim gerekmez."</string>
     <string name="ready_a_nup_used_where_it">": olduğu yerde kullanılan bir .nup (dosya seçiciyle seçildi; "</string>
     <string name="ready_an_nx_used_where_it">": olduğu yerde kullanılan bir .nx (dosya seçiciyle seçildi; "</string>
-    <string name="ready_with_less_here">" burada daha azıyla."</string>
-    <string name="ready_what_it_needs">" ihtiyaç duyduğu"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="one">%1$d oyun sınırlamalarla çalışabilir.</item>
+        <item quantity="other">%1$d oyun sınırlamalarla çalışabilir.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="one">%1$d oyunun gereksinimleri karşılanmıyor.</item>
+        <item quantity="other">%1$d oyunun gereksinimleri karşılanmıyor.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="one">Cihazdaki sorun sayısı: %1$d</item>
+        <item quantity="other">Cihazdaki sorun sayısı: %1$d</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. Oyun başlamadan önceki denetim oyunun sürücüsünü kullanır ve sonucu bundan farklı olabilir.</string>
     <string name="ready_this_screen_checked">"; bu ekran şunu denetledi: "</string>
     <string name="ready_this_game_uses_its_own">"Bu oyun kendi GPU sürücüsünü kullanır, "</string>

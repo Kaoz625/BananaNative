@@ -109,7 +109,7 @@
     <string name="home_keep_both">الاحتفاظ بالاثنين</string>
     <string name="home_lossless_dll_installed">تم تثبيت Lossless.dll</string>
     <string name="home_more">المزيد</string>
-    <string name="home_needed_to_read_a_dump">مطلوب لقراءة مجلد اللعبة في مكانه. يعمل ملف .nup بدونه، ويمكن بدلًا من ذلك نسخ مجلد اللعبة إلى التطبيق.</string>
+    <string name="home_needed_to_read_a_dump">اسمح بالوصول لاستخدام مجلد اللعبة في مكانه. يمكنك أيضًا اختيار ملف ‎.nup أو ‎.nsp أو ‎.nx أو نسخ مجلد إلى التطبيق.</string>
     <string name="home_no_game_added">لم تُضَف أي لعبة</string>
     <string name="home_not_set">غير محدد</string>
     <string name="home_one_zip_into_a_folder">ملف .zip واحد في مجلد تختاره</string>
@@ -192,11 +192,11 @@
     <string name="settings_picture_from_the_release_notes">صورة من ملاحظات الإصدار</string>
     <string name="settings_update_channel">قناة التحديث</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">الإصدارات الأسبوعية والإصلاحات الحرجة. يتضمن كل إصدار أسبوعي كل إصلاح صغير قبله.</string>
+    <string name="settings_channel_stable_help">إصدارات أسبوعية وإصلاحات ضرورية.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">كل إصدار، ومعه الإصلاحات الصغيرة بين الإصدارات الأسبوعية.</string>
+    <string name="settings_channel_hotfix_help">الإصدار المستقر مع إصلاحات بين الإصدارات.</string>
     <string name="settings_channel_preview">معاينة</string>
-    <string name="settings_channel_preview_help">إصدارات مبكرة لتغييرات أكبر، مثل إصدار جديد للمظللات، قبل الإصدار المستقر بنحو أسبوع. قد تُعطّل بعض الألعاب؛ للمختبرين.</string>
+    <string name="settings_channel_preview_help">إصدارات تجريبية قد تتعطل فيها الألعاب.</string>
     <string name="settings_backup_before_update">نسخ الحفظ احتياطيًا قبل التحديث</string>
     <string name="settings_backup_before_update_note">قبل تثبيت التحديث، تُنسخ ملفات الحفظ المتغيرة إلى save-backups بجانب ألعابك، خارج مساحة تخزين التطبيق.</string>
     <string name="settings_update_backing_up">جارٍ نسخ ملفات الحفظ…</string>
@@ -511,7 +511,7 @@
     <string name="settings_update_elsewhere">الإصدار v%1$s متاح في قناة %2$s</string>
     <string name="settings_channel_next">التحديث التالي: v%1$s</string>
     <string name="settings_channel_none">لا يوجد أحدث من هذا الإصدار</string>
-    <string name="settings_channel_preview_confirm">المعاينات إصدارات مبكرة لتغييرات أكبر. قد تعطّل لعبة أو تتطلب إعادة بناء مظلّلاتها. تبقى حفظاتك كما هي، ويحتفظ التطبيق بنسخة احتياطية منها قبل كل تحديث. هل تريد التبديل إلى المعاينة؟</string>
+    <string name="settings_channel_preview_confirm">قد تتوقف بعض الألعاب عن العمل أو تحتاج إلى إعادة بناء المظللات. تحقّق من النسخ الاحتياطية لملفات الحفظ قبل التبديل.</string>
     <string name="settings_channel_preview_switch">التبديل إلى المعاينة</string>
     <string name="settings_update_hotfix">إصلاح صغير بين الإصدارات الأسبوعية (قناة الإصلاحات).</string>
     <string name="settings_update_important">إصلاح مهم: يُنصح الجميع بتثبيت هذا التحديث.</string>
@@ -1325,8 +1325,30 @@
     <string name="ready_packages_its_table_of_contents">" حزم، وفُحص جدول محتوياته). لا يحتاج إلى إذن الوصول إلى كل الملفات."</string>
     <string name="ready_a_nup_used_where_it">": ملف .nup مستخدم في مكانه (اختير بمنتقي الملفات؛ "</string>
     <string name="ready_an_nx_used_where_it">": ملف .nx مستخدم في مكانه (اختير بمنتقي الملفات؛ "</string>
-    <string name="ready_with_less_here">" بإمكانات أقل هنا."</string>
-    <string name="ready_what_it_needs">" ما تحتاج إليه"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="zero">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="one">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="two">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="few">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="many">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="other">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="zero">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="one">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="two">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="few">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="many">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="other">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="zero">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="one">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="two">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="few">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="many">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="other">عدد مشكلات الجهاز: %1$d</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. الفحص قبل بدء اللعبة يستخدم تعريف اللعبة، وقد تختلف نتيجته عن هذه.</string>
     <string name="ready_this_screen_checked">"؛ فحصت هذه الشاشة "</string>
     <string name="ready_this_game_uses_its_own">"تستخدم هذه اللعبة تعريف GPU الخاص بها، "</string>

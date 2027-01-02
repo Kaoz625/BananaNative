@@ -15,9 +15,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * A game's page (MainActivity.gameSettings: ⋯ on its card, or a long press; Back returns to Home): the game's name with Play, then tabs. **Performance** is the game's
@@ -27,20 +25,17 @@ import java.util.Set;
  * for this game only. The in-game panel's frame rate cap is this game's too. GameActivity reads them at start. **Saves** and **Storage** are the game's
  * actions (MainActivity.gameTab).
  * <p>
- * Performance: a chip with the GPU and the driver the game starts with, Recommended / Custom where the profile recommends settings for this phone, then the
- * sections Picture, Speed and Advanced; Game has Game options and Controls. A phone shows them one under the other, Advanced folded; a wide window (an unfolded foldable, a
- * tablet, landscape) shows a rail of the sections at the left and the one picked at the right. A row is one line of title over a line that says its value (a
- * switch's line says what its state does: Ui.Setting.says).
+ * Picture, Controls and Game show their less common settings under a static More heading.
+ * Only Speed's Advanced section folds. Wide windows put the tabs in a rail beside the selected page.
  */
 final class GameSettings {
     private GameSettings() {}
 
     static final String PICTURE = "picture", SPEED = "speed", CONTROLS = "controls", GAME = "game", SAVES = "saves", STORAGE = "storage";
 
-    /** The tab, the section the rail shows on a wide window, and whether Advanced is open on a narrow one: kept while the app runs, so the page built again after a choice keeps its place */
+    // Keep the selected tab and Advanced disclosure when a change rebuilds the page.
     private static String tab = PICTURE;
-    private static String shown = "picture";
-    private static final Set<String> opened = new HashSet<>();   // the folded sections (Section.key: more, advanced) the player opened, kept while the app runs
+    private static boolean advancedOpen;
     private static boolean custom;   // the player picked Custom while nothing was changed yet (else the choice follows the changed count)
     private static String customFor;
 
@@ -419,7 +414,7 @@ final class GameSettings {
         Section picture = new Section(a, "picture", "🖼️", Tx.s(R.string.game_picture)), speed = new Section(a, "speed", "⏱️", Tx.s(R.string.game_speed)),
                 options = new Section(a, "options", "🌿", Tx.s(R.string.game_game_options)), controls = new Section(a, "controls", "🕹️", Tx.s(R.string.common_controls)),
                 advanced = new Section(a, "advanced", "🧪", Tx.s(R.string.settings_advanced)),
-                more = new Section(a, "more", "", Tx.s(R.string.home_more));   // the open tab's rows that are rarely changed, folded under it (only the shown tab's go in: rare())
+                more = new Section(a, "more", "", Tx.s(R.string.home_more));   // only the selected tab contributes rows
         java.util.function.BiConsumer<String, Ui.Setting> rare = (key, row) -> { if (tab.equals(key)) more.add(row); };
         picture.info = Tx.s(R.string.game_the_in_game_panel_changes_2);
         speed.info = Tx.s(R.string.game_the_in_game_panel_changes);
@@ -661,30 +656,27 @@ final class GameSettings {
         refresh[0].run();   // the tags, the Recommended: lines, Reset to defaults and the choice's changed line
     }
 
-    /** A phone: the sections one under the other, each a label over its card and its line; More and Advanced folded under its label until opened (Show / Hide) */
+    /** Show each nonempty section inline. Only Advanced has a disclosure and a summary. */
     private static void column(MainActivity a, LinearLayout content, Section[] all, View reset) {
         for (Section s : all) {
             if (s.empty()) continue;
-            if (!s.key.equals("advanced") && !s.key.equals("more")) {
+            if (!s.key.equals("advanced")) {
                 if (s != all[0]) Ui.add(content, Ui.section(a, s.label), 20);   // the first is what its tab says already
                 Ui.add(content, s.rows, s != all[0] ? 6 : 12);
                 if (s.info != null) info(a, content, s.info);
                 continue;
             }
             Runnable[] show = new Runnable[1];
-            Ui.Fold fold = new Ui.Fold(a, s.label, v -> { if (!opened.remove(s.key)) opened.add(s.key); show[0].run(); });
+            Ui.Fold fold = new Ui.Fold(a, s.label, v -> { advancedOpen = !advancedOpen; show[0].run(); });
             Ui.add(content, fold.head, 12);
-            boolean adv = s.key.equals("advanced");
-            String has = (s.info == null ? "" : s.info + " ") + String.join(", ", s.titles) + (adv ? "." : "");
+            String has = s.info + " " + String.join(", ", s.titles) + ".";
             TextView sum = info(a, content, has);
             Ui.add(content, s.rows, 6);
             show[0] = () -> {
-                boolean open = opened.contains(s.key);
-                s.rows.setVisibility(open ? View.VISIBLE : View.GONE);
-                sum.setText(open ? s.info : has);
-                sum.setVisibility(open && s.info == null ? View.GONE : View.VISIBLE);
-                fold.show(open, s.titles.size());
-                if (adv) fold.head.setContentDescription(open ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
+                s.rows.setVisibility(advancedOpen ? View.VISIBLE : View.GONE);
+                sum.setText(advancedOpen ? s.info : has);
+                fold.show(advancedOpen, s.titles.size());
+                fold.head.setContentDescription(advancedOpen ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
             };
             show[0].run();
         }

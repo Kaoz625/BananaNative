@@ -5,7 +5,7 @@ Every Switch and Switch 2 game can use **RomFS data mods**. These replace or add
 ## Add a mod
 
 1. Get the author's ZIP. Banana Native includes no mods.
-2. Open the game's settings, select **Game**, then **More** and **Mods**. After the first import, **Mods** appears in Game options.
+2. Open the game's settings, select **Game**, then scroll to **Mods** under **More**. After the first import, **Mods** appears in Game options.
 3. Choose **Import mod (.zip)…** and select the archive. Keep the launcher open while it extracts the files into app storage.
 4. Start the game. If the mod adds shaders, the launcher tries to prepare them at startup.
 

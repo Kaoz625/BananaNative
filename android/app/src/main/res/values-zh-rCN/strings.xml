@@ -109,7 +109,7 @@
     <string name="home_keep_both">全部保留</string>
     <string name="home_lossless_dll_installed">已安装 Lossless.dll</string>
     <string name="home_more">更多</string>
-    <string name="home_needed_to_read_a_dump">用于在原位置读取游戏文件夹。.nup 文件无需此权限，也可以改为将游戏文件夹复制到应用中。</string>
+    <string name="home_needed_to_read_a_dump">允许访问即可直接使用原位置的游戏文件夹。也可以选择 .nup、.nsp 或 .nx 文件，或将文件夹复制到应用中。</string>
     <string name="home_no_game_added">尚未添加游戏</string>
     <string name="home_not_set">未设置</string>
     <string name="home_one_zip_into_a_folder">一个 .zip，保存到你选择的文件夹</string>
@@ -192,11 +192,11 @@
     <string name="settings_picture_from_the_release_notes">来自更新说明的图片</string>
     <string name="settings_update_channel">更新渠道</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">每周版本和关键修复。每个每周版本都包含之前的所有小修复。</string>
+    <string name="settings_channel_stable_help">每周更新和关键修复。</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">所有版本，也包括每周版本之间的小修复。</string>
+    <string name="settings_channel_hotfix_help">稳定版及两次发布之间的修复。</string>
     <string name="settings_channel_preview">预览</string>
-    <string name="settings_channel_preview_help">较大改动（例如新的着色器版本）的早期版本，比稳定版早约一周发布。可能导致游戏出错，适合测试者。</string>
+    <string name="settings_channel_preview_help">早期测试版，部分游戏可能无法运行。</string>
     <string name="settings_backup_before_update">更新前备份存档</string>
     <string name="settings_backup_before_update_note">安装更新前，有变化的存档会复制到游戏旁边的 save-backups 文件夹，位于应用存储之外。</string>
     <string name="settings_update_backing_up">正在备份存档…</string>
@@ -506,7 +506,7 @@
     <string name="settings_update_elsewhere">v%1$s 已在%2$s渠道发布</string>
     <string name="settings_channel_next">下一个更新：v%1$s</string>
     <string name="settings_channel_none">没有比此版本更新的版本</string>
-    <string name="settings_channel_preview_confirm">预览版是较大改动的早期构建。它可能导致游戏出错，或需要重新构建着色器。你的存档保持不变，且应用会在每次更新前备份。切换到预览版？</string>
+    <string name="settings_channel_preview_confirm">部分游戏可能无法运行，或需要重新构建着色器。切换前请检查游戏存档备份。</string>
     <string name="settings_channel_preview_switch">切换到预览版</string>
     <string name="settings_update_hotfix">每周版本之间的小修复（热修复渠道）。</string>
     <string name="settings_update_important">重要修复：建议所有人安装此更新。</string>
@@ -1290,8 +1290,15 @@
     <string name="ready_packages_its_table_of_contents">" 个包，已检查其目录）。不需要“所有文件”访问权限。"</string>
     <string name="ready_a_nup_used_where_it">：原地使用的 .nup（通过文件选择器选取；</string>
     <string name="ready_an_nx_used_where_it">：原地使用的 .nx（通过文件选择器选取；</string>
-    <string name="ready_with_less_here">" 此处功能较少。"</string>
-    <string name="ready_what_it_needs">" 它所需的内容"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="other">%1$d 款游戏可能受到限制。</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="other">未满足 %1$d 款游戏的运行要求。</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="other">%1$d 个设备问题</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">。游戏启动前的检查使用游戏的驱动，其结果可能与此处不同。</string>
     <string name="ready_this_screen_checked">"；此界面检查的是 "</string>
     <string name="ready_this_game_uses_its_own">此游戏使用它自己的 GPU 驱动，</string>

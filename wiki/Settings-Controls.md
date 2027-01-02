@@ -29,7 +29,7 @@ How you play: the on-screen controls, a controller, rumble, button mapping and m
 - **What to expect:** while the panel is open no controller input reaches the game, and every button the game holds is released when it opens.
 
 ## Per game
-**Rumble**, **On-screen controls**, **Screen rotation** and **Open the in-game panel** are also on each game's page (Controls tab; the ones you never changed are behind **More**). A row gets a **Changed** tag when you pick a value for that game; **Default (Settings: <value>)** at the top of its list clears the game's own value again.
+On each game’s **Controls** tab, you can change **Rumble** and **On-screen controls**. Scroll to **More** for **Open the in-game panel**. **Screen rotation** is under **More** on the **Picture** tab. A row gets a **Changed** tag when you pick a value for that game; **Default (Settings: <value>)** at the top of its list clears the game's own value again.
 
 ## Players and controllers
 Each connected gamepad is a player of its own. The in-game panel's **Controllers > Player 1** (shown while a gamepad is connected) picks which one is player 1, or **Automatic**; the choice is kept for every game.

@@ -122,7 +122,7 @@
     <string name="home_keep_both">Keep both</string>
     <string name="home_lossless_dll_installed">Lossless.dll installed</string>
     <string name="home_more">More</string>
-    <string name="home_needed_to_read_a_dump">Needed to read a game folder where it is. A .nup file works without it, and a game folder can be copied into the app instead.</string>
+    <string name="home_needed_to_read_a_dump">Allow access to use a game folder in place. Without it, pick a .nup, .nsp or .nx file or copy a folder into the app.</string>
     <string name="home_no_game_added">No game added</string>
     <string name="home_not_set">not set</string>
     <string name="home_one_zip_into_a_folder">One .zip, into a folder you pick</string>
@@ -192,28 +192,28 @@
     <string name="settings_games_start_with_this_user">Games start with this user</string>
     <string name="settings_graphics_self_test">Graphics self-test</string>
     <string name="settings_guides_what_every_setting_does">Guides, what every setting does, a page for each game (opens the browser)</string>
-    <string name="settings_hidden_a_game_with_resolution">Hidden: a game with Resolution choices shows just those</string>
+    <string name="settings_hidden_a_game_with_resolution">Uses simplified resolution settings when available.</string>
     <string name="settings_installs_from_this_app_are">Installs from this app are not allowed: the update was not installed</string>
     <string name="settings_keep_the_screen_on_while">Keep the screen on during setup</string>
-    <string name="settings_keeps_the_busiest_threads_off">Keeps the busiest threads off the small cores</string>
+    <string name="settings_keeps_the_busiest_threads_off">Keeps busy threads off the smaller CPU cores.</string>
     <string name="settings_later">Later</string>
-    <string name="settings_lets_adb_commands_add_games">Lets adb commands add games, start a setup and install GPU drivers. Off: only you, in the app</string>
+    <string name="settings_lets_adb_commands_add_games">Allows ADB to add games, start setup and install GPU drivers.</string>
     <string name="settings_loading_picture">Loading picture…</string>
     <string name="settings_my_sound">My sound</string>
     <string name="settings_name">Name</string>
-    <string name="settings_needs_no_game">Needs no game</string>
-    <string name="settings_on_the_controller_or_the">On the controller, or the phone without one</string>
+    <string name="settings_needs_no_game">Works without a game.</string>
+    <string name="settings_on_the_controller_or_the">Uses the device when no controller is connected.</string>
     <string name="settings_overlay">Performance overlay</string>
     <string name="settings_picture_from_the_release_notes">Picture from the release notes</string>
     <string name="settings_update_channel">Update channel</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">Weekly releases and critical fixes. Each weekly release carries every small fix before it.</string>
+    <string name="settings_channel_stable_help">Weekly releases and critical fixes.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">Every release, also the small fixes between the weekly ones.</string>
+    <string name="settings_channel_hotfix_help">Stable plus fixes between releases.</string>
     <string name="settings_channel_preview">Preview</string>
-    <string name="settings_channel_preview_help">Early builds of bigger changes, such as a new shader version, about a week before Stable. They may break games; for testers.</string>
+    <string name="settings_channel_preview_help">Early builds for testing. Games may break.</string>
     <string name="settings_backup_before_update">Back up saves before updating</string>
-    <string name="settings_backup_before_update_note">Before an update installs, changed saves are copied to save-backups beside your games, outside the app\'s storage.</string>
+    <string name="settings_backup_before_update_note">Copies changed saves to save-backups beside your games.</string>
     <string name="settings_update_backing_up">Backing up saves…</string>
     <string name="settings_update_backing_up_game">Backing up saves: %1$s (%2$d of %3$d)</string>
     <string name="settings_update_game_user">%1$s (user %2$s)</string>
@@ -233,18 +233,18 @@
     <string name="settings_update_anyway">Update anyway</string>
     <string name="settings_up_to_date_on_stable">You\'re up to date on Stable (v%1$s). A small fix, v%2$s, is out on the Hotfix channel.</string>
     <string name="settings_player_wiki">Player wiki</string>
-    <string name="settings_remove_leftovers_and_old_files">Remove leftovers and old files; never saves</string>
+    <string name="settings_remove_leftovers_and_old_files">Saves are never deleted.</string>
     <string name="settings_sample_games">Sample games</string>
     <string name="settings_select_a_user">Select a user</string>
     <string name="settings_show_hide_button">Show / hide button</string>
-    <string name="settings_showing_the_rows_made_for">Showing the rows made for testing: Advanced resolution, Upscaler and Dynamic resolution</string>
+    <string name="settings_showing_the_rows_made_for">Shows advanced resolution, upscaling and dynamic resolution settings.</string>
     <string name="settings_starting">Starting…</string>
     <string name="settings_storage">Storage</string>
     <string name="settings_test_builds_shows_sample_tiles">Test builds: shows sample tiles on Home to judge the look</string>
     <string name="settings_tester_settings">Tester settings</string>
     <string name="settings_the_launcher_did_not_accept">The launcher did not accept the shortcut.</string>
     <string name="settings_the_newest_log">The newest log</string>
-    <string name="settings_the_small_button_at_the">The small button at the top centre that hides the on-screen controls</string>
+    <string name="settings_the_small_button_at_the">Tap the top button to toggle controls. Hold it to open the panel.</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_this_launcher_cannot_pin_shortcuts">This launcher cannot pin shortcuts.</string>
     <string name="settings_this_release_has_no_notes">This release has no notes.</string>
@@ -255,8 +255,8 @@
     <string name="settings_what_s_new">What\'s new</string>
     <string name="settings_while_home_shows_a_game">While Home shows a game being set up or updated</string>
     <string name="settings_update_shaders_automatically">Update shaders automatically</string>
-    <string name="settings_auto_shader_update_on">A game whose shaders are out of date updates them in the background</string>
-    <string name="settings_auto_shader_update_off">Off: the game\'s page updates them when you ask</string>
+    <string name="settings_auto_shader_update_on">Updates outdated shaders in the background.</string>
+    <string name="settings_auto_shader_update_off">Update shaders manually from each game’s page.</string>
     <string name="settings_xbox_button_label_swap">Button layout</string>
 
     <!-- The game page, the in-game panel, pickers and sliders -->
@@ -343,9 +343,9 @@
     <string name="game_not_now">Not now</string>
     <string name="game_building_shaders_label">Shader counter</string>
     <string name="settings_building_shaders_label">Shader counter</string>
-    <string name="settings_building_shaders_label_note">A game that builds the shaders it lacks while you play shows a small see-through count at the top of the screen. A build that waits for a cool phone or more battery is always said. Hiding the label does not stop the build.</string>
+    <string name="settings_building_shaders_label_note">Counts shaders built during play. Hiding it won’t stop the build or hide heat and low battery warnings.</string>
     <string name="settings_startup_log">Show startup log</string>
-    <string name="settings_startup_log_note">The boot log over the black screen until the game\'s first frame. Crashes always show.</string>
+    <string name="settings_startup_log_note">Shows the log until the first frame. Crash reports always appear.</string>
     <string-array name="arr_layer_label">
         <item>Off</item>
         <item>Number only</item>
@@ -534,7 +534,7 @@
     <string name="settings_update_elsewhere">v%1$s is out on the %2$s channel</string>
     <string name="settings_channel_next">Next update: v%1$s</string>
     <string name="settings_channel_none">Nothing newer than this version</string>
-    <string name="settings_channel_preview_confirm">Previews are early builds of bigger changes. They may break a game or need its shaders built again. Your saves stay as they are, and the app backs them up before every update. Switch to Preview?</string>
+    <string name="settings_channel_preview_confirm">Some games may stop working or need their shaders rebuilt. Check your save backups before switching.</string>
     <string name="settings_channel_preview_switch">Switch to Preview</string>
     <string name="settings_update_hotfix">Small fix between weekly releases (Hotfix channel).</string>
     <string name="settings_update_important">Important fix: everyone should install this update.</string>
@@ -1372,8 +1372,18 @@
     <string name="ready_packages_its_table_of_contents">" packages, its table of contents checked). It needs no All files access."</string>
     <string name="ready_a_nup_used_where_it">": a .nup used where it is (picked with the file picker; "</string>
     <string name="ready_an_nx_used_where_it">": an .nx used where it is (picked with the file picker; "</string>
-    <string name="ready_with_less_here">" with less here."</string>
-    <string name="ready_what_it_needs">" what it needs"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="one">%1$d game may run with limitations.</item>
+        <item quantity="other">%1$d games may run with limitations.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="one">%1$d game has unmet requirements.</item>
+        <item quantity="other">%1$d games have unmet requirements.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="one">%1$d device issue</item>
+        <item quantity="other">%1$d device issues</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. The check before the game starts uses the game\'s driver, and its result can differ from this one.</string>
     <string name="ready_this_screen_checked">"; this screen checked "</string>
     <string name="ready_this_game_uses_its_own">"This game uses its own GPU driver, "</string>
@@ -1542,8 +1552,8 @@
     <string name="game_fast_fp16_shader_math">Fast FP16 shader math</string>
     <string name="game_fp16_on_turnip_faster">16-bit half precision on Turnip: faster shader math, lower heat</string>
     <string name="game_fp16_default_precision">Default precision</string>
-    <string name="settings_build_preview">You\'re running a preview build (v%1$s). Previews may break games. The stable v%2$s replaces it when it\'s out.</string>
-    <string name="settings_build_preview_channel">Your channel is %1$s: the app moves you to the stable v%2$s when it ships.</string>
+    <string name="settings_build_preview">You’re testing v%1$s ahead of stable v%2$s. Some games may not work.</string>
+    <string name="settings_build_preview_channel">Your %1$s channel will switch to v%2$s when it ships.</string>
     <string name="settings_build_hotfix">You\'re running a hotfix (v%1$s): a small fix between weekly releases. The next weekly release includes it.</string>
     <string name="home_moved_title">Updates are moving to a new lead maintainer</string>
     <string name="home_moved_body">The next Banana Native release is built and signed by the new maintainer from now on. It installs once as a new app and receives updates from there. Previous versions keep working. Follow the project page.</string>
@@ -1744,7 +1754,7 @@
     <string name="work_running">Working…</string>
     <string name="work_running_text">Runs in the background. It pauses while you play and continues when you return.</string>
     <string name="work_paused">Paused</string>
-    <string name="work_paused_text">Resume goes on from here. Nothing is lost.</string>
+    <string name="work_paused_text">Resume to continue where you left off.</string>
     <string name="work_waiting">Waiting to start</string>
     <string name="work_interrupted">Interrupted</string>
     <string name="work_interrupted_text">Android stopped it. Resume goes on from here.</string>

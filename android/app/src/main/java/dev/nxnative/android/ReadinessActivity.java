@@ -198,9 +198,16 @@ public final class ReadinessActivity extends Activity {
         int phoneWarns = Readiness.of(phone, Readiness.Status.WARNING).size();
         r.level = fails > 0 || phoneFails > 0 ? 2 : warns > 0 ? 1 : 0;
         r.verdict = r.level == 2 ? Tx.s(R.string.ready_not_ready) : r.level == 1 ? Tx.s(R.string.ready_ready_with_limits) : Words.s("home_ready", "Ready");
-        r.summary = r.level == 2 ? (fails > 0 ? fails + (fails == 1 ? " game lacks" : " games lack") + Tx.s(R.string.ready_what_it_needs) : "") + (fails > 0 && phoneFails > 0 ? "; " : "")
-                + (phoneFails > 0 ? phoneFails + " phone problem" + (phoneFails == 1 ? "" : "s") : "") + "."
-                : r.level == 1 ? warns + (warns == 1 ? " game runs" : " games run") + Tx.s(R.string.ready_with_less_here) : phoneWarns > 0 ? Tx.s(R.string.ready_every_game_s_needs_are_2) : Tx.s(R.string.ready_every_game_s_needs_are);
+        if (r.level == 2) {
+            List<String> problems = new ArrayList<>();
+            if (fails > 0) problems.add(Tx.n(R.plurals.ready_games_missing_requirements, fails, fails));
+            if (phoneFails > 0) problems.add(Tx.n(R.plurals.ready_device_problems, phoneFails, phoneFails));
+            r.summary = String.join("\n", problems);
+        } else if (r.level == 1) {
+            r.summary = Tx.n(R.plurals.ready_games_with_limits, warns, warns);
+        } else {
+            r.summary = Tx.s(phoneWarns > 0 ? R.string.ready_every_game_s_needs_are_2 : R.string.ready_every_game_s_needs_are);
+        }
         return r;
     }
 

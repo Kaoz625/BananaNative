@@ -109,7 +109,7 @@
     <string name="home_keep_both">Залишити обидва</string>
     <string name="home_lossless_dll_installed">Lossless.dll встановлено</string>
     <string name="home_more">Більше</string>
-    <string name="home_needed_to_read_a_dump">Потрібно для читання папки гри на її поточному місці. Файл .nup працює без цього, а папку гри можна натомість скопіювати в додаток.</string>
+    <string name="home_needed_to_read_a_dump">Надайте доступ, щоб використовувати папку гри без копіювання. Або виберіть файл .nup, .nsp чи .nx або скопіюйте папку в застосунок.</string>
     <string name="home_no_game_added">Ігор ще не додано</string>
     <string name="home_not_set">не задано</string>
     <string name="home_one_zip_into_a_folder">Один .zip-архів у вибрану вами папку</string>
@@ -192,11 +192,11 @@
     <string name="settings_picture_from_the_release_notes">Зображення з приміток до релізу</string>
     <string name="settings_update_channel">Канал оновлень</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">Щотижневі випуски та критичні виправлення. Кожен щотижневий випуск містить усі попередні дрібні виправлення.</string>
+    <string name="settings_channel_stable_help">Щотижневі випуски й критичні виправлення.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">Кожен випуск, також дрібні виправлення між щотижневими.</string>
+    <string name="settings_channel_hotfix_help">Стабільна версія з проміжними виправленнями.</string>
     <string name="settings_channel_preview">Попередній перегляд</string>
-    <string name="settings_channel_preview_help">Ранні збірки більших змін, як-от нова версія шейдерів, приблизно за тиждень до Стабільного. Можуть ламати ігри; для тестувальників.</string>
+    <string name="settings_channel_preview_help">Тестові версії. Ігри можуть не працювати.</string>
     <string name="settings_backup_before_update">Резервна копія збережень перед оновленням</string>
     <string name="settings_backup_before_update_note">Перед встановленням оновлення змінені збереження копіюються в save-backups поруч з іграми, поза сховищем застосунку.</string>
     <string name="settings_update_backing_up">Копіювання збережень…</string>
@@ -509,7 +509,7 @@
     <string name="settings_update_elsewhere">v%1$s вийшла на каналі %2$s</string>
     <string name="settings_channel_next">Наступне оновлення: v%1$s</string>
     <string name="settings_channel_none">Немає новішої за цю версію</string>
-    <string name="settings_channel_preview_confirm">Попередні версії — це ранні збірки великих змін. Вони можуть зламати гру або потребувати повторного збирання її шейдерів. Збереження лишаються, і застосунок копіює їх перед кожним оновленням. Перейти на Preview?</string>
+    <string name="settings_channel_preview_confirm">Деякі ігри можуть перестати працювати або потребувати повторної компіляції шейдерів. Перед зміною каналу перевірте резервні копії збережень.</string>
     <string name="settings_channel_preview_switch">Перейти на Preview</string>
     <string name="settings_update_hotfix">Невелике виправлення між щотижневими випусками (канал Hotfix).</string>
     <string name="settings_update_important">Важливе виправлення: усім варто встановити це оновлення.</string>
@@ -1311,8 +1311,24 @@
     <string name="ready_packages_its_table_of_contents">" пакетів, зміст перевірено). Доступ до всіх файлів не потрібен."</string>
     <string name="ready_a_nup_used_where_it">": файл .nup використовується з місця зберігання (обрано через системний провідник; "</string>
     <string name="ready_an_nx_used_where_it">": файл .nx використовується з місця зберігання (обрано через системний провідник; "</string>
-    <string name="ready_with_less_here">" зі спрощеннями на цьому пристрої."</string>
-    <string name="ready_what_it_needs">" те, що їй потрібно"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="one">%1$d гра може працювати з обмеженнями.</item>
+        <item quantity="few">%1$d гри можуть працювати з обмеженнями.</item>
+        <item quantity="many">%1$d ігор можуть працювати з обмеженнями.</item>
+        <item quantity="other">%1$d ігор можуть працювати з обмеженнями.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="one">Не виконано вимоги для %1$d гри.</item>
+        <item quantity="few">Не виконано вимоги для %1$d ігор.</item>
+        <item quantity="many">Не виконано вимоги для %1$d ігор.</item>
+        <item quantity="other">Не виконано вимоги для %1$d ігор.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="one">%1$d проблема пристрою</item>
+        <item quantity="few">%1$d проблеми пристрою</item>
+        <item quantity="many">%1$d проблем пристрою</item>
+        <item quantity="other">%1$d проблем пристрою</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. Перевірка перед запуском гри використовує драйвер самої гри, тому її результат може відрізнятися від цього.</string>
     <string name="ready_this_screen_checked">"; цей екран перевірив "</string>
     <string name="ready_this_game_uses_its_own">"Ця гра використовує власний драйвер GPU, "</string>
