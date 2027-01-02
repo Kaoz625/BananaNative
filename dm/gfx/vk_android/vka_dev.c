@@ -332,11 +332,31 @@ static int init_once(void) {
     const char *fault_env = getenv("DM_VK_DEVICE_FAULT");
     int x_fault = has_ext(de, nde, VK_EXT_DEVICE_FAULT_EXTENSION_NAME) && !(fault_env && !strcmp(fault_env, "0"));
     if (x_fault) dext[ndext++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
-    // VK_KHR_fragment_shading_rate, only for DM_VK_VRS (restart): its pipeline rate (vka_draw.c vrs_pass). Off by default: the dynamic state changes every game pipeline
-    // On by default for a game whose profile names its passes (vrs_passes): its pipelines then take the rate from the start, and the coarse rate switches live
-    int want_vrs = VKA_ENV("DM_VK_VRS", DM_GAME_VRS_PASSES[0] != 0);
-    int x_vrs = want_vrs && has_ext(de, nde, VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
-    if (want_vrs && !x_vrs) VRED("DM_VK_VRS: the device has no VK_KHR_fragment_shading_rate: every pass shades each pixel");
+    // The live switch needs dynamic state from pipeline creation. Only
+    // request it for devices advertising a usable 2x2 pipeline rate.
+    int want_vrs = VKA_ENV("DM_VK_VRS", 1);
+    int x_vrs = 0;
+    V.vrs_two = V.vrs_four = 0;
+    if (want_vrs && has_ext(de, nde, VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
+        PFN_vkGetPhysicalDeviceFragmentShadingRatesKHR rates = (PFN_vkGetPhysicalDeviceFragmentShadingRatesKHR)
+            vk.vkGetInstanceProcAddr(V.inst, "vkGetPhysicalDeviceFragmentShadingRatesKHR");
+        uint32_t count = 0;
+        if (rates && rates(V.pd, &count, NULL) == VK_SUCCESS && count) {
+            VkPhysicalDeviceFragmentShadingRateKHR *r = calloc(count, sizeof *r);
+            if (r) {
+                for (uint32_t i = 0; i < count; ++i) r[i].sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_KHR;
+                if (rates(V.pd, &count, r) == VK_SUCCESS) {
+                    for (uint32_t i = 0; i < count; ++i) {
+                        if (r[i].fragmentSize.width != r[i].fragmentSize.height) continue;
+                        if (r[i].fragmentSize.width == 2) V.vrs_two |= r[i].sampleCounts;
+                        if (r[i].fragmentSize.width == 4) V.vrs_four |= r[i].sampleCounts;
+                    }
+                }
+                free(r);
+            }
+        }
+        x_vrs = (V.vrs_two & VK_SAMPLE_COUNT_1_BIT) != 0;
+    }
     if (x_vrs) dext[ndext++] = VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME;
     // VK_KHR_pipeline_executable_properties, only for DM_VK_PSO_STATS (vka_pso.c pso_stats): each pipeline's per-stage statistics and code as the driver compiled them
     int x_pexec = VKA_ENV("DM_VK_PSO_STATS", 0) && has_ext(de, nde, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
@@ -410,7 +430,7 @@ static int init_once(void) {
     if (x_mesh && !fmesh.meshShader) fmesh.taskShader = VK_FALSE;   // (task shading is of no use without mesh shading)
     fvrs.primitiveFragmentShadingRate = fvrs.attachmentFragmentShadingRate = VK_FALSE;   // the pipeline's rate only (DM_VK_VRS)
     V.vrs = x_vrs && fvrs.pipelineFragmentShadingRate;
-    if (x_vrs && !V.vrs) { VRED("DM_VK_VRS: the device's fragment shading rate has no pipeline rate: every pass shades each pixel"); x_vrs = 0; }
+    if (want_vrs && !V.vrs) VLOG("Lighter shading unavailable on this device: shading each pixel");
     V.push_desc = x_push; V.vin_dyn = x_vin && fvin.vertexInputDynamicState; V.null_desc = x_rob && frob.nullDescriptor; V.idx8 = x_i8 && fi8.indexTypeUint8;
     V.divisor = x_div && fdiv.vertexAttributeInstanceRateDivisor; V.logic_op = f2.features.logicOp; V.dual_src = f2.features.dualSrcBlend; V.geom = f2.features.geometryShader;
     V.tess = f2.features.tessellationShader; V.depth_clamp = f2.features.depthClamp; V.pexec = x_pexec && fpexec.pipelineExecutableInfo; V.fill_lines = f2.features.fillModeNonSolid; V.depth_bias_clamp = f2.features.depthBiasClamp;
@@ -451,8 +471,7 @@ static int init_once(void) {
         VkPhysicalDeviceFragmentShadingRatePropertiesKHR pv = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_PROPERTIES_KHR};
         VkPhysicalDeviceProperties2 pp = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pv};
         vk.vkGetPhysicalDeviceProperties2(V.pd, &pp);
-        V.vrs_max = pv.maxFragmentSize.width < pv.maxFragmentSize.height ? pv.maxFragmentSize.width : pv.maxFragmentSize.height;
-        if (!V.cmd_fsr || V.vrs_max < 2) { VRED("DM_VK_VRS: no vkCmdSetFragmentShadingRateKHR or no fragment larger than a pixel (%u): off", V.vrs_max); V.vrs = 0; }
+        if (!V.cmd_fsr) { VLOG("Lighter shading unavailable: missing pipeline rate command"); V.vrs = 0; }
         else VLOG("DM_VK_VRS: the game's pipelines take the fragment shading rate as dynamic state; fragments up to %ux%u, with depth or stencil written by the shader %s, "
                   "the passes of DM_VK_VRS_PASSES shaded at DM_VK_VRS_RATE (live)", pv.maxFragmentSize.width, pv.maxFragmentSize.height,
                   pv.fragmentShadingRateWithShaderDepthStencilWrites ? "too" : "not (such a draw is shaded per pixel)");

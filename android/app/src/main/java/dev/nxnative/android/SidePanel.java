@@ -797,10 +797,20 @@ final class SidePanel extends FrameLayout {
 
         lsfgNow = Lsfg.rows(act, box, "", () -> { Lsfg.push(act, game()); refresh(); }, game());   // the running game's own setting from now on (Settings' stays the default of the others)
 
+        android.widget.CheckBox lighter = new android.widget.CheckBox(act);
+        lighter.setText(Tx.s(R.string.common_lighter_shading));
+        lighter.setChecked(Prefs.gameOption(act, game(), Prefs.LIGHTER));
+        lighter.setOnCheckedChangeListener((b, on) -> {
+            Prefs.gameOption(act, game(), Prefs.LIGHTER, on);
+            pushLiveOption(Prefs.LIGHTER, on);
+        });
+        box.addView(lighter);
+        note(Tx.s(R.string.settings_lighter_shading_help));
         Profile prof = Profile.of(game());
         if (prof != null) {
             for (Profile.Option opt : prof.options) {
                 if (!opt.live) continue;
+                if (Prefs.LIGHTER.equals(opt.env)) continue;
                 android.widget.CheckBox cb = new android.widget.CheckBox(act);
                 cb.setText(opt.label);
                 cb.setChecked(Prefs.gameOption(act, game(), opt.env));

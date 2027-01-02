@@ -7,6 +7,8 @@
 // stage, or of an indirect draw, it is not (logged once)
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_vrs.h"
+#include "vka_spvpatch.h"
 #include "vka_quad_strip.h"
 #include "vka_tess.h"
 #include "vka_psosync.h"
@@ -745,11 +747,10 @@ static void pass_redrawn(vka_img *const *im, int n) {
     vka_pso_redrawn = ok;
 }
 // ---------- Fragment shading rate by pass (DM_VK_VRS) ----------
-// With DM_VK_VRS=1 (restart; vka_dev.c; the default for a game whose profile has vrs_passes) the game's pipelines take the fragment shading rate as dynamic state, and each
-// pass sets it as it begins: with DM_VK_VRS_COARSE=1 (live, off; the launcher's Lighter shading), DM_VK_VRS_RATE (live, default 2) pixels a side for a pass whose shape is one of
-// DM_VK_VRS_PASSES (live, default the profile's vrs_passes; ',' or ';' between shapes written as the GPU profile prints them without the clears: "c0:97 d:130"
-// is colour slot 0 of VkFormat 97 with a depth target of VkFormat 130), one pixel for every other pass. A fragment of 2x2 pixels runs the fragment shader once for the four:
-// for passes whose picture varies slowly (lighting, translucency, blurs) at a quarter of their shading work
+// A profile or explicit list selects whole passes. Without one, use the
+// draw state to distinguish screen effects from other draws in the same pass.
+static int g_vrs_auto, g_vrs_seen;
+static uint32_t g_vrs_rate;
 typedef struct { VkCommandBuffer cb; uint32_t s; } vrs_arg;
 static void vrs_cmd(const void *a) {
     vrs_arg w; memcpy(&w, a, sizeof w);
@@ -768,19 +769,38 @@ static int vrs_listed(const char *list, const char *shape) {   // shape is one o
     }
     return 0;
 }
+static void vrs_set(uint32_t rate) {
+    if (g_vrs_rate == rate) return;
+    if (rate > 1 && !g_vrs_seen) { g_vrs_coarse++; g_vrs_seen = 1; }
+    g_vrs_rate = rate;
+    vrs_arg w = {g_cb, rate}; if (!vka_enc_call(vrs_cmd, &w, sizeof w)) vrs_cmd(&w);
+}
 static void vrs_pass(const VkRenderingAttachmentInfo *ca, int n, int depth) {
-    static uint32_t gen; static char list[512]; static int have;
+    static uint32_t gen; static char list[512];
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
-    if (g != gen) { gen = g; if (!vka_env_str("DM_VK_VRS_PASSES", list, sizeof list)) snprintf(list, sizeof list, "%s", DM_GAME_VRS_PASSES); have = list[0] != 0; }
-    uint32_t s = 1;
-    if (have && VKA_ENV("DM_VK_VRS_COARSE", 0)) {
-        char shape[128]; size_t bn = 0; shape[0] = 0;
-        for (int i = 0; i < n && bn < sizeof shape; i++) if (ca[i].imageView) bn += (size_t)snprintf(shape + bn, sizeof shape - bn, "%sc%d:%d", bn ? " " : "", i, R.cf[i]);
-        if (depth && bn < sizeof shape) snprintf(shape + bn, sizeof shape - bn, "%sd:%d", bn ? " " : "", R.df ? R.df : R.sf);
-        if (vrs_listed(list, shape)) { int r = VKA_ENV("DM_VK_VRS_RATE", 2); s = r >= 4 ? 4 : r >= 2 ? 2 : 1; if (s > V.vrs_max) s = V.vrs_max; }
+    if (g != gen) {
+        gen = g;
+        if (!vka_env_str("DM_VK_VRS_PASSES", list, sizeof list)) snprintf(list, sizeof list, "%s", DM_GAME_VRS_PASSES);
     }
-    g_vrs_n++; g_vrs_coarse += s > 1;
-    vrs_arg w = {g_cb, s}; if (!vka_enc_call(vrs_cmd, &w, sizeof w)) vrs_cmd(&w);
+    g_vrs_n++;
+    g_vrs_seen = g_vrs_auto = g_vrs_rate = 0;
+    uint32_t rate = 1;
+    if (VKA_ENV("DM_VK_VRS_COARSE", 0)) {
+        int request = VKA_ENV("DM_VK_VRS_RATE", 2);
+        if (list[0]) {
+            char shape[128]; size_t bn = 0; shape[0] = 0;
+            for (int i = 0; i < n && bn < sizeof shape; i++) if (ca[i].imageView)
+                bn += (size_t)snprintf(shape + bn, sizeof shape - bn, "%sc%d:%d", bn ? " " : "", i, R.cf[i]);
+            if (depth && bn < sizeof shape) snprintf(shape + bn, sizeof shape - bn, "%sd:%d", bn ? " " : "", R.df ? R.df : R.sf);
+            if (vrs_listed(list, shape)) rate = vkvr_rate(V.vrs_two, V.vrs_four, R.samples, request);
+        } else {
+            int hdr = n == 1 && ca[0].imageView &&
+                      (R.cf[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32 || R.cf[0] == VK_FORMAT_R16G16B16A16_SFLOAT);
+            g_vrs_auto = request >= 2 && vkvr_candidate((vkvr_target){
+                hdr, depth && R.df, n, R.samples, R.layers, R.full_w, R.full_h});
+        }
+    }
+    vrs_set(rate);
 }
 void vka_vrs_stats(char *b, size_t n, double frames) {   // with the replay statistics: the passes a frame shaded at a coarser rate
     static uint64_t n0, c0; b[0] = 0;
@@ -3458,7 +3478,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     for (uint32_t i = 0; i < R.ncolor; i++) if (k.cfmt[i] && k.att[i].mask) { nc_w++; if (!k.att[i].en) opq_w = 1; }
     int ds_w = !d->rast_discard && (((R.df != VK_FORMAT_UNDEFINED) && d->ds.dt && d->ds.dw) || ((R.sf != VK_FORMAT_UNDEFINED) && d->ds.st && (d->st_wmask[0] || d->st_wmask[1])));
     int ztest = R.df != VK_FORMAT_UNDEFINED && d->ds.dt && d->ds.df >= NVN_DEPTH_FUNC_NEVER && d->ds.df < NVN_DEPTH_FUNC_ALWAYS;   // (a test that always passes limits nothing)
-    int wait_why = vkpg_draw_waits(draw_writes(sh, d), d->rast_discard != 0 || d->tf_on != 0, ds_w, opq_w, ztest, ztest && d->ds.df == NVN_DEPTH_FUNC_EQUAL, nc_w, R.full_w, R.full_h);
+    int writes = draw_writes(sh, d);
+    int wait_why = vkpg_draw_waits(writes, d->rast_discard != 0 || d->tf_on != 0, ds_w, opq_w, ztest, ztest && d->ds.df == NVN_DEPTH_FUNC_EQUAL, nc_w, R.full_w, R.full_h);
     // Older Qualcomm drivers intermittently lose alpha-tested coverage when all
     // colour writes are masked in a depth prepass. Keep one colour output alive
     // without changing the target: alpha on RGB11F, which stores none, or a
@@ -3689,6 +3710,32 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     vka_fgui_draw_log(mesh ? 0 : sh[0] ? sh[0]->key : 0, sh[1] ? sh[1]->key : 0, R.nci && R.cim[0] ? R.cim[0]->serial : 0);   // DM_FG_UI_T2T_LOG
     // The draw
     uint32_t inst = (uint32_t)((dw ? dw->instances : di->instances) > 0 ? (dw ? dw->instances : di->instances) : 1), binst = d->b.base_instance;
+    if (V.vrs && g_vrs_auto) {
+        // No indexed, indirect, instanced, mesh or vertex-buffer geometry.
+        // Set 1x1 again *before* any following ineligible draw in the pass.
+        int triangle = dw && !di && !mesh && !memu_e && !ind && !mdi && !expand && !sh[2] && !sh[3] && !sh[4] &&
+                       inst == 1 && dw->count == 3 && !VI.na && k.poly_mode == VK_POLYGON_MODE_FILL &&
+                       (topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST || topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+        int sampled = 0;
+        if (triangle) for (int i = 0; i < g_wk.n[1]; ++i) {
+            const vka_res *r = &g_wk.r[1][i];
+            if (r->what == VKA_R_TEX && r->tid) { sampled = 1; break; }
+        }
+        int full = vkvr_screen(R.full_w, R.full_h, DY.vp.x, DY.vp.y, DY.vp.width, DY.vp.height,
+                               scr.offset.x, scr.offset.y, scr.extent.width, scr.extent.height);
+        // A translator-injected alpha test is inactive when alpha_func is zero.
+        int discard = !fs || fs->discards == VKA_DISCARD_SHADER;
+        int coarse = vkvr_auto((vkvr_draw){
+            .screen_triangle = triangle, .full_view = full, .sampled = sampled,
+            .rgb = fs && (k.att[0].mask & fs->fcomp[0] & 7) == 7,
+            .writes = writes || d->tf_on, .discard = discard || d->rast_discard,
+            .depth_write = DY.dw, .stencil_write = hs && stencil_writes(d),   // include the driver's EQUAL write above
+            .coverage = k.alpha_func || k.a2c || (fs && (fs->sample_coverage || (fs->e->flags & (DMSH_VK_F_SUBGROUP | DMSH_VK_F_INTERLOCK))))});
+        if (g_rtl_pass && rtl_room())
+            VLOG("rt log automatic shading: fragment %016llx, triangle %d, viewport %d, sampled %d, writes %d, discard %d, rate %d",
+                 (unsigned long long)(fs ? fs->key : 0), triangle, full, sampled, writes, discard, coarse ? 2 : 1);
+        vrs_set(coarse ? 2 : 1);
+    }
     if (vka_gp_active) vka_gp_note(mesh ? 'm' : 'v', mesh ? sh[7]->key : sh[0] ? sh[0]->key : 0, sh[1] ? sh[1]->key : 0, mesh ? (ind ? 0 : (uint64_t)dw->count) : (uint64_t)(dw ? dw->count : di->count) * inst);
     // DM_VK_GPUPROF_PSTATS: the draw call inside a pipeline statistics query of the profiled frame (vka_gprof.c)
     #define PSQ(call) do { int q_ = vka_gp_active ? vka_gp_draw_begin(g_cb, sh[0] ? sh[0]->key : 0, sh[1] ? sh[1]->key : 0, (uint32_t)(vp.width < 0 ? -vp.width : vp.width), \

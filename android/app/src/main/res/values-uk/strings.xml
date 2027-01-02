@@ -82,6 +82,8 @@
     <string name="common_time_of_day">Час доби</string>
     <string name="common_game_upscaler">Апскейлер гри (DLSS)</string>
     <string name="common_upscaler">Апскейлер</string>
+    <string name="common_lighter_shading">Спрощене затінення</string>
+    <string name="settings_lighter_shading_help">На сумісних графічних процесорах окремі ефекти автоматично обчислюються блоками 2×2 пікселі. Краї можуть бути менш чіткими.</string>
     <string name="common_use_fast_cores">Використовувати швидкі ядра</string>
     <string name="common_users">Користувачі</string>
     <string name="common_volume">Гучність</string>

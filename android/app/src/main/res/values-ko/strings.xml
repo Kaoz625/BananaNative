@@ -82,6 +82,8 @@
     <string name="common_time_of_day">시간대</string>
     <string name="common_game_upscaler">게임 업스케일러 (DLSS)</string>
     <string name="common_upscaler">업스케일러</string>
+    <string name="common_lighter_shading">가벼운 셰이딩</string>
+    <string name="settings_lighter_shading_help">지원되는 GPU에서 일부 효과를 자동으로 2×2 픽셀 단위로 처리합니다. 가장자리가 덜 선명해질 수 있습니다.</string>
     <string name="common_use_fast_cores">고성능 코어 사용</string>
     <string name="common_users">사용자</string>
     <string name="common_volume">음량</string>

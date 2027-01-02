@@ -80,6 +80,12 @@ Not every game shows every row. A row appears only when the game's profile has t
 ### GPU driver
 - **What it does:** picks the Vulkan driver for this game: **System (the phone's own driver)**, or an installed one such as Turnip. First entry is **Default** (the one from Settings) or **Recommended (…)**. Applies at the next start. See [GPU drivers](GPU-Drivers).
 
+### Lighter shading
+
+Off by default. On supported GPUs, this lets selected effects share one shading calculation across a 2×2 block of pixels. It can improve frame rate when shading is expensive, but fine edges may look more stepped. Games with tuned passes use those choices. Other games use automatic selection and may see no change.
+
+Set the default in Speed. In a game's Picture settings choose Default, Off or Auto. The in-game switch changes just that game and takes effect immediately.
+
 ## Advanced (testing and troubleshooting)
 
 Folded on a phone; tap **Show**. These are for testers; the defaults are the tested ones.

@@ -82,6 +82,8 @@
     <string name="common_time_of_day">Günün saati</string>
     <string name="common_game_upscaler">Oyun ölçekleyici (DLSS)</string>
     <string name="common_upscaler">Yükseltici</string>
+    <string name="common_lighter_shading">Hafif gölgelendirme</string>
+    <string name="settings_lighter_shading_help">Desteklenen grafik işlemcilerinde bazı efektler otomatik olarak 2×2 piksellik bloklarda hesaplanır. Kenarlar daha az keskin görünebilir.</string>
     <string name="common_use_fast_cores">Hızlı çekirdekleri kullan</string>
     <string name="common_users">Kullanıcılar</string>
     <string name="common_volume">Ses seviyesi</string>

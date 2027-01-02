@@ -1171,6 +1171,9 @@ public final class MainActivity extends Activity {
         drsRow = p.add(new Ui.Setting(this, "📏", Tx.s(R.string.common_dynamic_resolution), v -> DrsSlider.dialog(this, "", Prefs.drs(this), null, true, w -> Prefs.drsDefault(this, w),
                 this::refreshSettings)).chevron(this));
         gpuRow = p.add(new Ui.Setting(this, "🎮", Tx.s(R.string.common_gpu_driver), v -> GpuDriver.dialog(this, PICK_DRIVER)).chevron(this));   // custom GPU drivers (GpuDriver.java)
+        p.add(new Ui.Setting(this, "◩", Tx.s(R.string.common_lighter_shading), null)
+                .toggle(this, Prefs.lighterDefault(this), (b, on) -> Prefs.lighterDefault(this, on))
+                .value(Tx.s(R.string.settings_lighter_shading_help)));
         p.add(new Ui.Setting(this, "🚀", Tx.s(R.string.common_use_fast_cores), null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
                 .value(Tx.s(R.string.settings_keeps_the_busiest_threads_off)));
     }

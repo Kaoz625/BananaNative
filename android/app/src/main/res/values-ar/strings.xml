@@ -82,6 +82,8 @@
     <string name="common_time_of_day">وقت اليوم</string>
     <string name="common_game_upscaler">مُكبِّر اللعبة (DLSS)</string>
     <string name="common_upscaler">مكبّر الدقة</string>
+    <string name="common_lighter_shading">تظليل أخف</string>
+    <string name="settings_lighter_shading_help">على معالجات الرسومات المتوافقة، تتم معالجة بعض التأثيرات تلقائيًا في مجموعات من 2×2 بكسل. قد تبدو الحواف أقل وضوحًا.</string>
     <string name="common_use_fast_cores">استخدام الأنوية السريعة</string>
     <string name="common_users">المستخدمون</string>
     <string name="common_volume">مستوى الصوت</string>

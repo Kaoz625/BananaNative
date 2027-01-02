@@ -56,7 +56,7 @@ class Grouping(unittest.TestCase):
     def test_every_setting_has_its_row(self):
         for section, rows in {
                 'picture': ['Resolution', 'Upscaler', 'FSR sharpness', 'Screen fit', 'Performance overlay', 'Picture size', 'Shader counter', 'Screen rotation'],
-                'speed': ['Frame rate cap', 'Frame generation', 'Dynamic resolution', 'GPU driver', 'Use fast cores'],
+                'speed': ['Frame rate cap', 'Frame generation', 'Dynamic resolution', 'GPU driver', 'Lighter shading', 'Use fast cores'],
                 'controls': ['On-screen controls', 'Touch controls style', 'Show / hide button', 'Button mapping', 'Button layout', 'Rumble', 'Motion sensitivity', 'Player 1',
                              'Open the in-game panel', 'In-game panel look'],
                 'playing': ['Volume', 'Pause on return', 'Second screen', 'Time of day'],
