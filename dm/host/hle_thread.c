@@ -339,12 +339,15 @@ static inline void wait_unlink(thr_t *t) {
 }
 // Pick a waiter in kernel order: numerically lower priority first, at equal priority the earlier registered first (holding G). kind 1 matches by lock address, 2 by condition key, 3 by address
 static uint64_t g_wseq;
-static thr_t *pick(int kind, uint64_t a) {
+static thr_t *pick(int kind, uint64_t a, int *matches) {
+    int n = 0;
     thr_t *b = NULL;
     for (thr_t *t = *wait_head(kind, a); t; t = t->wb_next) {
         if (t->wkind != kind || (kind == 2 ? t->wkey : t->waddr) != a) continue;
+        n++;
         if (!b || t->prio < b->prio || (t->prio == b->prio && t->wseq < b->wseq)) b = t;
     }
+    if (matches) *matches = n;
     return b;
 }
 // Holding G. Starting a thread makes it runnable just as waking a waiter does;
@@ -419,10 +422,10 @@ static inline int cas32(uint64_t a, uint32_t *exp, uint32_t v) { return __atomic
 
 // Release the lock at addr: hand it to the first thread waiting on it, or clear it to zero (holding G)
 static void lock_handoff(uint64_t addr) {
-    thr_t *w = pick(1, addr); int more = 0;
+    int n;
+    thr_t *w = pick(1, addr, &n);
     if (!w) { st32(addr, 0); return; }
-    for (thr_t *t = *wait_head(1, addr); t; t = t->wb_next) if (t != w && t->wkind == 1 && t->waddr == addr) { more = 1; break; }
-    st32(addr, w->wtag | (more ? WAITERS_BIT : 0));
+    st32(addr, w->wtag | (n > 1 ? WAITERS_BIT : 0));
     wake(w, 0);
 }
 // Make t take the lock at addr: if free, it gets it directly and is woken, otherwise set the waiters bit and turn into a lock wait (holding G).
@@ -1505,12 +1508,15 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         uint64_t key = regs[0]; int cnt = (int)regs[1], n = 0;
         uint32_t bad = 0, bad_thread = 0; uint64_t bad_addr = 0;   // the first waiter whose lock word named no thread, for the red line after G is let go
         pthread_mutex_lock(&G);
-        for (thr_t *w; (cnt <= 0 || n < cnt) && (w = pick(2, key)); n++) {   // In kernel order; once turned into a lock wait or woken it is no longer kind 2
+        int total;
+        thr_t *w = pick(2, key, &total);
+        int limit = cnt <= 0 || cnt > total ? total : cnt;
+        for (; n < limit; n++) {
+            if (n) w = pick(2, key, NULL);
             uint64_t a = w->waddr; uint32_t v = lock_acquire_for(w, a, w->wtag);
             if (v && !bad) { bad = v; bad_thread = w->handle; bad_addr = a; }
         }
-        int left = 0; for (thr_t *w = *wait_head(2, key); w; w = w->wb_next) if (w->wkind == 2 && w->wkey == key) { left = 1; break; }
-        if (!left) st32(key, 0);
+        if (n == total) st32(key, 0);
         pthread_mutex_unlock(&G);
         if (bad) lock_owner_red("SignalProcessWideKey", bad_addr, bad, bad & ~WAITERS_BIT, "waiter", bad_thread, "signalled from", regs[30], "InvalidState to the waiter");
         regs[0] = 0; return 1;
@@ -1532,21 +1538,29 @@ static int svc_thread_impl(int num, uint64_t *regs) {
     case 0x35: {  // SignalToAddress(x0 address, w1 type, w2 value, w3 count): 0 wake, 1 increment if equal and wake, 2 if equal modify the value by waiter count and wake
         uint64_t addr = regs[0]; int type = (int)regs[1]; int32_t val = (int32_t)regs[2]; int cnt = (int)regs[3];
         pthread_mutex_lock(&G);
-        int nw = 0; for (thr_t *w = *wait_head(3, addr); w; w = w->wb_next) if (w->wkind == 3 && w->waddr == addr) nw++;
+        // G keeps the membership stable through the compare/exchange. Count and
+        // select together only when the word depends on the number waiting.
+        int nw = 0;
+        thr_t *first = type == 2 ? pick(3, addr, &nw) : NULL;
         int64_t r = 0;
         if (type != 0) {
-            int32_t nv = val + 1;
+            uint32_t nv = val + 1u;
             if (type == 2) {
                 // Waking all (count <= 0) with waiters subtracts 2, not 1 (mesosphere KAddressArbiter::SignalAndModifyByWaitingCountIfEqual; Ryujinx and yuzu agree).
                 // It used to subtract 1: Unity's (Engage) job fences decide from this value whether jobs are done, waiters were let through early, and the particle geometry job disagreed with the main thread's counts and wrote out of bounds (indices into texture objects, writes to a null pointer).
-                if (cnt <= 0) nv = nw > 0 ? val - 2 : val + 1;
-                else nv = nw == 0 ? val + 1 : nw <= cnt ? val - 1 : val;
+                if (cnt <= 0) nv = nw > 0 ? val - 2u : val + 1u;
+                else nv = nw == 0 ? val + 1u : nw <= cnt ? val - 1u : (uint32_t)val;
             }
             uint32_t e = (uint32_t)val;
             if (!cas32(addr, &e, (uint32_t)nv)) r = R_BAD_STATE;
         }
-        if (!r) { int n = 0;
-            for (thr_t *w; (cnt <= 0 || n < cnt) && (w = pick(3, addr)); n++) wake(w, 0); }
+        if (!r) {
+            for (int n = 0; cnt <= 0 || n < cnt; n++) {
+                thr_t *w = !n && type == 2 ? first : pick(3, addr, NULL);
+                if (!w) break;
+                wake(w, 0);
+            }
+        }
         pthread_mutex_unlock(&G);
         regs[0] = (uint64_t)r; return 1;
     }
