@@ -38,7 +38,7 @@ def page_rows(section):
 
 
 def game_rows(add, folded):
-    """A game tab's rows: those always shown, and those folded under it (More, Advanced)"""
+    """A game tab's rows: primary rows and the More or Advanced section"""
     g, e = raw('GameSettings.java'), english()
     title = r'(?:own\.\w+\()?(?:track\(recRows, Recommend\.\w+, )?(?:prepared\()?new Ui\.Setting\(a, "[^"]+", Tx\.s\(R\.string\.(\w+)\)'
     return [[e[k] for k in re.findall(head + title, g)] for head in (re.escape(add), re.escape(folded))]
@@ -78,6 +78,26 @@ class Grouping(unittest.TestCase):
                 both = [r for i, r in enumerate(rows) if r in here and r not in rows[:i]]
                 self.assertTrue(both, section)
                 self.assertEqual(both, [r for r in here if r in both], f'{section}: the same order in both')
+
+    def test_only_advanced_folds(self):
+        g = raw('GameSettings.java')
+        for section in ('picture', 'controls', 'options'):
+            self.assertIn('new Section[] {' + section + ', more}', g)
+        column = method(g, '    private static void column(')
+        inline, fold = column.split('Ui.Fold fold =')
+        self.assertIn('if (!s.key.equals("advanced")) {', inline)
+        self.assertIn('Ui.section(a, s.label)', inline)
+        self.assertIn('Ui.add(content, s.rows,', inline)
+        self.assertNotIn('setVisibility(', inline)
+        self.assertIn('game_show_advanced_n_settings', fold)
+
+    def test_settings_keep_action_details_without_repeating_labels(self):
+        m = raw('MainActivity.java')
+        for key in ('a_tick_when_the_focus', 'test_builds_shows_sample_tiles', 'while_home_shows_a_game',
+                    'guides_what_every_setting_does', 'can_this_phone_run_your'):
+            self.assertNotIn('R.string.settings_' + key, m)
+        for key in ('remove_leftovers_and_old_files', 'the_newest_log', 'on_the_controller_or_the', 'the_small_button_at_the'):
+            self.assertIn('R.string.settings_' + key, m)
 
     def test_wide_list_keeps_every_section_in_sight(self):   # a phone on its side: the captions give way, then the rows get tighter
         m = raw('MainActivity.java')
@@ -158,7 +178,7 @@ class PerGameInput(unittest.TestCase):
         g = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
         for title in ('Rumble', 'On-screen controls'):
             self.assertRegex(g, r'controls\.add\(own\.add\(new Ui\.Setting\(a, "[^"]+", "%s"' % re.escape(title))
-        for title in ('Button layout', 'Open the in-game panel'):   # rarely changed: folded under More
+        for title in ('Button layout', 'Open the in-game panel'):   # rarely changed: listed under More
             self.assertRegex(g, r'rare\.accept\(CONTROLS, own\.add\(new Ui\.Setting\(a, "[^"]+", "%s"' % re.escape(title))
         self.assertRegex(g, r'rare\.accept\(PICTURE, own\.add\(new Ui\.Setting\(a, "[^"]+", "Screen rotation"')
         self.assertIn('Default (Settings: %1$s)', g)   # the list's first choice; the row shows the value alone, and a tag when it is changed

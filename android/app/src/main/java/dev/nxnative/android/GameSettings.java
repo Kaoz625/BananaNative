@@ -15,9 +15,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * A game's page (MainActivity.gameSettings: ⋯ on its card, or a long press; Back returns to Home): the game's name with Play, then tabs. **Performance** is the game's
@@ -27,20 +25,17 @@ import java.util.Set;
  * for this game only. The in-game panel's frame rate cap is this game's too. GameActivity reads them at start. **Saves** and **Storage** are the game's
  * actions (MainActivity.gameTab).
  * <p>
- * Performance: a chip with the GPU and the driver the game starts with, Recommended / Custom where the profile recommends settings for this phone, then the
- * sections Picture, Speed and Advanced; Game has Game options and Controls. A phone shows them one under the other, Advanced folded; a wide window (an unfolded foldable, a
- * tablet, landscape) shows a rail of the sections at the left and the one picked at the right. A row is one line of title over a line that says its value (a
- * switch's line says what its state does: Ui.Setting.says).
+ * Picture, Controls and Game show their less common settings under a static More heading.
+ * Only Speed's Advanced section folds. Wide windows put the tabs in a rail beside the selected page.
  */
 final class GameSettings {
     private GameSettings() {}
 
     static final String PICTURE = "picture", SPEED = "speed", CONTROLS = "controls", GAME = "game", SAVES = "saves", STORAGE = "storage";
 
-    /** The tab, the section the rail shows on a wide window, and whether Advanced is open on a narrow one: kept while the app runs, so the page built again after a choice keeps its place */
+    // Keep the selected tab and Advanced disclosure when a change rebuilds the page.
     private static String tab = PICTURE;
-    private static String shown = "picture";
-    private static final Set<String> opened = new HashSet<>();   // the folded sections (Section.key: more, advanced) the player opened, kept while the app runs
+    private static boolean advancedOpen;
     private static boolean custom;   // the player picked Custom while nothing was changed yet (else the choice follows the changed count)
     private static String customFor;
 
@@ -419,7 +414,7 @@ final class GameSettings {
         Section picture = new Section(a, "picture", "🖼️", Tx.s(R.string.game_picture)), speed = new Section(a, "speed", "⏱️", Tx.s(R.string.game_speed)),
                 options = new Section(a, "options", "🌿", Tx.s(R.string.game_game_options)), controls = new Section(a, "controls", "🕹️", Tx.s(R.string.common_controls)),
                 advanced = new Section(a, "advanced", "🧪", Tx.s(R.string.settings_advanced)),
-                more = new Section(a, "more", "", Tx.s(R.string.home_more));   // the open tab's rows that are rarely changed, folded under it (only the shown tab's go in: rare())
+                more = new Section(a, "more", "", Tx.s(R.string.home_more));   // only the selected tab contributes rows
         java.util.function.BiConsumer<String, Ui.Setting> rare = (key, row) -> { if (tab.equals(key)) more.add(row); };
         picture.info = Tx.s(R.string.game_the_in_game_panel_changes_2);
         speed.info = Tx.s(R.string.game_the_in_game_panel_changes);
@@ -661,30 +656,27 @@ final class GameSettings {
         refresh[0].run();   // the tags, the Recommended: lines, Reset to defaults and the choice's changed line
     }
 
-    /** A phone: the sections one under the other, each a label over its card and its line; More and Advanced folded under its label until opened (Show / Hide) */
+    /** Show each nonempty section inline. Only Advanced has a disclosure and a summary. */
     private static void column(MainActivity a, LinearLayout content, Section[] all, View reset) {
         for (Section s : all) {
             if (s.empty()) continue;
-            if (!s.key.equals("advanced") && !s.key.equals("more")) {
+            if (!s.key.equals("advanced")) {
                 if (s != all[0]) Ui.add(content, Ui.section(a, s.label), 20);   // the first is what its tab says already
                 Ui.add(content, s.rows, s != all[0] ? 6 : 12);
                 if (s.info != null) info(a, content, s.info);
                 continue;
             }
             Runnable[] show = new Runnable[1];
-            Ui.Fold fold = new Ui.Fold(a, s.label, v -> { if (!opened.remove(s.key)) opened.add(s.key); show[0].run(); });
+            Ui.Fold fold = new Ui.Fold(a, s.label, v -> { advancedOpen = !advancedOpen; show[0].run(); });
             Ui.add(content, fold.head, 12);
-            boolean adv = s.key.equals("advanced");
-            String has = (s.info == null ? "" : s.info + " ") + String.join(", ", s.titles) + (adv ? "." : "");
+            String has = s.info + " " + String.join(", ", s.titles) + ".";
             TextView sum = info(a, content, has);
             Ui.add(content, s.rows, 6);
             show[0] = () -> {
-                boolean open = opened.contains(s.key);
-                s.rows.setVisibility(open ? View.VISIBLE : View.GONE);
-                sum.setText(open ? s.info : has);
-                sum.setVisibility(open && s.info == null ? View.GONE : View.VISIBLE);
-                fold.show(open, s.titles.size());
-                if (adv) fold.head.setContentDescription(open ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
+                s.rows.setVisibility(advancedOpen ? View.VISIBLE : View.GONE);
+                sum.setText(advancedOpen ? s.info : has);
+                fold.show(advancedOpen, s.titles.size());
+                fold.head.setContentDescription(advancedOpen ? Tx.s(R.string.game_hide_advanced) : Tx.n(R.plurals.game_show_advanced_n_settings, s.titles.size(), s.titles.size()));
             };
             show[0].run();
         }
@@ -796,7 +788,7 @@ final class GameSettings {
     }
 
     /** Dynamic resolution's value: Off, or the range the render size moves in (Prefs.DRS_NAMES: the lowest size, as % of the window; always up to 100 %) */
-    static String drsValue(int i) { return i <= 0 ? Tx.s(R.string.game_off) : Tx.s(R.string.game_drs_between, Prefs.DRS_NAMES[i]); }
+    static String drsValue(int i) { return i <= 0 ? Tx.s(R.string.game_off) : Tx.s(R.string.game_drs_between, Prefs.drsName(i)); }
 
     /** A list's choice without its explanation in brackets, as a row's value ("FSR 1 (sharp, fast)" reads "FSR 1"); the list shows it whole */
     static String shortName(String s) { int i = s.indexOf(" ("); return i > 0 ? s.substring(0, i) : s; }
@@ -938,7 +930,7 @@ final class GameSettings {
 
     static final String[] GPU_TS = {"segment", "submission"};
 
-    private static String gpuTsName(String mode) { return mode.equals("segment") ? "Per segment" : "Per submission"; }
+    private static String gpuTsName(String mode) { return Tx.s(mode.equals("segment") ? R.string.game_per_segment : R.string.game_per_submission); }
 
     static String gpuTsLabel(MainActivity a, String id) {
         String m = Prefs.gpuTs(a, id);
@@ -985,7 +977,7 @@ final class GameSettings {
 
     /** Game settings' value of Resolution: the preset in force with its window and 3D scene, Advanced with its two values; and Prepare again when the pack lacks the overlay */
     private static String presetValue(MainActivity a, Game g, List<ResPresets.Preset> ps, String rc, boolean simple) {
-        if (ResPresets.ADVANCED.equals(rc)) return simple ? "Custom setup (window and 3D scene set apart)" : Tx.s(R.string.game_advanced_window_and_3d_scene);
+        if (ResPresets.ADVANCED.equals(rc)) return Tx.s(simple ? R.string.render_res_custom_setup : R.string.game_advanced_window_and_3d_scene);
         ResPresets.Preset p = ResPresets.of(ps, rc);
         if (p == null) return "";
         String l = ResPresets.label(ps, rc);
@@ -1335,9 +1327,8 @@ final class GameSettings {
                v -> GameUpscaler.dlssMode(a, g.titleId, v), done);
     }
 
-    static final String CLARITY_LEFT = "Steady", CLARITY_RIGHT = "Clear";   // the Motion clarity slider's ends: more history (steadier) / less ghosting
     private static void clarity(MainActivity a, Game g, Runnable done) {   // the GSR2 stand-in's clarity step (DlssTune, DM_VK_GSR2_CLARITY); the in-game panel changes it live
-        StepSlider.dialog(a, Tx.s(R.string.game_motion_clarity), " · " + g.name, DlssTune.clarityNames(), GameUpscaler.clarity(a, g.titleId), CLARITY_LEFT, CLARITY_RIGHT,
+        StepSlider.dialog(a, Tx.s(R.string.game_motion_clarity), " · " + g.name, DlssTune.clarityNames(), GameUpscaler.clarity(a, g.titleId), Tx.s(R.string.game_clarity_steady), Tx.s(R.string.game_clarity_clear),
                           DlssTune.clarityName(DlssTune.CLARITY_DEFAULT), GameUpscaler.ownClarity(a, g.titleId), v -> GameUpscaler.clarity(a, g.titleId, v), done);
     }
     private static void dlssSharp(MainActivity a, Game g, Runnable done) {   // the DLSS stand-in's RCAS (DlssTune, DM_VK_DLSS_SHARP; GSR 2's and FSR 1's); the in-game panel changes it live
@@ -1346,7 +1337,7 @@ final class GameSettings {
     }
 
     private static void motionSens(MainActivity a, Game g, Runnable done) {   // the phone's gyro scale (Prefs.MOTION_PCT, DM_MOTION_SENS); read when the game starts
-        StepSlider.dialog(a, Tx.s(R.string.game_motion_sensitivity), " · " + g.name, Prefs.MOTION_NAMES, Prefs.motionSens(a, g.titleId), "Slower", "Faster",
+        StepSlider.dialog(a, Tx.s(R.string.game_motion_sensitivity), " · " + g.name, Prefs.MOTION_NAMES, Prefs.motionSens(a, g.titleId), Tx.s(R.string.game_slower), Tx.s(R.string.game_faster),
                           Prefs.MOTION_NAMES[Prefs.motionSens(a)], Prefs.ownMotionSens(a, g.titleId), v -> Prefs.motionSens(a, g.titleId, v), done);   // Default: Settings' value
     }
     private static void volume(MainActivity a, Game g, Runnable done) {   // app-wide output gain (Prefs.volume -> DM_AUDIO_VOLUME); live in SidePanel too
@@ -1355,7 +1346,8 @@ final class GameSettings {
                 Prefs.ownVolume(a, g.titleId), v -> Prefs.volumeOwn(a, g.titleId, v == null ? null : AppVolume.pctOfStep(v)), done);
     }
     private static void drs(MainActivity a, Game g, Runnable done) {   // the render size's range (Prefs.DRS), from the next start; the in-game panel changes it live
-        DrsSlider.dialog(a, " · " + g.name, Prefs.drs(a, g.titleId), firstLabel(recLabel(Prefs.DRS_NAMES, Recommend.DRS_VALUES, Prefs.rec(a, g.titleId, Recommend.DRS)), Prefs.DRS_NAMES[Prefs.drs(a)]), Prefs.ownDrs(a, g.titleId), v -> Prefs.drs(a, g.titleId, v), done);
+        int recommended = Recommend.index(Recommend.DRS_VALUES, Prefs.rec(a, g.titleId, Recommend.DRS));
+        DrsSlider.dialog(a, " · " + g.name, Prefs.drs(a, g.titleId), firstLabel(recommended < 0 ? null : Prefs.drsName(recommended), Prefs.drsName(Prefs.drs(a))), Prefs.ownDrs(a, g.titleId), v -> Prefs.drs(a, g.titleId, v), done);
     }
 
     /** The profile's aspect variants' labels ("4:3"): its variant rows labelled w:h */

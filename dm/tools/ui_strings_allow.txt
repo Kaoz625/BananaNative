@@ -280,21 +280,17 @@ main/java/dev/nxnative/android/MainActivity.java	Donkey Kong Bananza
 main/java/dev/nxnative/android/MainActivity.java	Mario Kart World
 main/java/dev/nxnative/android/MainActivity.java	Zelda: Ocarina of Time
 main/java/dev/nxnative/android/MainActivity.java	Mario Tennis Fever
-main/java/dev/nxnative/android/MainActivity.java	Not in this app version
 main/java/dev/nxnative/android/MainActivity.java	 did not finish.
 main/java/dev/nxnative/android/MainActivity.java	.android.key is missing: the rewrite of 
 main/java/dev/nxnative/android/MainActivity.java	 taken over as v-
 main/java/dev/nxnative/android/MainActivity.java	: same build IDs, same code
 main/java/dev/nxnative/android/MainActivity.java	 (shaders on demand)
 main/java/dev/nxnative/android/MainActivity.java	no usable pack
-main/java/dev/nxnative/android/MainActivity.java	Update available
 main/java/dev/nxnative/android/MainActivity.java	, not in this version 
 main/java/dev/nxnative/android/MainActivity.java	, kept beside another 
 main/java/dev/nxnative/android/MainActivity.java	 other dump(s) of it on the list
 main/java/dev/nxnative/android/MainActivity.java	 by its build IDs
 main/java/dev/nxnative/android/MainActivity.java	Game: 
-main/java/dev/nxnative/android/MainActivity.java	\nPack: 
-main/java/dev/nxnative/android/MainActivity.java	Pack: 
 main/java/dev/nxnative/android/MainActivity.java	 (.nx)
 main/java/dev/nxnative/android/PackUi.java	Pack folder: 
 main/java/dev/nxnative/android/PackUi.java	Into: 

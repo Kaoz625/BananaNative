@@ -109,7 +109,7 @@
     <string name="home_keep_both">İkisini de tut</string>
     <string name="home_lossless_dll_installed">Lossless.dll kuruldu</string>
     <string name="home_more">Daha fazla</string>
-    <string name="home_needed_to_read_a_dump">Oyun klasörünü bulunduğu yerde okumak için gerekir. .nup dosyası bunsuz çalışır, oyun klasörü de bunun yerine uygulamaya kopyalanabilir.</string>
+    <string name="home_needed_to_read_a_dump">Oyun klasörünü yerinde kullanmak için erişime izin verin. Bunun yerine bir .nup, .nsp veya .nx dosyası seçebilir ya da klasörü uygulamaya kopyalayabilirsiniz.</string>
     <string name="home_no_game_added">Oyun eklenmedi</string>
     <string name="home_not_set">ayarlanmadı</string>
     <string name="home_one_zip_into_a_folder">Seçtiğiniz klasöre tek bir .zip</string>
@@ -148,7 +148,6 @@
     <string name="home_this_game_s_newest_log">Bu oyunun en yeni günlüğü</string>
     <string name="home_turn_on_and_play">Aç ve oyna</string>
     <string name="home_without_them_the_game_draws">Bunlar olmadan oyun hiçbir şey çizmez.</string>
-    <string name="settings_a_tick_when_the_focus">Odak değişince tık, dokununca cıvıltı sesi</string>
     <string name="settings_a_user_needs_a_name">Kullanıcının bir adı olmalı</string>
     <string name="settings_adb_control_debug">ADB denetimi (hata ayıklama)</string>
     <string name="settings_add_user">Kullanıcı ekle</string>
@@ -156,7 +155,6 @@
     <string name="settings_allow_installs">Kurulumlara izin ver</string>
     <string name="settings_background">Arka plan</string>
     <string name="settings_built_without_lsfg">" LSFG olmadan derlendi."</string>
-    <string name="settings_can_this_phone_run_your">Bu telefon oyunlarınızı çalıştırabilir mi?</string>
     <string name="settings_checking_for_updates">Güncellemeler denetleniyor…</string>
     <string name="settings_each_game_s_page_can">Her oyunun sayfası bunları geçersiz kılabilir.</string>
     <string name="settings_every_game">Tüm oyunlar için</string>
@@ -176,29 +174,28 @@
     <string name="settings_frame_generation">Kare üretimi</string>
     <string name="settings_games_start_with_this_user">Oyunlar bu kullanıcıyla başlar</string>
     <string name="settings_graphics_self_test">Grafik öz sınaması</string>
-    <string name="settings_guides_what_every_setting_does">Kılavuzlar, her ayarın ne yaptığı, her oyun için bir sayfa (tarayıcıyı açar)</string>
-    <string name="settings_hidden_a_game_with_resolution">Gizli: Çözünürlük seçenekleri olan oyun yalnızca onları gösterir</string>
+    <string name="settings_hidden_a_game_with_resolution">Varsa basitleştirilmiş çözünürlük ayarlarını kullanır.</string>
     <string name="settings_installs_from_this_app_are">Bu uygulamadan kurulumlara izin verilmiyor: güncelleme kurulmadı</string>
     <string name="settings_keep_the_screen_on_while">Kurulum sırasında ekranı açık tut</string>
-    <string name="settings_keeps_the_busiest_threads_off">En yoğun iş parçacıklarını küçük çekirdeklerden uzak tutar</string>
+    <string name="settings_keeps_the_busiest_threads_off">Yoğun iş parçacıklarını küçük CPU çekirdeklerinden uzak tutar.</string>
     <string name="settings_later">Sonra</string>
-    <string name="settings_lets_adb_commands_add_games">adb komutlarının oyun eklemesine, kurulum başlatmasına ve GPU sürücüsü kurmasına izin verir. Kapalı: yalnızca siz, uygulamada</string>
+    <string name="settings_lets_adb_commands_add_games">ADB’nin oyun eklemesine, kurulumu başlatmasına ve GPU sürücülerini yüklemesine izin verir.</string>
     <string name="settings_loading_picture">Resim yükleniyor…</string>
     <string name="settings_my_sound">Benim sesim</string>
     <string name="settings_name">Ad</string>
-    <string name="settings_needs_no_game">Oyun gerektirmez</string>
-    <string name="settings_on_the_controller_or_the">Kumandada veya kumandasız telefonda</string>
+    <string name="settings_needs_no_game">Oyun olmadan çalışır.</string>
+    <string name="settings_on_the_controller_or_the">Kontrolcü bağlı değilse cihazı kullanır.</string>
     <string name="settings_overlay">Performans bindirmesi</string>
     <string name="settings_picture_from_the_release_notes">Sürüm notlarından resim</string>
     <string name="settings_update_channel">Güncelleme kanalı</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">Haftalık sürümler ve kritik düzeltmeler. Her haftalık sürüm, öncesindeki tüm küçük düzeltmeleri içerir.</string>
+    <string name="settings_channel_stable_help">Haftalık sürümler ve kritik düzeltmeler.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">Her sürüm; haftalık sürümler arasındaki küçük düzeltmeler de dahil.</string>
+    <string name="settings_channel_hotfix_help">Kararlı sürüm ve ara düzeltmeler.</string>
     <string name="settings_channel_preview">Önizleme</string>
-    <string name="settings_channel_preview_help">Yeni bir gölgelendirici sürümü gibi büyük değişikliklerin erken sürümleri, Kararlı’dan yaklaşık bir hafta önce. Oyunları bozabilir; test edenler için.</string>
+    <string name="settings_channel_preview_help">Erken test sürümleri. Oyunlar çalışmayabilir.</string>
     <string name="settings_backup_before_update">Güncellemeden önce kayıtları yedekle</string>
-    <string name="settings_backup_before_update_note">Bir güncelleme kurulmadan önce değişen kayıtlar, oyunlarının yanındaki save-backups klasörüne, uygulamanın depolama alanının dışına kopyalanır.</string>
+    <string name="settings_backup_before_update_note">Değişen kayıtları oyunların yanındaki save-backups klasörüne kopyalar.</string>
     <string name="settings_update_backing_up">Kayıtlar yedekleniyor…</string>
     <string name="settings_update_backing_up_game">Kayıtlar yedekleniyor: %1$s (%2$d / %3$d)</string>
     <string name="settings_update_game_user">%1$s (kullanıcı %2$s)</string>
@@ -218,18 +215,17 @@
     <string name="settings_update_anyway">Yine de güncelle</string>
     <string name="settings_up_to_date_on_stable">Stable kanalında güncelsin (v%1$s). Küçük bir düzeltme, v%2$s, Hotfix kanalında çıktı.</string>
     <string name="settings_player_wiki">Oyuncu wikisi</string>
-    <string name="settings_remove_leftovers_and_old_files">Artıkları ve eski dosyaları kaldırır; kayıtlara asla dokunmaz</string>
+    <string name="settings_remove_leftovers_and_old_files">Kayıtlar asla silinmez.</string>
     <string name="settings_sample_games">Örnek oyunlar</string>
     <string name="settings_select_a_user">Kullanıcı seç</string>
     <string name="settings_show_hide_button">Göster / gizle düğmesi</string>
-    <string name="settings_showing_the_rows_made_for">Test için yapılmış satırlar gösteriliyor: Gelişmiş çözünürlük, Yükseltici ve Dinamik çözünürlük</string>
+    <string name="settings_showing_the_rows_made_for">Gelişmiş çözünürlük, ölçekleme ve dinamik çözünürlük ayarlarını gösterir.</string>
     <string name="settings_starting">Başlatılıyor…</string>
     <string name="settings_storage">Depolama</string>
-    <string name="settings_test_builds_shows_sample_tiles">Test sürümleri: görünümü değerlendirmek için Ana ekranda örnek kutucuklar gösterir</string>
     <string name="settings_tester_settings">Test ayarları</string>
     <string name="settings_the_launcher_did_not_accept">Başlatıcı kısayolu kabul etmedi.</string>
     <string name="settings_the_newest_log">En yeni günlük</string>
-    <string name="settings_the_small_button_at_the">Ekran kontrollerini gizleyen, üst ortadaki küçük düğme</string>
+    <string name="settings_the_small_button_at_the">Kontrolleri açıp kapatmak için üst düğmeye dokunun. Paneli açmak için basılı tutun.</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_this_launcher_cannot_pin_shortcuts">Bu başlatıcı kısayol sabitleyemiyor.</string>
     <string name="settings_this_release_has_no_notes">Bu sürümün notu yok.</string>
@@ -238,10 +234,9 @@
     <string name="settings_update">Güncelle</string>
     <string name="settings_volume_note">Oyunlar ve uygulamanın kendi sesleri</string>
     <string name="settings_what_s_new">Yenilikler</string>
-    <string name="settings_while_home_shows_a_game">Ana ekranda bir oyun kurulurken veya güncellenirken</string>
     <string name="settings_update_shaders_automatically">Gölgelendiricileri otomatik güncelle</string>
-    <string name="settings_auto_shader_update_on">Gölgelendiricileri güncel olmayan bir oyun bunları arka planda günceller</string>
-    <string name="settings_auto_shader_update_off">Kapalı: oyunun sayfası istediğinizde bunları günceller</string>
+    <string name="settings_auto_shader_update_on">Eski gölgelendiricileri arka planda günceller.</string>
+    <string name="settings_auto_shader_update_off">Gölgelendiricileri her oyunun sayfasından elle güncelleyin.</string>
     <string name="settings_xbox_button_label_swap">Düğme düzeni</string>
     <string name="game_1_player">1 oyuncu</string>
     <string name="game_3d_scene">3B sahne</string>
@@ -301,7 +296,7 @@
     <string name="game_hold_60_fps_never_drop">60 fps\'i koru: asla 30\'a düşme, kare bekletme yok</string>
     <string name="game_host_ipv4_address_optional_port">Ana bilgisayar IPv4 adresi (isteğe bağlı :port)</string>
     <string name="game_host_room_code_xxxx_xxxx">Ana bilgisayar oda kodu: XXXX-XXXX-XXXX-XXXX</string>
-    <string name="game_how_far_the_phone_s">Telefonun jiroskopunun nişanı ne kadar çevireceği; bir sonraki başlangıçtan itibaren</string>
+    <string name="game_how_far_the_phone_s">Jiroskop hassasiyeti sonraki başlatmada değişir.</string>
     <string name="game_import_a_library">Kitaplık içe aktar</string>
     <string name="game_install">Kur…</string>
     <string name="game_install_a_driver_zip_with">Sürücü zip dosyası kur (meta.json ile)</string>
@@ -326,9 +321,9 @@
     <string name="game_not_now">Şimdi değil</string>
     <string name="game_building_shaders_label">Gölgelendirici sayacı</string>
     <string name="settings_building_shaders_label">Gölgelendirici sayacı</string>
-    <string name="settings_building_shaders_label_note">Oynarken eksik gölgelendiricileri oluşturan bir oyun, ekranın üstünde küçük, yarı saydam bir sayı gösterir. Telefonun soğumasını ya da daha fazla pili bekleyen bir oluşturma her zaman bildirilir. Etiketi gizlemek oluşturmayı durdurmaz.</string>
+    <string name="settings_building_shaders_label_note">Oyun sırasında derlenen gölgelendiricileri sayar. Sayacı gizlemek derlemeyi durdurmaz, ısınma ve düşük pil uyarılarını gizlemez.</string>
     <string name="settings_startup_log">Başlangıç günlüğünü göster</string>
-    <string name="settings_startup_log_note">Oyunun ilk karesine kadar siyah ekranda önyükleme günlüğü. Çökmeler her zaman gösterilir.</string>
+    <string name="settings_startup_log_note">İlk kareye kadar günlüğü gösterir. Çökme raporları her zaman görünür.</string>
     <string-array name="arr_layer_label">
         <item>Kapalı</item>
         <item>Yalnızca sayı</item>
@@ -365,7 +360,7 @@
     <string name="game_ram_saver">RAM tasarrufu</string>
     <string name="game_ram_saver_strong">Güçlü</string>
     <string name="game_ram_saver_help">Açık: doku verisi bir dosyaya gider (GB\'larca boş yer gerekir) ve yakın dokular biraz daha yumuşak olur.\nGüçlü: dokular en ince iki düzeyini de kaybeder; belleği hâlâ yetmeyen oyunlar için.</string>
-    <string name="game_recommended_for_this_phone">Bu telefon için önerilen</string>
+    <string name="game_recommended_for_this_phone">Bu cihaz için önerilenler</string>
     <string name="game_remove_picked">Seçileni kaldır…</string>
     <string name="game_remove_ticked">İşaretlileri kaldır</string>
     <string name="game_removing">Kaldırılıyor…</string>
@@ -507,7 +502,7 @@
     <string name="settings_update_elsewhere">v%1$s, %2$s kanalında çıktı</string>
     <string name="settings_channel_next">Sonraki güncelleme: v%1$s</string>
     <string name="settings_channel_none">Bu sürümden yenisi yok</string>
-    <string name="settings_channel_preview_confirm">Önizlemeler büyük değişikliklerin erken derlemeleridir. Bir oyunu bozabilir veya gölgelendiricilerinin yeniden derlenmesini gerektirebilir. Kayıtların olduğu gibi kalır ve uygulama her güncellemeden önce yedekler. Önizleme kanalına geçilsin mi?</string>
+    <string name="settings_channel_preview_confirm">Bazı oyunlar çalışmayabilir veya gölgelendiricilerin yeniden derlenmesi gerekebilir. Geçişten önce oyun kayıtlarınızın yedeklerini kontrol edin.</string>
     <string name="settings_channel_preview_switch">Önizlemeye geç</string>
     <string name="settings_update_hotfix">Haftalık sürümler arasında küçük düzeltme (Hotfix kanalı).</string>
     <string name="settings_update_important">Önemli düzeltme: herkesin bu güncellemeyi yüklemesi önerilir.</string>
@@ -926,7 +921,6 @@
     <string name="ready_this_game_is_still_being">Bu oyun Android\'de hâlâ çalıştırılmaya çalışılıyor: bu dahil her telefonda durabilir veya yanlış çizebilir.</string>
     <string name="ready_missing_this_game_runs_without">"Eksik: bu oyun onsuz, daha azıyla çalışır. "</string>
     <string name="ready_this_device_lacks_it_this">"Bu cihazda yok; bu oyun buna ihtiyaç duyar. "</string>
-    <string name="ready_not_reported">bildirilmedi</string>
     <string name="ready_guest_address_memory_is_available">Konuk adres belleği, test edilmiş bir dışa aktarılmış bellek takma adıyla kullanılabilir (memory.fdAlias=1).</string>
     <string name="ready_placed_remap_test_failed">Sürücü yerleştirilmiş bellek eşlemelerini bildiriyor, ancak misafir arabelleği yeniden eşleme testi başarısız oldu: %1$s</string>
     <string name="ready_gpu_features">GPU özellikleri</string>
@@ -963,7 +957,7 @@
     <string name="ready_free_storage">Boş depolama</string>
     <string name="ready_all_files_access">Tüm dosyalara erişim</string>
     <string name="ready_memory">Bellek</string>
-    <string name="ready_phone">Telefon</string>
+    <string name="ready_phone">Cihaz</string>
     <string name="ready_readiness_report">Hazırlık raporu</string>
     <string name="ready_share_the_readiness_report">Hazırlık raporunu paylaş</string>
     <string name="ready_open_the_app_s_settings">Uygulamanın ayarlarını aç</string>
@@ -972,7 +966,7 @@
     <string name="ready_ready_with_limits">Hazır, sınırlarla</string>
     <string name="ready_not_ready">Hazır değil</string>
     <string name="ready_its_own_gpu_driver">Kendi GPU sürücüsü</string>
-    <string name="ready_this_phone">Bu telefon</string>
+    <string name="ready_this_phone">Bu cihaz</string>
     <string name="ready_gpu_driver_picked">Seçilen GPU sürücüsü</string>
     <string name="ready_gpu_and_driver">GPU ve sürücü</string>
     <string name="prepare_foreign_pack">Bu oyun kurulumu başka bir uygulamaya ait.</string>
@@ -1274,12 +1268,7 @@
     <string name="err_is_read_from_a_dump">" bir oyun klasöründen okunuyor"</string>
     <string name="err_a_nup_holds_program_0">"bir .nup yalnızca 0 programını içerir; bu kurulumunki "</string>
     <string name="ready_on_in_env_txt">"env.txt içinde açık: "</string>
-    <string name="ready_stopped_for_memory_in_the">" son 7 günde bellek nedeniyle durdu, sonuncusu "</string>
-    <string name="ready_settings_share_log_sends_its">. Ayarlar › Günlüğü paylaş günlüğünü gönderir.</string>
-    <string name="ready_the_last_game">"Son oyun "</string>
     <string name="ready_a_game_s_pack_takes">: bir oyunun kurulumu birkaç GB yer kaplar.</string>
-    <string name="ready_on_the_phone">telefonda.</string>
-    <string name="ready_not_granted_the_app_reads">"Verilmedi: uygulama dosya seçiciyle seçilen .nup dosyalarını ve içine kopyalanan oyun klasörlerini okur, başka yerdeki bir oyun klasörünü değil "</string>
     <string name="ready_which_android_counts_as_low">, Android bunu düşük sayar</string>
     <string name="ready_not_a_64_bit_arm">: 64 bit ARM telefon değil, uygulama buna ihtiyaç duyar</string>
     <string name="ready_last_start_of">"-- şunun son başlatması: "</string>
@@ -1290,15 +1279,20 @@
     <string name="ready_has_no_main_npdm_base">" içinde main.npdm yok (base/exefs/, updates/&lt;version&gt;/exefs/ veya exefs/)."</string>
     <string name="ready_is_not_a_folder_this">" bu uygulamanın okuyabileceği bir klasör değil."</string>
     <string name="ready_cannot_be_used">" kullanılamıyor: "</string>
-    <string name="ready_a_nup_that_reads_and">: okunan ve doğrulanan bir .nup (</string>
-    <string name="ready_an_nx_that_reads_and">: okunan ve doğrulanan bir .nx (</string>
     <string name="ready_its_card_s_button_picks">; kartındaki düğme onu seçer.)</string>
     <string name="ready_its_card_s_button_picks_2">" (kartındaki düğme onu seçer.)"</string>
-    <string name="ready_packages_its_table_of_contents">" paket, içindekiler tablosu denetlendi). Tüm dosyalara erişim gerekmez."</string>
-    <string name="ready_a_nup_used_where_it">": olduğu yerde kullanılan bir .nup (dosya seçiciyle seçildi; "</string>
-    <string name="ready_an_nx_used_where_it">": olduğu yerde kullanılan bir .nx (dosya seçiciyle seçildi; "</string>
-    <string name="ready_with_less_here">" burada daha azıyla."</string>
-    <string name="ready_what_it_needs">" ihtiyaç duyduğu"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="one">%1$d oyun sınırlamalarla çalışabilir.</item>
+        <item quantity="other">%1$d oyun sınırlamalarla çalışabilir.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="one">%1$d oyunun gereksinimleri karşılanmıyor.</item>
+        <item quantity="other">%1$d oyunun gereksinimleri karşılanmıyor.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="one">Cihazdaki sorun sayısı: %1$d</item>
+        <item quantity="other">Cihazdaki sorun sayısı: %1$d</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. Oyun başlamadan önceki denetim oyunun sürücüsünü kullanır ve sonucu bundan farklı olabilir.</string>
     <string name="ready_this_screen_checked">"; bu ekran şunu denetledi: "</string>
     <string name="ready_this_game_uses_its_own">"Bu oyun kendi GPU sürücüsünü kullanır, "</string>
@@ -1332,10 +1326,10 @@
     <string name="settings_this_build_s_version">Bu sürümün sürüm numarası (</string>
     <string name="settings_only_the_release_app_dev">Yalnızca sürüm uygulaması (dev.bananative.app) güncellemeleri denetler. Bir test uygulaması, dosyalar klasöründeki update.txt repo= veya url= belirttiğinde denetler.</string>
     <string name="settings_no_release_source">sürüm kaynağı yok</string>
-    <string name="settings_did_not_answer_in_time">" zamanında yanıt vermedi)"</string>
+    <string name="settings_did_not_answer_in_time">%1$s zamanında yanıt vermedi.</string>
     <string name="settings_s_answer_is_too_large">\'in yanıtı çok büyük</string>
     <string name="settings_s_answer_could_not_be">"'in yanıtı okunamadı: "</string>
-    <string name="settings_no_network_cannot_reach">"Ağ yok (şuna ulaşılamıyor: "</string>
+    <string name="settings_no_network_cannot_reach">%1$s adresine ulaşılamıyor.</string>
     <string name="settings_rate_limit_try_again_later">" istek sınırı, daha sonra yeniden deneyin"</string>
     <string name="prepare_is_gone_using">" yok; şu kullanılıyor: "</string>
     <string name="prepare_let_it_finish_or_forget">): bitmesini bekleyin veya önce ⋯ Yönet\'ten unutturun</string>
@@ -1375,7 +1369,6 @@
     <string name="prepare_the_pack_s_game_code_2">"Oyunun kodu bu uygulamanınkinden başka araçlarla yapılmış.\n\n"</string>
     <string name="prepare_n_nit_goes_on_from">"\n\nDurduğu yerden devam eder."</string>
     <string name="prepare_translating_shaders_from_your_dump">Gölgelendiriciler oyun dosyalarınızdan oluşturuluyor (</string>
-    <string name="ready_whether_this_gpu_has_what">): bu GPU\'nun oyunun ihtiyaç duyduğuna sahip olup olmadığı bilinmiyor.</string>
     <string name="ready_the_game_needs_vulkan_1">): oyun Vulkan 1.3 gerektirir.</string>
     <string name="ready_the_gpu_driver_could_not">GPU sürücüsü kullanılamadı (</string>
     <string name="prepare_translator_does_not_match_the">"çevirici kilit dosyasıyla uyuşmuyor: "</string>
@@ -1459,8 +1452,8 @@
     <string name="game_fast_fp16_shader_math">Hızlı FP16 gölgelendirici matematiği</string>
     <string name="game_fp16_on_turnip_faster">Turnip\'te 16 bit yarım duyarlık: daha hızlı gölgelendirme, daha az ısı</string>
     <string name="game_fp16_default_precision">Varsayılan duyarlık</string>
-    <string name="settings_build_preview">Bir önizleme sürümü (v%1$s) kullanıyorsun. Önizlemeler oyunları bozabilir. Kararlı v%2$s çıktığında bunun yerini alır.</string>
-    <string name="settings_build_preview_channel">Kanalın %1$s: kararlı v%2$s çıktığında uygulama seni ona geçirir.</string>
+    <string name="settings_build_preview">Kararlı v%2$s çıkmadan önce v%1$s sürümünü test ediyorsunuz. Bazı oyunlar çalışmayabilir.</string>
+    <string name="settings_build_preview_channel">%1$s kanalınız yayımlandığında v%2$s sürümüne geçecek.</string>
     <string name="settings_build_hotfix">Bir hızlı düzeltme sürümü (v%1$s) kullanıyorsun: haftalık sürümler arasında küçük bir düzeltme. Sonraki haftalık sürüm onu içerir.</string>
     <string name="home_moved_title">Güncellemeler yeni bir baş bakımcıya geçiyor</string>
     <string name="home_moved_body">Banana Native’in bir sonraki sürümü bundan sonra yeni bakımcı tarafından derlenip imzalanacak. Bir kez yeni uygulama olarak kurulur ve güncellemeleri oradan almaya devam eder. Önceki sürümler çalışmaya devam eder. Proje sayfasını takip edin.</string>
@@ -1642,7 +1635,7 @@
     <string name="work_running">Çalışıyor…</string>
     <string name="work_running_text">Arka planda çalışır. Siz oynarken duraklar, dönünce devam eder.</string>
     <string name="work_paused">Duraklatıldı</string>
-    <string name="work_paused_text">Sürdür buradan devam eder. Hiçbir şey kaybolmaz.</string>
+    <string name="work_paused_text">Kaldığınız yerden devam edin.</string>
     <string name="work_waiting">Başlamayı bekliyor</string>
     <string name="work_interrupted">Kesildi</string>
     <string name="work_interrupted_text">Android durdurdu. Sürdür buradan devam eder.</string>
@@ -1684,4 +1677,22 @@
     <string name="duo_build">Bu oyun sürümü desteklenmiyor.</string>
     <string name="duo_installed">Yardımcı yüklendi</string>
     <string name="duo_failed">Yardımcı başlatılamadı. Oyun günlüğünü kontrol edin.</string>
+    <string name="game_slower">Daha yavaş</string>
+    <string name="game_faster">Daha hızlı</string>
+    <string name="ready_granted">İzin verildi</string>
+    <string name="ready_crashed">Çöktü</string>
+    <string name="ready_ram_summary">%1$.1f GiB RAM · %2$.1f GiB boş</string>
+    <string name="ready_storage_free">%1$.1f GB boş</string>
+    <string name="ready_memory_history">7 gündeki durdurma sayısı: %1$d · Son: %2$s. Oynamadan önce diğer uygulamaları kapatın.</string>
+    <string name="ready_index">Dizin doğrulandı · Paket sayısı: %1$d</string>
+    <plurals name="game_recommendations_changed">
+        <item quantity="one">%1$d öneriyi değiştirdiniz.</item>
+        <item quantity="other">%1$d öneriyi değiştirdiniz.</item>
+    </plurals>
+    <string name="settings_popped">Patlatılan muzlar: %1$s</string>
+    <string name="ready_requirement">%1$s için bildirilen %2$s, gereken %3$s</string>
+    <string name="ready_unreported">%1$s bildirilmedi, gereken %2$s</string>
+    <string name="ready_unchecked">Kontrol edilmedi (%1$s). GPU desteği bilinmiyor.</string>
+    <string name="ready_driver_details">sürücü %1$s, sürücü kimliği %2$s, sürüm %3$s</string>
+    <string name="ready_custom_driver">özel sürücü %1$s</string>
 </resources>

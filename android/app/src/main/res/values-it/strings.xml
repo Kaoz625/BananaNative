@@ -109,7 +109,7 @@
     <string name="home_keep_both">Tieni entrambi</string>
     <string name="home_lossless_dll_installed">Lossless.dll installata</string>
     <string name="home_more">Altro</string>
-    <string name="home_needed_to_read_a_dump">Serve per leggere una cartella di gioco dov\'è. Un file .nup funziona anche senza, e una cartella di gioco può invece essere copiata nell\'app.</string>
+    <string name="home_needed_to_read_a_dump">Consenti l’accesso per usare la cartella di gioco dove si trova. Altrimenti scegli un file .nup, .nsp o .nx o copia una cartella nell’app.</string>
     <string name="home_no_game_added">Nessun gioco aggiunto</string>
     <string name="home_not_set">non impostato</string>
     <string name="home_one_zip_into_a_folder">Un .zip, in una cartella a tua scelta</string>
@@ -148,7 +148,6 @@
     <string name="home_this_game_s_newest_log">Il log più recente di questo gioco</string>
     <string name="home_turn_on_and_play">Attiva e gioca</string>
     <string name="home_without_them_the_game_draws">Senza di essi il gioco non disegna nulla.</string>
-    <string name="settings_a_tick_when_the_focus">Un tic quando il focus si sposta e un cinguettio a ogni tocco</string>
     <string name="settings_a_user_needs_a_name">Un utente ha bisogno di un nome</string>
     <string name="settings_adb_control_debug">Controllo ADB (debug)</string>
     <string name="settings_add_user">Aggiungi utente</string>
@@ -156,7 +155,6 @@
     <string name="settings_allow_installs">Consenti installazioni</string>
     <string name="settings_background">Sfondo</string>
     <string name="settings_built_without_lsfg">" Compilata senza LSFG."</string>
-    <string name="settings_can_this_phone_run_your">Questo telefono può eseguire i tuoi giochi?</string>
     <string name="settings_checking_for_updates">Ricerca di aggiornamenti…</string>
     <string name="settings_each_game_s_page_can">La pagina di ogni gioco può sovrascriverle.</string>
     <string name="settings_every_game">Per tutti i giochi</string>
@@ -176,29 +174,28 @@
     <string name="settings_frame_generation">Frame generation</string>
     <string name="settings_games_start_with_this_user">I giochi si avviano con questo utente</string>
     <string name="settings_graphics_self_test">Autotest grafico</string>
-    <string name="settings_guides_what_every_setting_does">Guide, cosa fa ogni impostazione, una pagina per ogni gioco (apre il browser)</string>
-    <string name="settings_hidden_a_game_with_resolution">Nascosto: un gioco con scelte di risoluzione mostra solo quelle</string>
+    <string name="settings_hidden_a_game_with_resolution">Usa le impostazioni di risoluzione semplificate se disponibili.</string>
     <string name="settings_installs_from_this_app_are">Le installazioni da questa app non sono consentite: l\'aggiornamento non è stato installato</string>
     <string name="settings_keep_the_screen_on_while">Tieni lo schermo acceso durante la configurazione</string>
-    <string name="settings_keeps_the_busiest_threads_off">Tiene i thread più occupati lontano dai core piccoli</string>
+    <string name="settings_keeps_the_busiest_threads_off">Evita i core CPU più piccoli per i thread più attivi.</string>
     <string name="settings_later">Più tardi</string>
-    <string name="settings_lets_adb_commands_add_games">Permette ai comandi adb di aggiungere giochi, avviare una configurazione e installare driver GPU. Disattivato: solo tu, nell\'app</string>
+    <string name="settings_lets_adb_commands_add_games">Consente ad ADB di aggiungere giochi, avviare la configurazione e installare driver GPU.</string>
     <string name="settings_loading_picture">Caricamento immagine…</string>
     <string name="settings_my_sound">Il mio suono</string>
     <string name="settings_name">Nome</string>
-    <string name="settings_needs_no_game">Non richiede un gioco</string>
-    <string name="settings_on_the_controller_or_the">Sul controller, o sul telefono senza</string>
+    <string name="settings_needs_no_game">Funziona senza giochi.</string>
+    <string name="settings_on_the_controller_or_the">Usa il dispositivo se non è collegato un controller.</string>
     <string name="settings_overlay">Overlay delle prestazioni</string>
     <string name="settings_picture_from_the_release_notes">Immagine dalle note di rilascio</string>
     <string name="settings_update_channel">Canale aggiornamenti</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">Versioni settimanali e correzioni critiche. Ogni versione settimanale include tutte le piccole correzioni precedenti.</string>
+    <string name="settings_channel_stable_help">Versioni settimanali e correzioni critiche.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">Ogni versione, anche le piccole correzioni tra quelle settimanali.</string>
+    <string name="settings_channel_hotfix_help">Stabile con correzioni intermedie.</string>
     <string name="settings_channel_preview">Anteprima</string>
-    <string name="settings_channel_preview_help">Versioni in anticipo di modifiche più grandi, come una nuova versione degli shader, circa una settimana prima di Stabile. Possono rompere i giochi; per i tester.</string>
+    <string name="settings_channel_preview_help">Versioni di prova. Alcuni giochi potrebbero non funzionare.</string>
     <string name="settings_backup_before_update">Backup dei salvataggi prima dell\'aggiornamento</string>
-    <string name="settings_backup_before_update_note">Prima di installare un aggiornamento, i salvataggi cambiati vengono copiati in save-backups accanto ai tuoi giochi, fuori dalla memoria dell\'app.</string>
+    <string name="settings_backup_before_update_note">Copia i salvataggi modificati in save-backups accanto ai giochi.</string>
     <string name="settings_update_backing_up">Backup dei salvataggi…</string>
     <string name="settings_update_backing_up_game">Backup dei salvataggi: %1$s (%2$d di %3$d)</string>
     <string name="settings_update_game_user">%1$s (utente %2$s)</string>
@@ -219,18 +216,17 @@
     <string name="settings_update_anyway">Aggiorna comunque</string>
     <string name="settings_up_to_date_on_stable">Sei aggiornato su Stable (v%1$s). Una piccola correzione, v%2$s, è uscita sul canale Hotfix.</string>
     <string name="settings_player_wiki">Wiki per i giocatori</string>
-    <string name="settings_remove_leftovers_and_old_files">Rimuovi residui e vecchi file; mai i salvataggi</string>
+    <string name="settings_remove_leftovers_and_old_files">I salvataggi non vengono mai eliminati.</string>
     <string name="settings_sample_games">Giochi di esempio</string>
     <string name="settings_select_a_user">Seleziona un utente</string>
     <string name="settings_show_hide_button">Tasto mostra / nascondi</string>
-    <string name="settings_showing_the_rows_made_for">Mostra le righe pensate per i test: Risoluzione avanzata, Upscaler e Risoluzione dinamica</string>
+    <string name="settings_showing_the_rows_made_for">Mostra le impostazioni avanzate di risoluzione, upscaling e risoluzione dinamica.</string>
     <string name="settings_starting">Avvio…</string>
     <string name="settings_storage">Archiviazione</string>
-    <string name="settings_test_builds_shows_sample_tiles">Build di test: mostra riquadri di esempio in Home per valutare l\'aspetto</string>
     <string name="settings_tester_settings">Impostazioni per i tester</string>
     <string name="settings_the_launcher_did_not_accept">Il launcher non ha accettato il collegamento.</string>
     <string name="settings_the_newest_log">Il log più recente</string>
-    <string name="settings_the_small_button_at_the">Il piccolo tasto in alto al centro che nasconde i comandi su schermo</string>
+    <string name="settings_the_small_button_at_the">Tocca il pulsante in alto per mostrare o nascondere i comandi. Tienilo premuto per aprire il pannello.</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_this_launcher_cannot_pin_shortcuts">Questo launcher non può fissare collegamenti.</string>
     <string name="settings_this_release_has_no_notes">Questa versione non ha note.</string>
@@ -239,10 +235,9 @@
     <string name="settings_update">Aggiornamento</string>
     <string name="settings_volume_note">I giochi e i suoni dell\'app</string>
     <string name="settings_what_s_new">Novità</string>
-    <string name="settings_while_home_shows_a_game">Mentre la Home mostra un gioco in configurazione o in aggiornamento</string>
     <string name="settings_update_shaders_automatically">Aggiorna gli shader automaticamente</string>
-    <string name="settings_auto_shader_update_on">Un gioco con shader non aggiornati li aggiorna in background</string>
-    <string name="settings_auto_shader_update_off">Disattivato: la pagina del gioco li aggiorna quando lo chiedi</string>
+    <string name="settings_auto_shader_update_on">Aggiorna gli shader obsoleti in background.</string>
+    <string name="settings_auto_shader_update_off">Aggiorna gli shader manualmente dalla pagina di ogni gioco.</string>
     <string name="settings_xbox_button_label_swap">Disposizione dei tasti</string>
     <string name="game_1_player">1 giocatore</string>
     <string name="game_3d_scene">Scena 3D</string>
@@ -302,7 +297,7 @@
     <string name="game_hold_60_fps_never_drop">Mantieni 60 fps: mai sotto i 30, nessun fotogramma trattenuto</string>
     <string name="game_host_ipv4_address_optional_port">Indirizzo IPv4 dell\'host (porta facoltativa :porta)</string>
     <string name="game_host_room_code_xxxx_xxxx">Codice stanza dell\'host: XXXX-XXXX-XXXX-XXXX</string>
-    <string name="game_how_far_the_phone_s">Quanto il giroscopio del telefono ruota la mira; dal prossimo avvio</string>
+    <string name="game_how_far_the_phone_s">La sensibilità del giroscopio cambierà al prossimo avvio.</string>
     <string name="game_import_a_library">Importa una libreria</string>
     <string name="game_install">Installa…</string>
     <string name="game_install_a_driver_zip_with">Installa uno zip di driver (con meta.json)</string>
@@ -327,9 +322,9 @@
     <string name="game_not_now">Non ora</string>
     <string name="game_building_shaders_label">Contatore degli shader</string>
     <string name="settings_building_shaders_label">Contatore degli shader</string>
-    <string name="settings_building_shaders_label_note">Un gioco che crea gli shader mancanti mentre giochi mostra in alto sullo schermo un piccolo conteggio semitrasparente. Una build che attende un telefono fresco o più batteria viene sempre segnalata. Nascondere l\'etichetta non ferma la build.</string>
+    <string name="settings_building_shaders_label_note">Conta gli shader compilati durante il gioco. Nasconderlo non interrompe la compilazione né nasconde gli avvisi di surriscaldamento e batteria scarica.</string>
     <string name="settings_startup_log">Mostra log di avvio</string>
-    <string name="settings_startup_log_note">Il log di avvio sullo schermo nero fino al primo fotogramma del gioco. I crash vengono sempre mostrati.</string>
+    <string name="settings_startup_log_note">Mostra il registro fino al primo fotogramma. I rapporti sugli arresti anomali appaiono sempre.</string>
     <string-array name="arr_layer_label">
         <item>No</item>
         <item>Solo numero</item>
@@ -366,7 +361,7 @@
     <string name="game_ram_saver">Risparmio RAM</string>
     <string name="game_ram_saver_strong">Forte</string>
     <string name="game_ram_saver_help">Attivo: i dati delle texture vanno in un file (servono GB liberi) e le texture ravvicinate sono un po\' più sfocate.\nForte: le texture perdono anche i due livelli più fini, per un gioco che esaurisce ancora la memoria.</string>
-    <string name="game_recommended_for_this_phone">Consigliato per questo telefono</string>
+    <string name="game_recommended_for_this_phone">Consigliato per questo dispositivo</string>
     <string name="game_remove_picked">Rimuovi selezionati…</string>
     <string name="game_remove_ticked">Rimuovi spuntati</string>
     <string name="game_removing">Rimozione…</string>
@@ -508,7 +503,7 @@
     <string name="settings_update_elsewhere">v%1$s è uscita sul canale %2$s</string>
     <string name="settings_channel_next">Prossimo aggiornamento: v%1$s</string>
     <string name="settings_channel_none">Niente di più recente di questa versione</string>
-    <string name="settings_channel_preview_confirm">Le anteprime sono build iniziali di cambiamenti più grandi. Possono rompere un gioco o richiedere di ricostruirne gli shader. I tuoi salvataggi restano e l’app li copia prima di ogni aggiornamento. Passare a Preview?</string>
+    <string name="settings_channel_preview_confirm">Alcuni giochi potrebbero smettere di funzionare o richiedere la ricompilazione degli shader. Controlla i backup dei salvataggi prima di cambiare canale.</string>
     <string name="settings_channel_preview_switch">Passa a Preview</string>
     <string name="settings_update_hotfix">Piccola correzione tra le versioni settimanali (canale Hotfix).</string>
     <string name="settings_update_important">Correzione importante: tutti dovrebbero installare questo aggiornamento.</string>
@@ -930,7 +925,6 @@
     <string name="ready_this_game_is_still_being">Questo gioco è ancora in fase di adattamento ad Android: può fermarsi o disegnare in modo errato su qualsiasi telefono, questo compreso.</string>
     <string name="ready_missing_this_game_runs_without">"Mancante: questo gioco funziona senza, con meno funzioni. "</string>
     <string name="ready_this_device_lacks_it_this">"Questo dispositivo non ce l'ha; questo gioco ne ha bisogno. "</string>
-    <string name="ready_not_reported">non segnalato</string>
     <string name="ready_guest_address_memory_is_available">La memoria degli indirizzi guest è disponibile tramite un alias di memoria esportata testato (memory.fdAlias=1).</string>
     <string name="ready_placed_remap_test_failed">Il driver segnala mappature di memoria posizionate, ma il test di rimappatura del buffer ospite è fallito: %1$s</string>
     <string name="ready_gpu_features">Funzioni della GPU</string>
@@ -967,7 +961,7 @@
     <string name="ready_free_storage">Archiviazione libera</string>
     <string name="ready_all_files_access">Accesso a tutti i file</string>
     <string name="ready_memory">Memoria</string>
-    <string name="ready_phone">Telefono</string>
+    <string name="ready_phone">Dispositivo</string>
     <string name="ready_readiness_report">Rapporto di idoneità</string>
     <string name="ready_share_the_readiness_report">Condividi il rapporto di idoneità</string>
     <string name="ready_open_the_app_s_settings">Apri le impostazioni dell\'app</string>
@@ -976,7 +970,7 @@
     <string name="ready_ready_with_limits">Pronto, con limiti</string>
     <string name="ready_not_ready">Non pronto</string>
     <string name="ready_its_own_gpu_driver">Il suo driver GPU</string>
-    <string name="ready_this_phone">Questo telefono</string>
+    <string name="ready_this_phone">Questo dispositivo</string>
     <string name="ready_gpu_driver_picked">Driver GPU scelto</string>
     <string name="ready_gpu_and_driver">GPU e driver</string>
     <string name="prepare_foreign_pack">Questa configurazione del gioco appartiene a un\'altra app.</string>
@@ -1281,12 +1275,7 @@
     <string name="err_is_read_from_a_dump">" viene letto da una cartella di gioco"</string>
     <string name="err_a_nup_holds_program_0">"un .nup contiene solo il programma 0; di questa configurazione "</string>
     <string name="ready_on_in_env_txt">"Attivi in env.txt: "</string>
-    <string name="ready_stopped_for_memory_in_the">" fermato per la memoria negli ultimi 7 giorni, l'ultima volta "</string>
-    <string name="ready_settings_share_log_sends_its">. Impostazioni › Condividi log ne invia il log.</string>
-    <string name="ready_the_last_game">"L'ultimo gioco "</string>
     <string name="ready_a_game_s_pack_takes">: la configurazione di un gioco occupa diversi GB.</string>
-    <string name="ready_on_the_phone">sul telefono.</string>
-    <string name="ready_not_granted_the_app_reads">"Non concesso: l'app legge i file .nup scelti con il selettore di file e le cartelle di gioco copiate al suo interno, non una cartella di gioco altrove "</string>
     <string name="ready_which_android_counts_as_low">, che Android considera bassa</string>
     <string name="ready_not_a_64_bit_arm">: non è un telefono ARM a 64 bit, come richiede l\'app</string>
     <string name="ready_last_start_of">"-- ultimo avvio di "</string>
@@ -1297,15 +1286,23 @@
     <string name="ready_has_no_main_npdm_base">" non ha main.npdm (base/exefs/, updates/&lt;version&gt;/exefs/ o exefs/)."</string>
     <string name="ready_is_not_a_folder_this">" non è una cartella che questa app possa leggere."</string>
     <string name="ready_cannot_be_used">" non può essere usato: "</string>
-    <string name="ready_a_nup_that_reads_and">: un .nup che si legge e supera i controlli (</string>
-    <string name="ready_an_nx_that_reads_and">: un .nx che si legge e supera i controlli (</string>
     <string name="ready_its_card_s_button_picks">; il tasto della sua scheda lo sceglie.)</string>
     <string name="ready_its_card_s_button_picks_2">" (il tasto della sua scheda lo sceglie.)"</string>
-    <string name="ready_packages_its_table_of_contents">" pacchetti, indice controllato). Non richiede l'accesso a tutti i file."</string>
-    <string name="ready_a_nup_used_where_it">": un .nup usato dov'è (scelto con il selettore di file; "</string>
-    <string name="ready_an_nx_used_where_it">": un .nx usato dov'è (scelto con il selettore di file; "</string>
-    <string name="ready_with_less_here">" con meno funzioni qui."</string>
-    <string name="ready_what_it_needs">" ciò che gli serve"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="one">%1$d gioco potrebbe avere limitazioni.</item>
+        <item quantity="many">%1$d giochi potrebbero avere limitazioni.</item>
+        <item quantity="other">%1$d giochi potrebbero avere limitazioni.</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="one">Requisiti mancanti per %1$d gioco.</item>
+        <item quantity="many">Requisiti mancanti per %1$d giochi.</item>
+        <item quantity="other">Requisiti mancanti per %1$d giochi.</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="one">%1$d problema del dispositivo</item>
+        <item quantity="many">%1$d problemi del dispositivo</item>
+        <item quantity="other">%1$d problemi del dispositivo</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. Il controllo prima dell\'avvio del gioco usa il driver del gioco, e il suo risultato può differire da questo.</string>
     <string name="ready_this_screen_checked">"; questa schermata ha controllato "</string>
     <string name="ready_this_game_uses_its_own">"Questo gioco usa il suo driver GPU, "</string>
@@ -1339,10 +1336,10 @@
     <string name="settings_this_build_s_version">La versione di questa build (</string>
     <string name="settings_only_the_release_app_dev">Solo l\'app di rilascio (dev.bananative.app) cerca aggiornamenti. Un\'app di test cerca quando update.txt nella sua cartella dei file indica repo= o url=.</string>
     <string name="settings_no_release_source">nessuna fonte di release</string>
-    <string name="settings_did_not_answer_in_time">" non ha risposto in tempo)"</string>
+    <string name="settings_did_not_answer_in_time">%1$s non ha risposto in tempo.</string>
     <string name="settings_s_answer_is_too_large">: la risposta è troppo grande</string>
     <string name="settings_s_answer_could_not_be">": impossibile leggere la risposta: "</string>
-    <string name="settings_no_network_cannot_reach">"Nessuna rete (impossibile raggiungere "</string>
+    <string name="settings_no_network_cannot_reach">Impossibile raggiungere %1$s.</string>
     <string name="settings_rate_limit_try_again_later">" limite di richieste, riprova più tardi"</string>
     <string name="prepare_is_gone_using">" non c'è più; si usa "</string>
     <string name="prepare_let_it_finish_or_forget">): lascialo finire, o dimenticalo prima da ⋯ Gestisci</string>
@@ -1382,7 +1379,6 @@
     <string name="prepare_the_pack_s_game_code_2">"Il codice del gioco è stato creato con strumenti diversi da quelli di questa app.\n\n"</string>
     <string name="prepare_n_nit_goes_on_from">"\n\nRiprende da dove si era fermato."</string>
     <string name="prepare_translating_shaders_from_your_dump">Creazione degli shader dai file del tuo gioco (</string>
-    <string name="ready_whether_this_gpu_has_what">): non si sa se questa GPU abbia ciò che serve al gioco.</string>
     <string name="ready_the_game_needs_vulkan_1">): il gioco richiede Vulkan 1.3.</string>
     <string name="ready_the_gpu_driver_could_not">Impossibile usare il driver GPU (</string>
     <string name="prepare_translator_does_not_match_the">"il traduttore non corrisponde al file di lock: "</string>
@@ -1466,8 +1462,8 @@
     <string name="game_fast_fp16_shader_math">Calcolo shader FP16 veloce</string>
     <string name="game_fp16_on_turnip_faster">Mezza precisione a 16 bit su Turnip: calcolo shader più veloce, meno calore</string>
     <string name="game_fp16_default_precision">Precisione predefinita</string>
-    <string name="settings_build_preview">Stai usando una versione di anteprima (v%1$s). Le anteprime possono rovinare i giochi. La stabile v%2$s la sostituisce quando esce.</string>
-    <string name="settings_build_preview_channel">Il tuo canale è %1$s: l\'app ti porta alla versione stabile v%2$s quando esce.</string>
+    <string name="settings_build_preview">Stai provando la v%1$s prima della versione stabile v%2$s. Alcuni giochi potrebbero non funzionare.</string>
+    <string name="settings_build_preview_channel">Il canale %1$s passerà alla v%2$s al rilascio.</string>
     <string name="settings_build_hotfix">Stai usando un hotfix (v%1$s): una piccola correzione tra le versioni settimanali. La prossima versione settimanale la include.</string>
     <string name="home_moved_title">Gli aggiornamenti passano a un nuovo responsabile</string>
     <string name="home_moved_body">La prossima versione di Banana Native sarà compilata e firmata d’ora in poi dal nuovo responsabile. Si installa una sola volta come nuova app e da lì riceverà gli aggiornamenti. Le versioni precedenti continuano a funzionare. Segui la pagina del progetto.</string>
@@ -1653,7 +1649,7 @@
     <string name="work_running">In corso…</string>
     <string name="work_running_text">Funziona in background. Va in pausa mentre giochi e continua quando torni.</string>
     <string name="work_paused">In pausa</string>
-    <string name="work_paused_text">«Riprendi» continua da qui. Non si perde nulla.</string>
+    <string name="work_paused_text">Riprendi da dove avevi interrotto.</string>
     <string name="work_waiting">In attesa di iniziare</string>
     <string name="work_interrupted">Interrotto</string>
     <string name="work_interrupted_text">Android l\'ha fermato. «Riprendi» continua da qui.</string>
@@ -1695,4 +1691,23 @@
     <string name="duo_build">Questa versione del gioco non è supportata.</string>
     <string name="duo_installed">Companion installato</string>
     <string name="duo_failed">Avvio del companion non riuscito. Consulta il registro del gioco.</string>
+    <string name="game_slower">Più lento</string>
+    <string name="game_faster">Più veloce</string>
+    <string name="ready_granted">Concesso</string>
+    <string name="ready_crashed">Arresto anomalo</string>
+    <string name="ready_ram_summary">%1$.1f GiB di RAM · %2$.1f GiB liberi</string>
+    <string name="ready_storage_free">%1$.1f GB liberi</string>
+    <string name="ready_memory_history">Arresti in 7 giorni: %1$d · Ultimo: %2$s. Chiudi le altre app prima di giocare.</string>
+    <string name="ready_index">Indice verificato · Pacchetti: %1$d</string>
+    <plurals name="game_recommendations_changed">
+        <item quantity="one">Hai modificato %1$d consiglio.</item>
+        <item quantity="many">Hai modificato %1$d consigli.</item>
+        <item quantity="other">Hai modificato %1$d consigli.</item>
+    </plurals>
+    <string name="settings_popped">Banane scoppiate: %1$s</string>
+    <string name="ready_requirement">%1$s indica %2$s, richiede %3$s</string>
+    <string name="ready_unreported">%1$s non riportato, richiede %2$s</string>
+    <string name="ready_unchecked">Non verificato (%1$s). Compatibilità GPU sconosciuta.</string>
+    <string name="ready_driver_details">driver %1$s, ID %2$s, versione %3$s</string>
+    <string name="ready_custom_driver">driver personalizzato %1$s</string>
 </resources>

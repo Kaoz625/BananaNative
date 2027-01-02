@@ -122,7 +122,7 @@ public final class RecommendJvmTest {
         check(Recommend.line(st, (s, x) -> s.equals("driver") ? "Turnip V39" : "SGSR 1").equals("Turnip V39 · SGSR 1"), Recommend.line(st, (s, x) -> x));
         check(Recommend.line(st.subList(2, 3), (s, x) -> x) == null, "nothing recommended: no card");
         check(st.get(1).changed() && !st.get(0).changed() && st.get(1).source().equals("yours"), "a state");
-        check(Recommend.changedCount(st) == 1 && Recommend.changedLine(1).equals("You changed 1 of these.") && Recommend.changedLine(0) == null, "the card's changed line, none at 0");
+        check(Recommend.changedCount(st) == 1 && Recommend.changedLine(1).equals("You changed 1 recommendation.") && Recommend.changedLine(2).equals("You changed 2 recommendations.") && Recommend.changedLine(0) == null, "the card's changed line, none at 0");
         check(Recommend.changedCount(st.subList(0, 1)) == 0, "nothing changed");
         check("Recommended".equals(Recommend.tag(st.get(0))) && "Changed".equals(Recommend.tag(st.get(1))) && Recommend.tag(st.get(2)) == null && Recommend.tag(null) == null,
               "the tags: Recommended, Changed, none without a recommendation");

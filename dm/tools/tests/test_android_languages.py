@@ -38,6 +38,14 @@ class Resources(unittest.TestCase):
         r = subprocess.run([sys.executable, str(REPO / 'dm/tools/i18n_xml.py'), 'check'], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_array_format_arguments_are_checked_per_item(self):
+        def resources(items):
+            return dict(strings={}, plurals={}, arrays={'choices': items})
+        en = resources(['%1$.1f GiB', '%1$d'])
+        self.assertEqual(X.problems('de', resources(['%1$.1f GB', '%1$d']), en), [])
+        self.assertEqual(len(X.problems('de', resources(['%1$d', '%1$.1f']), en)), 2)
+        self.assertNotEqual(X.holes('%1$.1f'), X.holes('%2$.1f'))
+
     def test_languages_agree(self):
         cfg = set(re.findall(r'android:name="([^"]+)"', (RES / 'xml/locales_config.xml').read_text(encoding='utf-8')))
         lst = set(re.findall(r'new Lang\("([^"]+)"', (APP / 'main/java/dev/nxnative/android/Languages.java').read_text(encoding='utf-8')))
@@ -66,6 +74,16 @@ def java_literal(t):
 
 
 class Words(unittest.TestCase):
+    def test_plural_fallbacks_match_english_resources(self):
+        plurals = X.parse(X.EN)['plurals']
+        pattern = r'Words\.n\("(\w+)",\s*[^,]+,\s*"([^"]*)",\s*"([^"]*)"'
+        found = []
+        for f in JAVA:
+            for key, one, other in re.findall(pattern, f.read_text(encoding='utf-8')):
+                found.append(key)
+                self.assertEqual(plurals[key], dict(one=java_literal(one), other=java_literal(other)))
+        self.assertIn('game_recommendations_changed', found)
+
     def test_words_english_is_the_resource_english(self):
         # Words.s("key", "English") in the classes that run without Android: the English there is the key's fallback and must be the English of res/values
         en = X.parse(X.EN)

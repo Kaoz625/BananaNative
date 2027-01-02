@@ -109,7 +109,7 @@
     <string name="home_keep_both">الاحتفاظ بالاثنين</string>
     <string name="home_lossless_dll_installed">تم تثبيت Lossless.dll</string>
     <string name="home_more">المزيد</string>
-    <string name="home_needed_to_read_a_dump">مطلوب لقراءة مجلد اللعبة في مكانه. يعمل ملف .nup بدونه، ويمكن بدلًا من ذلك نسخ مجلد اللعبة إلى التطبيق.</string>
+    <string name="home_needed_to_read_a_dump">اسمح بالوصول لاستخدام مجلد اللعبة في مكانه. يمكنك أيضًا اختيار ملف ‎.nup أو ‎.nsp أو ‎.nx أو نسخ مجلد إلى التطبيق.</string>
     <string name="home_no_game_added">لم تُضَف أي لعبة</string>
     <string name="home_not_set">غير محدد</string>
     <string name="home_one_zip_into_a_folder">ملف .zip واحد في مجلد تختاره</string>
@@ -148,7 +148,6 @@
     <string name="home_this_game_s_newest_log">أحدث سجل لهذه اللعبة</string>
     <string name="home_turn_on_and_play">تفعيل واللعب</string>
     <string name="home_without_them_the_game_draws">بدونها لا ترسم اللعبة شيئًا.</string>
-    <string name="settings_a_tick_when_the_focus">نقرة خفيفة عند تحرك التركيز وزقزقة عند اللمس</string>
     <string name="settings_a_user_needs_a_name">يحتاج المستخدم إلى اسم</string>
     <string name="settings_adb_control_debug">التحكم عبر ADB (تصحيح الأخطاء)</string>
     <string name="settings_add_user">إضافة مستخدم</string>
@@ -156,7 +155,6 @@
     <string name="settings_allow_installs">السماح بالتثبيت</string>
     <string name="settings_background">الخلفية</string>
     <string name="settings_built_without_lsfg">" تم البناء بدون LSFG."</string>
-    <string name="settings_can_this_phone_run_your">هل يستطيع هذا الهاتف تشغيل ألعابك؟</string>
     <string name="settings_checking_for_updates">جارٍ التحقق من التحديثات…</string>
     <string name="settings_each_game_s_page_can">يمكن لصفحة كل لعبة تجاوز هذه الإعدادات.</string>
     <string name="settings_every_game">لكل الألعاب</string>
@@ -176,29 +174,28 @@
     <string name="settings_frame_generation">توليد الإطارات</string>
     <string name="settings_games_start_with_this_user">تبدأ الألعاب بهذا المستخدم</string>
     <string name="settings_graphics_self_test">اختبار الرسوميات الذاتي</string>
-    <string name="settings_guides_what_every_setting_does">أدلة، وشرح كل إعداد، وصفحة لكل لعبة (تفتح في المتصفح)</string>
-    <string name="settings_hidden_a_game_with_resolution">مخفي: اللعبة التي لها خيارات للدقة تعرض هذه الخيارات فقط</string>
+    <string name="settings_hidden_a_game_with_resolution">يستخدم إعدادات الدقة المبسطة عند توفرها.</string>
     <string name="settings_installs_from_this_app_are">التثبيت من هذا التطبيق غير مسموح: لم يُثبَّت التحديث</string>
     <string name="settings_keep_the_screen_on_while">إبقاء الشاشة مضاءة أثناء التهيئة</string>
-    <string name="settings_keeps_the_busiest_threads_off">يُبعد أكثر الخيوط انشغالًا عن الأنوية الصغيرة</string>
+    <string name="settings_keeps_the_busiest_threads_off">يُبقي المهام الأكثر انشغالًا بعيدًا عن أنوية المعالج الصغيرة.</string>
     <string name="settings_later">لاحقًا</string>
-    <string name="settings_lets_adb_commands_add_games">يسمح لأوامر adb بإضافة الألعاب وبدء التهيئة وتثبيت تعريفات GPU. متوقف: أنت فقط من داخل التطبيق</string>
+    <string name="settings_lets_adb_commands_add_games">يسمح لـ ADB بإضافة الألعاب وبدء الإعداد وتثبيت برامج تشغيل الرسومات.</string>
     <string name="settings_loading_picture">جارٍ تحميل الصورة…</string>
     <string name="settings_my_sound">صوتي</string>
     <string name="settings_name">الاسم</string>
-    <string name="settings_needs_no_game">لا يحتاج إلى لعبة</string>
-    <string name="settings_on_the_controller_or_the">على ذراع التحكم، أو على الهاتف بدونها</string>
+    <string name="settings_needs_no_game">يعمل دون لعبة.</string>
+    <string name="settings_on_the_controller_or_the">يستخدم الجهاز عند عدم اتصال وحدة تحكم.</string>
     <string name="settings_overlay">طبقة الأداء العلوية</string>
     <string name="settings_picture_from_the_release_notes">صورة من ملاحظات الإصدار</string>
     <string name="settings_update_channel">قناة التحديث</string>
     <string name="settings_channel_stable">Stable</string>
-    <string name="settings_channel_stable_help">الإصدارات الأسبوعية والإصلاحات الحرجة. يتضمن كل إصدار أسبوعي كل إصلاح صغير قبله.</string>
+    <string name="settings_channel_stable_help">إصدارات أسبوعية وإصلاحات ضرورية.</string>
     <string name="settings_channel_hotfix">Hotfix</string>
-    <string name="settings_channel_hotfix_help">كل إصدار، ومعه الإصلاحات الصغيرة بين الإصدارات الأسبوعية.</string>
+    <string name="settings_channel_hotfix_help">الإصدار المستقر مع إصلاحات بين الإصدارات.</string>
     <string name="settings_channel_preview">معاينة</string>
-    <string name="settings_channel_preview_help">إصدارات مبكرة لتغييرات أكبر، مثل إصدار جديد للمظللات، قبل الإصدار المستقر بنحو أسبوع. قد تُعطّل بعض الألعاب؛ للمختبرين.</string>
+    <string name="settings_channel_preview_help">إصدارات تجريبية قد تتعطل فيها الألعاب.</string>
     <string name="settings_backup_before_update">نسخ الحفظ احتياطيًا قبل التحديث</string>
-    <string name="settings_backup_before_update_note">قبل تثبيت التحديث، تُنسخ ملفات الحفظ المتغيرة إلى save-backups بجانب ألعابك، خارج مساحة تخزين التطبيق.</string>
+    <string name="settings_backup_before_update_note">ينسخ ملفات الحفظ المعدّلة إلى save-backups بجوار الألعاب.</string>
     <string name="settings_update_backing_up">جارٍ نسخ ملفات الحفظ…</string>
     <string name="settings_update_backing_up_game">جارٍ نسخ ملفات الحفظ: %1$s (%2$d من %3$d)</string>
     <string name="settings_update_game_user">%1$s (المستخدم %2$s)</string>
@@ -222,18 +219,17 @@
     <string name="settings_update_anyway">التحديث على أي حال</string>
     <string name="settings_up_to_date_on_stable">لديك أحدث إصدار على Stable (v%1$s). يتوفر إصلاح صغير، v%2$s، على قناة Hotfix.</string>
     <string name="settings_player_wiki">ويكي اللاعبين</string>
-    <string name="settings_remove_leftovers_and_old_files">إزالة البقايا والملفات القديمة؛ لا يحذف الحفظ أبدًا</string>
+    <string name="settings_remove_leftovers_and_old_files">لا تُحذف ملفات الحفظ أبدًا.</string>
     <string name="settings_sample_games">ألعاب تجريبية</string>
     <string name="settings_select_a_user">اختر مستخدمًا</string>
     <string name="settings_show_hide_button">زر الإظهار / الإخفاء</string>
-    <string name="settings_showing_the_rows_made_for">عرض الصفوف المخصصة للاختبار: الدقة المتقدمة ومكبّر الدقة والدقة الديناميكية</string>
+    <string name="settings_showing_the_rows_made_for">يعرض الإعدادات المتقدمة للدقة ورفع الدقة والدقة الديناميكية.</string>
     <string name="settings_starting">جارٍ البدء…</string>
     <string name="settings_storage">التخزين</string>
-    <string name="settings_test_builds_shows_sample_tiles">إصدارات الاختبار: تعرض بطاقات تجريبية في الرئيسية لتقييم الشكل</string>
     <string name="settings_tester_settings">إعدادات المختبِر</string>
     <string name="settings_the_launcher_did_not_accept">لم يقبل المشغّل الاختصار.</string>
     <string name="settings_the_newest_log">أحدث سجل</string>
-    <string name="settings_the_small_button_at_the">الزر الصغير في أعلى المنتصف الذي يخفي عناصر التحكم على الشاشة</string>
+    <string name="settings_the_small_button_at_the">اضغط على الزر العلوي لإظهار عناصر التحكم أو إخفائها. اضغط مطولًا لفتح اللوحة.</string>
     <string name="settings_theme">السمة</string>
     <string name="settings_this_launcher_cannot_pin_shortcuts">لا يستطيع هذا المشغّل تثبيت الاختصارات.</string>
     <string name="settings_this_release_has_no_notes">لا توجد ملاحظات لهذا الإصدار.</string>
@@ -242,10 +238,9 @@
     <string name="settings_update">تحديث</string>
     <string name="settings_volume_note">الألعاب وأصوات التطبيق</string>
     <string name="settings_what_s_new">الجديد</string>
-    <string name="settings_while_home_shows_a_game">عندما تعرض الرئيسية لعبة قيد التهيئة أو التحديث</string>
     <string name="settings_update_shaders_automatically">تحديث المظللات تلقائيًا</string>
-    <string name="settings_auto_shader_update_on">اللعبة ذات المظللات القديمة تحدّثها في الخلفية</string>
-    <string name="settings_auto_shader_update_off">متوقف: صفحة اللعبة تحدّثها عندما تطلب ذلك</string>
+    <string name="settings_auto_shader_update_on">يحدّث المظللات القديمة في الخلفية.</string>
+    <string name="settings_auto_shader_update_off">حدّث المظللات يدويًا من صفحة كل لعبة.</string>
     <string name="settings_xbox_button_label_swap">تخطيط الأزرار</string>
     <string name="game_1_player">لاعب واحد</string>
     <string name="game_3d_scene">المشهد ثلاثي الأبعاد</string>
@@ -305,7 +300,7 @@
     <string name="game_hold_60_fps_never_drop">الثبات على 60 fps: لا هبوط إلى 30، ولا تجمّد للإطارات</string>
     <string name="game_host_ipv4_address_optional_port">عنوان IPv4 للمضيف (مع :المنفذ اختياريًا)</string>
     <string name="game_host_room_code_xxxx_xxxx">رمز غرفة المضيف: XXXX-XXXX-XXXX-XXXX</string>
-    <string name="game_how_far_the_phone_s">مقدار ما يديره جيروسكوب الهاتف من التصويب؛ من التشغيل التالي</string>
+    <string name="game_how_far_the_phone_s">يتغير مستوى حساسية الجيروسكوب عند التشغيل التالي.</string>
     <string name="game_import_a_library">استيراد مكتبة</string>
     <string name="game_install">تثبيت…</string>
     <string name="game_install_a_driver_zip_with">تثبيت ملف zip لتعريف (يحتوي على meta.json)</string>
@@ -330,9 +325,9 @@
     <string name="game_not_now">ليس الآن</string>
     <string name="game_building_shaders_label">عدّاد المُظلِّلات</string>
     <string name="settings_building_shaders_label">عدّاد المُظلِّلات</string>
-    <string name="settings_building_shaders_label_note">تعرض اللعبة التي تبني المظلّلات الناقصة أثناء اللعب عدّاداً صغيراً شبه شفاف أعلى الشاشة. يُعلَن دائماً عن البناء الذي ينتظر برودة الهاتف أو مزيداً من البطارية. إخفاء التسمية لا يوقف البناء.</string>
+    <string name="settings_building_shaders_label_note">يحسب المظللات المجمّعة أثناء اللعب. إخفاء العدّاد لا يوقف التجميع ولا يخفي تحذيرات الحرارة وانخفاض البطارية.</string>
     <string name="settings_startup_log">إظهار سجل بدء التشغيل</string>
-    <string name="settings_startup_log_note">سجل الإقلاع فوق الشاشة السوداء حتى أول إطار للعبة. تظهر الأعطال دائماً.</string>
+    <string name="settings_startup_log_note">يعرض السجل حتى الإطار الأول. تظهر تقارير الأعطال دائمًا.</string>
     <string-array name="arr_layer_label">
         <item>إيقاف</item>
         <item>الرقم فقط</item>
@@ -369,7 +364,7 @@
     <string name="game_ram_saver">توفير الذاكرة</string>
     <string name="game_ram_saver_strong">قوي</string>
     <string name="game_ram_saver_help">تشغيل: تُحفظ بيانات الخامات في ملف (يحتاج إلى عدة غيغابايت فارغة) وتصبح الخامات القريبة أقل حدة قليلاً.\nقوي: تفقد الخامات أيضاً أدق مستويين، للعبة لا تزال الذاكرة تنفد منها.</string>
-    <string name="game_recommended_for_this_phone">موصى به لهذا الهاتف</string>
+    <string name="game_recommended_for_this_phone">موصى به لهذا الجهاز</string>
     <string name="game_remove_picked">إزالة المحدد…</string>
     <string name="game_remove_ticked">إزالة المعلَّم</string>
     <string name="game_removing">جارٍ الإزالة…</string>
@@ -511,7 +506,7 @@
     <string name="settings_update_elsewhere">الإصدار v%1$s متاح في قناة %2$s</string>
     <string name="settings_channel_next">التحديث التالي: v%1$s</string>
     <string name="settings_channel_none">لا يوجد أحدث من هذا الإصدار</string>
-    <string name="settings_channel_preview_confirm">المعاينات إصدارات مبكرة لتغييرات أكبر. قد تعطّل لعبة أو تتطلب إعادة بناء مظلّلاتها. تبقى حفظاتك كما هي، ويحتفظ التطبيق بنسخة احتياطية منها قبل كل تحديث. هل تريد التبديل إلى المعاينة؟</string>
+    <string name="settings_channel_preview_confirm">قد تتوقف بعض الألعاب عن العمل أو تحتاج إلى إعادة بناء المظللات. تحقّق من النسخ الاحتياطية لملفات الحفظ قبل التبديل.</string>
     <string name="settings_channel_preview_switch">التبديل إلى المعاينة</string>
     <string name="settings_update_hotfix">إصلاح صغير بين الإصدارات الأسبوعية (قناة الإصلاحات).</string>
     <string name="settings_update_important">إصلاح مهم: يُنصح الجميع بتثبيت هذا التحديث.</string>
@@ -942,7 +937,6 @@
     <string name="ready_this_game_is_still_being">هذه اللعبة ما زالت قيد التهيئة على Android: قد تتوقف أو تُرسم بشكل خاطئ على أي هاتف، ومنها هذا الهاتف.</string>
     <string name="ready_missing_this_game_runs_without">"مفقود: تعمل هذه اللعبة بدونه، لكن بإمكانات أقل. "</string>
     <string name="ready_this_device_lacks_it_this">"ينقص هذا الجهاز؛ وتحتاج إليه هذه اللعبة. "</string>
-    <string name="ready_not_reported">غير مُبلَّغ عنه</string>
     <string name="ready_guest_address_memory_is_available">ذاكرة عناوين الضيف متاحة عبر اسم بديل مُصدَّر للذاكرة تم اختباره (memory.fdAlias=1).</string>
     <string name="ready_placed_remap_test_failed">يُبلغ برنامج التشغيل عن خرائط ذاكرة موضوعة، لكن اختبار إعادة تعيين مخزن الضيف فشل: %1$s</string>
     <string name="ready_gpu_features">ميزات GPU</string>
@@ -979,7 +973,7 @@
     <string name="ready_free_storage">المساحة الحرة</string>
     <string name="ready_all_files_access">الوصول إلى كل الملفات</string>
     <string name="ready_memory">الذاكرة</string>
-    <string name="ready_phone">الهاتف</string>
+    <string name="ready_phone">الجهاز</string>
     <string name="ready_readiness_report">تقرير الجاهزية</string>
     <string name="ready_share_the_readiness_report">مشاركة تقرير الجاهزية</string>
     <string name="ready_open_the_app_s_settings">فتح إعدادات التطبيق</string>
@@ -988,7 +982,7 @@
     <string name="ready_ready_with_limits">جاهز، مع قيود</string>
     <string name="ready_not_ready">غير جاهز</string>
     <string name="ready_its_own_gpu_driver">تعريف GPU الخاص بها</string>
-    <string name="ready_this_phone">هذا الهاتف</string>
+    <string name="ready_this_phone">هذا الجهاز</string>
     <string name="ready_gpu_driver_picked">تعريف GPU المختار</string>
     <string name="ready_gpu_and_driver">GPU والتعريف</string>
     <string name="prepare_foreign_pack">تهيئة اللعبة هذه تخص تطبيقًا آخر.</string>
@@ -1302,12 +1296,7 @@
     <string name="err_is_read_from_a_dump">" يُقرأ من مجلد لعبة"</string>
     <string name="err_a_nup_holds_program_0">"ملف .nup يحتوي على البرنامج 0 فقط؛ وفي هذه التهيئة "</string>
     <string name="ready_on_in_env_txt">"مفعّل في env.txt: "</string>
-    <string name="ready_stopped_for_memory_in_the">" أُوقفت بسبب الذاكرة في آخر 7 أيام، وآخر مرة "</string>
-    <string name="ready_settings_share_log_sends_its">. الإعدادات › مشاركة السجل ترسل سجلها.</string>
-    <string name="ready_the_last_game">"آخر لعبة "</string>
     <string name="ready_a_game_s_pack_takes">: تهيئة اللعبة تشغل عدة GB.</string>
-    <string name="ready_on_the_phone">على الهاتف.</string>
-    <string name="ready_not_granted_the_app_reads">"غير ممنوح: يقرأ التطبيق ملفات .nup المختارة بمنتقي الملفات ومجلدات الألعاب المنسوخة إليه، لا مجلد لعبة في مكان آخر "</string>
     <string name="ready_which_android_counts_as_low">، ويعدّه Android منخفضًا</string>
     <string name="ready_not_a_64_bit_arm">: ليس هاتف ARM بنظام 64 بت، وهو ما يحتاج إليه التطبيق</string>
     <string name="ready_last_start_of">"-- آخر بدء لـ "</string>
@@ -1318,15 +1307,32 @@
     <string name="ready_has_no_main_npdm_base">" لا يحتوي على main.npdm (base/exefs/ أو updates/&lt;version&gt;/exefs/ أو exefs/)."</string>
     <string name="ready_is_not_a_folder_this">" ليس مجلدًا يستطيع هذا التطبيق قراءته."</string>
     <string name="ready_cannot_be_used">" تعذّر استخدامه: "</string>
-    <string name="ready_a_nup_that_reads_and">: ملف .nup يُقرأ ويجتاز الفحص (</string>
-    <string name="ready_an_nx_that_reads_and">: ملف .nx يُقرأ ويجتاز الفحص (</string>
     <string name="ready_its_card_s_button_picks">؛ زر بطاقته يختاره.)</string>
     <string name="ready_its_card_s_button_picks_2">" (زر بطاقته يختاره.)"</string>
-    <string name="ready_packages_its_table_of_contents">" حزم، وفُحص جدول محتوياته). لا يحتاج إلى إذن الوصول إلى كل الملفات."</string>
-    <string name="ready_a_nup_used_where_it">": ملف .nup مستخدم في مكانه (اختير بمنتقي الملفات؛ "</string>
-    <string name="ready_an_nx_used_where_it">": ملف .nx مستخدم في مكانه (اختير بمنتقي الملفات؛ "</string>
-    <string name="ready_with_less_here">" بإمكانات أقل هنا."</string>
-    <string name="ready_what_it_needs">" ما تحتاج إليه"</string>
+    <plurals name="ready_games_with_limits">
+        <item quantity="zero">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="one">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="two">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="few">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="many">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+        <item quantity="other">عدد الألعاب التي قد تعمل بقيود: %1$d</item>
+    </plurals>
+    <plurals name="ready_games_missing_requirements">
+        <item quantity="zero">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="one">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="two">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="few">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="many">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+        <item quantity="other">عدد الألعاب التي لم تُستوفَ متطلباتها: %1$d</item>
+    </plurals>
+    <plurals name="ready_device_problems">
+        <item quantity="zero">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="one">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="two">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="few">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="many">عدد مشكلات الجهاز: %1$d</item>
+        <item quantity="other">عدد مشكلات الجهاز: %1$d</item>
+    </plurals>
     <string name="ready_the_check_before_the_game">. الفحص قبل بدء اللعبة يستخدم تعريف اللعبة، وقد تختلف نتيجته عن هذه.</string>
     <string name="ready_this_screen_checked">"؛ فحصت هذه الشاشة "</string>
     <string name="ready_this_game_uses_its_own">"تستخدم هذه اللعبة تعريف GPU الخاص بها، "</string>
@@ -1360,10 +1366,10 @@
     <string name="settings_this_build_s_version">رقم إصدار هذا البناء (</string>
     <string name="settings_only_the_release_app_dev">تطبيق الإصدار فقط (dev.bananative.app) يتحقق من التحديثات. أما تطبيق الاختبار فيتحقق عندما يحدد update.txt في مجلد ملفاته repo= أو url=.</string>
     <string name="settings_no_release_source">لا يوجد مصدر إصدار</string>
-    <string name="settings_did_not_answer_in_time">" لم يردّ في الوقت المناسب)"</string>
+    <string name="settings_did_not_answer_in_time">لم يستجب %1$s في الوقت المحدد.</string>
     <string name="settings_s_answer_is_too_large">: الرد كبير جدًا</string>
     <string name="settings_s_answer_could_not_be">": تعذّرت قراءة الرد: "</string>
-    <string name="settings_no_network_cannot_reach">"لا توجد شبكة (تعذّر الوصول إلى "</string>
+    <string name="settings_no_network_cannot_reach">تعذر الوصول إلى %1$s.</string>
     <string name="settings_rate_limit_try_again_later">" حد الطلبات، حاول لاحقًا"</string>
     <string name="prepare_is_gone_using">" لم يعد موجودًا؛ يُستخدم "</string>
     <string name="prepare_let_it_finish_or_forget">): دعه ينتهي، أو أزله أولًا من ⋯ إدارة</string>
@@ -1403,7 +1409,6 @@
     <string name="prepare_the_pack_s_game_code_2">"صُنع رمز اللعبة بأدوات غير أدوات هذا التطبيق.\n\n"</string>
     <string name="prepare_n_nit_goes_on_from">"\n\nيتابع من حيث توقف."</string>
     <string name="prepare_translating_shaders_from_your_dump">جارٍ بناء المُظلِّلات من ملفات لعبتك (</string>
-    <string name="ready_whether_this_gpu_has_what">): لا يُعرف إن كان هذا الـ GPU يملك ما تحتاج إليه اللعبة.</string>
     <string name="ready_the_game_needs_vulkan_1">): تحتاج اللعبة إلى Vulkan 1.3.</string>
     <string name="ready_the_gpu_driver_could_not">تعذّر استخدام تعريف GPU (</string>
     <string name="prepare_translator_does_not_match_the">"المحوّل لا يطابق ملف القفل: "</string>
@@ -1487,8 +1492,8 @@
     <string name="game_fast_fp16_shader_math">حسابات تظليل FP16 سريعة</string>
     <string name="game_fp16_on_turnip_faster">نصف دقة 16 بت على Turnip: تظليل أسرع وحرارة أقل</string>
     <string name="game_fp16_default_precision">الدقة الافتراضية</string>
-    <string name="settings_build_preview">أنت تستخدم نسخة معاينة (v%1$s). قد تعطّل النسخ التجريبية الألعاب. تحل محلها النسخة المستقرة v%2$s عند صدورها.</string>
-    <string name="settings_build_preview_channel">قناتك هي %1$s: ينقلك التطبيق إلى النسخة المستقرة v%2$s عند صدورها.</string>
+    <string name="settings_build_preview">تختبر الإصدار v%1$s قبل صدور الإصدار المستقر v%2$s. قد لا تعمل بعض الألعاب.</string>
+    <string name="settings_build_preview_channel">ستنتقل قناة %1$s إلى v%2$s عند صدوره.</string>
     <string name="settings_build_hotfix">أنت تستخدم إصلاحًا سريعًا (v%1$s): إصلاح صغير بين الإصدارات الأسبوعية. يتضمنه الإصدار الأسبوعي التالي.</string>
     <string name="home_moved_title">التحديثات تنتقل إلى مشرف رئيسي جديد</string>
     <string name="home_moved_body">سيُبنى الإصدار التالي من Banana Native ويُوقَّع من الآن فصاعدًا بواسطة المشرف الجديد. يُثبَّت مرة واحدة كتطبيق جديد ويتلقى التحديثات من هناك. تبقى الإصدارات السابقة تعمل. تابع صفحة المشروع.</string>
@@ -1686,7 +1691,7 @@
     <string name="work_running">جارٍ العمل…</string>
     <string name="work_running_text">يعمل في الخلفية. يتوقف مؤقتًا أثناء لعبك ويستمر عند عودتك.</string>
     <string name="work_paused">متوقف مؤقتًا</string>
-    <string name="work_paused_text">«استئناف» يتابع من هنا. لا يضيع شيء.</string>
+    <string name="work_paused_text">استأنف من حيث توقفت.</string>
     <string name="work_waiting">في انتظار البدء</string>
     <string name="work_interrupted">تمت المقاطعة</string>
     <string name="work_interrupted_text">أوقفه Android. «استئناف» يتابع من هنا.</string>
@@ -1728,4 +1733,26 @@
     <string name="duo_build">إصدار اللعبة هذا غير مدعوم.</string>
     <string name="duo_installed">تم تثبيت المرافق</string>
     <string name="duo_failed">تعذر بدء المرافق. راجع سجل اللعبة.</string>
+    <string name="game_slower">أبطأ</string>
+    <string name="game_faster">أسرع</string>
+    <string name="ready_granted">مسموح</string>
+    <string name="ready_crashed">تعطّلت اللعبة</string>
+    <string name="ready_ram_summary">الذاكرة %1$.1f GiB · المتاح %2$.1f GiB</string>
+    <string name="ready_storage_free">المتاح %1$.1f GB</string>
+    <string name="ready_memory_history">مرات التوقف خلال ٧ أيام: %1$d · آخر مرة: %2$s. أغلق التطبيقات الأخرى قبل اللعب.</string>
+    <string name="ready_index">تم التحقق من الفهرس · الحزم: %1$d</string>
+    <plurals name="game_recommendations_changed">
+        <item quantity="zero">عدد التوصيات التي غيّرتها: %1$d.</item>
+        <item quantity="one">عدد التوصيات التي غيّرتها: %1$d.</item>
+        <item quantity="two">عدد التوصيات التي غيّرتها: %1$d.</item>
+        <item quantity="few">عدد التوصيات التي غيّرتها: %1$d.</item>
+        <item quantity="many">عدد التوصيات التي غيّرتها: %1$d.</item>
+        <item quantity="other">عدد التوصيات التي غيّرتها: %1$d.</item>
+    </plurals>
+    <string name="settings_popped">عدد الموزات التي فجّرتها: %1$s</string>
+    <string name="ready_requirement">%1$s يُبلغ عن %2$s، والمطلوب %3$s</string>
+    <string name="ready_unreported">لم تُذكر قيمة %1$s، والمطلوب %2$s</string>
+    <string name="ready_unchecked">لم يتم الفحص (%1$s). توافق معالج الرسومات غير معروف.</string>
+    <string name="ready_driver_details">برنامج التشغيل %1$s، المعرّف %2$s، الإصدار %3$s</string>
+    <string name="ready_custom_driver">برنامج تشغيل مخصص %1$s</string>
 </resources>

@@ -333,7 +333,6 @@ public final class MainActivity extends Activity {
         sv.addView(pane, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         lp.setMarginStart(dp(16));
-        if (HintBar.hasPad(this)) lp.bottomMargin = dp(40);   // the hint bar's own room: it never covers a row
         body.addView(sv, lp);
         splitScroll = sv;
         return pane;
@@ -433,10 +432,11 @@ public final class MainActivity extends Activity {
         else if (settingsPage) buildSettings(content);
         else buildHome(content);
         hint = new HintBar(this);
-        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);   // the corner the pages keep free (newPane)
+        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         hl.bottomMargin = dp(8);
         hl.setMarginEnd(dp(20));
         frame.addView(hint, hl);
+        if (!home || advancedOpen) hint.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> reserveHintSpace());
         homeShown = home && !advancedOpen;
         hintUpdate();
         bananaTaps(frame);
@@ -519,7 +519,7 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    private String poppedLine(long n) { return "Bananas Popped: " + java.text.NumberFormat.getIntegerInstance().format(n); }
+    private String poppedLine(long n) { return Tx.s(R.string.settings_popped, java.text.NumberFormat.getIntegerInstance().format(n)); }
 
     /** The player wiki (its pages are written and kept up to date on the project's site, so the app links to it and keeps no copy) */
     static final String WIKI_URL = "https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/wiki";
@@ -1232,8 +1232,7 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
         p.add(bg.value(Tx.arr(R.array.arr_background)[Prefs.background(this)]));
         p.add(choiceRow("🗂️", R.string.settings_home_layout, null, Tx.arr(R.array.arr_home_layout), () -> HomeLayout.mode(this), w -> Prefs.homeLayout(this, w)));   // Home is built again when Settings closes
-        p.add(new Ui.Setting(this, "🔔", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); })
-                .value(Tx.s(R.string.settings_a_tick_when_the_focus)));
+        p.add(new Ui.Setting(this, "🔔", Tx.s(R.string.settings_ui_sounds), null).toggle(this, Prefs.uiSounds(this), (b, on) -> { Prefs.uiSounds(this, on); if (on) UiSound.select(this); }));
         Ui.Setting snd = new Ui.Setting(this, "🎵", Tx.s(R.string.settings_my_sound), null).chevron(this);
         snd.view.setOnClickListener(v -> {
             if (UiSound.custom(this).isFile()) new PadFocus.Builder(this).setTitle(Tx.s(R.string.settings_my_sound)).setItems(new String[]{Tx.s(R.string.settings_pick_another_sound), Tx.s(R.string.settings_use_the_built_in_sounds)}, (d, w) -> {
@@ -1245,8 +1244,7 @@ public final class MainActivity extends Activity {
         if (!BuildConfig.NX_DEVELOPMENT && ExperimentalGames.available()) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.experimental_show), null)
                 .toggle(this, Prefs.of(this).getBoolean("show_experimental", true),
                         (b, on) -> Prefs.of(this).edit().putBoolean("show_experimental", on).apply()));
-        if (BuildConfig.DEBUG) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_sample_games), null).toggle(this, Prefs.demoGames(this), (b, on) -> { Prefs.demoGames(this, on); refresh(); })
-                .value(Tx.s(R.string.settings_test_builds_shows_sample_tiles)));
+        if (BuildConfig.DEBUG) p.add(new Ui.Setting(this, "🧪", Tx.s(R.string.settings_sample_games), null).toggle(this, Prefs.demoGames(this), (b, on) -> { Prefs.demoGames(this, on); refresh(); }));
     }
 
     private void storagePage(SectionPage p) {
@@ -1254,8 +1252,7 @@ public final class MainActivity extends Activity {
         gamesFoldersRow = p.add(new Ui.Setting(this, "📁", Tx.s(R.string.common_folders), v -> GamesFolders.sheet(this)).value(GamesFolders.summary(this)).chevron(this));
         p.add(new Ui.Setting(this, "🧹", Tx.s(R.string.settings_free_up_space), v -> StorageUi.dialog(this)).value(Tx.s(R.string.settings_remove_leftovers_and_old_files)).chevron(this));   // (StorageUi.java)
         // some phones stop or slow a background job once the screen is off (GitHub discussion 58): Home keeps the screen on while preparing (Ondevice), the service its wake lock
-        p.add(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on))
-                .value(Tx.s(R.string.settings_while_home_shows_a_game)));
+        p.add(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on)));
     }
 
     /** Updater: the release app also checks at every fresh start */
@@ -1274,10 +1271,8 @@ public final class MainActivity extends Activity {
     }
 
     private void helpPage(SectionPage p) {
-        p.add(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this)
-                .value(Tx.s(R.string.settings_guides_what_every_setting_does)));
-        p.add(new Ui.Setting(this, "📋", Tx.s(R.string.common_readiness_check), v -> startActivityForResult(new Intent(this, ReadinessActivity.class), ReadinessActivity.REQUEST))
-                .value(Tx.s(R.string.settings_can_this_phone_run_your)).chevron(this));   // (ReadinessActivity.java)
+        p.add(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this));
+        p.add(new Ui.Setting(this, "📋", Tx.s(R.string.common_readiness_check), v -> startActivityForResult(new Intent(this, ReadinessActivity.class), ReadinessActivity.REQUEST)).chevron(this));   // (ReadinessActivity.java)
         p.add(new Ui.Setting(this, "📨", Tx.s(R.string.common_share_log), v -> shareLog()).value(Tx.s(R.string.settings_the_newest_log)).chevron(this));
         p.add(new Ui.Setting(this, "🎲", Tx.s(R.string.settings_games_in_app), v -> gamesInApp()).value(String.valueOf(Profile.all().size())).chevron(this));
         LinearLayout about = Ui.add(p.view, Ui.card(this), 12);
@@ -1346,7 +1341,7 @@ public final class MainActivity extends Activity {
         capRow.value(capLabel(Prefs.fpsCap(this)));
         sharpRow.value(GameUpscaler.sharpName(GameUpscaler.sharp(this)));
         sharpRow.view.setVisibility(GameUpscaler.mode(this) == GameUpscaler.MODE_FSR ? View.VISIBLE : View.GONE);
-        drsRow.value(Prefs.DRS_NAMES[Prefs.drs(this)]);
+        drsRow.value(Prefs.drsName(Prefs.drs(this)));
         lsfgRow.value(Lsfg.on(this) ? Lsfg.label(this, null) + (!Lsfg.nativeFg(this, null) && Lsfg.find(this) == null ? Tx.s(R.string.home_lossless_dll_missing) : "") : Tx.s(R.string.game_off));   // Native FG only without LSFG (Lsfg.engine)
         lookRow.value(GameSettings.touchLookValue(this, null));
         panelRow.value(Tx.arr(R.array.arr_panel_look)[Prefs.panelSize(this)] + " · " + Tx.arr(R.array.arr_panel_look)[Prefs.panelText(this)]);
@@ -1857,6 +1852,18 @@ public final class MainActivity extends Activity {
     // ---- The hint bar: the buttons that work now (HintBar), at the bottom of every page ----
     private HintBar hint;
 
+    /** Keep the scrolling rows above the controller hints, including on narrow screens and at large font sizes. */
+    private void reserveHintSpace() {
+        if (onHome() && !advancedOpen) return;
+        View scroll = splitScroll != null ? splitScroll : pageScroll();
+        if (scroll == null) return;
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) scroll.getLayoutParams();
+        int gap = hint.getVisibility() == View.VISIBLE ? hint.getHeight() + dp(12) : 0;
+        if (lp.bottomMargin == gap) return;
+        lp.bottomMargin = gap;
+        scroll.setLayoutParams(lp);
+    }
+
     void hintUpdate() {
         if (hint == null) return;
         boolean pad = HintBar.hasPad(this);
@@ -1872,6 +1879,7 @@ public final class MainActivity extends Activity {
             else hint.set();
         } else if (pad) hint.set(new String[] {"A", Tx.s(R.string.hint_select)}, new String[] {"B", Tx.s(R.string.hint_back)});
         else hint.set();
+        reserveHintSpace();   // a hidden bar gets no layout callback
     }
 
     // ---- A game being prepared: its tile dims and shows a ring with the job's progress and a line on the step, as an install on an icon; a tap opens the job's sheet ----
@@ -2165,27 +2173,35 @@ public final class MainActivity extends Activity {
 
     // ---- Sample games (test builds): what Home looks like with games, without any ----
 
-    private static final String[][] DEMO = {
-            {"Mario Kart World", "Ready", "#2B6FD1"}, {"Donkey Kong Bananza", "Ready", "#E8A317"}, {"Zelda: Ocarina of Time", "Needs setup", "#2E9D5B"},
-            {"Pok\u00e9mon Pokopia", "Update available", "#C0392B"}, {"Star Fox", "Setting up\u2026", "#6C5CE7"}, {"Mario Tennis Fever", "Not in this app version", "#8A5A2B"},
-            {"Splatoon Raiders", "Updating shaders", "#D35400"}, {"Metroid Prime 4", "Checking shaders", "#16A085"}};
+    private static final class Sample {
+        final String name, color;
+        final int status;
+        Sample(String name, int status, String color) { this.name = name; this.status = status; this.color = color; }
+    }
+
+    private static final Sample[] DEMO = {
+            new Sample("Mario Kart World", R.string.home_ready, "#2B6FD1"), new Sample("Donkey Kong Bananza", R.string.home_ready, "#E8A317"), new Sample("Zelda: Ocarina of Time", R.string.home_needs_preparing, "#2E9D5B"),
+            new Sample("Pok\u00e9mon Pokopia", R.string.home_ready_update, "#C0392B"), new Sample("Star Fox", R.string.home_preparing, "#6C5CE7"), new Sample("Mario Tennis Fever", R.string.common_not_in_this_app_version, "#8A5A2B"),
+            new Sample("Splatoon Raiders", R.string.home_ready_updating_shaders, "#D35400"), new Sample("Metroid Prime 4", R.string.game_check_title, "#16A085")};
 
     private void refreshDemo() {
         gameBox.removeAllViews();
         selectedTile = null;
         workTiles.clear();
         ViewGroup row = homeBox();
-        for (String[] d : DEMO) {
-            boolean bad = d[1].startsWith("Not"), ready = !bad && !d[1].startsWith("Needs") && !d[1].startsWith("Setting up");
-            TextView st = Ui.status(this, d[1], bad ? R.color.bn_danger : ready && !d[1].equals("Update available") ? R.color.bn_leaf : R.color.bn_accent);
-            st.setTag(d[1].contains("ing shaders") ? ST_SOFT | ST_WORKING : ready && !d[1].equals("Update available") ? ST_HIDDEN : ready ? ST_SOFT : 0);   // sample tiles: the kind of state, as the real ones
-            if (d[1].startsWith("Updating")) shaderProgress.put(st, 0.4f);
-            FrameLayout c = artTile(d[0], st, new LinearLayout(this), v -> gameSettings(new Game(d[0].startsWith("Donkey") ? "040074A01BF12000" : "0000000000000000", d[0], "/sdcard/Download/demo/" + d[0], "/sdcard/Download/demo/pack")));   // the sample opens a real game page (the first sample has the APK's profile, so every tab shows)
+        for (Sample sample : DEMO) {
+            int status = sample.status;
+            boolean working = status == R.string.home_ready_updating_shaders || status == R.string.game_check_title;
+            TextView st = Ui.status(this, Tx.s(status), status == R.string.common_not_in_this_app_version ? R.color.bn_danger
+                    : status == R.string.home_ready || working ? R.color.bn_leaf : R.color.bn_accent);
+            st.setTag(working ? ST_SOFT | ST_WORKING : status == R.string.home_ready ? ST_HIDDEN : status == R.string.home_ready_update ? ST_SOFT : 0);
+            if (status == R.string.home_ready_updating_shaders) shaderProgress.put(st, 0.4f);
+            FrameLayout c = artTile(sample.name, st, new LinearLayout(this), v -> gameSettings(new Game(sample.name.startsWith("Donkey") ? "040074A01BF12000" : "0000000000000000", sample.name, "/sdcard/Download/demo/" + sample.name, "/sdcard/Download/demo/pack")));   // the sample opens a real game page (the first sample has the APK's profile, so every tab shows)
             TextView tile = (TextView) c.getChildAt(0);
-            tile.setBackground(Ui.round(android.graphics.Color.parseColor(d[2]), dp(22), 0, 0));
+            tile.setBackground(Ui.round(android.graphics.Color.parseColor(sample.color), dp(22), 0, 0));
             tile.setTextColor(android.graphics.Color.WHITE);
             addTile(row, c);
-            if (d[1].startsWith("Setting up")) workTile(c);   // the sample of a game being prepared: a ring that goes round
+            if (status == R.string.home_preparing) workTile(c);   // the sample of a game being prepared: a ring that goes round
         }
         startSelection(row, false);
     }
@@ -2244,7 +2260,7 @@ public final class MainActivity extends Activity {
             s.reason = dump || j != null ? PrepareText.needsPreparing(pd.isDirectory() && readError != null && new File(pd, "pack.tsv").isFile(), unfinished != null, j != null)
                     : Tx.s(R.string.home_this_game_has_no_pack_3);
             s.detail = (j != null ? j.statusText(false) + "\n\n" : "") + (readError != null ? readError : unfinished + ".android.key is missing: the rewrite of " + unfinished + " did not finish.")
-                    + "\nPack: " + pd + (j != null ? "\n" + j.errorDetail() : "");
+                    + "\n" + Tx.s(R.string.home_pack) + ": " + pd + (j != null ? "\n" + j.errorDetail() : "");
             return s;
         }
         if (PackCheck.rewriting(this, pd, gd, p.titleId) != null) { Problem w = new Problem(Tx.s(R.string.home_preparing), false); w.working = true; return w; }
@@ -2257,7 +2273,7 @@ public final class MainActivity extends Activity {
             Problem s = new Problem(b.label(), dump && (b.kind == BuildCheck.Kind.OTHER_BUILD || b.kind == BuildCheck.Kind.MISSING));   // Prepare makes a pack of the dump's build; it cannot fix unreadable files, an unsupported build or another version's data
             s.anyway = b.kind == BuildCheck.Kind.UNSUPPORTED || b.kind == BuildCheck.Kind.ROMFS;
             s.reason = s.anyway ? Tx.s(R.string.home_unsupported_version_parts_of_the) : s.prepare ? Tx.s(R.string.home_the_pack_is_for_another) : "";
-            s.detail = b.message + "\n\n" + b.detail + "\nPack: " + pd;
+            s.detail = b.message + "\n\n" + b.detail + "\n" + Tx.s(R.string.home_pack) + ": " + pd;
             return s;
         }
         String libraryIssue = Pack.libraryProblem(pd, g.titleId);
@@ -3182,7 +3198,7 @@ public final class MainActivity extends Activity {
     private String addProblem(File game, String id, File packDir) {
         Pack pack;
         try { pack = Pack.read(packDir); } catch (IOException e) { return e.getMessage(); }
-        if (!pack.titleId.equals(id)) return "The setup is for " + pack.titleId + ", the game " + (Nup.isNup(game) ? Nup.word(game) : "folder") + " holds " + id + ".";
+        if (!pack.titleId.equals(id)) return Tx.s(R.string.home_pack) + " · " + pack.titleId + "\n" + Tx.s(R.string.home_game_files) + " · " + id;
         String why = Profile.missing(id, pack.name.isEmpty() ? null : pack.name);
         if (why != null) return why;
         if (Nup.isNup(game)) {
@@ -3283,7 +3299,7 @@ public final class MainActivity extends Activity {
             p = Pack.read(new File(g.packDir));
         } catch (IOException e) {
             if (dump) packProblem(g, Tx.s(R.string.home_this_game_has_no_pack_2), e.getMessage(), pickPack, runSave);
-            else Ui.explain(this, Tx.s(R.string.home_no_pack_for_this_game), Tx.s(R.string.home_this_game_has_no_pack), e.getMessage() + "\nPack: " + g.packDir)
+            else Ui.explain(this, Tx.s(R.string.home_no_pack_for_this_game), Tx.s(R.string.home_this_game_has_no_pack), e.getMessage() + "\n" + Tx.s(R.string.home_pack) + ": " + g.packDir)
                     .setPositiveButton(android.R.string.ok, null).show();
             return;
         }
@@ -3301,7 +3317,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (!playAnyway.contains(g.gameDir)) {
-                Ui.explain(this, Tx.s(R.string.home_unsupported_game_version), b.message + "\n\n" + (b.kind == BuildCheck.Kind.UNSUPPORTED ? PrepareText.UNSUPPORTED_WARNING() : PrepareText.ANYWAY_WARNING()), b.detail + "\nPack: " + g.packDir)
+                Ui.explain(this, Tx.s(R.string.home_unsupported_game_version), b.message + "\n\n" + (b.kind == BuildCheck.Kind.UNSUPPORTED ? PrepareText.UNSUPPORTED_WARNING() : PrepareText.ANYWAY_WARNING()), b.detail + "\n" + Tx.s(R.string.home_pack) + ": " + g.packDir)
                         .setPositiveButton(Tx.s(R.string.home_play_anyway), (d, w) -> { playAnyway.add(g.gameDir); launch(g, runSave); })
                         .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
                 return;
@@ -3380,7 +3396,7 @@ public final class MainActivity extends Activity {
         File gd = new File(g.gameDir);
         boolean dump = Ondevice.isDump(gd);
         AlertDialog.Builder b = Ui.explain(this, Tx.s(R.string.home_the_pack_cannot_start_this), why + (dump ? Tx.s(R.string.home_n_nprepare_again_rewrites_the) : ""),
-                        (detail.isEmpty() ? "" : detail + "\n") + "Pack: " + g.packDir)
+                        (detail.isEmpty() ? "" : detail + "\n") + Tx.s(R.string.home_pack) + ": " + g.packDir)
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).setNeutralButton(Tx.s(R.string.home_pick_pack_folder), (d, w) -> pickPack.run());
         if (dump) b.setPositiveButton(Tx.s(R.string.common_prepare_again), (d, w) -> Ondevice.prepareForPlay(this, g, runSave, false));
         b.show();
@@ -3416,15 +3432,15 @@ public final class MainActivity extends Activity {
 
     /** Game resolution: the window size the host gives the game (DM_WINDOW), from the next start */
     private void gameRes() {
-        String[] names = new String[Prefs.WINDOW_NAMES.length + 1];
+        String[] names = new String[Prefs.WINDOWS.length + 1];
         names[0] = Tx.s(R.string.game_auto);
-        System.arraycopy(Prefs.WINDOW_NAMES, 0, names, 1, Prefs.WINDOW_NAMES.length);
+        for (int k = 0; k < Prefs.WINDOWS.length; k++) names[k + 1] = Prefs.windowName(Prefs.WINDOWS[k], false);
         int i = Prefs.manualWindow(this) ? 1 + java.util.Arrays.asList(Prefs.WINDOWS).indexOf(Prefs.window(this)) : 0;
         Ui.choice(this, Tx.s(R.string.common_resolution), Tx.s(R.string.settings_help_resolution)).setSingleChoiceItems(names, i, (d, w) -> { Prefs.window(this, w == 0 ? null : Prefs.WINDOWS[w - 1]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
-    static String capLabel(int v) { return v < 0 ? Tx.s(R.string.home_default) : v == 0 ? Tx.s(R.string.game_the_game_s_own) : v + " fps"; }
+    static String capLabel(int v) { return v < 0 ? Tx.s(R.string.home_default) : v == 0 ? Tx.s(R.string.game_the_game_s_own) : Tx.s(R.string.game_n_fps, v); }
 
     /** The frame rate cap the next start uses (Prefs.fpsCap, DM_FPS_TARGET); the in-game panel changes it while the game runs */
     private void fpsCap() {
