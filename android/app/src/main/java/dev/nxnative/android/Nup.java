@@ -717,6 +717,70 @@ final class Nup {
         }
     }
 
+    /** What largeFiles reads, as a cache key: the game's file and the ones beside it, each with its identity (an update or DLC added, replaced or removed changes it) */
+    static String largeFilesKey(File game) throws IOException {
+        StringBuilder b = new StringBuilder(game.getPath()).append('|').append(open(game).identity);
+        for (Nup n : companions(game)) b.append('|').append(n.file.getPath()).append('|').append(n.identity);
+        return b.toString();
+    }
+
+    /**
+     * The space the large compressed files of a .nup game take unpacked: the zstd files of at least min bytes in the RomFS Prepare reads for program n (DumpLayout: the
+     * newest version's own, the base's when an update has none; program 0's when the file has no program n) and of the add-ons, in the game's file and the ones beside
+     * it, each content once (dm/tools/nup_unpack.py large_files, which unpacks them). 0 for an NSP or an .nx
+     */
+    static long largeFiles(File game, int program, long min) throws IOException {
+        List<Nup> all = new ArrayList<>();
+        all.add(open(game));
+        all.addAll(companions(game));
+        Map<Long, Object[]> addons = new LinkedHashMap<>();   // an add-on's title ID -> its newest package and the file it is in
+        for (Nup n : all)
+            for (Pkg p : n.packages) {
+                Object[] was = addons.get(p.titleId);
+                if (p.kind == ADDON && (was == null || p.version > ((Pkg) was[1]).version)) addons.put(p.titleId, new Object[] {n, p});
+            }
+        Map<String, Long> files = new java.util.HashMap<>();
+        String romfs = program > 0 ? DumpLayout.programPath(game, program, "romfs") : null;
+        At own = at(romfs != null ? romfs : DumpLayout.path(game, DumpLayout.newest(game), "romfs"));
+        if (own != null && own.node != null && own.node.dir) own.nup.large(own.node.index, min, files);
+        for (Object[] e : addons.values()) ((Nup) e[0]).large(((Pkg) e[1]).romfsDir, min, files);
+        long sum = 0;
+        for (long v : files.values()) sum += v;
+        return sum;
+    }
+
+    /** The zstd files of at least min bytes under a directory, by their SHA-256. The file records are read in blocks: a RomFS can hold 100,000 files */
+    private void large(long root, long min, Map<String, Long> out) throws IOException {
+        if (root == NONE || nx != null || synth != null) return;
+        java.util.BitSet files = new java.util.BitSet(), seen = new java.util.BitSet();
+        java.util.ArrayDeque<Long> dirs = new java.util.ArrayDeque<>();
+        dirs.add(root);
+        try (Source r = source(file)) {
+            while (!dirs.isEmpty()) {
+                long id = dirs.remove();
+                if (id >= dirCount || seen.get((int) id)) continue;
+                seen.set((int) id);
+                Node d = node(r, id);
+                byte[] ids = toc(r, offKids + 4 * d.firstChild, (int) (4 * d.childCount));
+                for (int i = 0; i < d.childCount; i++) {
+                    long k = u32(ids, 4 * i);
+                    if (k < dirCount) dirs.add(k);
+                    else if (k - dirCount < fileCount) files.set((int) (k - dirCount));
+                }
+            }
+            final int block = 4096;
+            for (int i = files.nextSetBit(0); i >= 0;) {
+                int n = (int) Math.min(block, fileCount - i);
+                byte[] b = toc(r, offFile + 0x50L * i, 0x50 * n);
+                for (int k = files.nextSetBit(i); k >= 0 && k < i + n; k = files.nextSetBit(k + 1)) {
+                    int at = 0x50 * (k - i);
+                    if (b[at + 0x40] == 1 && u64(b, at + 8) >= min) out.put(new java.math.BigInteger(1, Arrays.copyOfRange(b, at + 0x20, at + 0x40)).toString(16), u64(b, at + 8));
+                }
+                i = files.nextSetBit(i + n);
+            }
+        }
+    }
+
     /** The node at a path inside a package ("exefs/main", "romfs"), null when there is none. exefs and romfs go through the package record (SPEC §3.1.3) */
     Node lookup(Pkg p, String path) throws IOException {
         String[] parts = path.isEmpty() ? new String[0] : path.split("/");

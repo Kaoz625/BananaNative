@@ -371,6 +371,7 @@ final class GamesFolders {
         Ui.add(box, r, 12);
         Ui.add(box, Ui.small(a, Tx.s(R.string.games_folders_hint)), 16);
         addSavesRootCard(a, box, d);
+        Unpacked.card(a, box, d);
         Ui.add(box, Ui.button(a, Tx.s(R.string.common_game_pack_and_save_folders), Ui.Kind.QUIET, x -> { d[0].dismiss(); Folders.dialog(a); }), 16);   // one Folders entry in Settings
         d[0] = Ui.sheet(a, Tx.s(R.string.common_folders), box).setPositiveButton(Tx.s(R.string.common_done), null).show();
     }

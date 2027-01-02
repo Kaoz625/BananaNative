@@ -104,6 +104,10 @@ public final class StorageScanJvmTest {
         File upOld = put(new File(cache, "updates/old.apk"), "apk"), upKeep = put(new File(cache, "updates/keep.apk"), "apk2");
         File drvZip = put(new File(cache, "driver-123.zip"), "z"), fb = put(new File(cache, "dm_fileback_AbC123"), "fb"), other = put(new File(cache, "other.bin"), "o");
         File target = put(new File(outside, "dlc.nca"), "DLC");
+        File unA = put(new File(ext, "unpacked/" + A + "/" + "ab".repeat(32)), "big").getParentFile();
+        File cardUn = new File(outside, "card/BananaNative-unpacked"), unCard = put(new File(cardUn, B + "/" + "cd".repeat(32)), "big").getParentFile();
+        File cardOther = put(new File(cardUn, "notes.txt"), "mine"), beside = put(new File(outside, "card/" + B + "/base/x"), "dump");
+        r.unpacked(cardUn);
         File aocA = new File(files, "aoc/" + A);
         aocA.mkdirs();
         Files.createSymbolicLink(new File(aocA, "dlc.nca").toPath(), target.toPath());
@@ -126,6 +130,9 @@ public final class StorageScanJvmTest {
         check(kind(l, mesaA) == StorageScan.Kind.GAME_TEMP && kind(l, mesaB) == StorageScan.Kind.GAME_TEMP, "Mesa caches counted");
         check(kind(l, tempA) == StorageScan.Kind.GAME_TEMP && !listed(l, cacheA) && !listed(l, new File(ext, "temp/" + D)), "temp: not cache storage, not a folder holding a save");
         check(!listed(l, root), "never the host's root folder");
+        check(kind(l, unA) == StorageScan.Kind.UNPACKED && kind(l, unCard) == StorageScan.Kind.UNPACKED && !listed(l, cardOther) && !listed(l, cardUn), "unpacked files: the app's folder and the picked one's, by title");
+        check(StorageScan.refuse(r, beside) != null && StorageScan.refuse(r, cardUn) != null, "nothing beside the picked folder, nor the folder itself");
+        check(StorageScan.unpackedIn(r, cardUn).size() == 1 && StorageScan.unpackedIn(r, new File(outside, "none")).isEmpty(), "one root's unpacked files; a card that is gone has none");
         check(kind(l, inst) == StorageScan.Kind.UNFINISHED && kind(l, repFoo) == StorageScan.Kind.UNFINISHED && !listed(l, repBar), "driver leftovers");
         check(kind(l, packTmp) == StorageScan.Kind.UNFINISHED && !listed(l, packCur), "the packer's stopped unpack");
         check(kind(l, upOld) == StorageScan.Kind.DOWNLOADS && !listed(l, upKeep) && kind(l, drvZip) == StorageScan.Kind.DOWNLOADS, "downloads");
@@ -136,7 +143,7 @@ public final class StorageScanJvmTest {
         // Remove game data: A's pack (with its libraries), temp, logs, DLC links; for D (pack elsewhere, save picked in its temp) nothing of the temp folder
         List<StorageScan.Item> ga = StorageScan.gameData(r, games.get(0), games);
         check(listed(ga, mesaA) && !listed(ga, mesaB), "only this title's Mesa cache");
-        check(listed(ga, packA) && listed(ga, tempA) && listed(ga, log2) && listed(ga, aocA) && !listed(ga, copyA), "game data of A: " + ga);
+        check(listed(ga, unA) && listed(ga, packA) && listed(ga, tempA) && listed(ga, log2) && listed(ga, aocA) && !listed(ga, copyA), "game data of A: " + ga);
         for (StorageScan.Item i : ga) check(i.kind == StorageScan.Kind.GAME_DATA, "game data kind");
         check(StorageScan.gameData(r, games.get(2), games).isEmpty(), "game data of D: its temp holds a save, its pack is outside");
         List<StorageScan.Listed> twice = new ArrayList<>(games);
@@ -175,6 +182,7 @@ public final class StorageScanJvmTest {
         check(new File(saveA, "save.bin").isFile() && new File(ext, "saves/" + A + "_device/d.bin").isFile() && new File(ext, "save-backups/" + A + "/20260101-000000/main/save.bin").isFile()
                 && new File(files, "save/" + A + "/save.bin").isFile() && new File(pickedInTemp, "s.bin").isFile() && new File(picked, "s.bin").isFile()
                 && new File(pickedDev, "d.bin").isFile() && pickedLock.isFile(), "every save stays");
+        check(!unA.exists() && !unCard.exists() && cardOther.isFile() && beside.isFile(), "the unpacked files went, the player's stay");
         check(target.isFile() && cacheA.isDirectory() && root.isDirectory() && other.isFile() && upKeep.isFile() && packCur.isDirectory() && onlyOld.isDirectory(), "what was not listed stays");
         System.out.println("ok");
     }

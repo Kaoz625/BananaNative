@@ -60,7 +60,7 @@ final class StorageUi {
         }
         String sharedRoot = Prefs.savesRoot(c);
         if (sharedRoot != null) r.save(new File(sharedRoot));
-        return r;
+        return r.unpacked(Unpacked.picked(c));
     }
 
     static List<StorageScan.Listed> listed(List<Game> games) {

@@ -267,8 +267,10 @@ DM_NRO	developer	Game			text			both
 DM_NRO_COLLECT_J	developer	Game			text			both							
 DM_NRO_DIR	developer	Diagnostics			text			both							
 DM_NUP_CACHE_MB	developer	Diagnostics			text			both							
+DM_NUP_DIR	internal	Diagnostics			text			both						set by the launcher	
 DM_NUP_DISK_MB	developer	Diagnostics			text			both							
 DM_NUP_FD	developer	Diagnostics			text			both							
+DM_NUP_KEEP	developer	Diagnostics			text			both							
 DM_NUP_STAT_S	developer	Diagnostics			text			both							
 DM_NVN_ACQ_BLOCKING	developer	Performance			text			both			acquire_wait				
 DM_NVN_ALLOCPROF	internal	Diagnostics			text			both						Mac or iOS only	

@@ -60,9 +60,18 @@ packages holds several programs of one game: a Switch 2 Edition whose package is
   package's `romfs_dir` subtree onto the same in-memory index a RomFS image (DMROMFS1) uses, so lookups, listings and
   sizes are shared code.
 - Reads: a raw file is read with pread at its extent. A zstd file is decompressed whole into memory when the game opens
-  it, held until it is closed, then kept in a least-recently-used cache of `DM_NUP_CACHE_MB` (default 128). No cache on
-  disk: in Donkey Kong Bananza the compressed files are 5.6 GiB that zstd shrinks by only 13 %, so a disk cache would give
+  it, held until it is closed, then kept in a least-recently-used cache of `DM_NUP_CACHE_MB` (default 128). These small files
+  have no cache on disk: in Donkey Kong Bananza the compressed files are 5.6 GiB that zstd shrinks by only 13 %, so a disk cache would give
   back what compression saved; the largest is 53 MiB and only 8 are over 16 MiB (one decompresses in tens of ms).
+- Large files: with **Faster starts** on (off by default), a zstd file of at least `DM_NUP_DISK_MB` (64) is unpacked once to `DM_NUP_DIR` and mapped from there at every
+  start ([why](../docs/reference/memory.md#a-large-compressed-file-of-a-nup-decompressed-again-at-every-start-android)). Prepare's
+  last step writes them (`dm/tools/nup_unpack.py`, `PackService` "unpack"), else the game's first start does; both write the same
+  files. The folder is the app's `unpacked/<title ID>`, or the one picked in Settings › Folders (`Unpacked`).
+  The switch (`FasterStart`: Settings › Storage for all games, a game's page and its setup for one, which wins) names the space they take
+  (`Nup.largeFiles`); off gives the host `DM_NUP_KEEP=0` and deletes the files once the player agrees.
+- Their integrity: a file gets its name only once its bytes have the SHA-256 of the TOC. `<SHA-256>.ok` beside it records its size and modification time at its
+  last check; a start that finds them unchanged reads nothing more, any other file is hashed, and a damaged one is removed and unpacked again. Prepare hashes every
+  file, which also finds damage that left the time alone. The record's own time is the file's last use: after 30 days without one, both writers remove the file.
 - zstd: `DM_NUP_ZSTD` (android/host/CMakeLists.txt, the unit tests) links dm/third_party/zstd. The Mac and iOS hosts are
   built without it: raw files read, a compressed file fails to open with a red line.
 - Tests: `make -C dm/host/tests GAME=<id> run` (t_fs "NUP container": a .nup written in C from the spec). Against a real

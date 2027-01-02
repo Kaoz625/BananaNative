@@ -1251,6 +1251,10 @@ public final class MainActivity extends Activity {
         // One Folders row: the games folders (GamesFolders.java), and from its sheet each game's game, pack and save folders (Folders.dialog), kept across updates
         gamesFoldersRow = p.add(new Ui.Setting(this, "📁", Tx.s(R.string.common_folders), v -> GamesFolders.sheet(this)).value(GamesFolders.summary(this)).chevron(this));
         p.add(new Ui.Setting(this, "🧹", Tx.s(R.string.settings_free_up_space), v -> StorageUi.dialog(this)).value(Tx.s(R.string.settings_remove_leftovers_and_old_files)).chevron(this));   // (StorageUi.java)
+        p.rows.add(Tx.s(R.string.faster_title));
+        fasterRow = new LinearLayout(this);
+        fasterRow.setOrientation(LinearLayout.VERTICAL);
+        p.card.addView(fasterRow);
         // some phones stop or slow a background job once the screen is off (GitHub discussion 58): Home keeps the screen on while preparing (Ondevice), the service its wake lock
         p.add(new Ui.Setting(this, "🔆", Tx.s(R.string.settings_keep_the_screen_on_while), null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on)));
     }
@@ -1324,10 +1328,12 @@ public final class MainActivity extends Activity {
         p.note(Tx.s(R.string.game_for_testing_and_troubleshooting));
     }
 
+    private LinearLayout fasterRow;   // Faster starts for all games (FasterStart), filled by refreshSettings
     private Ui.Setting gamesFoldersRow;
 
     /** The settings rows' current values (after a dialog, on resume) */
     void refreshSettings() {
+        if (fasterRow != null) FasterStart.globalRow(this, fasterRow);
         if (gamesFoldersRow != null) gamesFoldersRow.value(GamesFolders.summary(this));
         if (overlayRow == null) return;
         updateRow.value(Updater.versionText(this));
@@ -2617,6 +2623,7 @@ public final class MainActivity extends Activity {
                 }
             });
         }, "nx-game-files").start();
+        FasterStart.gameRow(this, content, g);
         Ui.add(content, Ui.section(this, Tx.s(R.string.home_pack)), 16);
         LinearLayout pack = Ui.add(content, Ui.listCard(this), 6);
         if (Ondevice.isDump(new File(g.gameDir)) && noProfile == null)

@@ -746,7 +746,7 @@ final class Ondevice {
             Ui.add(card, status, 8);
             steps = new LinearLayout(a);
             steps.setOrientation(LinearLayout.VERTICAL);
-            int[] names = {R.string.step_check, R.string.step_code, R.string.step_find, R.string.step_shaders, R.string.step_finish};   // Job.STEPS, for the player
+            int[] names = {R.string.step_check, R.string.step_code, R.string.step_find, R.string.step_shaders, R.string.step_finish, R.string.step_unpack};   // Job.STEPS, for the player
             for (int k = 0; k < Job.STEPS.length; k++) {
                 LinearLayout r = Ui.row(a);
                 stepMark[k] = Ui.text(a, "", 14, R.color.bn_text_2, 800);
@@ -1034,7 +1034,7 @@ final class Ondevice {
             boolean shaderSteps = job.shaderSteps();
             for (int k = 0; k < Job.STEPS.length; k++) {
                 // a job that only redoes the code has its shader steps done from the start: ticked under the step that runs, they read as out of order
-                ((View) stepMark[k].getParent()).setVisibility(shaderSteps || !Job.STEPS[k].equals("split") && !Job.STEPS[k].equals("shaders") ? View.VISIBLE : View.GONE);
+                ((View) stepMark[k].getParent()).setVisibility(k == Job.UNPACK ? job.unpacks() ? View.VISIBLE : View.GONE : shaderSteps || !Job.STEPS[k].equals("split") && !Job.STEPS[k].equals("shaders") ? View.VISIBLE : View.GONE);
                 boolean done = "done".equals(job.stepState(Job.STEPS[k])), here = !done && k == now;
                 stepMark[k].setText(done ? "\u2713" : here ? "\u25CF" : "\u25CB");
                 stepMark[k].setTextColor(Ui.col(a, done ? R.color.bn_leaf : here ? R.color.bn_accent : R.color.bn_text_2));
@@ -1447,6 +1447,8 @@ final class Ondevice {
             else Ui.add(box, Ui.text(a, none ? Tx.s(R.string.setup_takes_few) : Tx.s(R.string.setup_takes, m[0], m[1]), 15, R.color.bn_text, 700), 8);
             Ui.add(box, background(), c != null ? 12 : 2);
             Ui.add(box, Ui.small(a, Tx.s(R.string.setup_space, String.format(Locale.getDefault(), "%.1f", r.free / 1073741824.0))), 2);
+            Boolean[] faster = {null};
+            FasterStart.setupRow(a, box, r.dump, r.titleId, faster);
             AlertDialog[] d = new AlertDialog[1];
             LinearLayout more = editionCard(r.dump, r.titleId) != null ? more(where)   // the two ways below set up a card, and this card is the game's
                     : more(where,
@@ -1455,7 +1457,10 @@ final class Ondevice {
             Ui.add(box, more, 12);
             String sub = (r.version == 0 ? Tx.s(R.string.setup_base_dlc, r.dlc) : Tx.s(R.string.setup_update_dlc, r.version, r.dlc)) + (r.untested ? Tx.s(R.string.prepare_untested_version_try_anyway) : "");
             d[0] = Ui.showWithMore(Ui.sheet(a, a.cover(g, 56), Tx.s(R.string.setup_name, g.name), sub, box)
-                    .setPositiveButton(Tx.s(R.string.setup_go), (x, w) -> go.accept(c != null && c.picked() == 0)).setNegativeButton(Tx.s(R.string.game_not_now), null), more);
+                    .setPositiveButton(Tx.s(R.string.setup_go), (x, w) -> {
+                        if (faster[0] != null) Prefs.fasterStart(a, r.titleId, faster[0]);
+                        go.accept(c != null && c.picked() == 0);
+                    }).setNegativeButton(Tx.s(R.string.game_not_now), null), more);
         }
 
         /** A pack that is already there (PackCheck): ready (a done job pointing at it, the game added to the list), or a job that redoes its code, its shaders or both */

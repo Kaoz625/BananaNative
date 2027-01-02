@@ -29,23 +29,23 @@ import java.util.Locale;
  */
 final class Job {
     static final int FORMAT = 2;   // 2: the shaders step writes the library too (vk_android_build.py's result cache); 1 had a library step of its own
-    static final String[] STEPS = {"identify", "rewrite", "split", "shaders", "pack"};
+    static final String[] STEPS = {"identify", "rewrite", "split", "shaders", "pack", "unpack"};
     static String stepText(int i) {
         String[] t = {Tx.s(R.string.prepare_step_checking_the_dump), Tx.s(R.string.prepare_step_rewriting_the_game_s_code),
                       Tx.s(R.string.prepare_step_finding_the_shaders), Tx.s(R.string.prepare_step_translating_shaders),
-                      Tx.s(R.string.prepare_step_finishing_the_pack)};   // read at each use: the language can change while the process lives
+                      Tx.s(R.string.prepare_step_finishing_the_pack), Tx.s(R.string.prepare_step_unpacking)};   // read at each use: the language can change while the process lives
         return t[i];
     }
     /** Each step's share of the progress bar, roughly its time on the phone (ONDEVICE.md "Time and power"); the shaders' share is counted by shader */
-    private static final int[] WEIGHT = {1, 5, 12, 78, 4};
-    static final int REWRITE = 1, SHADERS = 3, PACK = 4;
+    private static final int[] WEIGHT = {1, 5, 12, 78, 4, 6};
+    static final int REWRITE = 1, SHADERS = 3, PACK = 4, UNPACK = 5;
     /** The steps whose outputs depend on the APK's shader chain: a job made by another APK starts them over */
     static final int FIRST_CHAIN_STEP = SHADERS;
     /**
      * Which steps use each step's checked outputs (Outputs.redo): the pack step takes the rewrite's code from the pack folder (--keep-code) and the shaders step's
      * library (--shader-cache). The split's outputs are the shaders step's own check (PackService.step); identify writes nothing.
      */
-    private static final int[][] USES = {null, {PACK}, null, {PACK}, null};
+    private static final int[][] USES = {null, {PACK}, null, {PACK}, null, null};
 
     final File file;
     private JSONObject o;
@@ -80,6 +80,7 @@ final class Job {
         for (String s : STEPS) steps.put(s, new JSONObject().put("state", "pending").put("done", 0).put("total", 0).put("stage", ""));
         o.put("steps", steps);
         Job j = new Job(fileOf(r.work), o);
+        if (!j.unpacks()) j.stepState("unpack", "done");
         if (codeOnly || ShaderLibs.noShaderStep(r.titleId)) j.codeOnly(true);   // a game with no NVN shaders has no shaders step (ShaderLibs.noShaderStep)
         return j;
     }
@@ -128,6 +129,8 @@ final class Job {
             if (o.optString("pack").indexOf(0) >= 0 || o.optString("work").indexOf(0) >= 0) throw new IOException(f + ": " + Tx.s(R.string.prepare_invalid_pack_path));
             if (!anyApp && OtherApp.foreignJob(o.optString("app"), o.optString("state"), o.optString("pack"), o.optString("work"), BuildConfig.APPLICATION_ID)) throw new ForeignPack(f);
             Job j = new Job(f, o);
+            // A job from before the unpack step: a finished one stays finished (the game's first start unpacks)
+            if (!j.has("unpack") && ("done".equals(j.state()) || !j.unpacks())) j.stepState("unpack", "done");
             // A job of a game with no NVN shaders that an older app made with the shader steps (its split stopped: the profile has no shader_groups) goes on with the code only
             if (!j.codeOnly() && !"done".equals(j.state()) && ShaderLibs.noShaderStep(j.titleId())) j.codeOnly(true);
             return j;
@@ -173,6 +176,7 @@ final class Job {
         // the split is the dump's and stays valid, but a finished job deleted it: then it is made again too
         int from = Outputs.complete(new File(dir(), "split")) ? FIRST_CHAIN_STEP : FIRST_CHAIN_STEP - 1;
         for (int i = from; i < STEPS.length; i++) o.getJSONObject("steps").put(STEPS[i], new JSONObject().put("state", "pending").put("done", 0).put("total", 0).put("stage", ""));
+        if (!unpacks()) stepState("unpack", "done");
         o.remove("shader_cache");
         o.put("apk", apk());
         if ("done".equals(state())) o.put("state", "paused").put("reason", "apk");
@@ -352,6 +356,14 @@ final class Job {
     /** A pause Go on anyway lifts: the service's heat pause below CRITICAL (PackPolicy.canOverride) */
     synchronized boolean canGoOn() { return "paused".equals(state()) && o.optBoolean("go_on", false); }
 
+    private boolean has(String s) { JSONObject steps = o.optJSONObject("steps"); return steps != null && steps.has(s); }
+
+    /** Whether the job has the unpack step: the large compressed files of a .nup (Unpacked), unless they are not to stay (FasterStart); a dump folder's are plain files */
+    synchronized boolean unpacks() { return Nup.isNup(dump()) && Prefs.fasterStart(NxApp.app, titleId()); }
+
+    /** The steps this job has, for "step n of m" */
+    synchronized int steps() { return unpacks() ? STEPS.length : STEPS.length - 1; }
+
     private JSONObject step(String s) {
         JSONObject steps = o.optJSONObject("steps");
         JSONObject j = steps == null ? null : steps.optJSONObject(s);
@@ -522,7 +534,7 @@ final class Job {
     synchronized int current() {
         int i = java.util.Arrays.asList(STEPS).indexOf(o.optString("step"));
         int n = next();
-        if (n < 0) return STEPS.length - 1;
+        if (n < 0) return steps() - 1;
         return i >= 0 && "running".equals(stepState(STEPS[i])) ? i : n;
     }
 
@@ -531,6 +543,7 @@ final class Job {
         double sum = 0, all = 0;
         for (int i = 0; i < STEPS.length; i++) {
             if (codeOnly() && (i == SHADERS || STEPS[i].equals("split"))) continue;   // not part of this job
+            if (i == UNPACK && !unpacks()) continue;
             all += WEIGHT[i];
             JSONObject j = step(STEPS[i]);
             if ("done".equals(j.optString("state"))) sum += WEIGHT[i];
@@ -619,6 +632,10 @@ final class Job {
             if (keeping()) return PrepareText.keepText(stepDone(i), stepTotal(i));
             return shadersStepText();
         }
+        if (i == UNPACK) {
+            long d = stepDone(i), t = stepTotal(i);
+            return stepText(i) + (t > 1 ? String.format(Locale.getDefault(), ": %.1f / %.1f GB", d / 1024.0, t / 1024.0) : "");
+        }
         if (i == REWRITE) {
             long d = stepDone(i), t = stepTotal(i);
             String part = step(STEPS[i]).optString("stage");
@@ -638,7 +655,7 @@ final class Job {
     /** One line for the screen and the notification: what the job is doing or why it stopped */
     synchronized String statusText(boolean serviceAlive) {
         String s = state();
-        String step = "step " + (current() + 1) + " of " + STEPS.length;
+        String step = "step " + (current() + 1) + " of " + steps();
         switch (s) {
             case "done": return codeOnly() ? PrepareText.READY_CODE_ONLY() : Tx.s(R.string.prepare_ready_to_play_2);
             case "failed": return PrepareText.failedText(stepText(current()), error(), o.has("fix"));

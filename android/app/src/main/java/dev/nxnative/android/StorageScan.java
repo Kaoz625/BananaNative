@@ -41,6 +41,7 @@ final class StorageScan {
         OLD_LOGS(Words.s("game_old_logs", "Old logs"), true, Words.s("game_run_logs_except_the_newest", "Run logs, except the newest of each game.")),
         LAYER(Words.s("game_shader_cache_built_while_playing", "Shader cache built while playing"), false, Words.s("game_shaders_a_game_asked_for", "Shaders a game asked for that its library lacked, built while you played. Rebuilt as you play: the first minutes after may stutter or look incomplete again.")),
         GAME_TEMP(Words.s("game_game_temporary_files", "Game temporary files"), false, Words.s("game_each_game_s_temporary_folder", "Each game's temporary folder and pipeline cache. They come back as you play; the first minutes may stutter again.")),
+        UNPACKED(Words.s("unpacked_title", "Unpacked game files"), false, Words.s("unpacked_about", "Large files unpacked from .nup games. A game unpacks them again at its next start, which then takes longer.")),
         UNUSED_PACKS(Words.s("game_packs_of_games_not_in", "Setups of games not on Home"), false, Words.s("game_adding_such_a_game_again", "Adding such a game again would need setup again.")),
         UNUSED_COPIES(Words.s("game_game_copies_not_in_your", "Game copies not in your list"), false, Words.s("game_copies_made_with_copy_into", "Copies made with Copy into the app that no game in the list uses.")),
         GAME_DATA(Words.s("game_game_data", "Game data"), false, Words.s("game_the_game_s_pack_with", "The game's setup with its shaders, temporary files, logs and DLC links. The game then needs setup again; saves stay."));
@@ -86,6 +87,9 @@ final class StorageScan {
     static final class Roots {
         final File ext, files, cache, noBackup;
         final List<File> saves = new ArrayList<>();
+        /** The folder picked for unpacked game files (Unpacked), null for the app's own */
+        File unpacked;
+        Roots unpacked(File f) { unpacked = f; return this; }
         /** ext: AppStorage.root; files: getFilesDir; cache: getCacheDir; noBackup: getNoBackupFilesDir (null for none) */
         Roots(File ext, File files, File cache, File noBackup) {
             this.ext = ext; this.files = files; this.cache = cache; this.noBackup = noBackup;
@@ -98,7 +102,7 @@ final class StorageScan {
         Roots save(File f) { if (f != null) saves.add(f); return this; }
         List<File> all() {
             List<File> l = new ArrayList<>();
-            for (File f : new File[] {ext, files, cache, noBackup}) if (f != null) l.add(f);
+            for (File f : new File[] {ext, files, cache, noBackup, unpacked}) if (f != null) l.add(f);
             return l;
         }
     }
@@ -190,7 +194,7 @@ final class StorageScan {
 
     // ---- The scan ----
 
-    static final String TITLE = "[0-9A-Fa-f]{16}";
+    static final String TITLE = "[0-9A-Fa-f]{16}", UNPACKED_DIR = "unpacked";
     // The names other classes give their files, repeated so this class compiles alone (no Android class): PACK_PARTIAL / REPLACED, DRIVER_INSTALLING / REPLACED,
     // LogProvider.DIGEST; StorageScanJvmTest checks they still match
     static final String PACK_PARTIAL = ".partial", PACK_REPLACED = ".replaced", DRIVER_INSTALLING = ".installing", DRIVER_REPLACED = ".replaced-", DIGEST = ".digest.txt";
@@ -284,6 +288,8 @@ final class StorageScan {
         }
         // The games' temporary folders (DM_TEMP: temp/<title ID>); never temp/<id>_cache* (the game's cache storage) or anything else there
         for (File t : list(r.ext == null ? null : new File(r.ext, "temp"))) if (t.getName().matches(TITLE) && t.isDirectory()) add(r, out, Kind.GAME_TEMP, t, r.ext);
+        // Files unpacked from .nup games (Unpacked): in the app's folder and in the picked one, one item a title
+        for (File d : unpackedRoots(r)) out.addAll(unpackedIn(r, d));
         // GPU drivers: a stopped install's leftovers (DriverZip.recover's rule: a .replaced-<name> is still needed while <name> is missing)
         File drivers = r.files == null ? null : new File(r.files, "gpu_drivers");
         for (File d : list(drivers)) {
@@ -305,6 +311,20 @@ final class StorageScan {
         return out;
     }
 
+    private static List<File> unpackedRoots(Roots r) {
+        List<File> l = new ArrayList<>();
+        if (r.ext != null) l.add(new File(r.ext, UNPACKED_DIR));
+        if (r.unpacked != null) l.add(r.unpacked);
+        return l;
+    }
+
+    /** The games' folders of unpacked files in one root (the app's or the picked one): only folders named by a title ID */
+    static List<Item> unpackedIn(Roots r, File root) {
+        List<Item> out = new ArrayList<>();
+        for (File d : list(root)) if (d.getName().matches(TITLE) && d.isDirectory()) add(r, out, Kind.UNPACKED, d, r.ext);
+        return out;
+    }
+
     /**
      * What "Remove game data" takes for one listed game: its pack when it is in the app's storage (with every shader library in it), its temporary folder, its logs and
      * its DLC links, and the same of its other programs (a Switch 2 Edition plays from this card). Never its saves (the guard), never the game itself (Remove on its
@@ -323,6 +343,7 @@ final class StorageScan {
         if (!twice) for (File p : list(packs)) if (programOf(p.getName(), g.titleId) && mine(p.getName(), g, listed)) add(r, out, Kind.GAME_DATA, p, r.ext);
         if (r.ext != null) {
             for (File f : list(new File(r.ext, "temp"))) if (mine(f.getName(), g, listed)) add(r, out, Kind.GAME_DATA, f, r.ext);
+            for (File d : unpackedRoots(r)) for (File f : list(d)) if (mine(f.getName(), g, listed)) add(r, out, Kind.GAME_DATA, f, r.ext);
             for (File f : list(new File(r.ext, "logs"))) {
                 int dash = f.getName().indexOf('-');
                 if (dash > 0 && mine(f.getName().substring(0, dash), g, listed)) add(r, out, Kind.GAME_DATA, f, r.ext);

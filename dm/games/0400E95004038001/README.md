@@ -35,6 +35,7 @@ Game settings › **Aspect ratio** (`game.tsv` `aspect` rows: `21:9`, `4:3`, `10
 ## Found on this game
 
 - [A same-core handoff waits without a timer per handoff](../../../docs/reference/threads.md#a-same-core-handoff-waits-without-a-timer-per-handoff): `WorkerThread0` (priority 43) shares core 0 with the main thread (priority 44), which hands it work about 3,360 times a second. In the Argentum Bazaar (about 2,600 draws; AYN Odin 3, Snapdragon 8 Elite, Adreno 830, Android 15, Turnip Gen8 V41, 1080p) each handoff cost about 90 µs with the 50 µs polls: about 30 % of the main thread's time went into them and the game ran at about 51 fps, with 9.6 ms of GPU work a frame. Woken by the block, it runs at 60 fps, with the same GPU time and core clock.
+- [A large compressed file of a .nup decompressed again at every start (Android)](../../../docs/reference/memory.md#a-large-compressed-file-of-a-nup-decompressed-again-at-every-start-android): `bf2.ard` (14,401 MiB) and three more, 154 s of every start.
 
 ## Open
 

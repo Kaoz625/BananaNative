@@ -800,6 +800,43 @@ public final class BuildConfig {
 }
 '''
 
+    SOURCES = ('Nup', 'Nsp', 'Nx', 'Zstd', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Profile', 'ShaderLibs', 'PickedPath', 'CopyPlan', 'Words')
+
+    def test_size_key(self):   # Faster starts kept a game's size after an update or DLC beside it was added, replaced or removed
+        src = REPO / 'android/app/src/main/java/dev/nxnative/android'
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d); (t / 'BuildConfig.java').write_text(self.STUB)
+            subprocess.run(['javac', '-d', str(t / 'classes')] + [str(src / f'{c}.java') for c in self.SOURCES]
+                           + [str(REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java'), str(t / 'BuildConfig.java')], check=True, capture_output=True, text=True)
+            dump(t / 'd'); shutil.copytree(t / 'd/dlc', t / 'extra/dlc'); (t / 'game').mkdir(); extra = []
+            for i, text in enumerate(('one', 'another')):
+                next((t / 'extra').rglob('dlcfile')).write_text(text); extra.append(write_nup(t / 'extra', t / f'extra{i}.nup', '--raw'))
+            game = write_nup(t / 'd', t / 'game/Game.nup', '--raw')
+            r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', 'largekey', str(game), *map(str, extra)], capture_output=True, text=True)
+            self.assertEqual(r.stdout.strip(), 'keys 3', r.stderr)
+
+    @unittest.skipUnless(have_zstd(), 'no zstd module')
+    def test_large_files_size(self):   # the space Faster starts names is what nup_unpack.py writes, from the RomFS Prepare gives it
+        import nup_unpack
+        src = REPO / 'android/app/src/main/java/dev/nxnative/android'
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d); (t / 'BuildConfig.java').write_text(self.STUB)
+            subprocess.run(['javac', '-d', str(t / 'classes')] + [str(src / f'{c}.java') for c in self.SOURCES]
+                           + [str(REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java'), str(t / 'BuildConfig.java')], check=True, capture_output=True, text=True)
+            dump(t / 'd'); rom = t / f'd/updates/{VER}/romfs'
+            (t / 'd/base/romfs/base.bin').write_bytes(BIG + b'the base')   # not in the update
+            def check(name, own, least):
+                f = write_nup(t / 'd', t / f'{name}.nup')
+                try: want = sum(v[2] for v in nup_unpack.large_files([f'{f}:{own}/romfs', *nup_unpack.addon_roots(f)], least).values())
+                finally: nup.forget(f)
+                r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', 'large', str(f), '0', str(least)], capture_output=True, text=True)
+                self.assertEqual(r.stdout.strip(), f'large {want}', f'{name}: {r.stderr}'); return want
+            self.assertGreater(check('small', f'update/{VER}', 1000), 0); self.assertEqual(check('none', f'update/{VER}', 1 << 30), 0)
+            self.assertEqual(check('own', f'update/{VER}', 300000), len(BIG))
+            # An update without files of its own plays the base's, which Prepare unpacks; the launcher counted 0 and so hid the game's switch
+            shutil.rmtree(rom); rom.mkdir(); self.assertEqual(check('empty', 'base', 300000), 2 * len(BIG) + 8)
+            rom.rmdir(); self.assertEqual(check('missing', 'base', 300000), 2 * len(BIG) + 8)
+
     def test_jvm(self):
         src = REPO / 'android/app/src/main/java/dev/nxnative/android'
         t = Path(tempfile.mkdtemp(prefix='nupjvm_'))
@@ -807,7 +844,7 @@ public final class BuildConfig {
             # Register the synthetic update so the normal Prepare path checks its NPDM.
             build = module(b'main%d' % VER)[0x40:0x50].hex()
             (t / 'BuildConfig.java').write_text(self.STUB.replace('main=aa', 'main=' + build))
-            subprocess.run(['javac', '-d', str(t / 'classes')] + [str(src / f'{c}.java') for c in ('Nup', 'Nsp', 'Nx', 'Zstd', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Profile', 'ShaderLibs', 'PickedPath', 'CopyPlan', 'Words')]
+            subprocess.run(['javac', '-d', str(t / 'classes')] + [str(src / f'{c}.java') for c in self.SOURCES]
                            + [str(REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java'), str(t / 'BuildConfig.java')], check=True, capture_output=True, text=True)
             (t / 'run').mkdir()
             # -Dnx.test.python: nup_pack.py --raw runs in this Python (Windows has no python3 command)
