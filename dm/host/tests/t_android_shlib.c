@@ -743,7 +743,22 @@ static void test_program_sources(void) {
     CHECK(prefer && !pending && src[0].lib == &layer, "single-stage lookup with an empty prepared library");
 }
 
+static int same_2d(int a, int b) { return a == 7 && b == 9; }
+static void test_shared_fallback(void) {
+    vka_res r[] = {{.what = VKA_R_TBUF, .kind = DMSH_VK_KIND_TBUF, .tid = 7},
+                   {.what = VKA_R_TEX, .kind = DMSH_VK_KIND_TEX, .dim = 2, .tid = 9}};
+    CHECK(vka_shared_fallback(r, r, 2, same_2d), "same 2D registration in two incompatible slots");
+    CHECK(!vka_shared_fallback(r, r, 1, same_2d), "no volume in this stage");
+    r[1].tid = 8;
+    CHECK(!vka_shared_fallback(r, r, 2, same_2d), "unrelated texture");
+    r[1].tid = 9; r[1].dim = 1;
+    CHECK(!vka_shared_fallback(r, r, 2, same_2d), "ordinary 2D sampling");
+    r[1].dim = 2; r[0].what = VKA_R_IMG;
+    CHECK(!vka_shared_fallback(r, r, 2, same_2d), "storage stays visible");
+}
+
 int main(void) {
+    test_shared_fallback();
     test_program_sources();
     test_shuffle_variant();
     test_stage_capacity();

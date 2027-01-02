@@ -67,6 +67,18 @@ typedef struct {
     uint64_t addr, size;
 } vka_res;
 
+// A shared 2D stand-in in both a volume and a buffer slot cannot supply
+// either shape. Only direct read-only texture slots participate.
+static inline int vka_shared_fallback(const vka_res *buffer, const vka_res *stage, int n, int (*same_2d)(int, int)) {
+    if (buffer->what != VKA_R_TBUF || buffer->kind != DMSH_VK_KIND_TBUF || !buffer->tid) return 0;
+    for (int i = 0; i < n; i++) {
+        const vka_res *v = &stage[i];
+        if (v->what == VKA_R_TEX && v->kind == DMSH_VK_KIND_TEX && (v->dim & DMSH_VK_DIM_MASK) == 2 &&
+            v->tid && same_2d(buffer->tid, v->tid)) return 1;
+    }
+    return 0;
+}
+
 // Reads guest memory for handles kept in uniform buffers (TEX_UBO, SAMP_UBO, SBUF_UBO, IMG_UBO): 1 = read, 0 = not readable (the value reads as 0)
 typedef int (*vka_read_fn)(void *ctx, uint64_t addr, void *out, size_t n);
 
