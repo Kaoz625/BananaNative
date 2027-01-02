@@ -218,6 +218,17 @@ static void nup_tests(const char *root) {
         if (d) closedir(d);
         CHECK(!left, "the temporary file is unlinked (%d left in %s)", left, root); (void)tl;
     }
+    // Two opens see the same space before either writer has put its bytes on disk.
+    {
+        const uint64_t mib = 1ull << 20, room = NUP_KEEP_FREE + mib + mib / 2;
+        pthread_mutex_lock(&nup_keep_mu);
+        CHECK(nup_keep_reserve(room, mib), "the first writer fits");
+        CHECK(!nup_keep_reserve(room, mib), "a second writer cannot spend the same free space");
+        CHECK(nup_keep_reserve(room, mib / 2), "the exact remainder still fits");
+        CHECK(!nup_keep_reserve(room, UINT64_MAX), "a large size cannot wrap the reserve check");
+        pthread_mutex_unlock(&nup_keep_mu);
+        nup_keep_release(mib + mib / 2);
+    }
     // with DM_TEMP a large file is kept for the next start under its SHA-256 (DM_NUP_KEEP): made whole before it has its name, used again without a decompression,
     // written again when its size or its bytes are wrong, and what no start uses is removed
     {   char tdir[1100], kd[1150], kp[1300], ok[1310], old[1300], part[1300], odd[1300], hex[65]; uint8_t sha[32]; struct stat st; struct statvfs vs;
@@ -264,6 +275,7 @@ static void nup_tests(const char *root) {
             snprintf(kd, sizeof kd, "%s/gone/own", tdir); setenv("DM_NUP_DIR", kd, 1);
             KEEP_READ("a folder that is gone (a removed card): the file is read all the same"); CHECK(stat(kd, &st), "and the folder is not made elsewhere");
             unsetenv("DM_NUP_DIR"); unlink(kp); snprintf(ok, sizeof ok, "%s.ok", kp); unlink(ok);
+            CHECK(nup_keep_pending == 0, "successful and damaged writes return their reservations");
         } else printf("t_fs: under 4 GiB free: the kept .nup files are not checked\n");
         #undef KEEP_READ
         unsetenv("DM_TEMP");

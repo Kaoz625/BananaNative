@@ -916,7 +916,7 @@ $(B)/t_android_pdtab_tsan: t_android_pdtab.c test_start_gate.h $(VKA)/vka_pdtab.
 $(B)/t_android_placefail: t_android_placefail.c $(VKA)/vka_placefail.h $(VKA)/vka_skipwarn.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_placefail.c
 run: $(B)/t_android_fdalias
-$(B)/t_android_fdalias: t_android_fdalias.c $(VKA)/vka_fd_alias.h | $(B)
+$(B)/t_android_fdalias: t_android_fdalias.c $(VKA)/vka_fd_alias.h $(VKA)/vka_readiness_pending.h | $(B)
 	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I$(VKA) -I../../third_party/vulkan-headers/include -o $@ t_android_fdalias.c
 $(B)/t_android_fpenv: t_android_fpenv.c $(VKA)/vka_fpenv.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fpenv.c

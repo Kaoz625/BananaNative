@@ -143,6 +143,12 @@ final class FasterStart {
         return why != null;
     }
 
+    /** Apply a setup choice before starting Prepare. If the player cancels deletion, leave the choice and job untouched. */
+    static void applySetup(MainActivity a, String id, Boolean choice, Runnable start) {
+        if (choice == null || choice == Prefs.fasterStart(a, id)) start.run();
+        else change(a, StorageUi.roots(a, Game.load(a)), id, choice, start);
+    }
+
     /** A game's setup: the switch with the size, kept in choice[0] (null: not touched) until the setup starts (Prefs.fasterStart) */
     static void setupRow(MainActivity a, LinearLayout box, File dump, String titleId, Boolean[] choice) {
         if (!Nup.isNup(dump)) return;

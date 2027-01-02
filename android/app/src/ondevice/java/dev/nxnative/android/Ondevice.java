@@ -1457,10 +1457,9 @@ final class Ondevice {
             Ui.add(box, more, 12);
             String sub = (r.version == 0 ? Tx.s(R.string.setup_base_dlc, r.dlc) : Tx.s(R.string.setup_update_dlc, r.version, r.dlc)) + (r.untested ? Tx.s(R.string.prepare_untested_version_try_anyway) : "");
             d[0] = Ui.showWithMore(Ui.sheet(a, a.cover(g, 56), Tx.s(R.string.setup_name, g.name), sub, box)
-                    .setPositiveButton(Tx.s(R.string.setup_go), (x, w) -> {
-                        if (faster[0] != null) Prefs.fasterStart(a, r.titleId, faster[0]);
-                        go.accept(c != null && c.picked() == 0);
-                    }).setNegativeButton(Tx.s(R.string.game_not_now), null), more);
+                    .setPositiveButton(Tx.s(R.string.setup_go), (x, w) ->
+                            FasterStart.applySetup(a, r.titleId, faster[0], () -> go.accept(c != null && c.picked() == 0)))
+                    .setNegativeButton(Tx.s(R.string.game_not_now), null), more);
         }
 
         /** A pack that is already there (PackCheck): ready (a done job pointing at it, the game added to the list), or a job that redoes its code, its shaders or both */

@@ -47,7 +47,7 @@ typedef struct {
     PFN_vkQueueSubmit vkQueueSubmit; PFN_vkCmdFillBuffer vkCmdFillBuffer; PFN_vkCmdCopyBuffer vkCmdCopyBuffer; PFN_vkCmdPipelineBarrier vkCmdPipelineBarrier;
 } vka_fns;
 
-#include "vka_fd_alias.h"
+#include "vka_readiness_pending.h"
 
 typedef struct { int used, fd; size_t size; void *map; uint32_t type; int is_ahb; VkExternalMemoryHandleTypeFlagBits ht; } fake_mem;
 typedef struct { int used; size_t size; fake_mem *mem; VkExternalMemoryHandleTypeFlagBits ht; int is_staging; } fake_buf;
@@ -381,6 +381,15 @@ int main(void) {
     assert(vka_fd_probe(&f, pd, dev, q, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why) == 1);
     assert(kind == VKA_FD_OPAQUE && ftype == 0);
 
+    // A CPU alias alone proves nothing about GPU visibility.
+    vka_fns missing = f;
+    missing.vkCmdCopyBuffer = NULL;
+    int submitted = G.submit_calls;
+    assert(!vka_fd_probe(&missing, pd, dev, q, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why));
+    assert(kind == VKA_FD_NONE && ftype == UINT32_MAX && strstr(why, "GPU DMA check"));
+    assert(!vka_fd_probe(&f, pd, dev, VK_NULL_HANDLE, 0, &mp, 1, &kind, &ftype, NULL, why, sizeof why));
+    assert(kind == VKA_FD_NONE && G.submit_calls == submitted);
+
     // 2. OPAQUE_FD rejected (-8, #565) -> fallback to DMA_BUF_EXT
     memset(&G, 0, sizeof G);
     G.dmabuf_export_ok = 1;
@@ -449,9 +458,21 @@ int main(void) {
     assert(vka_fd_finish_device(&f, dev, m_dd, &inf, 0) == 0);   // still in flight: refuse teardown
     assert(inf.active == 1 && G.destroy_dev_calls == 0 && G.destroy_after_timeout == 0);
     assert(G.live_mems == 2 && G.live_bufs == 2 && G.live_cps == 1 && G.live_fences == 1);
+    // A timed-out probe and three running probes fill the table. No fifth
+    // submission until the pending fence completes or another probe finishes.
+    readiness_pending *slots[PENDING_MAX];
+    for (int i = 0; i < PENDING_MAX; i++) {
+        slots[i] = readiness_reserve((VkInstance)(uintptr_t)(i + 1));
+        assert(slots[i]);
+    }
+    readiness_pending pending = {.inst = slots[0]->inst, .dev = dev, .destroy_dev = m_dd, .f = f, .inf = inf};
+    readiness_publish(slots[0], &pending);
+    readiness_reap_pending(0);
+    assert(!readiness_reserve((VkInstance)(uintptr_t)5) && !G.destroy_dev_calls);
     G.force_fence_timeout = 0; G.fence_timed_out = 0;
-    assert(vka_fd_finish_device(&f, dev, m_dd, &inf, 2000000000ull) == 1);   // completed: destroy children then device
-    assert(inf.active == 0 && G.device_wait_idle_calls == 1 && G.destroy_dev_calls == 1);
+    readiness_reap_pending(0);
+    assert(readiness_reserve((VkInstance)(uintptr_t)5) == slots[0]);
+    assert(G.device_wait_idle_calls == 1 && G.destroy_dev_calls == 1);
     assert(G.live_mems == 0 && G.live_bufs == 0 && G.live_cps == 0 && G.live_fences == 0);
 
     int fds1 = count_open_fds();

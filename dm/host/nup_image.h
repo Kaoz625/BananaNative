@@ -503,6 +503,21 @@ static void nup_keep_sweep(const char *dir) {
     }
     closedir(d);
 }
+// Separate opens (even on different mounts) can unpack into the same game's directory.
+// Charge only the bytes still to write against the free space seen by every other writer.
+static pthread_mutex_t nup_keep_mu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t nup_keep_pending;
+static int nup_keep_reserve(uint64_t room, uint64_t size) {   // under nup_keep_mu, including the statvfs snapshot
+    if (room < NUP_KEEP_FREE || room - NUP_KEEP_FREE < nup_keep_pending || room - NUP_KEEP_FREE - nup_keep_pending < size) return 0;
+    nup_keep_pending += size;
+    return 1;
+}
+static void nup_keep_release(uint64_t size) {
+    pthread_mutex_lock(&nup_keep_mu);
+    nup_keep_pending -= size;
+    pthread_mutex_unlock(&nup_keep_mu);
+}
+
 // The SHA-256 of what is being written, on a thread of its own, a chunk at a time: the decompressor fills the other buffer meanwhile (the Android build hashes in plain C,
 // slower than zstd decompresses)
 typedef struct { plat_sha256_t c; const uint8_t *p; size_t n; pthread_t th; int on; } nup_hasher;
@@ -521,9 +536,16 @@ static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *wh
         *keep = 0;
         if (nup_keep_names(z, dir, sizeof dir, kept, sizeof kept) && (!mkdir(dir, 0700) || errno == EEXIST)) {
             nup_keep_sweep(dir);
+            pthread_mutex_lock(&nup_keep_mu);
             uint64_t room = statvfs(dir, &vs) ? 0 : (uint64_t)vs.f_bavail * vs.f_frsize;
-            if (room < z->size + NUP_KEEP_FREE) LOG("fs NUP: a %llu MiB file is not kept for the next start: %llu MiB free", (unsigned long long)(z->size >> 20), (unsigned long long)(room >> 20));
-            else { snprintf(path, sizeof path, "%s/.part-%ld-XXXXXX", dir, (long)getpid()); if ((t = mkstemp(path)) >= 0) *keep = 1; }
+            int reserved = nup_keep_reserve(room, z->size);
+            pthread_mutex_unlock(&nup_keep_mu);
+            if (!reserved) LOG("fs NUP: a %llu MiB file is not kept for the next start: %llu MiB free before pending writes", (unsigned long long)(z->size >> 20), (unsigned long long)(room >> 20));
+            else {
+                snprintf(path, sizeof path, "%s/.part-%ld-XXXXXX", dir, (long)getpid());
+                if ((t = mkstemp(path)) >= 0) *keep = 1;
+                else nup_keep_release(z->size);
+            }
         }
     }
     if (t < 0) { snprintf(path, sizeof path, "%s/nup-XXXXXX", td && *td ? td : "/tmp"); t = mkstemp(path); }
@@ -546,12 +568,15 @@ static uint8_t *nup_z_disk(int fd, const nup_z *z, int *keep, int *bad, char *wh
             more = ib.pos < ib.size || (rd == z->stored && r != 0 && ob.pos == ob.size);
             if (done + ob.pos > z->size) { snprintf(why, wn, "zstd: the frame is longer than the file's %llu bytes", (unsigned long long)z->size); e = EIO; *bad = 1; break; }
             for (size_t w = 0; w < ob.pos;) { ssize_t k = pwrite(t, outb + w, ob.pos - w, (off_t)(done + w)); if (k <= 0) { e = errno ? errno : EIO; wr = 1; break; } w += (size_t)k; }
+            if (e) break;
             done += ob.pos;
-            if (*keep && !e) { nup_hash_add(&hs, outb, ob.pos); uint8_t *x = outb; outb = outb2; outb2 = x; }   // (the thread before is done: outb2 is free)
+            if (*keep) nup_keep_release(ob.pos);
+            if (*keep) { nup_hash_add(&hs, outb, ob.pos); uint8_t *x = outb; outb = outb2; outb2 = x; }   // (the thread before is done: outb2 is free)
         }
     }
     if (!e && done != z->size) { snprintf(why, wn, "zstd: short frame (%llu of %llu bytes; %llu of %llu stored bytes read, the decoder %s)", (unsigned long long)done, (unsigned long long)z->size, (unsigned long long)rd, (unsigned long long)z->stored, last ? "still wanted input: the extent is cut short" : "ended its frame there"); e = EIO; *bad = 1; }
     nup_hash_wait(&hs); free(in); free(outb); free(outb2); if (ds) ZSTD_freeDStream(ds);
+    if (*keep && done < z->size) nup_keep_release(z->size - done);
     if (!e && *keep) {
         uint8_t h[32]; plat_sha256_final(h, &hs.c);
         if (memcmp(h, z->sha, 32)) {   // this start reads it as it would with nothing kept; the next does not take it for a good one
