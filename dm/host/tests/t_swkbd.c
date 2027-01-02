@@ -26,6 +26,45 @@ int front_text_input(const char *t, const char *s, const char *g, const char *i,
     return stub(t, s, g, i, m, o, c);
 }
 #include "../hle_swkbd.c"
+static void count_event(const mkb_cb_arg *arg) { ++*(int *)arg->user_data; }
+static void modeless_keyboard(void) {
+    void *kb = NULL;
+    char work[64], text[8] = {0};
+    uint64_t session, other;
+    int confirmed = 0, canceled = 0;
+    imf_message msg;
+    CHECK(h_mkb_Init(&kb, work, sizeof work) && kb == work, "modeless work buffer");
+    h_mkb_SetConfirmCb(&kb, count_event, &confirmed);
+    h_mkb_SetCancelCb(&kb, count_event, &canceled);
+    CHECK(h_mkb_Calc(&kb) == 4, "initialized without optional callback");
+    h_imf_CreateSession(&session, NULL, work, sizeof work);
+    h_imf_CreateSession(&other, NULL, work, sizeof work);
+    CHECK(!h_mkb_Appear(&kb, NULL), "ambiguous session must not receive text");
+    h_imf_DeleteSession(&other);
+    CHECK(h_mkb_Appear(&kb, NULL) && h_mkb_Calc(&kb) == 2, "modeless appear");
+    CHECK(h_imf_ReadMessage(&msg, &session) && msg.type == 3, "request initial text");
+    g_ret = 1; g_reply = "Edited";
+    h_imf_WriteText(&session, "Hi", 2);
+    CHECK(h_mkb_Calc(&kb) == 2 && !strcmp(g_init, "Hi"), "prompt with initial text");
+    CHECK(h_imf_ReadMessage(&msg, &session) && msg.type == 2 && msg.sel_end == 2, "select original");
+    CHECK(h_imf_ReadMessage(&msg, &session) && msg.type == 4 && msg.text_end == 6, "replace text");
+    CHECK(h_imf_ReadText(text, 3, &session) == 3 && h_mkb_Calc(&kb) == 2 && !confirmed, "partial read");
+    CHECK(h_imf_ReadTextOff(text + 3, 5, 3, &session) == 3 && !strcmp(text, "Edited"), "finish read");
+    CHECK(h_mkb_Calc(&kb) == 4 && confirmed == 1, "confirmed after read");
+    CHECK(h_mkb_Appear(&kb, NULL) && h_mkb_Calc(&kb) == 2, "second prompt");
+    h_imf_DeleteSession(&session);
+    h_imf_CreateSession(&other, NULL, work, sizeof work);
+    CHECK(h_mkb_Calc(&kb) == 4 && canceled == 1 && !h_imf_ReadMessage(&msg, &other), "session reuse cancels");
+    CHECK(h_mkb_Appear(&kb, NULL) && h_mkb_Calc(&kb) == 2, "prompt on new session");
+    CHECK(h_imf_ReadMessage(&msg, &other) && msg.type == 3, "new request");
+    g_ret = 0;
+    h_imf_WriteText(&other, "", 0);
+    CHECK(h_mkb_Calc(&kb) == 4 && canceled == 2 && !h_imf_ReadMessage(&msg, &other), "dialog cancellation");
+    h_imf_DeleteSession(&other);
+    h_mkb_Fin(&kb);
+    CHECK(!kb && !h_mkb_Calc(&kb), "finalize releases keyboard");
+}
+
 static ikb_str_arg changes[2], accepted;
 static int changed_count;
 static void record_change(const ikb_str_arg *a) { if (changed_count < 2) changes[changed_count] = *a; changed_count++; }
@@ -202,6 +241,7 @@ int main(void) {
     CHECK(r == 0 && bytes_eq(w12, sizeof w12), "decoded +0x560 write-back bytes differ");
     sdk_workbuf_offset = 0;
 
+    modeless_keyboard();
     printf("%s: %d/%d\n", fails ? "FAILED" : "all passed", checks - fails, checks);
     return fails != 0;
 }
