@@ -227,6 +227,7 @@ static uint32_t nup_child_dir(const nup_dirs *t, uint32_t parent, const char *na
 
 static uint32_t nup_program_romfs(const nup_dirs *t, uint32_t root, uint32_t exefs) {
     if (exefs >= t->nd) return NUP_NONE;
+    if (nup_child_dir(t, root, "exefs") == exefs) return nup_child_dir(t, root, "romfs");
     uint32_t programs = nup_child_dir(t, root, "program"), match = NUP_NONE;
     uint64_t first, count;
     if (!nup_dir_children(t, programs, &first, &count)) return NUP_NONE;

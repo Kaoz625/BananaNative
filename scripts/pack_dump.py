@@ -179,7 +179,9 @@ def nup_scan(path):
             for p in m.packages:
                 if p.kind == nup.ADDON and 0 < (index := dlc_index(p.title_id, app)) <= 2000 and p.romfs != nup.NONE:
                     dlc.setdefault((app & ~0xFF) + 0x1000 + index, romfs.Path(f'{m.path}:{p.selector}/romfs'))
-                elif p.kind == nup.UPDATE and p.title_id == app and p.exefs != nup.NONE and p.romfs != nup.NONE:   # another version of the game, a snapshot of its own
+                elif p.kind == nup.UPDATE and p.title_id == app and p.exefs != nup.NONE and (
+                        p.romfs != nup.NONE or (not any(q.kind == nup.BASE for q in m.packages) and any(q.romfs != nup.NONE for q in base))):
+                    # A separate code update uses version_part's fallback to this game's base.
                     vers.setdefault(p.version, romfs.Path(f'{m.path}:{p.selector}'))
     return app, vers, dlc
 

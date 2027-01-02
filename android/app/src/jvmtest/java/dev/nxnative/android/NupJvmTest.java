@@ -286,6 +286,15 @@ public final class NupJvmTest {
             return;
         }
         if (args[0].equals("programs")) { programs(new File(args[1])); System.out.println("ok " + n); return; }
+        if (args[0].equals("split-data")) {
+            File game = new File(args[1]);
+            check(Nup.open(game).base().romfsDir != Nup.NONE, "base data beside code");
+            check("base".equals(DumpLayout.selector(game, 458752, true)), "base data for separate update");
+            check("update/458752".equals(DumpLayout.selector(game, 458752, false)), "update code");
+            check(!"base".equals(DumpLayout.selector(game, 23, true)), "missing version");
+            System.out.println("ok " + n);
+            return;
+        }
         if (args[0].equals("program-romfs")) {
             File file = new File(args[1]);
             Nup nup = Nup.open(file);

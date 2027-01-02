@@ -291,7 +291,36 @@ class Programs(unittest.TestCase):
         self.assertEqual(n.program_indexes(), [0, 1])
 
 
+def split_data_fixture(folder):
+    src = folder / 'src'
+    dump(src)
+    (src / 'updates').rename(folder / 'updates')
+    (folder / f'updates/{VER}/romfs').rename(folder / 'unused')
+    update = folder / 'patch'
+    update.mkdir()
+    (folder / 'updates').rename(update / 'updates')
+    write_nup(update, folder / 'update.nup', '--raw')
+    original = write_nup(src, folder / 'source.bin', '--raw')
+    n = nup.Nup(original)
+    toc = bytearray(n.toc)
+    struct.pack_into('<I', toc, n.o_pkg + 16, nup.NONE)
+    raw = bytearray(original.read_bytes())
+    raw[nup.SB.size:nup.SB.size + len(toc)] = toc
+    raw[0x18:0x38] = hashlib.sha256(toc).digest()
+    game = folder / 'game.nup'
+    game.write_bytes(raw)
+    return game, src / 'base/romfs'
+
+
 class ProgramRomfsFixture(unittest.TestCase):
+    def test_split_data(self):
+        with tempfile.TemporaryDirectory() as root:
+            game, _ = split_data_fixture(Path(root))
+            _, versions, _ = pack_dump.scan(game)
+            self.assertIn(VER, versions)
+            self.assertEqual((pack_dump.version_part(game, versions, VER, 'romfs') / 'a.txt').read_bytes(), b'version 0\n' * 100)
+            self.assertEqual((pack_dump.version_part(game, versions, VER, 'exefs') / 'main').read_bytes(), module(b'main%d' % VER))
+
     def test_program_romfs_recovered(self):
         with tempfile.TemporaryDirectory() as root:
             path, _ = program_romfs_fixture(Path(root))
@@ -854,7 +883,7 @@ public final class BuildConfig {
             self.assertRegex(r.stdout, r'^ok \d+')
             fixtures = (('update-npdm', update_npdm_fixture), ('foreign-npdm', lambda d: update_npdm_fixture(d, True)),
                         ('bad-npdm', lambda d: update_npdm_fixture(d, malformed=True)),
-                        ('lz4b', lz4b_fixture), ('program-romfs', program_romfs_fixture), ('programs', lambda d: (d.mkdir() or programs_fixture(d), None)))
+                        ('lz4b', lz4b_fixture), ('split-data', split_data_fixture), ('program-romfs', program_romfs_fixture), ('programs', lambda d: (d.mkdir() or programs_fixture(d), None)))
             for mode, fixture in fixtures:
                 path, _ = fixture(t / mode)
                 r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', mode, str(path)],

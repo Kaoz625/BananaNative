@@ -512,6 +512,7 @@ final class Nup {
 
     /** Some packers omit romfs_dir for program/<index>/romfs. Match the directory by its indexed ExeFS. */
     private long programRomfs(Source r, Pkg p) throws IOException {
+        if (childDir(r, p.rootDir, "exefs") == p.exefsDir) return childDir(r, p.rootDir, "romfs");
         long programs = childDir(r, p.rootDir, "program");
         if (programs == NONE) return NONE;
         Node dir = node(r, programs);

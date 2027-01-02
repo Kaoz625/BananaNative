@@ -245,6 +245,9 @@ class Nup:
         return self._by_program[n]
 
     def _program_romfs(self, package):
+        if self.lookup(package.root, 'exefs') == package.exefs:
+            data = self.lookup(package.root, 'romfs')
+            return data if data is not None and data < self.nd else NONE
         programs = self.lookup(package.root, 'program')
         if programs is None or programs >= self.nd:
             return NONE
