@@ -13,6 +13,9 @@
 #include <errno.h>
 #include <ctype.h>
 #include <sched.h>
+#if defined(__ANDROID__)
+#include <sys/prctl.h>
+#endif
 #include <signal.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -1024,7 +1027,14 @@ static int backoff_us(const char *text, const char **end, int64_t *ns) {
     while (isspace((unsigned char)*tail)) tail++;
     *end = tail; *ns = (int64_t)us * 1000; return 1;
 }
+static int64_t g_yield_slack_ns;
 static void yield_spin_init(void) {
+    const char *slack = getenv("DM_YIELD_SLACK_US"), *tail;
+    g_yield_slack_ns = 0;
+    if (slack && *slack && (!backoff_us(slack, &tail, &g_yield_slack_ns) || *tail || g_yield_slack_ns > 1000000)) {
+        LOG("DM_YIELD_SLACK_US: expected 0 to 1000 microseconds, keeping the thread default");
+        g_yield_slack_ns = 0;
+    }
     const char *e = getenv("DM_YIELD_BACKOFF"); g_bo_cap = 250000; g_bo_start = 2000000; int bo_custom = 0;
     if (e && *e) {
         int64_t cap, start = 2000000; const char *end;
@@ -1048,8 +1058,27 @@ static uint64_t yield_backoff_ns(uint64_t run_ns) {
 // sched_yield, or a short sleep once the wait has lasted run_ns past the back-off's start
 static void yield_for(thr_t *me, uint64_t run_ns) {
     uint64_t bo = yield_backoff_ns(run_ns);
-    if (bo) { me->nbackoff++; me->sleeping = 1; struct timespec ts = {(time_t)(bo / 1000000000ull), (long)(bo % 1000000000ull)}; nanosleep(&ts, 0); me->sleeping = 0; }
-    else sched_yield();
+    if (!bo) { sched_yield(); return; }
+    me->nbackoff++;
+    me->sleeping = 1;
+    struct timespec ts = {(time_t)(bo / 1000000000ull), (long)(bo % 1000000000ull)};
+#if defined(__ANDROID__)
+    // Measure timer coalescing on sub-millisecond back-offs alone. Keep tighter
+    // system settings and restore the caller's slack before any other wait.
+    int old = g_yield_slack_ns && bo < 1000000 ? prctl(PR_GET_TIMERSLACK, 0UL, 0UL, 0UL, 0UL) : -1;
+    int changed = old > g_yield_slack_ns && !prctl(PR_SET_TIMERSLACK, (unsigned long)g_yield_slack_ns, 0UL, 0UL, 0UL);
+    if (changed) {
+        static _Atomic int reported;
+        if (!atomic_load_explicit(&reported, memory_order_relaxed) && !atomic_exchange_explicit(&reported, 1, memory_order_relaxed))
+            LOG("yield back-off timer slack: %d ns reduced to %lld ns", old, (long long)g_yield_slack_ns);
+    }
+#endif
+    nanosleep(&ts, 0);
+#if defined(__ANDROID__)
+    if (changed && prctl(PR_SET_TIMERSLACK, (unsigned long)old, 0UL, 0UL, 0UL))
+        LOG("[RED] could not restore yield timer slack: %d", errno);
+#endif
+    me->sleeping = 0;
 }
 // One yield SVC of the calling thread (me may be NULL); regs = the guest registers at the SVC.
 // A run of yields is a wait only while the loop makes no progress: it also starts again when the caller's callee-saved registers x19–x28 differ from the last yield's. The SDK's

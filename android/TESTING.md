@@ -161,6 +161,9 @@ Press Home with the game running, wait, open it again: the log has `[lifecycle] 
 
 ## Diagnostic switches
 
+For Android yield timing experiments, compare the default `DM_YIELD_SLACK_US=0` with `1`. During sub-millisecond yield back-offs the host requests at most that much timer slack in microseconds (1–1000), then restores the previous value. Check frame times and power together. Extra system calls and more frequent wakeups can cost more than the time saved.
+
+
 A file `env.txt` in the app's folder adds `KEY=VALUE` lines to the host's environment for the next run, as `Documents/env.txt` does on the iPhone. For example:
 
 ```sh

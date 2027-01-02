@@ -94,6 +94,13 @@ static void closed_unstarted(void) {
 }
 
 static void backoff_settings(void) {
+    assert(!setenv("DM_YIELD_SLACK_US", "1", 1));
+    yield_spin_init();
+    assert(g_yield_slack_ns == 1000);
+    assert(!setenv("DM_YIELD_SLACK_US", "1001", 1));
+    yield_spin_init();
+    assert(!g_yield_slack_ns);
+    unsetenv("DM_YIELD_SLACK_US");
     static const char *invalid[] = {"-1", "-0", "junk", "1junk", "5:", ":5", "1:2:3", "3:-1",
                                     "9223372036854776", "5:9999999999999999999999999999999"};
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; i++) {
