@@ -1380,7 +1380,7 @@ def kpka_jobs(files, parts=64):
     jobs += [(p_, r_, tuple(es)) for (p_, r_), es in cur.items()]
     return jobs, {p for p, _ in paks}
 
-SDF_LAYOUTS = ((0x10, 0x108, 0, 8), (0x18, 0x110, 8, 0x58), (0x18, 0x110, 8, 0x60))   # (first entry, entry length, the stage record's lengths at, its control section at), sdf_shaders
+SDF_LAYOUTS = ((0x10, 0x108, 0, 8), (0x10, 0x110, 8, 0x90), (0x18, 0x110, 8, 0x58), (0x18, 0x110, 8, 0x60))   # (first entry, entry length, the stage record's lengths at, its control section at), sdf_shaders
 def sdf_layout(d, n, label):
     """The one SDF_LAYOUTS entry under which every stage offset of every entry leads to a control section; every layout is SDF version 1"""
     def fits(lay):
@@ -1393,12 +1393,13 @@ def sdf_layout(d, n, label):
     return lay[0]
 
 def sdf_shaders(d, label):
-    """RE Engine shader definition ('SDF\\0'): u16 version 1, u16 entry count, then one of three layouts (sdf_layout picks the one the file's offsets fit). Each entry has six u64 offsets at +0x10
+    """RE Engine shader definition ('SDF\\0'): u16 version 1, u16 entry count, then one of the known layouts (sdf_layout picks the one the file's offsets fit). Each entry has six u64 offsets at +0x10
     (vertex, hull, domain, geometry, pixel, compute; 0 = no stage), each to a stage record of {u32 control length, u32 code length} followed by the control section and the code area. Compute code has no header.
     · Monster Hunter Rise (2,685 SDF files in its PAKs, SDK 11) and Ghost Trick: a u64, then 0x108-byte entries from +0x10; the record is the two lengths, then the control section.
     · PRAGMATA (759 files, Switch 2, NVN2): two u64s, then 0x110-byte entries from +0x18 (entry +0: the offset of its name); the record is a 0x58-byte header, the lengths at +8 after a u64 hash,
       then the control section.
     · Resident Evil 4 (Switch 2, NVN2; 23 of its 821 SDF files hold entries, 20,311 stage records): PRAGMATA's entries, with a 0x60-byte record header (the control section at +0x60).
+    · Monster Hunter Wilds uses 0x110-byte entries at +0x10 with 0x90-byte record headers and task shaders in the domain slot.
     The stages of one entry form a program, so its vertex / pixel stages are a pair"""
     ver, n = field(d, '<HH', 4, f'{label} SDF header'); out = []
     if not ver and not n: return out   # an empty definition: 16 bytes, version 0, no entries
@@ -1413,7 +1414,7 @@ def sdf_shaders(d, label):
             why = check(label, st, ctl, code)
             if not why and nvn2_ctl(ctl):   # NVN2: the stage from the control section or the SPH (nvn2_stage); PRAGMATA keeps its 1,407 mesh shaders in the hull slot
                 got = nvn2_stage(ctl, code)
-                if got == st or (st, got) == ('hs', 'ms'): st = got
+                if got == st or (st, got) in (('hs', 'ms'), ('ds', 'ts')): st = got
                 else: why = f'the stage ({got}) does not match the entry slot'
             elif not why and st != 'cs' and sph_stage(code) != st: why = 'the SPH stage does not match the entry slot'
             if why: red(f'{label} SDF entry {i} {st}: {why}')
@@ -1440,11 +1441,13 @@ def ocio_shaders(d, label):
     out, other = [], 0
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
-        for hl in (0x58, 0x60):   # the record header's length: its lengths are at c - hl + 8
+        for hl in (0x58, 0x60, 0x90):   # the record header's length: its lengths are at c - hl + 8
             if c < hl: continue
             nctl, ncode = struct.unpack_from('<II', d, c - hl + 8)
+            if nctl < NVN2_KEY_CTL or not ncode or c + nctl + ncode > len(d): continue
+            if struct.unpack_from('<I', d, c + 0x44)[0] != ncode: continue
             ctl, code = d[c:c + nctl], d[c + nctl:c + nctl + ncode]
-            if len(code) == ncode and nctl and (not nvn2_ctl(ctl) or struct.unpack_from('<I', ctl, 0x44)[0] == ncode): break
+            break
         else: continue
         if not nvn2_ctl(ctl): other += 1; continue
         st = nvn2_stage(ctl, code)

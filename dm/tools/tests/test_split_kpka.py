@@ -10,6 +10,31 @@ import romfs_image
 
 
 class Kpka(unittest.TestCase):
+    @staticmethod
+    def stage(header, stage):
+        data = bytearray(header + 0x60 + 0x100)
+        struct.pack_into('<II', data, 8, 0x60, 0x100)
+        struct.pack_into('<4sI', data, header, ss.CTL_MAGIC, 0xc9)
+        struct.pack_into('<I', data, header + 0x44, 0x100)
+        data[header + 0x56] = stage
+        return data
+
+    def test_task_slot(self):
+        data = bytearray(0x120)
+        struct.pack_into('<4sHH', data, 0, b'SDF\0', 1, 1)
+        struct.pack_into('<Q', data, 0x30, len(data))
+        data += self.stage(0x90, 6)
+        self.assertEqual(ss.sdf_shaders(data, 'task')[0][1], 'ts')
+        data[0x120 + 0x90 + 0x56] = 5
+        with self.assertRaisesRegex(SystemExit, 'does not match'):
+            ss.sdf_shaders(data, 'compute in domain slot')
+
+    def test_unaligned_ocio_records(self):
+        for header in (0x58, 0x60, 0x90):
+            data = b'OCIO!' + self.stage(header, 5)
+            self.assertEqual(ss.ocio_shaders(data, 'test'), [('test#OCIO@5', 'cs', data[5 + header:-256], data[-256:])])
+            self.assertEqual(ss.ocio_shaders(data[:-1], 'short'), [])
+
     def test_hash_table_before_blocks_in_directory_and_romfs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'RomFS'
