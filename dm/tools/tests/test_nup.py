@@ -718,6 +718,28 @@ public final class BuildConfig {
             r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', 'largekey', str(game), *map(str, extra)], capture_output=True, text=True)
             self.assertEqual(r.stdout.strip(), 'keys 3', r.stderr)
 
+    @unittest.skipUnless(have_zstd(), 'no zstd module')
+    def test_large_files_size(self):   # the space Faster starts names is what nup_unpack.py writes, from the RomFS Prepare gives it
+        import nup_unpack
+        src = REPO / 'android/app/src/main/java/dev/nxnative/android'
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d); (t / 'BuildConfig.java').write_text(self.STUB)
+            subprocess.run(['javac', '-d', str(t / 'classes')] + [str(src / f'{c}.java') for c in self.SOURCES]
+                           + [str(REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java'), str(t / 'BuildConfig.java')], check=True, capture_output=True, text=True)
+            dump(t / 'd'); rom = t / f'd/updates/{VER}/romfs'
+            (t / 'd/base/romfs/base.bin').write_bytes(BIG + b'the base')   # not in the update
+            def check(name, own, least):
+                f = write_nup(t / 'd', t / f'{name}.nup')
+                try: want = sum(v[2] for v in nup_unpack.large_files([f'{f}:{own}/romfs', *nup_unpack.addon_roots(f)], least).values())
+                finally: nup.forget(f)
+                r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', 'large', str(f), '0', str(least)], capture_output=True, text=True)
+                self.assertEqual(r.stdout.strip(), f'large {want}', f'{name}: {r.stderr}'); return want
+            self.assertGreater(check('small', f'update/{VER}', 1000), 0); self.assertEqual(check('none', f'update/{VER}', 1 << 30), 0)
+            self.assertEqual(check('own', f'update/{VER}', 300000), len(BIG))
+            # An update without files of its own plays the base's, which Prepare unpacks; the launcher counted 0 and so hid the game's switch
+            shutil.rmtree(rom); rom.mkdir(); self.assertEqual(check('empty', 'base', 300000), 2 * len(BIG) + 8)
+            rom.rmdir(); self.assertEqual(check('missing', 'base', 300000), 2 * len(BIG) + 8)
+
     def test_jvm(self):
         src = REPO / 'android/app/src/main/java/dev/nxnative/android'
         t = Path(tempfile.mkdtemp(prefix='nupjvm_'))
@@ -741,15 +763,6 @@ public final class BuildConfig {
                 r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', mode, str(path)],
                                    capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            if have_zstd():   # the space Faster starts names is what nup_unpack.py writes
-                import nup_unpack
-                dump(t / 'large'); f = write_nup(t / 'large', t / 'large.nup')
-                for least in (1000, 300000, 1 << 30):
-                    want = sum(v[2] for v in nup_unpack.large_files([f'{f}:update/{VER}/romfs', *nup_unpack.addon_roots(f)], least).values())
-                    self.assertEqual(want == 0, least == 1 << 30)
-                    r = subprocess.run(['java', '-cp', str(t / 'classes'), 'dev.nxnative.android.NupJvmTest', 'large', str(f), '0', str(least)], capture_output=True, text=True)
-                    self.assertEqual(r.stdout.strip(), f'large {want}', r.stderr)
-                nup.forget(f)
 
         finally: shutil.rmtree(t, ignore_errors=True)
 

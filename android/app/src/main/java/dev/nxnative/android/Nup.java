@@ -676,24 +676,25 @@ final class Nup {
     }
 
     /**
-     * The space the large compressed files of a .nup game take unpacked: the zstd files of at least min bytes in the RomFS of program n's newest package and of the
-     * add-ons, in the game's file and the ones beside it, each content once (dm/tools/nup_unpack.py large_files, which unpacks them). 0 for an NSP or an .nx
+     * The space the large compressed files of a .nup game take unpacked: the zstd files of at least min bytes in the RomFS Prepare reads for program n (DumpLayout: the
+     * newest version's own, the base's when an update has none; program 0's when the file has no program n) and of the add-ons, in the game's file and the ones beside
+     * it, each content once (dm/tools/nup_unpack.py large_files, which unpacks them). 0 for an NSP or an .nx
      */
     static long largeFiles(File game, int program, long min) throws IOException {
         List<Nup> all = new ArrayList<>();
         all.add(open(game));
         all.addAll(companions(game));
-        Map<String, Object[]> roots = new LinkedHashMap<>();   // "game" or an add-on's title ID -> its newest package and the file it is in
+        Map<Long, Object[]> addons = new LinkedHashMap<>();   // an add-on's title ID -> its newest package and the file it is in
         for (Nup n : all)
             for (Pkg p : n.packages) {
-                if (p.kind != ADDON && (p.kind != BASE && p.kind != UPDATE || p.program != program)) continue;
-                String k = p.kind == ADDON ? Long.toHexString(p.titleId) : "game";
-                Object[] was = roots.get(k);
-                long v = p.kind == BASE ? -1 : p.version;
-                if (was == null || v > (Long) was[2]) roots.put(k, new Object[] {n, p, v});
+                Object[] was = addons.get(p.titleId);
+                if (p.kind == ADDON && (was == null || p.version > ((Pkg) was[1]).version)) addons.put(p.titleId, new Object[] {n, p});
             }
         Map<String, Long> files = new java.util.HashMap<>();
-        for (Object[] e : roots.values()) ((Nup) e[0]).large(((Pkg) e[1]).romfsDir, min, files);
+        String romfs = program > 0 ? DumpLayout.programPath(game, program, "romfs") : null;
+        At own = at(romfs != null ? romfs : DumpLayout.path(game, DumpLayout.newest(game), "romfs"));
+        if (own != null && own.node != null && own.node.dir) own.nup.large(own.node.index, min, files);
+        for (Object[] e : addons.values()) ((Nup) e[0]).large(((Pkg) e[1]).romfsDir, min, files);
         long sum = 0;
         for (long v : files.values()) sum += v;
         return sum;

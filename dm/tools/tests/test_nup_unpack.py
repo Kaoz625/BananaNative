@@ -23,6 +23,7 @@ class NupUnpack(unittest.TestCase):
         self.dump, self.nup, self.out = dump, write_nup(dump, self.root / 'Game.nup'), self.root / 'out'
         self.want = {hashlib.sha256(b).hexdigest(): b for b in (BIG, BIG + b'dlc', test_nup.BIG)}   # (test_nup's own large file)
         env = mock.patch.dict(os.environ, {'DM_NUP_DISK_MB': '0.3', 'DM_NUP_KEEP': ''}); env.start(); self.addCleanup(env.stop)
+        free = mock.patch.object(shutil, 'disk_usage', return_value=mock.Mock(free=1 << 50)); free.start(); self.addCleanup(free.stop)   # not this machine's: nup_unpack.py leaves 4 GiB free
 
     def tearDown(self): nup.forget(self.nup); self.td.cleanup()
 

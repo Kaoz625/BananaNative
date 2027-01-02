@@ -29,9 +29,7 @@ final class FasterStart {
         try {
             String key = Nup.largeFilesKey(game) + "|" + titleId;
             synchronized (sizes) { Long v = sizes.get(key); if (v != null) return v; }
-            int program = Profile.program(titleId);
-            if (Nup.open(game).of(Nup.BASE, program).isEmpty()) program = 0;   // the file holds one program: its packages are of program 0 whatever the title ID
-            long n = Nup.largeFiles(game, program, MIN);
+            long n = Nup.largeFiles(game, Profile.program(titleId), MIN);
             synchronized (sizes) { sizes.put(key, n); }
             return n;
         } catch (IOException | RuntimeException e) {
